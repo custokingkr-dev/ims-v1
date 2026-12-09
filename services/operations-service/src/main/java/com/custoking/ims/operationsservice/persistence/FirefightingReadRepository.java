@@ -198,7 +198,7 @@ public class FirefightingReadRepository {
         payload.put("notes", trimToNull(str(request.get("notes"), "")));
         payload.put("documentUrl", trimToNull(str(request.get("documentUrl"), "")));
         MutationTarget target = reserveCreation(schoolId, "quotation:create:" + code, request.get("idempotencyKey"), payload, id);
-        if (!target.fresh()) return quotationMapOptional(target.id()).orElseThrow(() ->
+        if (!target.fresh()) return quotationMapOptional(code, target.id()).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.GONE, "This saved quotation was removed. Review the request before adding another quotation."));
         requireStatus(current, "DRAFT");
         jdbc.sql("""
@@ -219,14 +219,14 @@ public class FirefightingReadRepository {
                 .param("schoolId", schoolId)
                 .update();
         emitUpserted(code);
-        return quotationMap(id);
+        return quotationMap(code, id);
     }
 
     @Transactional
     public Map<String, Object> updateQuotation(String code, String quotationId, Map<String, Object> request) {
         Map<String, Object> current = requestMap(code, true);
         requireStatus(current, "DRAFT");
-        Map<String, Object> quote = quotationMap(quotationId);
+        Map<String, Object> quote = quotationMap(code, quotationId);
         String vendor = request.containsKey("vendorName") ? str(request.get("vendorName"), str(quote.get("vendorName"), "Vendor")) : str(quote.get("vendorName"), "Vendor");
         jdbc.sql("""
                 UPDATE ff_quotations
@@ -244,7 +244,7 @@ public class FirefightingReadRepository {
                 .param("isCustoking", "Custoking".equalsIgnoreCase(vendor))
                 .update();
         emitUpserted(code);
-        return quotationMap(quotationId);
+        return quotationMap(code, quotationId);
     }
 
     @Transactional
@@ -301,7 +301,7 @@ public class FirefightingReadRepository {
 
     @Transactional
     public Map<String, Object> approveBursar(String code, Map<String, Object> request) {
-        Map<String, Object> current = requestMap(code);
+        Map<String, Object> current = requestMap(code, true);
         requireStatus(current, "AWAITING_BURSAR");
         jdbc.sql("""
                 UPDATE firefighting_requests
@@ -318,11 +318,11 @@ public class FirefightingReadRepository {
 
     @Transactional
     public Map<String, Object> approvePrincipal(String code, Map<String, Object> request) {
-        Map<String, Object> current = requestMap(code);
+        Map<String, Object> current = requestMap(code, true);
         requireStatus(current, "AWAITING_PRINCIPAL");
         String quotationId = str(request.get("selectedQuotationId"), "");
         if (!quotationId.isBlank()) {
-            Optional<Map<String, Object>> quote = quotationMapOptional(quotationId);
+            Optional<Map<String, Object>> quote = quotationMapOptional(code, quotationId);
             quote.ifPresent(value -> jdbc.sql("""
                     UPDATE firefighting_requests
                     SET winner_vendor = :winnerVendor, winner_amount = :winnerAmount
@@ -348,7 +348,7 @@ public class FirefightingReadRepository {
 
     @Transactional
     public Map<String, Object> approveCustoking(String code) {
-        Map<String, Object> current = requestMap(code);
+        Map<String, Object> current = requestMap(code, true);
         requireStatus(current, "APPROVED");
         jdbc.sql("UPDATE firefighting_requests SET status='CUSTOKING_APPROVED', custoking_approved_at=:at WHERE code=:code")
                 .param("code", code)
@@ -360,7 +360,10 @@ public class FirefightingReadRepository {
 
     @Transactional
     public Map<String, Object> reject(String code, Map<String, Object> request) {
-        Map<String, Object> current = requestMap(code);
+        Map<String, Object> current = requestMap(code, true);
+        if (request.containsKey("expectedStatus")) {
+            requireStatus(current, str(request.get("expectedStatus"), ""));
+        }
         if (List.of("REJECTED", "FULFILLED").contains(str(current.get("status"), "").toUpperCase(Locale.ROOT))) {
             throw new IllegalArgumentException("Request is already " + current.get("status"));
         }
@@ -380,7 +383,7 @@ public class FirefightingReadRepository {
 
     @Transactional
     public Map<String, Object> fulfill(String code) {
-        Map<String, Object> current = requestMap(code);
+        Map<String, Object> current = requestMap(code, true);
         requireStatus(current, "CUSTOKING_APPROVED");
         jdbc.sql("UPDATE firefighting_requests SET status='FULFILLED', fulfilled_at=:at WHERE code=:code")
                 .param("code", code)
@@ -392,7 +395,7 @@ public class FirefightingReadRepository {
 
     @Transactional
     public Map<String, Object> markVendorPaid(String code, Map<String, Object> request) {
-        Map<String, Object> current = requestMap(code);
+        Map<String, Object> current = requestMap(code, true);
         Long schoolId = longValue(request.get("schoolId"), null);
         if (schoolId != null && !schoolId.equals(longValue(current.get("schoolId"), null))) {
             throw new IllegalArgumentException("Cross-school access denied");
@@ -539,12 +542,13 @@ public class FirefightingReadRepository {
                 .orElseThrow(() -> new IllegalArgumentException("Request not found"));
     }
 
-    private Map<String, Object> quotationMap(String id) {
-        return quotationMapOptional(id).orElseThrow(() -> new IllegalArgumentException("Quotation not found"));
+    private Map<String, Object> quotationMap(String code, String id) {
+        return quotationMapOptional(code, id).orElseThrow(() -> new IllegalArgumentException("Quotation not found"));
     }
 
-    private Optional<Map<String, Object>> quotationMapOptional(String id) {
-        return jdbc.sql(quotationSelect() + " WHERE q.id = :id").param("id", id)
+    private Optional<Map<String, Object>> quotationMapOptional(String code, String id) {
+        return jdbc.sql(quotationSelect() + " WHERE q.request_id = :code AND q.id = :id")
+                .param("code", code).param("id", id)
                 .query(QuotationRow.class).optional().map(this::quotationRowMap);
     }
 

@@ -5,7 +5,7 @@ and `node scripts/generate-openapi-typescript-client.js --check` in verification
 The route inventory must first be current (`node scripts/generate-api-route-inventory.js`).
 The always-run CI architecture job checks generation and the generator/routing tests.
 
-Current coverage is **161 canonical operations across 16 contract files/clients**:
+At `f687339f` the generator verifies **165 canonical operations across 16 browser clients**. The [method index](../../docs/codebase/frontend-clients.md) connects each operation to its caller and flags methods without a mounted screen.
 
 | Contract | Operations | Covered workflow |
 | --- | ---: | --- |
@@ -21,7 +21,7 @@ Current coverage is **161 canonical operations across 16 contract files/clients*
 | Reporting | 7 | Workspace, command-center dashboard, fee defaulters, low-attendance sections/students, vendor dues and reorder signals |
 | Firefighting creation | 2 | Stable-key request and quotation creation |
 | Workflow decisions | 3 | Read versioned instance, approve and reject with required reviewed expectedVersion |
-| Order workflows | 33 | One engine for every item: list/board with filters and summary counts, templates and their default SLAs, the order view, step data/complete/reopen/sign-off, Head Approval, assignment and "Take this order", vendor selections, designer, contacts, notes, call log, activity timeline, WhatsApp groups (resolved, item-level, internal approval, per-school), designers and per-school time slots by template |
+| Order workflows | 37 | List/board with filters and summaries, template SLAs, stage updates and sign-off, Head Approval, assignment and claim, vendor/designer selection, contacts, notes, calls and activity, WhatsApp group resolution, school/item links, bulk import and change history, and per-school time slots |
 | Vendor directory | 5 | The 18 SOP vendor categories (rename, reorder, deactivate) and global vendors with contacts and their own WhatsApp group |
 | Operator administration | 5 | Identity operator list and scope assignment, role-assignment revoke, user directory, school-user provisioning (with the operator's `catalogCategory`) |
 | Tenant schools | 3 | Superadmin school list; onboarding and editing a school, including its order code |

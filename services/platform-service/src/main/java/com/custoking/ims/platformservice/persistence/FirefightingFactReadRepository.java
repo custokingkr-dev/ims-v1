@@ -53,9 +53,12 @@ public class FirefightingFactReadRepository {
                             bursar_approved_at = EXCLUDED.bursar_approved_at,
                             principal_approved_at = EXCLUDED.principal_approved_at,
                             rejected_reason = EXCLUDED.rejected_reason,
-                            vendor_paid_at = EXCLUDED.vendor_paid_at,
-                            vendor_paid_by = EXCLUDED.vendor_paid_by,
-                            vendor_payment_notes = EXCLUDED.vendor_payment_notes,
+                            -- Settlement is recorded once; a delayed pre-payment snapshot has no payment to apply.
+                            vendor_paid_at = COALESCE(EXCLUDED.vendor_paid_at, fact_firefighting_request.vendor_paid_at),
+                            vendor_paid_by = CASE WHEN EXCLUDED.vendor_paid_at IS NULL THEN fact_firefighting_request.vendor_paid_by
+                                                  ELSE EXCLUDED.vendor_paid_by END,
+                            vendor_payment_notes = CASE WHEN EXCLUDED.vendor_paid_at IS NULL THEN fact_firefighting_request.vendor_payment_notes
+                                                        ELSE EXCLUDED.vendor_payment_notes END,
                             occurred_at = EXCLUDED.occurred_at,
                             updated_at = now()
                         """)

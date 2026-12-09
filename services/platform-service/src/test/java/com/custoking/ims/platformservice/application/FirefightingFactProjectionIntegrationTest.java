@@ -2,6 +2,7 @@ package com.custoking.ims.platformservice.application;
 
 import com.custoking.ims.platformservice.application.projection.FirefightingFactProjector;
 import com.custoking.ims.platformservice.persistence.FirefightingFactReadRepository;
+import com.custoking.ims.platformservice.persistence.ProcurementReportingQueries;
 import com.custoking.ims.platformservice.persistence.ReportingCommandRepository;
 import com.custoking.ims.platformservice.persistence.ReportingEventInboxRepository;
 import com.custoking.ims.platformservice.persistence.ReportingEventInboxRepository.ReportingEventInboxRecord;
@@ -129,6 +130,43 @@ class FirefightingFactProjectionIntegrationTest {
                 return row;
             }
         }
+    }
+
+    @Test
+    void aDelayedUnpaidSnapshotCannotReopenARecordedVendorPayment() {
+        var dues = new ProcurementReportingQueries(jdbcClient);
+        OffsetDateTime incurred = OffsetDateTime.parse("2026-01-01T10:00:00Z");
+        var unpaid = Map.<String, Object>of("schoolId", 10, "code", "FF-DUE",
+                "status", "CUSTOKING_APPROVED", "winnerAmount", 8000);
+        var paid = new LinkedHashMap<>(unpaid);
+        paid.put("vendorPaidAt", incurred.plusDays(1).toString());
+        paid.put("vendorPaidBy", 71);
+        paid.put("vendorPaymentNotes", "Receipt 10");
+        enqueueSnapshot(unpaid, incurred);
+        assertEquals(1, processor.processBatch());
+        assertEquals("800000", dues.vendorDues(10L).get("firefightingTotalPaise").toString());
+        enqueueSnapshot(paid, incurred.plusDays(1));
+        assertEquals(1, processor.processBatch());
+        assertEquals(0L, dues.vendorDues(10L).get("firefightingCount"));
+
+        var delayed = new LinkedHashMap<>(unpaid);
+        delayed.put("status", "FULFILLED");
+        enqueueSnapshot(delayed, incurred.plusHours(2));
+        assertEquals(1, processor.processBatch());
+        assertEquals(0L, dues.vendorDues(10L).get("firefightingCount"));
+        var row = jdbcClient.sql("""
+                SELECT status, vendor_paid_by, vendor_payment_notes
+                FROM reporting.fact_firefighting_request WHERE code = 'FF-DUE'
+                """).query().singleRow();
+        assertEquals("FULFILLED", row.get("status"));
+        assertEquals(71L, row.get("vendor_paid_by"));
+        assertEquals("Receipt 10", row.get("vendor_payment_notes"));
+    }
+
+    private void enqueueSnapshot(Map<String, Object> snapshot, OffsetDateTime occurredAt) {
+        inbox.record(new ReportingEventInboxRecord(UUID.randomUUID().toString(), null,
+                "firefighting-request.upserted.v1", "v1", "FirefightingRequest", "FF-DUE", 10L, null,
+                Optional.of(occurredAt), OffsetDateTime.now(), "{}", new ObjectMapper().writeValueAsString(snapshot)));
     }
 
     private long countRows(String code) throws Exception {

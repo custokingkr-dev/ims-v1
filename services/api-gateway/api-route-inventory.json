@@ -17,7 +17,7 @@
     "compatibilityEndpoints": 90,
     "internalEndpoints": 21,
     "diagnosticAliases": 12,
-    "gatewayRoutes": 70,
+    "gatewayRoutes": 73,
     "frontendCompatibilityCalls": 0,
     "frontendCompatibilityFiles": 0
   },
@@ -208,10 +208,10 @@
       "order": 8,
       "service": "tenant",
       "kind": "public",
-      "matcherType": "prefix",
-      "matcher": "/api/v1/schools/",
+      "matcherType": "regex",
+      "matcher": "^\\/api\\/v1\\/sections$",
       "methods": [
-        "ANY"
+        "GET"
       ],
       "source": "services/api-gateway/routing.js",
       "line": 14
@@ -221,7 +221,7 @@
       "service": "tenant",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/schools",
+      "matcher": "/api/v1/schools/",
       "methods": [
         "ANY"
       ],
@@ -233,7 +233,7 @@
       "service": "tenant",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/zones/",
+      "matcher": "/api/v1/schools",
       "methods": [
         "ANY"
       ],
@@ -245,7 +245,7 @@
       "service": "tenant",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/zones",
+      "matcher": "/api/v1/zones/",
       "methods": [
         "ANY"
       ],
@@ -257,7 +257,7 @@
       "service": "tenant",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/academic-years",
+      "matcher": "/api/v1/zones",
       "methods": [
         "ANY"
       ],
@@ -266,10 +266,10 @@
     },
     {
       "order": 13,
-      "service": "student",
+      "service": "tenant",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/students/",
+      "matcher": "/api/v1/academic-years",
       "methods": [
         "ANY"
       ],
@@ -281,7 +281,7 @@
       "service": "student",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/students",
+      "matcher": "/api/v1/students/",
       "methods": [
         "ANY"
       ],
@@ -293,7 +293,7 @@
       "service": "student",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/workspace/students",
+      "matcher": "/api/v1/students",
       "methods": [
         "ANY"
       ],
@@ -305,7 +305,7 @@
       "service": "student",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/student-review-items/",
+      "matcher": "/api/v1/workspace/students",
       "methods": [
         "ANY"
       ],
@@ -317,7 +317,7 @@
       "service": "student",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/student-photo-imports/",
+      "matcher": "/api/v1/student-review-items/",
       "methods": [
         "ANY"
       ],
@@ -329,7 +329,7 @@
       "service": "student",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/student-photo-imports",
+      "matcher": "/api/v1/student-photo-imports/",
       "methods": [
         "ANY"
       ],
@@ -338,10 +338,10 @@
     },
     {
       "order": 19,
-      "service": "firefighting",
+      "service": "student",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/workspace/firefighting",
+      "matcher": "/api/v1/student-photo-imports",
       "methods": [
         "ANY"
       ],
@@ -350,10 +350,10 @@
     },
     {
       "order": 20,
-      "service": "tenant",
+      "service": "firefighting",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/workspace/staff",
+      "matcher": "/api/v1/workspace/firefighting",
       "methods": [
         "ANY"
       ],
@@ -365,7 +365,7 @@
       "service": "tenant",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/timetable/",
+      "matcher": "/api/v1/workspace/staff",
       "methods": [
         "ANY"
       ],
@@ -377,7 +377,7 @@
       "service": "tenant",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/timetable",
+      "matcher": "/api/v1/timetable/",
       "methods": [
         "ANY"
       ],
@@ -386,10 +386,10 @@
     },
     {
       "order": 23,
-      "service": "fee",
+      "service": "tenant",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/workspace/fees/",
+      "matcher": "/api/v1/timetable",
       "methods": [
         "ANY"
       ],
@@ -398,10 +398,10 @@
     },
     {
       "order": 24,
-      "service": "reporting",
+      "service": "fee",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/workspace/",
+      "matcher": "/api/v1/workspace/fees/",
       "methods": [
         "ANY"
       ],
@@ -413,7 +413,7 @@
       "service": "reporting",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/workspace",
+      "matcher": "/api/v1/workspace/",
       "methods": [
         "ANY"
       ],
@@ -425,7 +425,7 @@
       "service": "reporting",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/reporting/",
+      "matcher": "/api/v1/workspace",
       "methods": [
         "ANY"
       ],
@@ -434,10 +434,10 @@
     },
     {
       "order": 27,
-      "service": "attendance",
+      "service": "reporting",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/attendance/",
+      "matcher": "/api/v1/reporting/",
       "methods": [
         "ANY"
       ],
@@ -446,10 +446,10 @@
     },
     {
       "order": 28,
-      "service": "fee",
+      "service": "attendance",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/fee-structure",
+      "matcher": "/api/v1/attendance/",
       "methods": [
         "ANY"
       ],
@@ -461,7 +461,7 @@
       "service": "fee",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/fee-assignments",
+      "matcher": "/api/v1/fee-structure",
       "methods": [
         "ANY"
       ],
@@ -473,7 +473,7 @@
       "service": "fee",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/payments",
+      "matcher": "/api/v1/fee-assignments",
       "methods": [
         "ANY"
       ],
@@ -485,7 +485,7 @@
       "service": "fee",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/fees/",
+      "matcher": "/api/v1/payments",
       "methods": [
         "ANY"
       ],
@@ -497,7 +497,7 @@
       "service": "fee",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/receipts/",
+      "matcher": "/api/v1/fees/",
       "methods": [
         "ANY"
       ],
@@ -506,10 +506,10 @@
     },
     {
       "order": 33,
-      "service": "catalog",
+      "service": "fee",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/supply/",
+      "matcher": "/api/v1/receipts/",
       "methods": [
         "ANY"
       ],
@@ -521,7 +521,7 @@
       "service": "catalog",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/catalog/",
+      "matcher": "/api/v1/supply/",
       "methods": [
         "ANY"
       ],
@@ -530,10 +530,10 @@
     },
     {
       "order": 35,
-      "service": "billing",
+      "service": "catalog",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/billing/",
+      "matcher": "/api/v1/catalog/",
       "methods": [
         "ANY"
       ],
@@ -545,7 +545,7 @@
       "service": "billing",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/sa/invoices/",
+      "matcher": "/api/v1/billing/",
       "methods": [
         "ANY"
       ],
@@ -557,7 +557,7 @@
       "service": "billing",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/sa/invoices",
+      "matcher": "/api/v1/sa/invoices/",
       "methods": [
         "ANY"
       ],
@@ -569,7 +569,7 @@
       "service": "billing",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/customers/",
+      "matcher": "/api/v1/sa/invoices",
       "methods": [
         "ANY"
       ],
@@ -581,7 +581,7 @@
       "service": "billing",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/customers",
+      "matcher": "/api/v1/customers/",
       "methods": [
         "ANY"
       ],
@@ -593,7 +593,7 @@
       "service": "billing",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/invoices/",
+      "matcher": "/api/v1/customers",
       "methods": [
         "ANY"
       ],
@@ -605,7 +605,7 @@
       "service": "billing",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/invoices",
+      "matcher": "/api/v1/invoices/",
       "methods": [
         "ANY"
       ],
@@ -617,7 +617,7 @@
       "service": "billing",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/billing-payments/",
+      "matcher": "/api/v1/invoices",
       "methods": [
         "ANY"
       ],
@@ -629,7 +629,7 @@
       "service": "billing",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/billing-payments",
+      "matcher": "/api/v1/billing-payments/",
       "methods": [
         "ANY"
       ],
@@ -638,10 +638,10 @@
     },
     {
       "order": 44,
-      "service": "catalog",
+      "service": "billing",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/sa/orders",
+      "matcher": "/api/v1/billing-payments",
       "methods": [
         "ANY"
       ],
@@ -650,10 +650,10 @@
     },
     {
       "order": 45,
-      "service": "tenant",
+      "service": "catalog",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/sa/schools",
+      "matcher": "/api/v1/sa/orders",
       "methods": [
         "ANY"
       ],
@@ -662,10 +662,10 @@
     },
     {
       "order": 46,
-      "service": "workflow",
+      "service": "tenant",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/workflows/",
+      "matcher": "/api/v1/sa/schools",
       "methods": [
         "ANY"
       ],
@@ -674,22 +674,22 @@
     },
     {
       "order": 47,
-      "service": "firefighting",
+      "service": "tenant",
       "kind": "public",
-      "matcherType": "prefix",
-      "matcher": "/api/v1/ff/",
+      "matcherType": "regex",
+      "matcher": "^\\/api\\/v1\\/superadmin\\/schools\\/stats$",
       "methods": [
-        "ANY"
+        "GET"
       ],
       "source": "services/api-gateway/routing.js",
       "line": 53
     },
     {
       "order": 48,
-      "service": "audit",
+      "service": "workflow",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/audit-logs",
+      "matcher": "/api/v1/workflows/",
       "methods": [
         "ANY"
       ],
@@ -698,10 +698,10 @@
     },
     {
       "order": 49,
-      "service": "notification",
+      "service": "firefighting",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/notifications/",
+      "matcher": "/api/v1/ff/",
       "methods": [
         "ANY"
       ],
@@ -710,22 +710,23 @@
     },
     {
       "order": 50,
-      "service": "reporting",
+      "service": "audit",
       "kind": "public",
-      "matcherType": "prefix",
-      "matcher": "/api/v1/approvals/",
+      "matcherType": "regex",
+      "matcher": "^\\/api\\/v1\\/audit\\/events$",
       "methods": [
-        "ANY"
+        "GET",
+        "POST"
       ],
       "source": "services/api-gateway/routing.js",
       "line": 56
     },
     {
       "order": 51,
-      "service": "reporting",
+      "service": "audit",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/approvals",
+      "matcher": "/api/v1/audit-logs",
       "methods": [
         "ANY"
       ],
@@ -734,10 +735,10 @@
     },
     {
       "order": 52,
-      "service": "catalog",
+      "service": "notification",
       "kind": "public",
-      "matcherType": "regex",
-      "matcher": "^\\/api\\/v1\\/dashboard\\/vendor-dues\\/catalog-orders\\/[^/]+\\/mark-paid$",
+      "matcherType": "prefix",
+      "matcher": "/api/v1/notifications/",
       "methods": [
         "ANY"
       ],
@@ -746,10 +747,10 @@
     },
     {
       "order": 53,
-      "service": "firefighting",
+      "service": "reporting",
       "kind": "public",
-      "matcherType": "regex",
-      "matcher": "^\\/api\\/v1\\/dashboard\\/vendor-dues\\/firefighting\\/[^/]+\\/mark-paid$",
+      "matcherType": "prefix",
+      "matcher": "/api/v1/approvals/",
       "methods": [
         "ANY"
       ],
@@ -758,10 +759,10 @@
     },
     {
       "order": 54,
-      "service": "fee",
+      "service": "reporting",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/dashboard/finance/fee-defaulters/reminders",
+      "matcher": "/api/v1/approvals",
       "methods": [
         "ANY"
       ],
@@ -770,10 +771,10 @@
     },
     {
       "order": 55,
-      "service": "reporting",
+      "service": "catalog",
       "kind": "public",
-      "matcherType": "prefix",
-      "matcher": "/api/v1/dashboard/",
+      "matcherType": "regex",
+      "matcher": "^\\/api\\/v1\\/dashboard\\/vendor-dues\\/catalog-orders\\/[^/]+\\/mark-paid$",
       "methods": [
         "ANY"
       ],
@@ -782,10 +783,10 @@
     },
     {
       "order": 56,
-      "service": "reporting",
+      "service": "firefighting",
       "kind": "public",
-      "matcherType": "prefix",
-      "matcher": "/api/v1/dashboard",
+      "matcherType": "regex",
+      "matcher": "^\\/api\\/v1\\/dashboard\\/vendor-dues\\/firefighting\\/[^/]+\\/mark-paid$",
       "methods": [
         "ANY"
       ],
@@ -794,10 +795,10 @@
     },
     {
       "order": 57,
-      "service": "reporting",
+      "service": "fee",
       "kind": "public",
       "matcherType": "prefix",
-      "matcher": "/api/v1/command-centre/",
+      "matcher": "/api/v1/dashboard/finance/fee-defaulters/reminders",
       "methods": [
         "ANY"
       ],
@@ -806,6 +807,42 @@
     },
     {
       "order": 58,
+      "service": "reporting",
+      "kind": "public",
+      "matcherType": "prefix",
+      "matcher": "/api/v1/dashboard/",
+      "methods": [
+        "ANY"
+      ],
+      "source": "services/api-gateway/routing.js",
+      "line": 64
+    },
+    {
+      "order": 59,
+      "service": "reporting",
+      "kind": "public",
+      "matcherType": "prefix",
+      "matcher": "/api/v1/dashboard",
+      "methods": [
+        "ANY"
+      ],
+      "source": "services/api-gateway/routing.js",
+      "line": 65
+    },
+    {
+      "order": 60,
+      "service": "reporting",
+      "kind": "public",
+      "matcherType": "prefix",
+      "matcher": "/api/v1/command-centre/",
+      "methods": [
+        "ANY"
+      ],
+      "source": "services/api-gateway/routing.js",
+      "line": 66
+    },
+    {
+      "order": 61,
       "service": "notification",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -815,10 +852,10 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 64
+      "line": 67
     },
     {
-      "order": 59,
+      "order": 62,
       "service": "audit",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -828,10 +865,10 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 65
+      "line": 68
     },
     {
-      "order": 60,
+      "order": 63,
       "service": "identity",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -841,10 +878,10 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 66
+      "line": 69
     },
     {
-      "order": 61,
+      "order": 64,
       "service": "tenant",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -854,10 +891,10 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 67
+      "line": 70
     },
     {
-      "order": 62,
+      "order": 65,
       "service": "student",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -867,10 +904,10 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 68
+      "line": 71
     },
     {
-      "order": 63,
+      "order": 66,
       "service": "attendance",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -880,10 +917,10 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 69
+      "line": 72
     },
     {
-      "order": 64,
+      "order": 67,
       "service": "fee",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -893,10 +930,10 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 70
+      "line": 73
     },
     {
-      "order": 65,
+      "order": 68,
       "service": "catalog",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -906,10 +943,10 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 71
+      "line": 74
     },
     {
-      "order": 66,
+      "order": 69,
       "service": "workflow",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -919,10 +956,10 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 72
+      "line": 75
     },
     {
-      "order": 67,
+      "order": 70,
       "service": "firefighting",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -932,10 +969,10 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 73
+      "line": 76
     },
     {
-      "order": 68,
+      "order": 71,
       "service": "reporting",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -945,10 +982,10 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 74
+      "line": 77
     },
     {
-      "order": 69,
+      "order": 72,
       "service": "billing",
       "kind": "diagnostic-alias",
       "matcherType": "prefix",
@@ -958,7 +995,7 @@
       ],
       "rewritePrefix": "/api/v1/",
       "source": "services/api-gateway/routing.js",
-      "line": 75
+      "line": 78
     }
   ],
   "clientMigrationReferences": [],
@@ -2195,7 +2232,7 @@
       "path": "/api/v1/ff/requests/{code}/fulfill",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/FirefightingReadController.java",
-      "line": 259
+      "line": 260
     },
     {
       "service": "operations-service",
@@ -2294,7 +2331,7 @@
       "path": "/api/v1/ff/requests/{code}/vendor-paid",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/FirefightingReadController.java",
-      "line": 268
+      "line": 269
     },
     {
       "service": "operations-service",
@@ -2870,7 +2907,7 @@
       "path": "/api/v1/approvals",
       "classification": "compatibility",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/compat/ReportingApprovalsCompatibilityController.java",
-      "line": 33
+      "line": 34
     },
     {
       "service": "platform-service",
@@ -2879,7 +2916,7 @@
       "path": "/api/v1/approvals/{id}/{action}",
       "classification": "compatibility",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/compat/ReportingApprovalsCompatibilityController.java",
-      "line": 42
+      "line": 44
     },
     {
       "service": "platform-service",

@@ -3,6 +3,7 @@ package com.custoking.ims.platformservice.persistence;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigInteger;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -18,6 +19,7 @@ import static com.custoking.ims.platformservice.persistence.ReportingPresentatio
 /** Owns procurement reporting queries; tenant filters, SQL and response shapes are preserved. */
 @Repository
 public class ProcurementReportingQueries {
+    private static final BigInteger PAISE_PER_RUPEE = BigInteger.valueOf(100);
     private final JdbcClient jdbc;
 
     public ProcurementReportingQueries(JdbcClient jdbc) {
@@ -51,17 +53,17 @@ public class ProcurementReportingQueries {
                         "title", rs.getString("title"),
                         "category", rs.getString("category"),
                         "vendorName", rs.getString("vendor_name"),
-                        "amountPaise", rs.getLong("amount_paise"),
+                        "amountPaise", BigInteger.valueOf(rs.getLong("amount_paise")),
                         "status", rs.getString("status"),
                         "createdAt", rs.getObject("created_at", OffsetDateTime.class)))
                 .list();
         List<Map<String, Object>> firefighting = jdbc.sql("""
                 SELECT 'FIREFIGHTING' AS source_type, code AS id, title, category,
-                       winner_vendor AS vendor_name, winner_amount AS amount_paise,
+                       winner_vendor AS vendor_name, winner_amount AS amount_rupees,
                        status, created_at
                 FROM reporting.fact_firefighting_request
                 WHERE school_id = :schoolId
-                  AND status = 'APPROVED'
+                  AND status IN ('CUSTOKING_APPROVED', 'FULFILLED')
                   AND winner_amount IS NOT NULL
                   AND vendor_paid_at IS NULL
                 ORDER BY created_at DESC NULLS LAST
@@ -73,12 +75,12 @@ public class ProcurementReportingQueries {
                         "title", rs.getString("title"),
                         "category", rs.getString("category"),
                         "vendorName", rs.getString("vendor_name"),
-                        "amountPaise", rs.getLong("amount_paise"),
+                        "amountPaise", BigInteger.valueOf(rs.getLong("amount_rupees")).multiply(PAISE_PER_RUPEE),
                         "status", rs.getString("status"),
                         "createdAt", rs.getObject("created_at", OffsetDateTime.class)))
                 .list();
-        long catalogTotal = catalog.stream().mapToLong(row -> longValue(row.get("amountPaise"))).sum();
-        long firefightingTotal = firefighting.stream().mapToLong(row -> longValue(row.get("amountPaise"))).sum();
+        BigInteger catalogTotal = totalPaise(catalog);
+        BigInteger firefightingTotal = totalPaise(firefighting);
         java.util.ArrayList<Map<String, Object>> items = new java.util.ArrayList<>();
         items.addAll(catalog);
         items.addAll(firefighting);
@@ -87,8 +89,13 @@ public class ProcurementReportingQueries {
                 "catalogOrderTotalPaise", catalogTotal,
                 "firefightingCount", (long) firefighting.size(),
                 "firefightingTotalPaise", firefightingTotal,
-                "totalDuesPaise", catalogTotal + firefightingTotal,
+                "totalDuesPaise", catalogTotal.add(firefightingTotal),
                 "items", items);
+    }
+
+    private static BigInteger totalPaise(List<Map<String, Object>> items) {
+        return items.stream().map(item -> (BigInteger) item.get("amountPaise"))
+                .reduce(BigInteger.ZERO, BigInteger::add);
     }
 
     public Map<String, Object> reorderSignals(Long schoolId) {

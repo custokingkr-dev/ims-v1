@@ -1,12 +1,6 @@
 # API Contracts and Client Migration
 
-Last reconciled: 2026-10-12 against source controllers, the generated route inventory,
-Java DTOs, and browser contracts.
-
-The gateway route inventory records controller ownership and compatibility use.
-OpenAPI adds payload schemas for **101 canonical operations across 12 contract files/clients**. The browser migration now has **0 compatibility call sites**, down
-from 95. Static source coverage is not production traffic telemetry, and retained
-aliases can still have external consumers.
+At `f687339f` on 2026-12-09 the generators verified **165 canonical operations across 16 browser clients**. The gateway inventory scanner found zero matching direct compatibility calls in browser source. Retained aliases can still have external callers. [Gateway reconciliation](../codebase/gateway.md) · [Browser method and caller index](../codebase/frontend-clients.md)
 
 ## Contract coverage
 
@@ -20,7 +14,11 @@ aliases can still have external consumers.
 | Billing | 1 | Complete invoice statistics and reporting period |
 | Broadcasts | 8 | Draft/list, capabilities, policy preview, fingerprint approval, explicit live confirmation, dry-run/live outcomes |
 | Quotation documents | 4 | Capabilities, private upload/download/removal |
-| Catalog | 6 | Paginated orders, scoped statistics, guarded status/delivery, reviewed annual-plan confirmation |
+| Catalog | 20 | Paginated orders, statistics, status/delivery, annual plans, tracker handoff, assets, workbook preview and catalogue administration |
+| Order workflows | 37 | Template stages, worklist, assignments, approvals, calls, vendors, school and item group links, import and history |
+| Vendor directory | 5 | Vendor categories, vendors and contact details |
+| Operator administration | 5 | User provisioning, operator scope and role assignment |
+| Tenant schools | 3 | Superadmin school directory, create and edit |
 | Reporting | 7 | Workspace, command-center dashboard, fee defaulters, low-attendance sections/students, vendor dues and reorder signals |
 | Firefighting creation | 2 | Stable-key request and quotation creation |
 | Workflow decisions | 3 | Read versioned instance, approve/reject with the reviewed expectedVersion |

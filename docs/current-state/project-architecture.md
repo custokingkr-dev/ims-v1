@@ -154,13 +154,12 @@ Compatibility aliases and callback siblings do not inherit that exemption.
 - `services/api-gateway/tracing.js`: tracing/export lifecycle.
 - `scripts/generate-api-route-inventory.js`: controller method/path inventory and gateway route metadata.
 
-The current inventory records 49 controllers and 449 method/path mappings: 345 canonical,
-90 compatibility and 14 internal, plus 70 gateway entries and 12 diagnostic aliases.
-Mapping totals include compatibility surfaces and are not business-feature counts.
-Only Spring path/value attributes define URLs; consumes/produces/header metadata does not.
+The 2026-12-09 working-tree inventory based on `f687339f` records 61 controllers and 504 method/path
+mappings (393 canonical, 90 compatibility, 21 internal). The 73 gateway entries include 12 diagnostic
+aliases. All 483 non-internal mappings resolve to the expected service. The [gateway note](../codebase/gateway.md)
+records the first-match check and the direct and diagnostic requests exercised. The scanner derives URLs from Spring path/value attributes.
 
-OpenAPI covers 108 critical canonical operations across 12 contracts/clients. This is partial payload
-coverage, not the complete 449-mapping inventory. Clients share Axios authentication, preserve stable
+OpenAPI covers 165 selected canonical operations across 16 browser clients. Clients share Axios authentication, preserve stable
 idempotency keys and reviewed versions/fingerprints, and support multipart uploads and Blob downloads.
 [Browser contract details](../../contracts/openapi/README.md) and
 [the current API contract overview](api-contracts.md) describe the supported generator subset.
@@ -242,7 +241,7 @@ Outstanding provider, edge, recovery, hardware and other owner gates remain in
 | Reporting repository | Seven query groups, shared context/scalar reads and formatting behind the existing facade | Planned query groups completed |
 | Workspace UI | Navigation, drawer, bootstrap and supply-order hooks; school/platform/firefighting/order containers; scoped draft provider | Planned loading and panel groups completed |
 | Gateway server | Ordered routing and separate injectable authentication, quota and proxy transport factories | Planned module boundaries completed |
-| Browser contracts | 108 canonical operations across 12 clients, including reporting drilldowns and student lifecycle server/client checks | Broader payload coverage remains incremental; the 449-mapping inventory is not full payload coverage |
+| Browser contracts | 165 canonical operations across 16 clients at `f687339f`, including reporting, student lifecycle and item-order workflows | For other controller payloads, verify the request DTO and handler. [Contract and caller index](../codebase/frontend-clients.md) |
 
 Each refactor must preserve authorization, tenant scope, transaction atomicity, idempotency, uncertain
 outcome handling and unsaved-edit behavior. Applied migrations and dated acceptance evidence retain

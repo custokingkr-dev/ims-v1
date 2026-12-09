@@ -46,7 +46,7 @@ function Get-DirectReleaseService {
   return ($json -join "`n" | ConvertFrom-Json)
 }
 function Assert-DirectReleaseProfile {
-  param([string]$Service,$Data)
+  param([string]$Service,$Data,[switch]$RequireLatestTraffic)
   $container=$Data.spec.template.spec.containers[0]
   $settings=@{}
   foreach($entry in @($container.env)) {
@@ -80,11 +80,13 @@ function Assert-DirectReleaseProfile {
        [string]$settings['GATEWAY_LOCAL_JWT_VERIFY'].value -ne 'disabled' -or $settings.ContainsKey('APP_JWT_SECRET')){
       throw 'Direct release requires the reconciled gateway authentication profile without a JWT signing secret.'
     }
+  }
+  if($Service -eq 'api-gateway' -or $RequireLatestTraffic){
     $ready=[string]$Data.status.latestReadyRevisionName
     if(-not $ready -or $ready -ne [string]$Data.status.latestCreatedRevisionName -or
        @($Data.spec.traffic|Where-Object {$_.latestRevision -eq $true -and [int]$_.percent -eq 100}).Count -ne 1 -or
        @($Data.status.traffic|Where-Object {$_.revisionName -eq $ready -and [int]$_.percent -eq 100}).Count -ne 1){
-      throw 'Direct release requires ready gateway LATEST100 traffic; pinned traffic must be explicitly reconciled before any backend update.'
+      throw "Direct release requires ready LATEST100 traffic on $Service before dependent updates."
     }
   }
 }
@@ -119,7 +121,8 @@ $runtimeProfiles=@{}
 foreach($preflightService in $preflightServices){
   if($preflightService -notin $releaseOrder){throw 'Direct release contains an unknown service.'}
   $profile=Get-DirectReleaseService -Service $preflightService
-  Assert-DirectReleaseProfile -Service $preflightService -Data $profile
+  $approvalOwner = $preflightService -eq 'operations-service' -and $byService.ContainsKey('platform-service')
+  Assert-DirectReleaseProfile -Service $preflightService -Data $profile -RequireLatestTraffic:$approvalOwner
   $runtimeProfiles[$preflightService]=$profile
 }
 

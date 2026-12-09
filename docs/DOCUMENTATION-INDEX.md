@@ -24,6 +24,8 @@ repository now ignores `outputs/`.
 
 ## Authoritative current documents
 
+- [Codebase feature index](codebase/INDEX.md) links feature names to their source entry points, execution traces, tests, and verification gaps.
+
 - `current-state/project-architecture.md` — current source topology, build boundaries, schema ownership,
   gateway modules, auth, events and maintenance boundaries; reconciled on 2026-10-11.
 - `current-state/api-contracts.md` — current generated inventory and critical browser contract coverage.

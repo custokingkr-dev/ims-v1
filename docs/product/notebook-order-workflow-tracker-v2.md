@@ -174,7 +174,7 @@ reassignment, reopening, contact entry and time-slot edits will therefore prompt
   and in reporting migration `V30__catalog_form_pricing.sql`.
 - The Order Approvals panel is a shared screen
   ([SaOrderApprovalsPanel.tsx](../../frontend/src/pages/workspace/panels/SaOrderApprovalsPanel.tsx));
-  platform-service writes approval decisions back into school-core through `ApprovalCommandClient`.
+  this version described writes through Platform's former `ApprovalCommandClient`. The current [approval flow](../codebase/platform.md#dashboards-command-center-and-approvals) routes the owner command through the gateway.
 - The operations-service workflow seed includes `SUPPLY_ORDER_DEFAULT` ("Supply Order Approval",
   2 steps) — the existing approval definition.
 
