@@ -6,7 +6,25 @@ The baseline below was observed on 2026-12-09 before the dev release, using read
 
 On 2026-12-09 the dev reconciliation applied the targets and pipelines at `0bdf98718b0485c16c92c00d674b273f3dc48185`. The School Core target readback returned `catalog_product_form_enabled=true` with update time 13:42:29 UTC. The workflow operated on dev and completed successfully. Application rollout has a separate workflow and evidence artifact. [Configuration PR](https://github.com/custokingkr-dev/ims-v1/pull/406) · [Dev reconciliation](https://github.com/custokingkr-dev/ims-v1/actions/runs/48315199210)
 
-## Serving revisions
+## Application release in dev
+
+On 2026-12-09, development received the application changes at `77cf89ea23c4d9802251d11327e61f2d208c6b7f`. A Cloud Run readback in `custoking-dev/asia-south2` returned one revision with 100% of traffic for each service below. [Application PR](https://github.com/custokingkr-dev/ims-v1/pull/407) · [Dev release](https://github.com/custokingkr-dev/ims-v1/actions/runs/48317674694)
+
+| Service | Dev revision receiving 100% |
+| --- | --- |
+| Gateway | `custoking-api-gateway-dev-mxg7hw51` |
+| Identity | `custoking-identity-service-dev-mxg7knxy` |
+| Frontend | `custoking-frontend-dev-mxg7n41x` |
+| School Core | `custoking-school-core-service-dev-mxg7pv9o` |
+| Operations | `custoking-operations-service-dev-mxg7sw0n` |
+| Billing | `custoking-billing-service-dev-mxg7ugcy` |
+| Platform | `custoking-platform-service-dev-mxg7xfwf` |
+
+The release workflow passed the seven service test jobs, exact-digest scans, migration and rollout gates, revision checks and signing. The archived `services-smoke.json` matched the seven runtime image references in `images.json` and the revisions above. The frontend returned HTTP 200, and `gateway-smoke.json` recorded `UP` at 14:26:46 UTC. A separate post-release request also returned `UP`. At 14:28:30 UTC, `dev-approvals.json` recorded the approval tags for the seven immutable images. [Release evidence artifact](https://github.com/custokingkr-dev/ims-v1/actions/runs/48317674694/artifacts/16296966172) · [Release job and individual gates](https://github.com/custokingkr-dev/ims-v1/actions/runs/48317674694/job/148357792674)
+
+The School Core revision had `CATALOG_PRODUCT_FORM_ENABLED=true`. Platform had `BROADCAST_DISPATCH_MODE=DRY_RUN`, `BROADCAST_LIVE_ENABLED=false` and `MSG91_DRY_RUN=true`. The local [browser](frontend.md#reproduce-a-browser-write-and-postgresql-readback) and [settlement](platform.md#dashboards-command-center-and-approvals) checks used synthetic data. A particular school's order needs a matching order record, tracker callback and, where applicable, a payment or provider receipt.
+
+## Pre-release serving revisions
 
 Form a revision name as `custoking-<service>-<environment>-<suffix>`. For example, production school core was `custoking-school-core-service-prod-muiz4roa`.
 

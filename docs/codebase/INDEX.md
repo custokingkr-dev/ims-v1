@@ -4,6 +4,8 @@ Survey baseline: `f687339fa47eef39afc73b46529fdd93b74e6fa6` on `dev`, 2026-12-09
 
 Find the feature below, open its **trace**, then follow the handler, caller or test into current source. **Active** means the checked-out code registers the entry point. **Conditional** means a role, module, setting, data state or external service gates the outcome. **Unverified** identifies a missing caller, unresolved path or outcome requiring runtime evidence. Only the [verification section](#verification) identifies checks actually run.
 
+**Latest reviewed application source:** `77cf89ea23c4d9802251d11327e61f2d208c6b7f` on `dev`. The [dev release evidence](deployment-evidence.md#application-release-in-dev) records the seven serving revisions. Use this commit as the comparison point for subsequent source changes.
+
 ## Where to start
 
 | Question | Guide | Primary source |
@@ -190,7 +192,7 @@ src/pages/workspace/panels/PlanningPanel.test.tsx
 
 ## Refresh after a change
 
-1. From the repository root compare the reviewed source commit with the current tree. `git diff --name-status f687339fa47eef39afc73b46529fdd93b74e6fa6` includes committed, staged and unstaged tracked changes. `git status --short --untracked-files=all` also finds new files. Use `git diff --cached` to distinguish staged changes when relevant. For a later survey, substitute its recorded base.
+1. From the repository root compare the latest reviewed source commit with the current tree. `git diff --name-status 77cf89ea23c4d9802251d11327e61f2d208c6b7f` includes committed, staged and unstaged tracked changes. `git status --short --untracked-files=all` also finds new files. Use `git diff --cached` to distinguish staged changes when relevant. For a later survey, substitute its recorded base.
 2. Open the affected row and its source symbol. Use `rg -n -F 'SymbolName' services/<service>/src frontend/src contracts` for callers and tests, and `rg -n -C 6 -F 'SymbolName' path/to/file` for a small code window. Diff only the owning paths first, then follow their actual dependencies. Source line links are conveniences at the baseline. Resolve by symbol after edits.
 3. For a route, check its controller, gateway ordering, public/internal contract and browser adapter/call site. For data changes, follow the schema migration, permissions and read model. For async changes, follow the event name or job from producer through publication, delivery, idempotency/retry and consumer. For flag changes, check defaults, manifest/overlay wiring, capability response and affected UI. For deploy or CLI changes, check the invoking workflow and its evidence gate.
 4. Update the affected note when each subsystem is reviewed. Record the source revision, relevant working-tree delta, exact checks run and remaining verification. Update the feature row or register if an entry was added, renamed or retired. Run the two generator checks for HTTP/client changes and verify local links before recording the next baseline.
