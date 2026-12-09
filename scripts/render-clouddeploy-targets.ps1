@@ -66,6 +66,8 @@ function Read-SchoolCoreParameter([string]$Name) {
   if ($value -match '^"([^"]*)"$' -or $value -match "^'([^']*)'$") { return $Matches[1] }
   return $value
 }
+$productFormEnabled = Read-SchoolCoreParameter 'catalog_product_form_enabled'
+if ($productFormEnabled -cnotin @('true','false')) { throw 'catalog_product_form_enabled must be true or false on the school-core target.' }
 $journalEnabled = Read-SchoolCoreParameter 'student_erasure_journal_enabled'
 if ($journalEnabled -cnotin @('true','false')) { throw 'Erasure journal enablement must be explicit.' }
 if ($journalEnabled -ceq 'true') {
