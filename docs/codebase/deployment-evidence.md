@@ -2,6 +2,10 @@
 
 The baseline below was observed on 2026-12-09 before the dev release, using read-only Cloud Run, Cloud SQL, Storage, Pub/Sub, Scheduler, Logging and Monitoring queries in `custoking-dev` and `custoking-prod`. Each listed Cloud Run service sent 100% of traffic to one revision in `asia-south2`. The [index](INDEX.md#verification) records local checks. The [runtime map](system.md#feature-switches-and-access-gates) describes application defaults, manifests and tenant-specific gates.
 
+## Dev configuration reconciliation
+
+On 2026-12-09 the dev reconciliation applied the targets and pipelines at `0bdf98718b0485c16c92c00d674b273f3dc48185`. The School Core target readback returned `catalog_product_form_enabled=true` with update time 13:42:29 UTC. The workflow operated on dev and completed successfully. Application rollout has a separate workflow and evidence artifact. [Configuration PR](https://github.com/custokingkr-dev/ims-v1/pull/406) · [Dev reconciliation](https://github.com/custokingkr-dev/ims-v1/actions/runs/48315199210)
+
 ## Serving revisions
 
 Form a revision name as `custoking-<service>-<environment>-<suffix>`. For example, production school core was `custoking-school-core-service-prod-muiz4roa`.

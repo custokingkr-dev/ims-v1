@@ -151,7 +151,7 @@ The documentation check found a linked handler or mapping annotation for every o
 
 ## Verification
 
-The follow-up checks on 2026-12-09 passed 124 gateway tests, 56 focused Platform tests and 53 focused Operations tests. Both contract generators were current. All 504 controller mappings had a corresponding handler annotation link in the guide. The working-tree fixes and their checks are in [gateway](gateway.md#verification), [reporting approvals and dues](platform.md#dashboards-command-center-and-approvals), the [browser harness](frontend.md#reproduce-a-browser-write-and-postgresql-readback) and the [storage adapter checks](deployment-evidence.md#local-integration-checks). The [deployment readback](deployment-evidence.md) identifies the separately observed cloud revisions.
+The first follow-up on 2026-12-09 passed 124 gateway tests, 56 focused Platform tests and 53 focused Operations tests. After the quotation-unit and request-ownership fixes, the full Operations module passed 575 tests and the five selected Platform suites passed 40, all with zero skips. The local settlement journey produced a 630,000-paise bill for a ₹6,300 quote and zero dues after payment. Both contract generators were current. All 504 controller mappings had a corresponding handler annotation link. [Gateway checks](gateway.md#verification) · [Reporting, approvals and dues](platform.md#dashboards-command-center-and-approvals) · [Browser harness](frontend.md#reproduce-a-browser-write-and-postgresql-readback) · [Storage adapters](deployment-evidence.md#local-integration-checks) · [Cloud revision evidence](deployment-evidence.md)
 
 The tables below preserve the **initial survey results** at `f687339f`, before the follow-up fixes.
 
