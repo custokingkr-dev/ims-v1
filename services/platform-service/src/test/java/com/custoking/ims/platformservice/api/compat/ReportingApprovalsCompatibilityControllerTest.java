@@ -2,9 +2,11 @@ package com.custoking.ims.platformservice.api.compat;
 
 import com.custoking.ims.platformservice.persistence.ReportingApprovalRepository;
 import com.custoking.ims.platformservice.security.TenantContext;
+import com.custoking.ims.platformservice.security.TenantContextFilter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -16,6 +18,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class ReportingApprovalsCompatibilityControllerTest {
 
@@ -78,11 +83,29 @@ class ReportingApprovalsCompatibilityControllerTest {
     void decideDelegatesTypedApprovalIdAndAction() {
         TenantContext.set(new TenantContext(1L, "super@custoking.com", "SUPERADMIN", null, null));
         Map<String, Object> request = Map.of("decisionNote", "Reviewed");
-        Map<String, Object> result = Map.of("id", "catalog:CK-1", "status", "APPROVED");
+        Map<String, Object> result = Map.of("command", "CATALOG_APPROVE");
         when(approvals.decide("catalog:CK-1", "approve", request)).thenReturn(result);
 
         assertThat(controller.decide("reporting-token", "catalog:CK-1", "approve", request)).isSameAs(result);
         verify(approvals).decide("catalog:CK-1", "approve", request);
+    }
+
+    @Test
+    void onlyTheGatewayDispatchProtocolReceivesAPendingOwnerCommand() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(controller).addFilters(new TenantContextFilter()).build();
+        String path = "/api/v1/approvals/catalog:CK-1/approve";
+        when(approvals.decide("catalog:CK-1", "approve", Map.of())).thenReturn(Map.of("command", "CATALOG_APPROVE"));
+
+        mvc.perform(post(path).header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Reporting-Service-Token", "reporting-token"))
+                .andExpect(status().is4xxClientError());
+        verify(approvals, never()).decide("catalog:CK-1", "approve", Map.of());
+        mvc.perform(post(path).header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Approval-Dispatch", "v1")
+                        .header("X-Reporting-Service-Token", "reporting-token"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.command").value("CATALOG_APPROVE"))
+                .andExpect(jsonPath("$.status").doesNotExist());
     }
 
     @Test

@@ -1,13 +1,11 @@
 package com.custoking.ims.operationsservice.api.dto;
 
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
- * Optional action body for POST reject.
- * Preserves the alias pairs used by the repo:
- *   rejectedBy / actorName  →  stored as rejected_by  (repo: str(rejectedBy, str(actorName, "")))
- *   reason / rejectedReason →  stored as rejected_reason  (repo: firstPresent("reason", "rejectedReason"))
- * All fields are optional; body itself is optional (@RequestBody required=false).
+ * The controller accepts the legacy actor fields and attributes the rejection to the
+ * authenticated caller. Unified decisions send the reporting stage as a write precondition.
  */
 public record RejectRequest(
         String rejectedBy,
@@ -15,5 +13,7 @@ public record RejectRequest(
         @Size(max = 2000, message = "reason must be 2000 characters or fewer")
         String reason,
         @Size(max = 2000, message = "rejectedReason must be 2000 characters or fewer")
-        String rejectedReason
+        String rejectedReason,
+        @Pattern(regexp = "AWAITING_BURSAR|AWAITING_PRINCIPAL|APPROVED")
+        String expectedStatus
 ) {}

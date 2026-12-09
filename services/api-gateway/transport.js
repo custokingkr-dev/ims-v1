@@ -2,6 +2,7 @@
 
 const { once } = require('node:events');
 const { context: otelContext } = require('@opentelemetry/api');
+const { approvalRequest, commitApproval } = require('./approval-dispatch');
 const { applyDeprecationHeaders } = require('./api-contract');
 const NOTEBOOK_WORKBOOK_MAX_BODY_BYTES = 11 * 1024 * 1024;
 
@@ -33,7 +34,10 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
 
   async function proxy(req, res, matched, parsed, requestId, principal, compatibility = null) {
     const upstream = upstreams[matched.service];
-    const target = buildUpstreamTarget(upstream, matched.rewrite(parsed.pathname), parsed.search);
+    const pathname = matched.rewrite(parsed.pathname);
+    const approval = approvalRequest(req.method, matched.service, pathname);
+    if (approval?.invalid) return sendJson(res, 400, { message: 'Invalid approval identifier or action' });
+    const target = buildUpstreamTarget(upstream, pathname, parsed.search);
     const report = parsed.pathname === '/api/v1/notifications/provider-reports/msg91/email';
     const designDraftUpload = req.method === 'POST'
       && /^\/api\/v1\/(?:supply|catalog)\/orders\/[^/]+\/assets$/.test(parsed.pathname)
@@ -46,6 +50,7 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
     }
     await proxyToUrl(req, res, target, requestId, matched.service, principal, {
       compatibility,
+      approval,
       ...(report ? { maxBodyBytes: 32768 } : {}),
       ...(designDraftUpload ? { maxBodyBytes: 27 * 1024 * 1024 } : {}),
       ...(notebookWorkbookUpload ? { maxBodyBytes: NOTEBOOK_WORKBOOK_MAX_BODY_BYTES } : {}),
@@ -55,26 +60,12 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
   async function proxyToUrl(req, res, target, requestId, service, principal, opts = {}) {
     const lifecycle = proxyLifecycle(req, res, opts.timeoutMs ?? proxyDeadline(req.url));
     try {
-    const headers = outboundHeaders(req, requestId);
-    if (service) {
-      headers[tokenHeaders[service]] = serviceTokens[service];
+    const original = opts.approval;
+    if (original && String(principal?.role || '').toUpperCase() !== 'SUPERADMIN') {
+      return sendJson(res, 403, { message: 'Superadmin required' });
     }
-    if (principal) {
-      headers['x-authenticated-user-id'] = stringOrEmpty(principal.userId);
-      headers['x-authenticated-session-id'] = stringOrEmpty(principal.sessionId);
-      headers['x-authenticated-email'] = stringOrEmpty(principal.email);
-      headers['x-authenticated-role'] = stringOrEmpty(principal.role);
-      headers['x-authenticated-school-id'] = stringOrEmpty(principal.branchId);
-      headers['x-authenticated-zone-id'] = stringOrEmpty(principal.zoneId);
-      headers['x-authenticated-permissions'] =
-        Array.isArray(principal.permissions) ? principal.permissions.join(',') : '';
-      headers['x-authenticated-operator-schools'] =
-        Array.isArray(principal.operatorSchools) ? principal.operatorSchools.join(',') : '';
-      headers['x-authenticated-operator-scopes'] =
-        Array.isArray(principal.operatorScopes) ? principal.operatorScopes.join(',') : '';
-    }
-    await addCloudRunAuthorization(headers, target, Boolean(principal));
-
+    const headers = await serviceHeaders(outboundHeaders(req, requestId), target, service, principal);
+    if (original) headers['x-authenticated-approval-dispatch'] = 'v1';
     const init = {
       method: req.method,
       headers,
@@ -87,7 +78,17 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
       init.duplex = 'half';
     }
 
-    const response = await fetchFn(target, init);
+    let response = await fetchFn(target, init);
+    if (original && response.status === 202) {
+      response = await commitApproval(original, response, async (owner, path, body) => {
+        const ownerTarget = buildUpstreamTarget(upstreams[owner], path);
+        const ownerHeaders = { 'x-request-id': requestId, 'content-type': 'application/json' };
+        if (headers.traceparent) ownerHeaders.traceparent = headers.traceparent;
+        await serviceHeaders(ownerHeaders, ownerTarget, owner, principal);
+        return fetchFn(ownerTarget, { method: 'POST', headers: ownerHeaders, redirect: 'manual',
+          signal: init.signal, body: body ? JSON.stringify(body) : undefined });
+      });
+    }
     res.statusCode = response.status;
     response.headers.forEach((value, key) => {
       if (!isResponseHopHeader(key)) {
@@ -109,6 +110,28 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
       lifecycle.abort();
       lifecycle.dispose();
     }
+  }
+
+  async function serviceHeaders(headers, target, service, principal) {
+    if (service) {
+      headers[tokenHeaders[service]] = serviceTokens[service];
+    }
+    if (principal) {
+      headers['x-authenticated-user-id'] = stringOrEmpty(principal.userId);
+      headers['x-authenticated-session-id'] = stringOrEmpty(principal.sessionId);
+      headers['x-authenticated-email'] = stringOrEmpty(principal.email);
+      headers['x-authenticated-role'] = stringOrEmpty(principal.role);
+      headers['x-authenticated-school-id'] = stringOrEmpty(principal.branchId);
+      headers['x-authenticated-zone-id'] = stringOrEmpty(principal.zoneId);
+      headers['x-authenticated-permissions'] =
+        Array.isArray(principal.permissions) ? principal.permissions.join(',') : '';
+      headers['x-authenticated-operator-schools'] =
+        Array.isArray(principal.operatorSchools) ? principal.operatorSchools.join(',') : '';
+      headers['x-authenticated-operator-scopes'] =
+        Array.isArray(principal.operatorScopes) ? principal.operatorScopes.join(',') : '';
+    }
+    await addCloudRunAuthorization(headers, target, Boolean(principal));
+    return headers;
   }
 
   function proxyDeadline(pathname = '') {

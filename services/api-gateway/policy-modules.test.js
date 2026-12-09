@@ -94,3 +94,102 @@ test('workbook preview has a bounded upload allowance above the default gateway 
   assert.equal(received[0], 10 * 1024 * 1024 + 1024);
   await assert.rejects(call(11 * 1024 * 1024 + 1), transport.isPayloadTooLargeError);
 });
+
+test('unified approval uses the gateway principal and the selected owner audience for each stage', async () => {
+  const cases = [
+    ['catalog', 'approve', 'CATALOG_APPROVE', 'catalog', '/api/v1/supply/orders/CK-22/superadmin-approve', null],
+    ['catalog', 'reject', 'CATALOG_REJECT', 'catalog', '/api/v1/supply/orders/CK-22/superadmin-reject', { reason: 'Reviewed' }],
+    ['firefighting', 'approve', 'BURSAR_APPROVE', 'firefighting', '/api/v1/ff/requests/CK-22/approve-bursar', { note: 'Reviewed' }],
+    ['firefighting', 'approve', 'PRINCIPAL_APPROVE', 'firefighting', '/api/v1/ff/requests/CK-22/approve-principal', { note: 'Reviewed' }],
+    ['firefighting', 'approve', 'CUSTOKING_APPROVE', 'firefighting', '/api/v1/ff/requests/CK-22/approve-custoking', null],
+    ['firefighting', 'reject', 'FIREFIGHTING_REJECT', 'firefighting', '/api/v1/ff/requests/CK-22/reject', { reason: 'Reviewed', expectedStatus: 'AWAITING_PRINCIPAL' }],
+  ];
+  for (const [source, action, command, service, path, body] of cases) {
+    const result = await approvalRequest({ source, action, command });
+    assert.equal(result.calls.length, 2);
+    const [resolver, owner] = result.calls;
+    assert.equal(resolver.headers.get('x-authenticated-approval-dispatch'), 'v1');
+    assert.equal(owner.url.href, 'https://' + service + '.example' + path);
+    assert.equal(owner.headers.get('x-ims-principal-carrier-token'), 'Bearer fixture-' + service + '.example');
+    assert.equal(owner.headers.get('x-authenticated-role'), 'SUPERADMIN');
+    assert.equal(owner.headers.get('x-authenticated-user-id'), '7');
+    assert.equal(owner.headers.get('x-authenticated-email'), 'operator@example.test');
+    assert.equal(owner.headers.get('x-authenticated-school-id'), '19');
+    assert.equal(owner.headers.get('x-reporting-service-token'), null);
+    assert.equal(owner.headers.get('content-encoding'), null);
+    assert.equal(owner.headers.get('x-authenticated-approval-dispatch'), null);
+    assert.equal(owner.headers.get('x-' + service + '-service-token'), service);
+    assert.deepEqual(owner.body, body);
+    assert.deepEqual(result.body, { id: source + ':CK-22', sourceType: source.toUpperCase(), sourceId: 'CK-22',
+      status: action === 'approve' ? 'APPROVED' : 'REJECTED' });
+    assert.equal(result.status, 200);
+  }
+});
+
+test('unified approval fails closed on untrusted decisions and preserves owner errors', async () => {
+  for (const [options, expectedStatus, calls] of [
+    [{ role: 'ADMIN' }, 403, 0],
+    [{ command: 'CATALOG_REJECT' }, 502, 1],
+    [{ command: 'PRINCIPAL_APPROVE' }, 502, 1],
+    [{ ownerStatus: 404 }, 404, 2],
+    [{ ownerStatus: 403 }, 409, 2],
+    [{ ownerStatus: 500 }, 502, 2],
+    [{ sourceId: '..' }, 400, 0],
+    [{ sourceId: '%2F' }, 400, 0],
+    [{ sourceId: '%zz' }, 400, 0],
+  ]) {
+    const result = await approvalRequest(options);
+    assert.equal(result.status, expectedStatus);
+    assert.equal(result.calls.length, calls);
+  }
+});
+
+test('gateway passes through an older reporting service decision without a second write', async () => {
+  const result = await approvalRequest({ legacyCompletion: true });
+  assert.equal(result.status, 200);
+  assert.equal(result.calls.length, 1);
+  assert.deepEqual(result.body, { id: 'catalog:CK-22', sourceType: 'CATALOG', sourceId: 'CK-22', status: 'APPROVED' });
+});
+
+async function approvalRequest({ source = 'catalog', action = 'approve', command = 'CATALOG_APPROVE',
+  role = 'SUPERADMIN', ownerStatus = 200, sourceId = 'CK-22', legacyCompletion = false } = {}) {
+  const calls = [];
+  const upstreams = {}, tokenHeaders = {}, serviceTokens = {};
+  for (const peer of ['reporting', 'catalog', 'firefighting']) {
+    upstreams[peer] = new URL('https://' + peer + '.example');
+    tokenHeaders[peer] = 'x-' + peer + '-service-token';
+    serviceTokens[peer] = peer;
+  }
+  const transport = createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RUN_AUTH: 'always',
+    PROXY_TIMEOUT_MS: 2000, MAX_BODY_BYTES: 1024, activeSpanContext: () => null,
+    sendJson(response, status, body) { response.statusCode = status; response.end(JSON.stringify(body)); },
+    async fetchFn(target, init) {
+      const url = new URL(target);
+      if (url.hostname === 'metadata.google.internal') {
+        return new Response('fixture-' + new URL(url.searchParams.get('audience')).hostname);
+      }
+      const headers = new Headers(init.headers);
+      if (url.hostname === 'reporting.example') {
+        calls.push({ url, headers });
+        if (legacyCompletion) {
+          return Response.json({ id: 'catalog:CK-22', sourceType: 'CATALOG', sourceId: 'CK-22', status: 'APPROVED' });
+        }
+        return Response.json({ command, note: 'Reviewed', expectedStatus: 'AWAITING_PRINCIPAL' }, { status: 202 });
+      }
+      calls.push({ url, headers, body: init.body ? JSON.parse(init.body) : null });
+      return Response.json({}, { status: ownerStatus });
+    } });
+  const request = Readable.from([Buffer.from('{"decisionNote":"Reviewed"}')]);
+  request.method = 'POST';
+  request.url = '/api/v1/approvals/' + source + '%3A' + sourceId + '/' + action;
+  request.headers = { 'content-type': 'application/json', 'content-encoding': 'gzip', 'x-authenticated-role': 'STAFF',
+    'x-ims-principal-carrier-token': 'discard', 'x-authenticated-approval-dispatch': 'discard' };
+  request.socket = { remoteAddress: '127.0.0.1' };
+  const chunks = [];
+  const response = { writableFinished: true, setHeader() {}, write(chunk) { chunks.push(Buffer.from(chunk)); return true; },
+    end(chunk) { if (chunk) chunks.push(Buffer.from(chunk)); } };
+  await transport.proxy(request, response, { service: 'reporting', rewrite: path => path },
+    { pathname: request.url, search: '' }, 'approval-test',
+    { userId: 7, email: 'operator@example.test', role, branchId: 19 });
+  return { calls, status: response.statusCode, body: JSON.parse(Buffer.concat(chunks).toString()) };
+}

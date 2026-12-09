@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
@@ -16,11 +18,18 @@ import tools.jackson.databind.ObjectMapper;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 /**
  * Proves the firefighting approval chain's read-side fixes (SP-firefighting Task 1):
@@ -108,6 +117,69 @@ class FirefightingReadRepositoryIntegrationTest {
         return code;
     }
 
+    private long eventCount(String code) {
+        return jdbc.sql("SELECT count(*) FROM firefighting.outbox_events WHERE aggregate_id = :code")
+                .param("code", code).query(Long.class).single();
+    }
+
+    // Hold the first command's transaction open until PostgreSQL confirms the contender is waiting on it.
+    // With an unlocked status read, the contender has already passed validation when its UPDATE waits.
+    private void assertSingleCommit(String code, Runnable first, Runnable contender) {
+        long eventsBefore = eventCount(code);
+        var transactions = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        var contenderPid = new CompletableFuture<Integer>();
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            Future<?> attempt = transactions.execute(status -> {
+                first.run();
+                var result = worker.submit(() -> transactions.executeWithoutResult(transaction -> {
+                    contenderPid.complete(jdbc.sql("SELECT pg_backend_pid()").query(Integer.class).single());
+                    contender.run();
+                }));
+                int pid = contenderPid.orTimeout(10, TimeUnit.SECONDS).join();
+                await().pollInSameThread().atMost(Duration.ofSeconds(10)).until(() ->
+                        jdbc.sql("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))").param("pid", pid)
+                                .query(Boolean.class).single());
+                return result;
+            });
+            assertThatThrownBy(() -> attempt.get(10, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class).hasCauseInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(eventCount(code)).isEqualTo(eventsBefore + 1);
+    }
+
+    @Test
+    void concurrentApprovalsAndFulfillmentAdvanceEachStageOnce() {
+        String code = (String) repository.createRequest(newRequest(505, "Stage decisions")).get("code");
+        repository.submit(code);
+        assertSingleCommit(code, () -> repository.approveBursar(code, Map.of("note", "first bursar note")),
+                () -> repository.approveBursar(code, Map.of("note", "second bursar note")));
+        assertSingleCommit(code, () -> repository.approvePrincipal(code, Map.of("note", "first principal note")),
+                () -> repository.approvePrincipal(code, Map.of("note", "second principal note")));
+        assertSingleCommit(code, () -> repository.approveCustoking(code), () -> repository.approveCustoking(code));
+        assertSingleCommit(code, () -> repository.fulfill(code), () -> repository.fulfill(code));
+        assertThat(repository.detail(code)).containsEntry("status", "FULFILLED")
+                .containsEntry("bursarNote", "first bursar note").containsEntry("principalNote", "first principal note");
+    }
+
+    @Test
+    void concurrentSettlementsPreserveTheFirstActorAndNote() {
+        String code = driveToCustokingApproved(506, "Vendor settlement");
+        assertSingleCommit(code, () -> repository.markVendorPaid(code, Map.of("paidBy", 21L, "notes", "first payment")),
+                () -> repository.markVendorPaid(code, Map.of("paidBy", 22L, "notes", "second payment")));
+        assertThat(repository.detail(code)).containsEntry("vendorPaidBy", 21L).containsEntry("vendorPaymentNotes", "first payment");
+    }
+
+    @Test
+    void rejectUsesTheResolvedStageWhenPresentAndKeepsTheDirectRejectionPolicy() {
+        String code = driveToApproved(507, "Rejection and approval");
+        assertSingleCommit(code, () -> repository.approveCustoking(code),
+                () -> repository.reject(code, Map.of("expectedStatus", "APPROVED", "reason", "old stage")));
+        assertThat(repository.detail(code)).containsEntry("status", "CUSTOKING_APPROVED");
+        assertSingleCommit(code, () -> repository.reject(code, Map.of("reason", "current decision")),
+                () -> repository.reject(code, Map.of("reason", "duplicate decision")));
+        assertThat(repository.detail(code)).containsEntry("status", "REJECTED").containsEntry("rejectedReason", "current decision");
+    }
+
     @Test
     void pending_surfacesApprovedRequest() {
         long schoolId = 500L;
@@ -152,7 +224,7 @@ class FirefightingReadRepositoryIntegrationTest {
         String code = (String) created.get("code");
         repository.submit(code);
 
-        repository.reject(code, Map.of("reason", "Not needed"));
+        repository.reject(code, Map.of("reason", "Not needed", "expectedStatus", "AWAITING_BURSAR"));
 
         assertThat(repository.timeline(code)).anySatisfy(e -> assertThat(e.get("status")).isEqualTo("REJECTED"));
     }

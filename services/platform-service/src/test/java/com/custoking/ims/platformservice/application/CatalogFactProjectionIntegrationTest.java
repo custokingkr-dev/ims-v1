@@ -124,6 +124,20 @@ class CatalogFactProjectionIntegrationTest {
         }
     }
 
+    @Test
+    void aLegacyUnversionedSnapshotPreservesTheRecordedVendorPayment() {
+        String order = "CK-DUE";
+        OffsetDateTime paid = OffsetDateTime.parse("2026-01-02T12:00:00Z");
+        catalogFactRead.upsert(order, 10L, "STATIONERY", "APPROVED", 1180L, "APPROVED", paid,
+                paid.minusDays(1), null, "NOT_REQUIRED", null);
+        feedCatalogOrderEvent(UUID.randomUUID().toString(), order, 10L, "FULFILLED");
+        assertEquals(1, processor.processBatch());
+        assertEquals(Optional.of(paid), jdbcClient.sql("SELECT vendor_paid_at FROM reporting.fact_catalog_order WHERE id=:id")
+                .param("id", order).query(OffsetDateTime.class).optional());
+        assertEquals("FULFILLED", jdbcClient.sql("SELECT status FROM reporting.fact_catalog_order WHERE id=:id")
+                .param("id", order).query(String.class).single());
+    }
+
     private void feedNotebookOrderEvent(String eventId, String orderId, long version,
                                        String pricingStatus, long totalAmount) {
         Map<String, Object> payload = Map.of(

@@ -92,15 +92,21 @@ function Write-DeploymentEvidence {
   } | ConvertTo-Json -Depth 10 | Set-Content -Path $OutputPath
 }
 
+# When both approval components change, Operations must finish accepting the
+# stage precondition before Platform starts issuing decisions for it.
+$backendGroups = if ($byService.ContainsKey('operations-service') -and $byService.ContainsKey('platform-service')) {
+  @{ services = @('operations-service', 'billing-service') }
+  @{ services = @('platform-service') }
+} else {
+  @{ services = @('operations-service', 'billing-service', 'platform-service') }
+}
 $groups = @(
   @{ services = @('api-gateway') },
   @{ services = @('identity-service') },
   @{ services = @('frontend') },
-  @{ services = @('school-core-service') },
-  @{ services = @('operations-service', 'billing-service', 'platform-service') }
-)
-# Install the signed principal carrier, identity step-up and browser support
-# before stricter backends. School contracts precede independent schema owners.
+  @{ services = @('school-core-service') }
+) + @($backendGroups)
+# Install the gateway carrier, identity and browser support before their dependent services.
 foreach ($group in $groups) {
   $selected = @($group.services | Where-Object { $byService.ContainsKey($_) })
   for ($offset = 0; $offset -lt $selected.Count; $offset += $MaxParallelRollouts) {

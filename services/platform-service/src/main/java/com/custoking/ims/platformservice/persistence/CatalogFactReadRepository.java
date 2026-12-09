@@ -69,7 +69,7 @@ public class CatalogFactReadRepository {
                             status = EXCLUDED.status,
                             total_amount = EXCLUDED.total_amount,
                             superadmin_approval_status = EXCLUDED.superadmin_approval_status,
-                            vendor_paid_at = EXCLUDED.vendor_paid_at,
+                            vendor_paid_at = COALESCE(EXCLUDED.vendor_paid_at, fact_catalog_order.vendor_paid_at),
                             created_at = EXCLUDED.created_at,
                             required_by_date = EXCLUDED.required_by_date,
                             design_status = EXCLUDED.design_status,

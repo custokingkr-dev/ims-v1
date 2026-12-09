@@ -1,9 +1,9 @@
 package com.custoking.ims.platformservice.persistence;
 
-import com.custoking.ims.platformservice.infrastructure.ApprovalCommandClient;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -16,11 +16,9 @@ import java.util.Map;
 public class ReportingApprovalRepository {
 
     private final JdbcClient jdbc;
-    private final ApprovalCommandClient approvalCommandClient;
 
-    public ReportingApprovalRepository(JdbcClient jdbc, ApprovalCommandClient approvalCommandClient) {
+    public ReportingApprovalRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
-        this.approvalCommandClient = approvalCommandClient;
     }
 
     public List<Map<String, Object>> approvals(int limit) {
@@ -39,7 +37,6 @@ public class ReportingApprovalRepository {
         return items.stream().limit(boundedLimit).toList();
     }
 
-    @Transactional
     public Map<String, Object> decide(String id, String action, Map<String, Object> request) {
         String normalizedAction = normalize(action);
         if (!List.of("APPROVE", "REJECT").contains(normalizedAction)) {
@@ -55,8 +52,8 @@ public class ReportingApprovalRepository {
             throw new IllegalArgumentException("Approval source id is required");
         }
         return switch (source) {
-            case "CATALOG" -> decideCatalog(sourceId, normalizedAction, decisionNote(request));
-            case "FIREFIGHTING" -> decideFirefighting(sourceId, normalizedAction, request == null ? Map.of() : request);
+            case "CATALOG" -> catalogCommand(normalizedAction, decisionNote(request));
+            case "FIREFIGHTING" -> firefightingCommand(sourceId, normalizedAction, request);
             default -> throw new IllegalArgumentException("Unsupported approval source: " + source);
         };
     }
@@ -120,19 +117,12 @@ public class ReportingApprovalRepository {
                 .list();
     }
 
-    private Map<String, Object> decideCatalog(String orderId, String action, String note) {
-        if ("APPROVE".equals(action)) {
-            approvalCommandClient.approveCatalog(orderId);
-        } else {
-            approvalCommandClient.rejectCatalog(orderId, note == null || note.isBlank() ? "Returned by Superadmin" : note);
-        }
-        return row("id", "catalog:" + orderId, "sourceType", "CATALOG", "sourceId", orderId,
-                "status", "APPROVE".equals(action) ? "APPROVED" : "REJECTED");
+    private Map<String, Object> catalogCommand(String action, String note) {
+        if ("APPROVE".equals(action)) return Map.of("command", "CATALOG_APPROVE");
+        return Map.of("command", "CATALOG_REJECT", "note", note.isBlank() ? "Returned by Superadmin" : note);
     }
 
-    private Map<String, Object> decideFirefighting(String code, String action, Map<String, Object> request) {
-        // The current status is read from the locally-projected fact table (reporting owns this
-        // as a read model); the firefighting schema itself is never read or written from here.
+    private Map<String, Object> firefightingCommand(String code, String action, Map<String, Object> request) {
         String current = jdbc.sql("""
                 SELECT status
                 FROM reporting.fact_firefighting_request
@@ -141,24 +131,21 @@ public class ReportingApprovalRepository {
                 .param("code", code)
                 .query(String.class)
                 .optional()
-                .orElseThrow(() -> new IllegalArgumentException("Approval not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Approval not found"));
         String status = normalize(current);
         if (!List.of("AWAITING_BURSAR", "AWAITING_PRINCIPAL", "APPROVED").contains(status)) {
-            throw new IllegalArgumentException("Approval not found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Approval not found");
         }
         if ("REJECT".equals(action)) {
-            approvalCommandClient.rejectFirefighting(code, text(request, "actorName", "Superadmin"),
-                    text(request, "decisionNote", text(request, "reason", "")));
-            return row("id", "firefighting:" + code, "sourceType", "FIREFIGHTING", "sourceId", code, "status", "REJECTED");
+            return Map.of("command", "FIREFIGHTING_REJECT", "expectedStatus", status,
+                    "note", text(request, "decisionNote", text(request, "reason", "")));
         }
-
-        switch (status) {
-            case "AWAITING_BURSAR" -> approvalCommandClient.approveFirefightingBursar(code, decisionNote(request));
-            case "AWAITING_PRINCIPAL" -> approvalCommandClient.approveFirefightingPrincipal(code, decisionNote(request));
-            case "APPROVED" -> approvalCommandClient.approveFirefightingCustoking(code);
-            default -> throw new IllegalArgumentException("Approval not found");
-        }
-        return row("id", "firefighting:" + code, "sourceType", "FIREFIGHTING", "sourceId", code, "status", "APPROVED");
+        return switch (status) {
+            case "AWAITING_BURSAR" -> Map.of("command", "BURSAR_APPROVE", "note", decisionNote(request));
+            case "AWAITING_PRINCIPAL" -> Map.of("command", "PRINCIPAL_APPROVE", "note", decisionNote(request));
+            case "APPROVED" -> Map.of("command", "CUSTOKING_APPROVE");
+            default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Approval not found");
+        };
     }
 
     private String firefightingRequestType(String status) {

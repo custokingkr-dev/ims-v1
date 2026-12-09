@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -39,7 +40,9 @@ public class ReportingApprovalsCompatibilityController {
         return approvals.approvals(limit);
     }
 
-    @PostMapping("/api/v1/approvals/{id}/{action}")
+    // The gateway commits the selected command with the original verified principal at the owner.
+    @PostMapping(value = "/api/v1/approvals/{id}/{action}", headers = "X-Authenticated-Approval-Dispatch=v1")
+    @ResponseStatus(HttpStatus.ACCEPTED)
     public Map<String, Object> decide(
             @RequestHeader(value = "X-Reporting-Service-Token", required = false) String token,
             @PathVariable String id,
