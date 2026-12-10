@@ -109,6 +109,7 @@ test('unified approval uses the gateway principal and the selected owner audienc
     assert.equal(result.calls.length, 2);
     const [resolver, owner] = result.calls;
     assert.equal(resolver.headers.get('x-authenticated-approval-dispatch'), 'v1');
+    assert.equal(resolver.url.pathname.endsWith('/resolve-stage'), source === 'firefighting');
     assert.equal(owner.url.href, 'https://' + service + '.example' + path);
     assert.equal(owner.headers.get('x-ims-principal-carrier-token'), 'Bearer fixture-' + service + '.example');
     assert.equal(owner.headers.get('x-authenticated-role'), 'SUPERADMIN');
@@ -151,8 +152,15 @@ test('gateway passes through an older reporting service decision without a secon
   assert.deepEqual(result.body, { id: 'catalog:CK-22', sourceType: 'CATALOG', sourceId: 'CK-22', status: 'APPROVED' });
 });
 
+test('stage-bound procurement calls do not fall back to the old resolver', async () => {
+  const result = await approvalRequest({ source: 'firefighting', command: 'BURSAR_APPROVE', oldReporting: true });
+  assert.equal(result.status, 404);
+  assert.equal(result.calls.length, 1);
+  assert.ok(result.calls[0].url.pathname.endsWith('/resolve-stage'));
+});
+
 async function approvalRequest({ source = 'catalog', action = 'approve', command = 'CATALOG_APPROVE',
-  role = 'SUPERADMIN', ownerStatus = 200, sourceId = 'CK-22', legacyCompletion = false } = {}) {
+  role = 'SUPERADMIN', ownerStatus = 200, sourceId = 'CK-22', legacyCompletion = false, oldReporting = false } = {}) {
   const calls = [];
   const upstreams = {}, tokenHeaders = {}, serviceTokens = {};
   for (const peer of ['reporting', 'catalog', 'firefighting']) {
@@ -171,6 +179,9 @@ async function approvalRequest({ source = 'catalog', action = 'approve', command
       const headers = new Headers(init.headers);
       if (url.hostname === 'reporting.example') {
         calls.push({ url, headers });
+        if (oldReporting && url.pathname.endsWith('/resolve-stage')) {
+          return Response.json({ message: 'Not found' }, { status: 404 });
+        }
         if (legacyCompletion) {
           return Response.json({ id: 'catalog:CK-22', sourceType: 'CATALOG', sourceId: 'CK-22', status: 'APPROVED' });
         }

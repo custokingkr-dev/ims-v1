@@ -61,6 +61,7 @@ function Api([string]$Method,[string]$Path,$Body=$null) {
   if($Path -eq '/auth/login'){$state.loginAttempted=$true}
   $state.events+=,$event; Save-Journal
   $args=@{Method=$Method;Uri="$base$Path";WebSession=$session;Headers=$headers;TimeoutSec=([Math]::Min(30,(Remaining-Seconds)-$(if($logout){0}else{10})));MaximumRedirection=0;UseBasicParsing=$true}
+  if($logout){$args.Headers=$headers.Clone();$args.Headers.Origin='https://custoking-frontend-dev-hd4wfwk7mq-em.a.run.app'}
   if ($null -ne $Body) {$args.Body=ConvertTo-Json -InputObject $Body -Depth 8 -Compress;$args.ContentType='application/json'}
   try {$response=Invoke-WebRequest @args;$event.status=[int]$response.StatusCode;Save-Journal; if($response.Content){return($response.Content|ConvertFrom-Json)}}
   catch {$code=0;if($_.Exception.Response){$code=[int]$_.Exception.Response.StatusCode};$event.status=$code;Save-Journal;throw "Acceptance stopped at $Method $Path (HTTP $code). No response body or credential is reported."}

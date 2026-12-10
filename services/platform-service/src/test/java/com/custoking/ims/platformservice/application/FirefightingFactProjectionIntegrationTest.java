@@ -31,6 +31,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Proves the reporting.fact_firefighting_request projection (SP6 reporting-outbox
@@ -158,15 +159,75 @@ class FirefightingFactProjectionIntegrationTest {
                 SELECT status, vendor_paid_by, vendor_payment_notes
                 FROM reporting.fact_firefighting_request WHERE code = 'FF-DUE'
                 """).query().singleRow();
-        assertEquals("FULFILLED", row.get("status"));
+        assertEquals("CUSTOKING_APPROVED", row.get("status"));
         assertEquals(71L, row.get("vendor_paid_by"));
         assertEquals("Receipt 10", row.get("vendor_payment_notes"));
     }
 
     private void enqueueSnapshot(Map<String, Object> snapshot, OffsetDateTime occurredAt) {
-        inbox.record(new ReportingEventInboxRecord(UUID.randomUUID().toString(), null,
+        enqueueSnapshot(UUID.randomUUID().toString(), snapshot, occurredAt);
+    }
+
+    private void enqueueSnapshot(String eventId, Map<String, Object> snapshot, OffsetDateTime occurredAt) {
+        inbox.record(new ReportingEventInboxRecord(eventId, null,
                 "firefighting-request.upserted.v1", "v1", "FirefightingRequest", "FF-DUE", 10L, null,
                 Optional.of(occurredAt), OffsetDateTime.now(), "{}", new ObjectMapper().writeValueAsString(snapshot)));
+    }
+
+    @Test
+    void delayedApprovalSnapshotCannotRemoveAFulfilledVendorDue() {
+        var time = OffsetDateTime.parse("2026-01-01T10:00:00Z");
+        enqueueSnapshot("operations:44", Map.of("code", "FF-DUE", "schoolId", 10,
+                "status", "FULFILLED", "winnerAmount", 63), time);
+        assertEquals(1, processor.processBatch());
+        // Source transactions can start before waiting for the owner's row lock.
+        // Event sequence, rather than wall-clock order, identifies the newest snapshot.
+        enqueueSnapshot("operations:40", Map.of("code", "FF-DUE", "schoolId", 10,
+                "status", "AWAITING_PRINCIPAL"), time.plusSeconds(1));
+        assertEquals(1, processor.processBatch());
+        assertEquals("FULFILLED", jdbcClient.sql("SELECT status FROM reporting.fact_firefighting_request")
+                .query(String.class).single());
+        assertEquals("6300", new ProcurementReportingQueries(jdbcClient).vendorDues(10L)
+                .get("firefightingTotalPaise").toString());
+        enqueueSnapshot("operations:45", Map.of("code", "FF-DUE", "schoolId", 10,
+                "status", "FULFILLED", "winnerAmount", 63, "vendorPaidAt", time.toString()), time.minusSeconds(1));
+        assertEquals(1, processor.processBatch());
+        assertEquals(0L, new ProcurementReportingQueries(jdbcClient).vendorDues(10L).get("firefightingCount"));
+    }
+
+    @Test
+    void olderLegacySnapshotCannotReplaceASequencedSnapshot() {
+        var time = OffsetDateTime.parse("2026-01-01T10:00:00Z");
+        enqueueSnapshot("operations:44", Map.of("code", "FF-DUE", "schoolId", 10,
+                "status", "FULFILLED", "winnerAmount", 63), time);
+        assertEquals(1, processor.processBatch());
+        enqueueSnapshot(Map.of("code", "FF-DUE", "schoolId", 10,
+                "status", "DRAFT"), time.plusDays(1));
+        assertEquals(1, processor.processBatch());
+        assertEquals("FULFILLED", jdbcClient.sql("SELECT status FROM reporting.fact_firefighting_request")
+                .query(String.class).single());
+    }
+
+    @Test
+    void anOlderProjectorCannotOverwriteASequencedFactDuringRollout() {
+        var time = OffsetDateTime.parse("2026-01-01T10:00:00Z");
+        enqueueSnapshot("operations:44", Map.of("code", "FF-DUE", "schoolId", 10,
+                "status", "FULFILLED", "winnerAmount", 63), time);
+        assertEquals(1, processor.processBatch());
+        // The old repository does not know source_event_sequence. Its conflict update
+        // would otherwise regress the status while silently retaining sequence 44.
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbcClient.sql("""
+                INSERT INTO reporting.fact_firefighting_request(code, school_id, status, occurred_at)
+                VALUES ('FF-DUE', 10, 'AWAITING_PRINCIPAL', :time)
+                ON CONFLICT(code) DO UPDATE SET status=EXCLUDED.status,
+                    winner_amount=EXCLUDED.winner_amount, occurred_at=EXCLUDED.occurred_at, updated_at=now()
+                """).param("time", time.minusSeconds(1)).update());
+        assertEquals("FULFILLED", jdbcClient.sql("SELECT status FROM reporting.fact_firefighting_request")
+                .query(String.class).single());
+        enqueueSnapshot("operations:45", Map.of("code", "FF-DUE", "schoolId", 10,
+                "status", "FULFILLED", "winnerAmount", 63, "vendorPaidAt", time.toString()), time.plusSeconds(1));
+        assertEquals(1, processor.processBatch());
+        assertEquals(0L, new ProcurementReportingQueries(jdbcClient).vendorDues(10L).get("firefightingCount"));
     }
 
     private long countRows(String code) throws Exception {

@@ -27,18 +27,29 @@ public class FirefightingFactReadRepository {
                         OffsetDateTime createdAt, OffsetDateTime bursarApprovedAt, OffsetDateTime principalApprovedAt,
                         String rejectedReason, OffsetDateTime vendorPaidAt, Long vendorPaidBy,
                         String vendorPaymentNotes, OffsetDateTime occurredAt) {
+        upsert(code, title, category, urgency, status, estimatedBudget, schoolId, winnerVendor, winnerAmount,
+                createdAt, bursarApprovedAt, principalApprovedAt, rejectedReason, vendorPaidAt, vendorPaidBy,
+                vendorPaymentNotes, occurredAt, null);
+    }
+
+    @Transactional
+    public void upsert(String code, String title, String category, String urgency, String status,
+                        Long estimatedBudget, Long schoolId, String winnerVendor, Long winnerAmount,
+                        OffsetDateTime createdAt, OffsetDateTime bursarApprovedAt, OffsetDateTime principalApprovedAt,
+                        String rejectedReason, OffsetDateTime vendorPaidAt, Long vendorPaidBy,
+                        String vendorPaymentNotes, OffsetDateTime occurredAt, Long sourceEventSequence) {
         ProjectorRls.allow(jdbc);
         jdbc.sql("""
                         INSERT INTO reporting.fact_firefighting_request (
                             code, title, category, urgency, status, estimated_budget, school_id,
                             winner_vendor, winner_amount, created_at, bursar_approved_at,
                             principal_approved_at, rejected_reason, vendor_paid_at, vendor_paid_by,
-                            vendor_payment_notes, occurred_at, updated_at
+                            vendor_payment_notes, occurred_at, source_event_sequence, updated_at
                         ) VALUES (
                             :code, :title, :category, :urgency, :status, :estimatedBudget, :schoolId,
                             :winnerVendor, :winnerAmount, :createdAt, :bursarApprovedAt,
                             :principalApprovedAt, :rejectedReason, :vendorPaidAt, :vendorPaidBy,
-                            :vendorPaymentNotes, :occurredAt, now()
+                            :vendorPaymentNotes, :occurredAt, :sourceEventSequence, now()
                         )
                         ON CONFLICT (code) DO UPDATE SET
                             title = EXCLUDED.title,
@@ -60,7 +71,12 @@ public class FirefightingFactReadRepository {
                             vendor_payment_notes = CASE WHEN EXCLUDED.vendor_paid_at IS NULL THEN fact_firefighting_request.vendor_payment_notes
                                                         ELSE EXCLUDED.vendor_payment_notes END,
                             occurred_at = EXCLUDED.occurred_at,
+                            source_event_sequence = EXCLUDED.source_event_sequence,
                             updated_at = now()
+                        WHERE (fact_firefighting_request.source_event_sequence IS NULL
+                               AND (fact_firefighting_request.occurred_at IS NULL
+                                    OR EXCLUDED.occurred_at >= fact_firefighting_request.occurred_at))
+                           OR EXCLUDED.source_event_sequence > fact_firefighting_request.source_event_sequence
                         """)
                 .param("code", code)
                 .param("title", title)
@@ -79,6 +95,7 @@ public class FirefightingFactReadRepository {
                 .param("vendorPaidBy", vendorPaidBy)
                 .param("vendorPaymentNotes", vendorPaymentNotes)
                 .param("occurredAt", occurredAt)
+                .param("sourceEventSequence", sourceEventSequence)
                 .update();
     }
 }

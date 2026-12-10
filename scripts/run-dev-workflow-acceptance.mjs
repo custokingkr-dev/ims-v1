@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 // Deliberately fixed destination: neither a URL nor a school can be supplied by the caller.
 export const PROJECT = 'custoking-dev';
 export const BASE = 'https://custoking-api-gateway-dev-hd4wfwk7mq-em.a.run.app/api/v1';
+const DEV_FRONTEND_ORIGIN = 'https://custoking-frontend-dev-hd4wfwk7mq-em.a.run.app';
 const SCHOOL = 1;
 const MAX_REQUESTS = 160;
 const BUSINESS_REQUESTS = 145;
@@ -113,6 +114,7 @@ export class Api {
     check(this.journal.requestCount < (this.journal.cleanupMode ? MAX_REQUESTS : BUSINESS_REQUESTS), 'REQUEST_BUDGET_EXCEEDED');
     this.journal.requestCount++;
     const headers = {};
+    if (path === '/auth/logout') headers.Origin = DEV_FRONTEND_ORIGIN;
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     if (this.cookies) headers.Cookie = this.cookies;
     if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
@@ -166,6 +168,23 @@ function bootstrapCredentials() {
   seed = null;
   check(emails.length === 1, 'AMBIGUOUS_BOOTSTRAP_EMAIL');
   return { email: emails[0], password: secret('superadmin-password-dev') };
+}
+
+// Small hosted checks share the same fixed gateway, fixture guard and logout as the full drill.
+export async function withDevDemoSchool(verify) {
+  const journal = { deadline: Date.now() + BUSINESS_DEADLINE_MS, requestCount: 0,
+    data: { checks: [] }, fetchImpl: fetch, save() {} };
+  const api = new Api(journal, 'SUPERADMIN');
+  try {
+    const { email, password } = bootstrapCredentials();
+    await api.login(email, password, 'SUPERADMIN');
+    const school = await api.get('/schools/1');
+    check(school.id === SCHOOL && school.active === true && school.name === 'Local Demo School', 'SYNTHETIC_SCHOOL_GUARD_FAILED');
+    return await verify(api);
+  } finally {
+    journal.cleanupMode = true;
+    await api.logout();
+  }
 }
 const ok = r => check(r.status >= 200 && r.status < 300, `WRITE_HTTP_${r.status}`);
 const verifyConflict = r => { check(r.status === 409, `EXPECTED_409_GOT_${r.status}`); return { rejected: true, httpStatus: 409 }; };

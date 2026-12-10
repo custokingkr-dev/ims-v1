@@ -132,30 +132,59 @@ class ReportingApprovalRepositoryTest {
         seedFirefighting("FF-1", "AWAITING_BURSAR");
         seedFirefighting("FF-2", "AWAITING_PRINCIPAL");
         seedFirefighting("FF-3", "APPROVED");
-        assertThat(approvals.decide("firefighting:FF-1", "approve", Map.of("decisionNote", "Reviewed")))
+        assertThat(approvals.approvals(10)).filteredOn(row -> "FF-1".equals(row.get("sourceId")))
+                .singleElement().satisfies(row -> assertThat(row).containsEntry("expectedStatus", "AWAITING_BURSAR"));
+        assertThat(approvals.decide("firefighting:FF-1", "approve", Map.of("expectedStatus", "AWAITING_BURSAR", "decisionNote", "Reviewed")))
                 .isEqualTo(Map.of("command", "BURSAR_APPROVE", "note", "Reviewed"));
-        assertThat(approvals.decide("firefighting:FF-2", "approve", null))
+        assertThat(approvals.decide("firefighting:FF-2", "approve", Map.of("expectedStatus", "AWAITING_PRINCIPAL")))
                 .isEqualTo(Map.of("command", "PRINCIPAL_APPROVE", "note", ""));
-        assertThat(approvals.decide("firefighting:FF-3", "approve", null))
+        assertThat(approvals.decide("firefighting:FF-3", "approve", Map.of("expectedStatus", "APPROVED")))
                 .isEqualTo(Map.of("command", "CUSTOKING_APPROVE"));
-        assertThat(approvals.decide("firefighting:FF-2", "reject", Map.of("reason", "Not needed", "actorName", "Ignored")))
+        assertThat(approvals.decide("firefighting:FF-2", "reject", Map.of("expectedStatus", "AWAITING_PRINCIPAL", "reason", "Not needed", "actorName", "Ignored")))
                 .isEqualTo(Map.of("command", "FIREFIGHTING_REJECT", "expectedStatus", "AWAITING_PRINCIPAL", "note", "Not needed"));
     }
 
     @Test
+    void repeatingTheReviewedDecisionAfterProjectionOrRestartCannotSelectAnotherStage() throws Exception {
+        seedFirefighting("FF-1", "AWAITING_BURSAR");
+        var reviewed = Map.<String, Object>of("expectedStatus", "AWAITING_BURSAR");
+        assertThat(approvals.decide("firefighting:FF-1", "approve", reviewed)).containsEntry("command", "BURSAR_APPROVE");
+        jdbcClient.sql("UPDATE reporting.fact_firefighting_request SET status = 'AWAITING_PRINCIPAL' WHERE code = 'FF-1'").update();
+        var restarted = new ReportingApprovalRepository(jdbcClient);
+        for (String action : java.util.List.of("approve", "reject")) {
+            assertThatThrownBy(() -> restarted.decide("firefighting:FF-1", action, reviewed))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, error ->
+                            assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        }
+    }
+
+    @Test
+    void unboundAndInvalidProcurementDecisionsCannotSelectACommand() throws Exception {
+        seedFirefighting("FF-1", "AWAITING_BURSAR");
+        for (String action : java.util.List.of("approve", "reject")) {
+            assertThatThrownBy(() -> approvals.decide("firefighting:FF-1", action, Map.of()))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, error ->
+                            assertThat(error.getStatusCode()).isEqualTo(HttpStatus.PRECONDITION_REQUIRED));
+            assertThatThrownBy(() -> approvals.decide("firefighting:FF-1", action, Map.of("expectedStatus", "PENDING")))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, error ->
+                            assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        }
+    }
+
+    @Test
     void decideFirefightingUnknownCodeThrowsNotFound() {
-        assertThatThrownBy(() -> approvals.decide("firefighting:MISSING", "approve", Map.of()))
+        assertThatThrownBy(() -> approvals.decide("firefighting:MISSING", "approve", Map.of("expectedStatus", "AWAITING_BURSAR")))
                 .isInstanceOfSatisfying(ResponseStatusException.class, error ->
                         assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
 
     }
 
     @Test
-    void decideFirefightingTerminalStatusThrowsNotFound() throws Exception {
+    void decideFirefightingTerminalStatusConflictsWithTheReviewedStage() throws Exception {
         seedFirefighting("FF-5", "CUSTOKING_APPROVED");
 
-        assertThatThrownBy(() -> approvals.decide("firefighting:FF-5", "approve", Map.of()))
+        assertThatThrownBy(() -> approvals.decide("firefighting:FF-5", "approve", Map.of("expectedStatus", "APPROVED")))
                 .isInstanceOfSatisfying(ResponseStatusException.class, error ->
-                        assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+                        assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
     }
 }

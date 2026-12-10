@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public class ReportingEventInboxRepository {
@@ -35,13 +36,14 @@ public class ReportingEventInboxRepository {
      * after five minutes so an instance termination cannot strand work forever.
      */
     @Transactional
-    public List<ReportingEventInboxProjectionRow> findReceivedForProjection(int batchSize) {
+    public List<ReportingEventInboxProjectionRow> findReceivedForProjection(int batchSize, Set<String> classifiedTypes) {
         return jdbc.sql("""
                         WITH candidates AS (
                             SELECT event_id
                             FROM reporting.reporting_event_inbox
                             WHERE status = 'RECEIVED'
                                OR (status = 'FAILED' AND next_attempt_at <= now())
+                               OR (status = 'FAILED' AND next_attempt_at IS NULL AND event_type IN (:classifiedTypes))
                                OR (status = 'PROCESSING' AND claimed_at < now() - interval '5 minutes')
                             ORDER BY received_at ASC
                             LIMIT :batchSize
@@ -56,6 +58,7 @@ public class ReportingEventInboxRepository {
                                   inbox.payload, inbox.trace_parent, inbox.trace_state
                         """)
                 .param("batchSize", Math.max(1, Math.min(batchSize, 500)))
+                .param("classifiedTypes", classifiedTypes)
                 .query((rs, rowNum) -> new ReportingEventInboxProjectionRow(
                         rs.getString("event_id"),
                         rs.getString("event_type"),
@@ -121,6 +124,17 @@ public class ReportingEventInboxRepository {
                 .param("eventId", eventId).query(String.class).single();
     }
 
+    /** A producer may introduce an event before its reporting revision serves. Only a consumer
+     * declaring this type may resume the row. Waiting does not exhaust the projector retry budget. */
+    @Transactional
+    public void awaitEventType(String eventId) {
+        jdbc.sql("""
+                UPDATE reporting.reporting_event_inbox
+                SET status = 'FAILED', last_error = 'UNCLASSIFIED_EVENT_TYPE', claimed_at = NULL, next_attempt_at = NULL
+                WHERE event_id = :eventId AND status = 'PROCESSING'
+                """).param("eventId", eventId).update();
+    }
+
     @Transactional
     public void markFailed(String eventId, String message) {
         jdbc.sql("""
@@ -136,7 +150,7 @@ public class ReportingEventInboxRepository {
                                 WHEN attempt_count = 2 THEN now() + interval '2 minutes'
                                 ELSE now() + interval '10 minutes'
                             END
-                        WHERE event_id = :eventId
+                        WHERE event_id = :eventId AND status = 'PROCESSING'
                         """)
                 .param("eventId", eventId)
                 .param("lastError", truncate(message, 1000))

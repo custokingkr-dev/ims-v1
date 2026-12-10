@@ -41,7 +41,7 @@ public class ReportingApprovalsCompatibilityController {
     }
 
     // The gateway commits the selected command with the original verified principal at the owner.
-    @PostMapping(value = "/api/v1/approvals/{id}/{action}", headers = "X-Authenticated-Approval-Dispatch=v1")
+    @PostMapping(value = {"/api/v1/approvals/{id}/{action}", "/api/v1/approvals/{id}/{action}/resolve-stage"}, headers = "X-Authenticated-Approval-Dispatch=v1")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Map<String, Object> decide(
             @RequestHeader(value = "X-Reporting-Service-Token", required = false) String token,

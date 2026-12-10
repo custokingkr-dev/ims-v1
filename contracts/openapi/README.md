@@ -118,3 +118,5 @@ validator or replace server-side validation/RLS. The full controller inventory s
 has broader payload work beyond these 83 operations.
 
 The photo-import client opts into bounded request options: signal, timeout and onDownloadProgress. Generation rejects other options; runtime calls select only these fields so caller config cannot override paths, authentication headers, query scope or Blob handling. The panel and school-folder retry share the authenticated Axios transport. See [the photo-import findings and fix plan](../../docs/current-state/photo-import-contracts-dev-2026-10-12.md).
+
+The unified procurement decision is a compatibility endpoint. Each procurement item in `GET /api/v1/approvals` supplies `expectedStatus`. Echo that stage in the JSON body of `POST /api/v1/approvals/{id}/{action}` when approving or rejecting it. A missing stage returns 428 and a stale stage returns 409. After an ambiguous response, read the owner and review the current stage before making a fresh decision. [Stages, response and rollout](../../docs/codebase/platform.md#dashboards-command-center-and-approvals)

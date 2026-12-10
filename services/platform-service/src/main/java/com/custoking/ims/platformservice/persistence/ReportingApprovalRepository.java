@@ -108,6 +108,7 @@ public class ReportingApprovalRepository {
                         "invoiceNo", rs.getString("code"),
                         "requestType", firefightingRequestType(rs.getString("status")),
                         "status", "PENDING",
+                        "expectedStatus", rs.getString("status"),
                         "reason", nullSafe(rs.getString("title")),
                         "schoolId", rs.getObject("school_id") == null ? null : rs.getLong("school_id"),
                         "schoolName", rs.getString("school_name"),
@@ -123,6 +124,13 @@ public class ReportingApprovalRepository {
     }
 
     private Map<String, Object> firefightingCommand(String code, String action, Map<String, Object> request) {
+        Object expected = request == null ? null : request.get("expectedStatus");
+        if (expected == null) {
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED, "Read the approval and send its expectedStatus");
+        }
+        if (!(expected instanceof String stage) || !List.of("AWAITING_BURSAR", "AWAITING_PRINCIPAL", "APPROVED").contains(stage)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid procurement approval expectedStatus");
+        }
         String current = jdbc.sql("""
                 SELECT status
                 FROM reporting.fact_firefighting_request
@@ -133,8 +141,8 @@ public class ReportingApprovalRepository {
                 .optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Approval not found"));
         String status = normalize(current);
-        if (!List.of("AWAITING_BURSAR", "AWAITING_PRINCIPAL", "APPROVED").contains(status)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Approval not found");
+        if (!stage.equals(status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Procurement stage changed. Read the approval again.");
         }
         if ("REJECT".equals(action)) {
             return Map.of("command", "FIREFIGHTING_REJECT", "expectedStatus", status,
