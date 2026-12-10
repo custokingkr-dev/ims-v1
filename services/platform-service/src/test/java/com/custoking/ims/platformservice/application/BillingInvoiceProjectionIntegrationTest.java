@@ -2,6 +2,7 @@ package com.custoking.ims.platformservice.application;
 
 import com.custoking.ims.platformservice.application.projection.BillingInvoiceProjector;
 import com.custoking.ims.platformservice.application.projection.ReferenceDimensionProjector;
+import com.custoking.ims.platformservice.observability.TraceContextBridge;
 import com.custoking.ims.platformservice.persistence.BillingInvoiceReadRepository;
 import com.custoking.ims.platformservice.persistence.DimensionProjectionRepository;
 import com.custoking.ims.platformservice.persistence.ReportingCommandRepository;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
@@ -28,11 +30,13 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -147,6 +151,70 @@ class BillingInvoiceProjectionIntegrationTest {
                 return rs.getLong(1);
             }
         }
+    }
+
+    @Test
+    void producerFirstRollout_keepsUnclassifiedEventUntilItsHandlerCanProjectIt() throws Exception {
+        var transactions = new DataSourceTransactionManager(dataSource);
+        var earlierConsumer = new ReportingEventInboxProcessor(inbox, commands, List.of(),
+                TraceContextBridge.noop(), 50, transactions);
+        var laterConsumer = new ReportingEventInboxProcessor(inbox, commands,
+                List.of(new BillingInvoiceProjector(billingInvoiceRead, new ObjectMapper())),
+                TraceContextBridge.noop(), 50, transactions);
+        String eventId = UUID.randomUUID().toString();
+        feedEvent(eventId, "future-invoice", 7L, "SENT", "25");
+
+        assertEquals(0, earlierConsumer.processBatch());
+        Map<String, Object> waiting = jdbcClient.sql("""
+                SELECT status, last_error, next_attempt_at, attempt_count
+                FROM reporting.reporting_event_inbox WHERE event_id = :id
+                """).param("id", eventId).query().singleRow();
+        assertEquals("FAILED", waiting.get("status"));
+        assertEquals("UNCLASSIFIED_EVENT_TYPE", waiting.get("last_error"));
+        assertNull(waiting.get("next_attempt_at"));
+        assertEquals(0, waiting.get("attempt_count"));
+        // A redelivery while waiting keeps the original event and payload.
+        feedEvent(eventId, "different-invoice", 7L, "PAID", "50");
+        assertEquals(0, earlierConsumer.processBatch());
+        assertEquals(0, countRows("future-invoice"));
+        assertEquals(0, jdbcClient.sql("SELECT count(*) FROM reporting.command_center_feed").query(Integer.class).single());
+
+        assertEquals(1, laterConsumer.processBatch());
+        // A failed attempt from a stale lease must not downgrade the completed row.
+        inbox.markFailed(eventId, "PROJECTION_ATTEMPT_FAILED");
+        assertEquals(0, earlierConsumer.processBatch());
+        assertEquals(0, laterConsumer.processBatch());
+        assertEquals(1, countRows("future-invoice"));
+        assertEquals(0, countRows("different-invoice"));
+        assertEquals("PROCESSED", jdbcClient.sql("SELECT status FROM reporting.reporting_event_inbox WHERE event_id=:id")
+                .param("id", eventId).query(String.class).single());
+        assertEquals(1, jdbcClient.sql("SELECT count(*) FROM reporting.command_center_feed WHERE source_id=:id")
+                .param("id", eventId).query(Integer.class).single());
+    }
+
+    @Test
+    void inboxOnlyEventsFinishWithoutFeedOrFactEvenWithAnUnclassifiedEventInTheBatch() throws Exception {
+        var eventTypes = List.of(
+                "student.guardian.upserted.v1", "student.guardian.unlinked.v1", "student.consent.recorded.v1",
+                "student.photo-imported.v1", "student.photo-recovered.v1",
+                "student.photo-import.cancelled.v1", "student.photo-import.completed.v1",
+                "catalog.annual-plan-confirmed.v1", "catalog-configuration.changed.v1", "catalog-order.quoted.v1",
+                "billing.payment-recorded.v1", "certification.async-drain.v1");
+        var now = OffsetDateTime.now();
+        inbox.record(new ReportingEventInboxRecord("new-version", null, "billing.payment-recorded.v2", "v2",
+                "BillingPayment", "12", null, null, Optional.of(now), now.minusMinutes(1), "{}", "{}"));
+        for (String eventType : eventTypes) {
+            inbox.record(new ReportingEventInboxRecord(eventType, null, eventType, "v1", "Fixture", "12", null,
+                    null, Optional.of(now), now, "{}", "{\"id\":\"12\"}"));
+        }
+        assertEquals(eventTypes.size(), processor.processBatch());
+        assertEquals(0, processor.processBatch());
+        assertEquals(eventTypes.size(), jdbcClient.sql("SELECT count(*) FROM reporting.reporting_event_inbox WHERE status='PROCESSED'")
+                .query(Integer.class).single());
+        assertEquals("UNCLASSIFIED_EVENT_TYPE", jdbcClient.sql("SELECT last_error FROM reporting.reporting_event_inbox WHERE event_id='new-version'")
+                .query(String.class).single());
+        assertEquals(0, jdbcClient.sql("SELECT count(*) FROM reporting.command_center_feed").query(Integer.class).single());
+        assertEquals(0, countRows("12"));
     }
 
     @Test

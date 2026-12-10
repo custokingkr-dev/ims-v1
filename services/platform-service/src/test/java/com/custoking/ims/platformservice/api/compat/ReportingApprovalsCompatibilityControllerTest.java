@@ -109,6 +109,26 @@ class ReportingApprovalsCompatibilityControllerTest {
     }
 
     @Test
+    void bothResolverPathsRequireAReviewedProcurementStage() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(controller).addFilters(new TenantContextFilter()).build();
+        when(approvals.decide("firefighting:FF-1", "approve", Map.of()))
+                .thenThrow(new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED));
+        var reviewed = Map.<String, Object>of("expectedStatus", "AWAITING_BURSAR");
+        when(approvals.decide("firefighting:FF-1", "approve", reviewed))
+                .thenReturn(Map.of("command", "BURSAR_APPROVE", "note", ""));
+        for (String suffix : List.of("", "/resolve-stage")) {
+            String path = "/api/v1/approvals/firefighting:FF-1/approve" + suffix;
+            mvc.perform(post(path).header("X-Authenticated-Role", "SUPERADMIN")
+                            .header("X-Authenticated-Approval-Dispatch", "v1").header("X-Reporting-Service-Token", "reporting-token"))
+                    .andExpect(status().is(428));
+            mvc.perform(post(path).header("X-Authenticated-Role", "SUPERADMIN")
+                            .header("X-Authenticated-Approval-Dispatch", "v1").header("X-Reporting-Service-Token", "reporting-token")
+                            .contentType("application/json").content("{\"expectedStatus\":\"AWAITING_BURSAR\"}"))
+                    .andExpect(status().isAccepted()).andExpect(jsonPath("$.command").value("BURSAR_APPROVE"));
+        }
+    }
+
+    @Test
     void decideMapsMissingApprovalToNotFound() {
         TenantContext.set(new TenantContext(1L, "super@custoking.com", "SUPERADMIN", null, null));
         when(approvals.decide("catalog:missing", "approve", Map.of()))

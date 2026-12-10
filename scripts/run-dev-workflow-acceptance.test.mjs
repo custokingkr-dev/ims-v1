@@ -223,3 +223,20 @@ test('synthetic PNG has valid chunk checksums and a decodable one-pixel scanline
   }
   assert.equal(pixels.length, 3);
 });
+
+test('logout supplies the dev browser origin required for cookie session revocation', async t => {
+  const { journal } = fixture(t);
+  journal.requestCount = 0;
+  journal.deadline = Date.now() + 10000;
+  journal.fetchImpl = async (url, request) => {
+    assert.equal(request.headers.Origin, 'https://custoking-frontend-dev-hd4wfwk7mq-em.a.run.app');
+    assert.equal(request.headers.Cookie, 'refresh=synthetic');
+    return new Response(null, { status: 204 });
+  };
+  const client = new Api(journal, 'TEST');
+  client.loggedIn = true;
+  client.cookies = 'refresh=synthetic';
+  assert.equal(await client.logout(), true);
+  assert.equal(client.loggedIn, false);
+  assert.equal(client.cookies, '');
+});

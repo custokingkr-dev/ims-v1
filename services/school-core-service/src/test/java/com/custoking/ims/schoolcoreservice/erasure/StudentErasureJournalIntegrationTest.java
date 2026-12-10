@@ -11,6 +11,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
@@ -18,8 +19,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -226,6 +229,56 @@ class StudentErasureJournalIntegrationTest {
         assertThat(count("tenant_school.photo_cleanup_outbox", fixture.student)).isEqualTo(1);
         assertThat(jdbc.sql("SELECT count(*) FROM tenant_school.outbox_events WHERE event_type='student.deleted.v1' AND aggregate_id=:id")
                 .param("id", Long.toString(fixture.student)).query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test void replayAfterRestoringASyntheticBackupErasesOnlyThePinnedStudent(@TempDir Path directory) throws Exception {
+        var store = new StudentErasureJournalTest.MemoryStore();
+        Fixture target = fixture(store);
+        Fixture retained = fixture(new StudentErasureJournalTest.MemoryStore());
+        Path backup = directory.resolve("before-erasure.dump");
+        String archive = "/tmp/before-erasure.dump";
+        assertThat(postgres.execInContainer("pg_dump", "-U", "owner", "-Fc", "-f", archive, "custoking_dev")
+                .getExitCode()).as("source backup").isZero();
+        postgres.copyFileFromContainer(archive, backup.toString());
+        transaction.executeWithoutResult(status -> target.students.deleteStudent(target.student, target.admission));
+        assertThat(studentCount(target.student)).isZero();
+        var intent = store.objects.entrySet().iterator().next();
+        var pinned = new StudentErasureJournal.IntentReference(intent.getKey(), intent.getValue().generation(),
+                StudentErasureJournal.sha256(intent.getValue().body()));
+
+        try (var clone = new PostgreSQLContainer<>("postgres:16").withDatabaseName("custoking_dev")
+                .withUsername("owner").withPassword("owner")) {
+            clone.start();
+            var dataSource = new DriverManagerDataSource(clone.getJdbcUrl(), "owner", "owner");
+            var restored = JdbcClient.create(dataSource);
+            // Cluster roles are outside a single-database pg_dump; recreate the roles referenced by its ACLs.
+            restored.sql("CREATE ROLE app_rt NOLOGIN NOINHERIT").update();
+            restored.sql("CREATE ROLE ims_school_core_rt NOLOGIN NOINHERIT").update();
+            clone.copyFileToContainer(MountableFile.forHostPath(backup), archive);
+            var restore = clone.execInContainer("pg_restore", "--exit-on-error", "-U", "owner", "-d", "custoking_dev", archive);
+            assertThat(restore.getExitCode()).as("restore: %s", restore.getStderr()).isZero();
+            var students = new StudentReadRepository(restored, target.photos,
+                    new OutboxWriter(restored, new ObjectMapper(), "tenant_school"));
+            students.setErasureJournal(new StudentErasureJournal(StudentErasureJournalTest.reconcilingConfiguration(store), store));
+            var replay = new TransactionTemplate(new JdbcTransactionManager(dataSource));
+            replay.setTimeout(45);
+            var studentIds = restored.sql("SELECT id FROM student.students WHERE id IN (:target,:retained) ORDER BY id")
+                    .param("target", target.student).param("retained", retained.student).query(Long.class);
+            var receipts = restored.sql("SELECT count(*) FROM student.erasure_journal_receipts WHERE student_id=:id")
+                    .param("id", target.student).query(Long.class);
+            assertThat(studentIds.list()).containsExactlyInAnyOrder(target.student, retained.student);
+            assertThat(receipts.single()).isZero();
+            Map<String, Object> first = replay.execute(status -> students.reconcileErasure(pinned));
+            Map<String, Object> repeated = replay.execute(status -> students.reconcileErasure(pinned));
+            assertThat(first).containsEntry("deleted", true);
+            assertThat(repeated).containsEntry("alreadyAbsent", true);
+            assertThat(studentIds.list()).containsExactly(retained.student);
+            assertThat(receipts.single()).isEqualTo(1);
+            assertThat(restored.sql("SELECT count(*) FROM tenant_school.photo_cleanup_outbox WHERE student_id=:id")
+                    .param("id", target.student).query(Long.class).single()).isEqualTo(1);
+            assertThat(restored.sql("SELECT count(*) FROM tenant_school.outbox_events WHERE event_type='student.deleted.v1' AND aggregate_id=:id")
+                    .param("id", Long.toString(target.student)).query(Long.class).single()).isEqualTo(1);
+        }
     }
 
     @Test void replayCannotBlindlyEraseAReusedStudentIdOrClaimAbsentIncarnationCoverage() {
