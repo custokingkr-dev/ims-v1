@@ -108,7 +108,7 @@ $centralizedScopedGuardContracts = @{
         RequiredPatterns = @(
             'private\s+void\s+authorize\s*\(\s*String\s+token\s*\)',
             '!StringUtils\.hasText\(studentToken\)\s*\|\|\s*!studentToken\.equals\(token\)',
-            'TenantScope\.requireOperationsOrSuperAdmin\(\);',
+            'TenantScope\.requireOperatorSuperAdmin\(\);',
             'TenantScope\.requirePermission\("student:export"\);'
         )
     }

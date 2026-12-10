@@ -70,7 +70,7 @@ public class CatalogOrderFormController {
     public Map<String, Object> quote(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
                                      @PathVariable String id, @RequestBody Map<String, Object> request) {
         requireToken(token, "catalog:quote");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         forms.quote(id, request);
         return detailResponse(id);
     }

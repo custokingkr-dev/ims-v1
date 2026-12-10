@@ -94,6 +94,44 @@ public class IdentityUserProvisioningRepository {
         );
     }
 
+    /** A new named platform account; existing accounts are never silently promoted. */
+    @Transactional
+    public Map<String, Object> provisionOperatorSuperAdmin(Map<String, Object> body) {
+        String name = requiredString(body, "fullName");
+        String email = requiredString(body, "email").toLowerCase(Locale.ROOT);
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            if (name.length() > 255 || email.length() > 254 || !factory.getValidator().validate(new PlatformEmail(email)).isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "valid fullName and email are required");
+            }
+        }
+        String password = validatedTemporaryPassword(body);
+        if (password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "temporaryPassword must be at most 72 bytes");
+        }
+        String reason = requiredString(body, "reason");
+        if (reason.length() > 1000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reason must be at most 1000 characters");
+        Long actor = optionalLong(body.get("assignedBy"));
+        if (actor == null || actor <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "assignedBy is required");
+        for (String field : List.of("branchId", "schoolId", "zoneId", "catalogCategory")) {
+            if (body.get(field) != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "platform account cannot have " + field);
+        }
+        // Serializes case-insensitive email creation with other platform provisioning requests.
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:email, 0))").param("email", email).query().singleRow();
+        if (Boolean.TRUE.equals(jdbc.sql("SELECT EXISTS (SELECT 1 FROM identity.app_users WHERE lower(email)=:email)")
+                .param("email", email).query(Boolean.class).single())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "email is already used by an active account");
+        }
+        Long id = createSchoolUser(name, email, password, "OPERATOR_SUPERADMIN", null, null);
+        assignScopedRole(id, "OPERATOR_SUPERADMIN", null, null, actor);
+        jdbc.sql("""
+                INSERT INTO identity.rbac_audit_log (event_type, actor_user_id, target_user_id, role_name, new_value, created_at)
+                VALUES ('PLATFORM_USER_PROVISIONED', :actor, :user, 'OPERATOR_SUPERADMIN', :reason, now())
+                """).param("actor", actor).param("user", id).param("reason", reason).update();
+        return Map.of("userId", id, "fullName", name, "email", email, "role", "OPERATOR_SUPERADMIN");
+    }
+
+    private record PlatformEmail(@jakarta.validation.constraints.Email @jakarta.validation.constraints.NotBlank String email) { }
+
     private void retireZoneAdmins(Long zoneId, Long assignedBy) {
         List<Long> userIds = jdbc.sql("""
                         SELECT id

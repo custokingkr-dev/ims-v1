@@ -4,6 +4,9 @@ import { useState } from 'react';
 import { ProductOrderDetail } from '../../../features/catalog/ProductOrderDetail';
 import { useCategoryLabel } from '../../../features/catalog/useCategoryLabel';
 import { orderHeadline, orderLabel } from '../../../features/orders/shared/orderLabel';
+import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { isPlatformRole } from '../../../types/auth';
 
 interface Props {
   orders: any[];
@@ -25,6 +28,10 @@ export function SaOrderApprovalsPanel({
   rejectModalOrderId, rejectReason,
   onRefresh, onApprove, onOpenRejectModal, onCloseRejectModal, onSetRejectReason, onReject,
 }: Props) {
+  const { user } = useAuth();
+  const { can } = usePermissions();
+  const canApprove = isPlatformRole(user?.role) && can('order:approve');
+  const canReject = isPlatformRole(user?.role) && (can('order:reject') || can('order:approve'));
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
   const categoryLabel = useCategoryLabel();
   if (selectedOrder) return <ProductOrderDetail orderId={selectedOrder} onBack={() => setSelectedOrder(null)} onChanged={onRefresh} />;
@@ -85,12 +92,12 @@ export function SaOrderApprovalsPanel({
                   <td className="ck-whole" style={{ color: 'var(--ink3)' }}>{formatIsoDay(row.placedAt || row.createdAt)}</td>
                   <td>
                     <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                      {Number(row.formVersion) === 2 ? <button className="ck-btn ck-btn-g" onClick={() => setSelectedOrder(row.id)}>Review order</button> : <button className="ck-btn ck-btn-g" disabled={savingId === row.id} onClick={() => onApprove(row.id)}>
+                      {Number(row.formVersion) === 2 ? <button className="ck-btn ck-btn-g" onClick={() => setSelectedOrder(row.id)}>Review order</button> : canApprove && <button className="ck-btn ck-btn-g" disabled={savingId === row.id} onClick={() => canApprove && onApprove(row.id)}>
                         {savingId === row.id ? 'Saving…' : 'Approve'}
                       </button>}
-                      <button className="ck-btn ck-btn-ghost" disabled={savingId === row.id} onClick={() => onOpenRejectModal(row.id)}>
+                      {canReject && <button className="ck-btn ck-btn-ghost" disabled={savingId === row.id} onClick={() => onOpenRejectModal(row.id)}>
                         Return
-                      </button>
+                      </button>}
                     </div>
                   </td>
                 </tr>
@@ -101,7 +108,7 @@ export function SaOrderApprovalsPanel({
         )}
       </div>
 
-      {rejectModalOrderId && (
+      {rejectModalOrderId && canReject && (
         <div className="ck-modal-bg" onClick={onCloseRejectModal}>
           <div className="ck-modal" role="dialog" aria-modal="true" aria-label="Return order for revision" onClick={(e) => e.stopPropagation()}>
             <div className="ck-modal-h">

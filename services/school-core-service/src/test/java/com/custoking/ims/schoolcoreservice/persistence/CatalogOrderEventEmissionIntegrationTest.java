@@ -188,7 +188,7 @@ class CatalogOrderEventEmissionIntegrationTest {
 
         var placed = repo.placeOrder(created.id(), 7L);
 
-        assertThat(placed.orderNumber()).matches("NB-TS_IN-\\d\\d-\\d\\d-\\d\\d-\\d{4}");
+        assertThat(placed.orderNumber()).matches("NB-TS_IN-\\d{6}\\d{4}");
         assertThat(placed.itemCode()).isEqualTo("NB");
         var payload = jdbc.sql("""
                 SELECT payload ->> 'orderNumber' || ' ' || (payload ->> 'itemCode') FROM tenant_school.outbox_events
@@ -209,7 +209,7 @@ class CatalogOrderEventEmissionIntegrationTest {
     void aLegacyOrderCreatedAlreadyPlacedIsNumberedAtOnceAndTheEventCarriesIt() {
         var tie = repo.createOrder(Map.of("schoolId", 1, "category", "TIES", "totalAmount", 0, "status", "PROCESSING"));
 
-        assertThat(tie.orderNumber()).matches("TIE-TS_IN-\\d\\d-\\d\\d-\\d\\d-0001");
+        assertThat(tie.orderNumber()).matches("TIE-TS_IN-\\d{6}0001");
         var payload = jdbc.sql("""
                 SELECT payload ->> 'orderNumber' FROM tenant_school.outbox_events WHERE aggregate_id = :id ORDER BY id DESC LIMIT 1
                 """).param("id", tie.id()).query(String.class).single();

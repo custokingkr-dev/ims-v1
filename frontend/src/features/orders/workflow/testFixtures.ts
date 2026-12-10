@@ -132,7 +132,11 @@ export function makeSummary(over: Partial<OrderWorkflowSummary> = {}): OrderWork
     orderId: 'CK-1015', orderNumber: 'NB-DPS_GUR-26-11-13-0042', category: 'NOTEBOOKS', itemCode: 'NB', itemLabel: 'Notebooks', schoolId: 7,
     schoolName: 'Delhi Public School', schoolCity: 'Gurugram', schoolContactEmail: 'office@dps.test', schoolContactPhone: '+91 98765 43210',
     status: 'PRODUCTION_PLANNING', customised: true, requiredByDate: '2026-12-15', placedAt: at(-48), schoolNotes: 'Please make the logo bigger.',
-    orderedCount: 15600, lines: [], trackerPending: false,
+    orderedCount: 15600, lines: [
+      { lineNo: 1, selections: { SIZE: { code: 'KING', label: 'King' }, RULING: { code: 'SINGLE_RULE', label: 'Single rule' } }, bookCount: 8600, pageCount: 196 },
+      { lineNo: 2, selections: { SIZE: { code: 'LONG', label: 'Long' }, RULING: { code: 'MATH_RULE', label: 'Math rule' } }, bookCount: 4000, pageCount: 140 },
+      { lineNo: 3, selections: { SIZE: { code: 'JUMBO_LONG', label: 'Jumbo Long' }, RULING: { code: 'SINGLE_RULE', label: 'Single rule' } }, bookCount: 3000, pageCount: 112 },
+    ], trackerPending: false,
     quantities: { total: 15600, lines: [{ lineNo: 1, label: 'King', details: 'Single rule · 196 pages', quantity: 8600 }] },
     titleCards: {
       counts: { king: 8600, long: 4000, jumboKing: 0, jumboLong: 3000, fa: 0, other: 0 },

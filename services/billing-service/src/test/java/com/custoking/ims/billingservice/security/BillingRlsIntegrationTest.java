@@ -138,7 +138,7 @@ class BillingRlsIntegrationTest {
 
     @Test
     void superadmin_seesAll() throws Exception {
-        TenantContext.set(new TenantContext(3L, "s@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(3L, "s@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("invoice:read", "invoice:create", "payment:read", "payment:create")));
         assertEquals(3, count("billing_customers"));
         assertEquals(3, count("billing_invoices"));
         assertEquals(3, count("billing_payments"));

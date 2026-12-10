@@ -9,7 +9,7 @@ const { readFileSync } = await vi.importActual<{ readFileSync: (path: string, en
 const { cwd } = await vi.importActual<{ cwd: () => string }>('node:process');
 const setupCss = readFileSync(`${cwd()}/src/features/orders/vendors/setup.css`, 'utf8');
 
-const auth = vi.hoisted(() => ({ user: { role: 'SUPERADMIN', userId: 1, permissions: [] as string[] } as { role: string; userId: number; permissions: string[] } }));
+const auth = vi.hoisted(() => ({ user: { role: 'OPERATOR_SUPERADMIN', userId: 1, permissions: ['workflow:setup'] as string[] } as { role: string; userId: number; permissions: string[] } }));
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
 vi.mock('../../../features/orders/vendors/VendorDirectory', () => ({ VendorDirectory: () => <p>vendor directory</p> }));
@@ -39,7 +39,7 @@ const TEMPLATES = [
 
 beforeEach(() => {
   vi.clearAllMocks();
-  auth.user = { role: 'SUPERADMIN', userId: 1, permissions: [] };
+  auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 1, permissions: ['workflow:setup'] };
   vi.mocked(setupApi.schools).mockResolvedValue([{ id: 7, name: 'School Seven' }]);
   vi.mocked(setupApi.operators).mockResolvedValue([]);
   vi.mocked(setupApi.operatorUsers).mockResolvedValue([{ userId: 12, fullName: 'Op Twelve', email: 'op12@x.test' }]);
@@ -62,6 +62,16 @@ afterEach(cleanup);
 const tab = (name: string) => screen.getByRole('tab', { name });
 
 describe('Workflow set-up shell (section 4.7)', () => {
+  it.each([
+    ['SUPERADMIN', ['platform:admin', 'workflow:setup']],
+    ['OPERATOR_SUPERADMIN', ['platform:admin']],
+  ])('rejects %s without the required role and setup permission before loading directories', async (role, permissions) => {
+    auth.user = { role, userId: 1, permissions };
+    render(<NotebookAdminPanel />);
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    await Promise.resolve();
+    expect(setupApi.schools).not.toHaveBeenCalled();
+  });
   it('is titled for every item and opens on the vendor directory', async () => {
     render(<NotebookAdminPanel />);
     expect(screen.getByRole('heading', { name: 'Workflow set-up' })).toBeInTheDocument();
@@ -99,7 +109,7 @@ describe('Workflow set-up shell (section 4.7)', () => {
     auth.user = { role: 'OPERATIONS', userId: 42, permissions: ['notebook-tracker:read', 'notebook-tracker:act'] };
     render(<NotebookAdminPanel />);
     expect(screen.getByRole('heading', { name: 'Workflow set-up' })).toBeInTheDocument();
-    expect(screen.getByText(/Only a superadmin manages workflow set-up/)).toBeInTheDocument();
+    expect(screen.getByText(/Only an Operator Superadmin with workflow setup access manages workflow set-up/)).toBeInTheDocument();
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     expect(screen.queryByText('vendor directory')).not.toBeInTheDocument();
     await Promise.resolve();
@@ -305,7 +315,7 @@ describe('Group link change history', () => {
     expect(rows[0]).toHaveTextContent('15 Nov 2026, 4:00 pm');
     expect(rows[0]).toHaveTextContent('User 12');
     expect(rows[0]).toHaveTextContent('Fliers group · School Seven');
-    expect(rows[0]).toHaveTextContent('Order FE-DPS_GUR-26-11-13-0042');
+    expect(rows[0]).toHaveTextContent('Order FE-DPS_GUR-2611130042');
     expect(rows[0]).toHaveTextContent('Ref CK-101');
     expect(within(rows[0]).getByRole('link', { name: /OldFlierGroup01/ })).toHaveAttribute('href', OLD);
     expect(within(rows[0]).getByRole('link', { name: /AbCdEf12345/ })).toHaveAttribute('href', INVITE);

@@ -109,7 +109,9 @@ class ProductOrderWorkflowIntegrationTest {
 
     record Actor(String role, long userId, Long schoolId, String operatorSchools, String operatorScopes, String permissions) { }
 
-    static final Actor SUPERADMIN = new Actor("SUPERADMIN", 99, null, null, null, null);
+    static final Actor SUPERADMIN = new Actor("SUPERADMIN", 99, null, null, null, com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.CSV);
+    static final Actor OPERATOR_SUPERADMIN = new Actor("OPERATOR_SUPERADMIN", 99, null, null, null,
+            com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV);
     static final Actor SCHOOL_ADMIN = new Actor("ADMIN", 7, 1L, null, null, "order:create,order:read,order:update");
     static final Actor OTHER_SCHOOL_ADMIN = new Actor("ADMIN", 17, 2L, null, null, "order:create,order:read,order:update");
     static final Actor DISABLED_SCHOOL_ADMIN = new Actor("ADMIN", 27, 3L, null, null, "order:create,order:read,order:update");
@@ -204,7 +206,7 @@ class ProductOrderWorkflowIntegrationTest {
             assertThat(attribute(id, "workflowDefinition")).as(category).isEqualTo(entry.getValue()[1]);
             assertThat(row.get("pricing_status")).as("other items keep their pricing (D5): " + category).isEqualTo("PENDING_PRICING");
             assertThat(String.valueOf(row.get("order_number"))).as(category)
-                    .isEqualTo(entry.getValue()[0] + "-SA_IN-" + placementDay(id) + "-0001");
+                    .isEqualTo(entry.getValue()[0] + "-SA_IN-" + placementDay(id) + "0001");
             assertThat(queued(id)).as(category).isTrue();
             form(id, SCHOOL_ADMIN).andExpect(jsonPath("$.order.orderNumber").value(String.valueOf(row.get("order_number"))))
                     .andExpect(jsonPath("$.order.itemCode").value(entry.getValue()[0]))
@@ -222,11 +224,11 @@ class ProductOrderWorkflowIntegrationTest {
             assertThat(attribute(id, "trackerManaged")).as(category).isNull();
             assertThat(queued(id)).as(category + ": numbered in the placing transaction, so not queued for repair").isFalse();
             assertThat(String.valueOf(row(id).get("order_number"))).as(category)
-                    .matches(("TIES".equals(category) ? "TIE" : "TRP") + "-SA_IN-\\d\\d-\\d\\d-\\d\\d-0001");
+                    .matches(("TIES".equals(category) ? "TIE" : "TRP") + "-SA_IN-\\d{6}0001");
         }
         String notebook = placed("NOTEBOOKS");
         assertThat(row(notebook).get("pricing_status")).as("notebooks are not quoted (owner D1)").isEqualTo("NOT_APPLICABLE");
-        assertThat(String.valueOf(row(notebook).get("order_number"))).isEqualTo("NB-SA_IN-" + placementDay(notebook) + "-0001");
+        assertThat(String.valueOf(row(notebook).get("order_number"))).isEqualTo("NB-SA_IN-" + placementDay(notebook) + "0001");
         String uniforms = placedLegacy("UNIFORMS");
         assertThat(row(uniforms).get("order_number")).as("a category without an order code gets no number").isNull();
         String draft = draft("FLIERS");
@@ -239,16 +241,16 @@ class ProductOrderWorkflowIntegrationTest {
         String second = placed("FLIERS");
         String flex = placed("FLEX");
         String otherSchool = placedAt(2, "FLIERS");
-        assertThat(String.valueOf(row(first).get("order_number"))).endsWith("-0001");
-        assertThat(String.valueOf(row(second).get("order_number"))).endsWith("-0002");
-        assertThat(String.valueOf(row(flex).get("order_number"))).startsWith("FX-SA_IN-").endsWith("-0001");
-        assertThat(String.valueOf(row(otherSchool).get("order_number"))).startsWith("FE-SB_IN-").endsWith("-0003");
+        assertThat(String.valueOf(row(first).get("order_number"))).endsWith("0001");
+        assertThat(String.valueOf(row(second).get("order_number"))).endsWith("0002");
+        assertThat(String.valueOf(row(flex).get("order_number"))).startsWith("FX-SA_IN-").endsWith("0001");
+        assertThat(String.valueOf(row(otherSchool).get("order_number"))).startsWith("FE-SB_IN-").endsWith("0003");
         assertThat(owner.sql("SELECT last_value FROM catalog.order_number_counters WHERE item_code = 'FE'").query(Integer.class).single()).isEqualTo(3);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> owner.sql("UPDATE catalog.catalog_orders SET order_number = 'FE-X' WHERE id = :id")
                 .param("id", first).update()).hasMessageContaining("immutable");
         // A cancelled order keeps its number.
         moveTo(second, "CANCELLED");
-        assertThat(String.valueOf(row(second).get("order_number"))).endsWith("-0002");
+        assertThat(String.valueOf(row(second).get("order_number"))).endsWith("0002");
     }
 
     /** Design §5.1: twenty placements at once take twenty distinct numbers, with no gap and no duplicate. */
@@ -274,7 +276,7 @@ class ProductOrderWorkflowIntegrationTest {
             start.countDown();
             Set<String> numbers = new HashSet<>();
             for (Future<String> placement : placements) numbers.add(placement.get(60, TimeUnit.SECONDS));
-            assertThat(numbers).hasSize(20).allMatch(number -> number.matches("FE-SA_IN-\\d\\d-\\d\\d-\\d\\d-\\d{4}"));
+            assertThat(numbers).hasSize(20).allMatch(number -> number.matches("FE-SA_IN-\\d{6}\\d{4}"));
             List<String> counters = numbers.stream().map(number -> number.substring(number.length() - 4)).sorted().toList();
             List<String> expected = new ArrayList<>();
             for (int n = 1; n <= 20; n++) expected.add("%04d".formatted(n));
@@ -304,12 +306,12 @@ class ProductOrderWorkflowIntegrationTest {
         try {
             var overridden = orders.updateOrderStatus(tie, "in_progress");
             assertThat(overridden.status()).isEqualTo("IN_PROGRESS");
-            assertThat(overridden.orderNumber()).as("returned with the number").matches("TIE-SA_IN-\\d\\d-\\d\\d-\\d\\d-0001");
+            assertThat(overridden.orderNumber()).as("returned with the number").matches("TIE-SA_IN-\\d{6}0001");
             assertThat(orders.updateOrderStatus(uniforms, "IN_PROGRESS").orderNumber()).as("a category without an order code").isNull();
             assertThat(orders.updateOrderStatus(placedBeforeItsCode, "DELIVERED").orderNumber())
                     .as("an order that left DRAFT earlier is not numbered by a later override").isNull();
             placedNumber = orders.placeOrder(notebook, 7L).orderNumber();
-            assertThat(placedNumber).matches("NB-SA_IN-\\d\\d-\\d\\d-\\d\\d-0001");
+            assertThat(placedNumber).matches("NB-SA_IN-\\d{6}0001");
             assertThat(orders.updateOrderStatus(notebook, "APPROVED").orderNumber()).as("an order already numbered").isEqualTo(placedNumber);
         } finally {
             TenantContext.clear();
@@ -317,7 +319,7 @@ class ProductOrderWorkflowIntegrationTest {
         String tieNumber = String.valueOf(row(tie).get("order_number"));
         assertThat(row(tie).get("placed_at")).as("the override recorded the placement").isNotNull();
         assertThat(row(tie).get("placed_by")).as("by superadmin").isEqualTo(99L);
-        assertThat(tieNumber).as("dated by the recorded placement").isEqualTo("TIE-SA_IN-" + placementDay(tie) + "-0001");
+        assertThat(tieNumber).as("dated by the recorded placement").isEqualTo("TIE-SA_IN-" + placementDay(tie) + "0001");
         assertThat(row(uniforms).get("order_number")).isNull();
         assertThat(row(uniforms).get("placed_at")).as("placed, though it takes no number").isNotNull();
         assertThat(row(placedBeforeItsCode).get("order_number")).isNull();
@@ -346,7 +348,7 @@ class ProductOrderWorkflowIntegrationTest {
     void aCategoryGivenAnOrderCodeNumbersOnlyItsLaterPlacements() {
         String before = placedLegacy("UNIFORMS");
         try {
-            TenantContext.set(context(SUPERADMIN));
+            TenantContext.set(context(OPERATOR_SUPERADMIN));
             context.getBean(ProductCatalogRepository.class).update("categories", "UNIFORMS", Map.of("orderCode", "UNF"));
             assertThat(orders.updateOrderStatus(before, "DELIVERED").orderNumber()).as("placed before the code").isNull();
             TenantContext.clear();
@@ -355,7 +357,7 @@ class ProductOrderWorkflowIntegrationTest {
             assertThat(row(before).get("order_number")).isNull();
             assertThat(queued(before)).isFalse();
             assertThat(String.valueOf(row(after).get("order_number"))).as("the first number of the new code")
-                    .isEqualTo("UNF-SA_IN-" + placementDay(after) + "-0001");
+                    .isEqualTo("UNF-SA_IN-" + placementDay(after) + "0001");
         } finally {
             TenantContext.clear();
             owner.sql("UPDATE catalog.product_categories SET order_code = NULL WHERE code = 'UNIFORMS'").update();
@@ -396,9 +398,9 @@ class ProductOrderWorkflowIntegrationTest {
 
         assertThat(queue.drain(10)).as("the flier and the notebook; the tie runs on no workflow").isEqualTo(2);
 
-        assertThat(String.valueOf(row(flier).get("order_number"))).isEqualTo("FE-SA_IN-" + placementDay(flier) + "-0001");
-        assertThat(String.valueOf(row(tie).get("order_number"))).isEqualTo("TIE-SA_IN-" + placementDay(tie) + "-0001");
-        assertThat(String.valueOf(row(notebook).get("order_number"))).isEqualTo("NB-SA_IN-" + placementDay(notebook) + "-0001");
+        assertThat(String.valueOf(row(flier).get("order_number"))).isEqualTo("FE-SA_IN-" + placementDay(flier) + "0001");
+        assertThat(String.valueOf(row(tie).get("order_number"))).isEqualTo("TIE-SA_IN-" + placementDay(tie) + "0001");
+        assertThat(String.valueOf(row(notebook).get("order_number"))).isEqualTo("NB-SA_IN-" + placementDay(notebook) + "0001");
         assertThat(attribute(flier, "trackerManaged")).isEqualTo("true");
         assertThat(attribute(flier, "workflowDefinition")).isEqualTo("FLIER_ORDER_WORKFLOW");
         assertThat(row(flier).get("status")).as("left where the previous flow put it until the engine pushes").isEqualTo("PROCESSING");
@@ -456,7 +458,7 @@ class ProductOrderWorkflowIntegrationTest {
         assertThat(queue.drain(10)).as("numbered, and on no workflow").isZero();
 
         String number = String.valueOf(row(id).get("order_number"));
-        assertThat(number).as("dated by its placement").isEqualTo("NB-SA_IN-" + placementDay(id) + "-0001");
+        assertThat(number).as("dated by its placement").isEqualTo("NB-SA_IN-" + placementDay(id) + "0001");
         assertThat(owner.sql("SELECT placed_at = CAST(DATE '2026-03-02' AS timestamptz) FROM catalog.catalog_orders WHERE id = :id")
                 .param("id", id).query(Boolean.class).single()).as("which is the legacy order date").isTrue();
         assertThat(queued(id)).isFalse();
@@ -671,10 +673,16 @@ class ProductOrderWorkflowIntegrationTest {
 
     @Test
     void aSchoolWithoutTheOrdersModuleIsRefused() throws Exception {
-        TenantContext.set(context(SUPERADMIN));
-        String id = orders.createOrder(Map.of("schoolId", 3, "category", "BELTS", "orderData", ProductOrderFixtures.orderData("BELTS"))).id();
-        orders.placeOrder(id, 99L);
-        TenantContext.clear();
+        owner.sql("UPDATE tenant_school.school_module_entitlements SET enabled=true WHERE school_id=3 AND module_code='ORDERS'").update();
+        String id;
+        try {
+            TenantContext.set(context(DISABLED_SCHOOL_ADMIN));
+            id = orders.createOrder(Map.of("schoolId", 3, "category", "BELTS", "orderData", ProductOrderFixtures.orderData("BELTS"))).id();
+            orders.placeOrder(id, 99L);
+        } finally {
+            TenantContext.clear();
+            owner.sql("UPDATE tenant_school.school_module_entitlements SET enabled=false WHERE school_id=3 AND module_code='ORDERS'").update();
+        }
         retiredWorkflow(id, 1, null, null);
         view(id, SUPERADMIN).andExpect(status().isOk());
         view(id, DISABLED_SCHOOL_ADMIN).andExpect(status().isForbidden())
@@ -734,7 +742,7 @@ class ProductOrderWorkflowIntegrationTest {
         mvc.perform(as(get("/api/v1/catalog/orders/by-number/" + number), OTHER_SCHOOL_ADMIN)).andExpect(status().isNotFound());
         mvc.perform(as(get("/api/v1/catalog/orders/by-number/" + number), FLEX_OPERATOR)).andExpect(status().isOk());
         mvc.perform(as(get("/api/v1/catalog/orders/by-number/" + number), BELTS_OPERATOR)).andExpect(status().isNotFound());
-        mvc.perform(as(get("/api/v1/catalog/orders/by-number/FX-NOPE-26-01-01-0001"), SUPERADMIN)).andExpect(status().isNotFound());
+        mvc.perform(as(get("/api/v1/catalog/orders/by-number/FX-NOPE_IN-2601010001"), SUPERADMIN)).andExpect(status().isNotFound());
         mvc.perform(as(get("/api/v1/catalog/orders/by-number/FX.1"), SUPERADMIN)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("order number")));
     }
@@ -845,7 +853,7 @@ class ProductOrderWorkflowIntegrationTest {
     /** The order's placement date in the school's time zone, as an order number writes it. */
     private static String placementDay(String id) {
         return owner.sql("""
-                SELECT to_char(co.placed_at AT TIME ZONE s.time_zone, 'YY-MM-DD') FROM catalog.catalog_orders co
+                SELECT to_char(co.placed_at AT TIME ZONE s.time_zone, 'YYMMDD') FROM catalog.catalog_orders co
                 JOIN tenant_school.schools s ON s.id = co.school_id WHERE co.id = :id
                 """).param("id", id).query(String.class).single();
     }

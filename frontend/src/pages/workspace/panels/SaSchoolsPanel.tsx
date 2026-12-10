@@ -5,6 +5,8 @@ import { createTenantSchoolClient } from '../../../generated/tenantSchoolClient'
 import { ModuleShell, Field, PanelMessage, Stat } from '../ui';
 import { formatMoney } from '../utils';
 import { DEFAULT_SCHOOL_TIME_ZONE, SCHOOL_TIME_ZONES } from '../../../utils/timeZones';
+import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { DEFAULT_SCHOOL_LOCALIZATION, SCHOOL_COUNTRY_PRESETS, formatSchoolCurrency, localizationForCountry } from '../../../utils/schoolLocalization';
 import {
   SCHOOL_ORDER_CODE_HELPER, firstFreeSchoolOrderCode, normaliseSchoolOrderCode, schoolOrderCodeError, suggestSchoolOrderCode,
@@ -88,6 +90,12 @@ function setupStatus(school: any) {
 }
 
 export function SaSchoolsPanel() {
+  const { user } = useAuth();
+  const { can } = usePermissions();
+  const platformOperator = user?.role === 'OPERATOR_SUPERADMIN';
+  const canCreate = platformOperator && can('school:create');
+  const canUpdate = platformOperator && can('school:update');
+  const canProvision = platformOperator && can('student:photo-import');
   const [saSchools, setSaSchools] = useState<any[]>([]);
   const [saSchoolsLoading, setSaSchoolsLoading] = useState(false);
   const [saSchoolsError, setSaSchoolsError] = useState('');
@@ -104,6 +112,7 @@ export function SaSchoolsPanel() {
   const [editSaving, setEditSaving] = useState(false);
 
   const openEdit = (school: any) => {
+    if (!canUpdate) return;
     setEditSchool(school);
     setEditForm({
       orderCode: school.orderCode || '',
@@ -119,6 +128,7 @@ export function SaSchoolsPanel() {
   };
 
   const submitEdit = async () => {
+    if (!canUpdate || !editSchool) return;
     const classCount = Number(editForm.classCount || 0);
     const sectionCount = Number(editForm.sectionCount || 0);
     if (!Number.isInteger(classCount) || classCount < 1 || classCount > MAX_CLASS_COUNT) { setEditError(`Classes must be between 1 and ${MAX_CLASS_COUNT}`); return; }
@@ -209,6 +219,7 @@ export function SaSchoolsPanel() {
   };
 
   const retryDriveProvisioning = async (school: any) => {
+    if (!canProvision) return;
     try {
       const result = await photoImportClient.provisionFolder({ schoolId: school.id });
       setToast(result.status === 'READY' ? `${school.name} Drive folder is ready` : `${school.name} Drive status: ${result.status || 'unknown'}`);
@@ -219,6 +230,7 @@ export function SaSchoolsPanel() {
   };
 
   const submitSaOnboard = async () => {
+    if (!canCreate) return;
     const errors: Record<string, string> = {};
     if (!saOnboardForm.name) errors.name = 'School name is required';
     if (!saOnboardForm.shortCode) errors.shortCode = 'Short code is required';
@@ -258,7 +270,7 @@ export function SaSchoolsPanel() {
 
   return (
     <>
-      <ModuleShell title="School accounts" subtitle="All schools with admin and order value stats" actions={<button className="ck-btn ck-btn-g" onClick={() => setSaOnboardOpen(true)}>+ Onboard school</button>}>
+      <ModuleShell title="School accounts" subtitle="All schools with admin and order value stats" actions={canCreate ? <button className="ck-btn ck-btn-g" onClick={() => setSaOnboardOpen(true)}>+ Onboard school</button> : undefined}>
         {!saSchoolsLoading && saSchools.length > 0 && (() => {
           const activeSchools = saSchools.filter((s: any) => s.active).length;
           const totalOrders = saSchools.reduce((n: number, s: any) => n + (s.ordersYTD ?? 0), 0);
@@ -305,8 +317,8 @@ export function SaSchoolsPanel() {
                     <td>{school.erpSince || '—'}</td>
                     <td>
                       <div className="ck-actions-inline">
-                        <button className="ck-btn ck-btn-ghost" onClick={() => openEdit(school)}>Edit structure</button>
-                        {school.photoImportFolder?.status !== 'READY' ? <button className="ck-btn ck-btn-ghost" onClick={() => void retryDriveProvisioning(school)}>Retry Drive</button> : null}
+                        {canUpdate && <button className="ck-btn ck-btn-ghost" onClick={() => openEdit(school)}>Edit structure</button>}
+                        {canProvision && school.photoImportFolder?.status !== 'READY' ? <button className="ck-btn ck-btn-ghost" onClick={() => void retryDriveProvisioning(school)}>Retry Drive</button> : null}
                       </div>
                     </td>
                   </tr>
@@ -316,7 +328,7 @@ export function SaSchoolsPanel() {
         </div>
       </ModuleShell>
 
-      {saOnboardOpen && (
+      {saOnboardOpen && canCreate && (
         <div className="ck-modal-bg" onClick={() => setSaOnboardOpen(false)}>
           <div className="ck-modal" role="dialog" aria-modal="true" aria-label="Onboard school" onClick={(e) => e.stopPropagation()}>
             <div className="ck-modal-h">
@@ -370,7 +382,7 @@ export function SaSchoolsPanel() {
         </div>
       )}
 
-      {editSchool && (
+      {editSchool && canUpdate && (
         <div className="ck-modal-bg" onClick={() => setEditSchool(null)}>
           <div className="ck-modal" role="dialog" aria-modal="true" aria-label="Edit structure" onClick={(e) => e.stopPropagation()}>
             <div className="ck-modal-h">

@@ -31,12 +31,12 @@ class IdentityPublicCompatibilityControllerTest {
     // ---- createSchoolAdmin POST /api/v1/schools/{schoolId}/admin ----
 
     @Test
-    void createSchoolAdmin_superadmin_delegates() throws Exception {
+    void createSchoolAdmin_operatorSuperadmin_delegates() throws Exception {
         when(users.provisionSchoolUser(eq(7L), eq("ADMIN"), any()))
                 .thenReturn(Map.of("id", 1));
         mvc.perform(post("/api/v1/schools/7/admin")
                         .header("X-Identity-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"a@b.c\"}"))
                 .andExpect(status().isCreated());
@@ -59,12 +59,12 @@ class IdentityPublicCompatibilityControllerTest {
     // ---- createOperationsUser POST /api/v1/schools/{schoolId}/operations-user ----
 
     @Test
-    void createOperationsUser_superadmin_delegates() throws Exception {
+    void createOperationsUser_operatorSuperadmin_delegates() throws Exception {
         when(users.provisionSchoolUser(eq(7L), eq("OPERATIONS"), any()))
                 .thenReturn(Map.of("id", 2));
         mvc.perform(post("/api/v1/schools/7/operations-user")
                         .header("X-Identity-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"b@c.d\"}"))
                 .andExpect(status().isCreated());
@@ -87,12 +87,12 @@ class IdentityPublicCompatibilityControllerTest {
     // ---- createZoneAdmin POST /api/v1/zones/{zoneId}/admin ----
 
     @Test
-    void createZoneAdmin_superadmin_delegates() throws Exception {
+    void createZoneAdmin_operatorSuperadmin_delegates() throws Exception {
         when(users.provisionZoneAdmin(eq(3L), any()))
                 .thenReturn(Map.of("id", 3));
         mvc.perform(post("/api/v1/zones/3/admin")
                         .header("X-Identity-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"c@d.e\"}"))
                 .andExpect(status().isCreated());
@@ -118,7 +118,7 @@ class IdentityPublicCompatibilityControllerTest {
     void rejectsBadToken() throws Exception {
         mvc.perform(post("/api/v1/schools/7/admin")
                         .header("X-Identity-Service-Token", "nope")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"a@b.c\"}"))
                 .andExpect(status().isUnauthorized());

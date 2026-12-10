@@ -27,7 +27,7 @@ import static com.custoking.ims.operationsservice.application.WorkflowExtrasData
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.SUPER;
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.operator;
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.schoolAdmin;
-import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.superadmin;
+import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.operatorSuperadmin;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -110,7 +110,7 @@ class GroupLinkChangeLogIntegrationTest {
     @Test void aSchoolsOwnGroupsAndItemGroupsLogEachRealChangeFromSetUp() {
         long school = SCHOOLS.incrementAndGet();
         long mark = mark();
-        superadmin();
+        operatorSuperadmin();
         assertEquals(Map.of("SCHOOL_GROUP", A), groups.setSchoolGroupLink(school, " SCHOOL_GROUP ", A + "?mode=ems_copy_t"));
         groups.setSchoolGroupLink(school, "SCHOOL_GROUP", " " + A + " ");
         groups.setSchoolGroupLink(school, "SCHOOL_GROUP", B);
@@ -138,10 +138,10 @@ class GroupLinkChangeLogIntegrationTest {
         long school = SCHOOLS.incrementAndGet();
         Order order = db.flier(school, 1, ASSIGNEE);
         long mark = mark();
-        operator(ASSIGNEE, Set.of(), Set.of(school + ":FLIERS"), OPERATOR_PERMISSIONS);
+        TenantContext.set(new TenantContext(ASSIGNEE, "op" + ASSIGNEE + "@custoking.test", "OPERATOR_SUPERADMIN", null, null, Set.of("notebook-tracker:read", "notebook-tracker:act", "workflow:setup")));
         groups.setOrderSchoolGroup(order.orderId(), A);
         groups.setOrderSchoolGroup(order.orderId(), A);
-        superadmin();
+        operatorSuperadmin();
         groups.setOrderSchoolGroup(order.orderId(), "");
 
         List<Map<String, Object>> logged = loggedSince(mark);
@@ -153,7 +153,7 @@ class GroupLinkChangeLogIntegrationTest {
 
     @Test void theGlobalInternalApprovalGroupLogsEachRealChange() {
         long mark = mark();
-        superadmin();
+        operatorSuperadmin();
         settings.setInternalApprovalGroup(A);
         settings.setInternalApprovalGroup(A);
         settings.setInternalApprovalGroup(B);
@@ -169,7 +169,7 @@ class GroupLinkChangeLogIntegrationTest {
         String unique = "Change Log Offset " + SCHOOLS.incrementAndGet();
         String plainPhone = phone(), groupedPhone = phone();
         long mark = mark();
-        superadmin();
+        operatorSuperadmin();
         VendorView plain = directory.create(new VendorInput(unique + " plain", List.of("OFFSET_PRINTERS"), null, plainPhone, null,
                 null, null, null, null, null));
         VendorView grouped = directory.create(new VendorInput(unique, List.of("OFFSET_PRINTERS"), null, groupedPhone, null, null,
@@ -193,7 +193,7 @@ class GroupLinkChangeLogIntegrationTest {
     @Test void anAppliedImportLogsEachRowItChangesAndADryRunOrARefusedFileNothing() {
         long school = SCHOOLS.incrementAndGet();
         long vendor = db.vendor("Change Log Binder " + school, phone(), B, "BINDERS");
-        superadmin();
+        operatorSuperadmin();
         groups.setSchoolGroupLink(school, "SCHOOL_GROUP", A);
         List<GroupLinkService.ImportRow> rows = List.of(
                 new GroupLinkService.ImportRow(2, "SCHOOL_GROUP", school, null, null, A),
@@ -221,9 +221,9 @@ class GroupLinkChangeLogIntegrationTest {
         assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, assertThrows(WorkflowRuleViolation.class,
                 () -> groups.setSchoolGroupLink(school, "SCHOOL_GROUP", A)).code());
         operator(ASSIGNEE + 1, school);
-        assertEquals(WorkflowRuleViolation.NOT_ASSIGNEE, assertThrows(WorkflowRuleViolation.class,
+        assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, assertThrows(WorkflowRuleViolation.class,
                 () -> groups.setOrderSchoolGroup(order.orderId(), A)).code());
-        superadmin();
+        operatorSuperadmin();
         assertEquals(WorkflowRuleViolation.INVALID_INVITE, assertThrows(WorkflowRuleViolation.class,
                 () -> groups.setSchoolGroupLink(school, "SCHOOL_GROUP", "https://example.com/AbCdEf1234567890")).code());
         assertEquals(400, status(() -> groups.setSchoolGroupLink(school, "PRODUCT_VENDOR", A)));
@@ -240,14 +240,14 @@ class GroupLinkChangeLogIntegrationTest {
         db.owner.sql("UPDATE workflow.workflow_notebook_trackers SET order_number = :n WHERE order_id = :o")
                 .param("n", "FE-DPS_GUR-26-11-13-" + school).param("o", order.orderId()).update();
         db.staff.put(SUPER, "Asha Superadmin");
-        superadmin();
+        operatorSuperadmin();
         groups.setSchoolGroupLink(school, "SCHOOL_GROUP", A);
         groups.setSchoolGroupLink(other, "SCHOOL_GROUP", A);
         groups.setSchoolItemGroupLink(school, "FLIERS", B);
-        operator(ASSIGNEE, Set.of(), Set.of(school + ":FLIERS"), OPERATOR_PERMISSIONS);
+        TenantContext.set(new TenantContext(ASSIGNEE, "op" + ASSIGNEE + "@custoking.test", "OPERATOR_SUPERADMIN", null, null, Set.of("notebook-tracker:read", "notebook-tracker:act", "workflow:setup")));
         groups.setOrderSchoolGroup(order.orderId(), C);
 
-        superadmin();
+        operatorSuperadmin();
         GroupLinkHistoryService history = db.history();
         GroupLinkChangePage first = history.changes(school, null, 2);
         assertEquals(2, first.changes().size());
@@ -288,7 +288,7 @@ class GroupLinkChangeLogIntegrationTest {
         TenantContext.clear();
         assertEquals(403, status(() -> history.changes(null, null, null)));
 
-        superadmin();
+        operatorSuperadmin();
         assertEquals(400, status(() -> history.changes(0L, null, null)));
         assertEquals(400, status(() -> history.changes(null, 0L, null)));
         assertEquals(400, status(() -> history.changes(null, null, 0)));
@@ -300,7 +300,7 @@ class GroupLinkChangeLogIntegrationTest {
 
     @Test void theRuntimeRoleCanAddAndReadTheLogButNeverChangeOrRemoveIt() {
         long school = SCHOOLS.incrementAndGet();
-        superadmin();
+        operatorSuperadmin();
         groups.setSchoolGroupLink(school, "SCHOOL_GROUP", A);
         for (String sql : List.of("UPDATE workflow.workflow_group_link_changes SET after_url = NULL WHERE school_id = " + school,
                 "DELETE FROM workflow.workflow_group_link_changes WHERE school_id = " + school,
@@ -317,7 +317,7 @@ class GroupLinkChangeLogIntegrationTest {
         long school = SCHOOLS.incrementAndGet();
         long elsewhere = SCHOOLS.incrementAndGet();
         long vendor = db.vendor("Change Log Flex " + school, phone(), null, "FLEX_PRINTERS");
-        superadmin();
+        operatorSuperadmin();
         groups.setSchoolGroupLink(school, "SCHOOL_GROUP", A);
         groups.setSchoolGroupLink(elsewhere, "SCHOOL_GROUP", A);
         settings.setInternalApprovalGroup(B);
@@ -367,6 +367,9 @@ class GroupLinkChangeLogIntegrationTest {
     }
 
     static int status(Executable call) {
-        return assertThrows(ResponseStatusException.class, call).getStatusCode().value();
+        RuntimeException failure = assertThrows(RuntimeException.class, call);
+        if (failure instanceof WorkflowRuleViolation rule) return rule.httpStatus();
+        assertInstanceOf(ResponseStatusException.class, failure);
+        return ((ResponseStatusException) failure).getStatusCode().value();
     }
 }

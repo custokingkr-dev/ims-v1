@@ -48,7 +48,7 @@ public class SenderProfileController {
             @RequestHeader(value = "X-Notification-Service-Token", required = false) String token) {
         requireToken(token, "notification:read");
         TenantScope.requirePermissionIfAuthenticated("notification:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return profiles.list(null);
     }
 
@@ -59,7 +59,7 @@ public class SenderProfileController {
             @RequestHeader(value = "X-Notification-Service-Token", required = false) String token) {
         requireToken(token, "notification:read");
         TenantScope.requirePermissionIfAuthenticated("notification:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return profiles.defaultProfile();
     }
 
@@ -67,7 +67,7 @@ public class SenderProfileController {
      * CONVERTED: partial-upsert (all fields optional). Only non-null fields are put into the map;
      * absent fields fall back to the existing stored value, then to the repo's hard-coded defaults.
      * FORMAT-ONLY constraints (@Email, @Size) fire only when a field is present.
-     * Guard is unconditional: requireSuperAdmin enforces scope for any HTTP caller.
+     * Guard is unconditional: requireOperatorSuperAdmin enforces scope for any HTTP caller.
      */
     @PutMapping("/default")
     public SenderProfile updateDefaultProfile(
@@ -75,7 +75,7 @@ public class SenderProfileController {
             @Valid @RequestBody SenderProfileUpsertRequest req) {
         requireToken(token, "notification:write");
         TenantScope.requirePermissionIfAuthenticated("notification:send");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return command(() -> profiles.upsert(null, senderProfileMap(req)));
     }
 
@@ -94,7 +94,7 @@ public class SenderProfileController {
     /**
      * CONVERTED: partial-upsert (all fields optional). Same semantics as PUT /default.
      * Sensitive provisioning: only a superadmin may write sender credentials.
-     * Guard is unconditional: requireSuperAdmin enforces scope for any HTTP caller.
+     * Guard is unconditional: requireOperatorSuperAdmin enforces scope for any HTTP caller.
      */
     @PutMapping("/schools/{schoolId}")
     public SenderProfile updateSchoolProfile(
@@ -103,7 +103,7 @@ public class SenderProfileController {
             @Valid @RequestBody SenderProfileUpsertRequest req) {
         requireToken(token, "notification:write");
         TenantScope.requirePermissionIfAuthenticated("notification:send");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return command(() -> profiles.upsert(schoolId, senderProfileMap(req)));
     }
 
@@ -163,7 +163,7 @@ public class SenderProfileController {
             @Valid @RequestBody CompleteWhatsappOnboardingRequest req) {
         requireToken(token, "notification:write");
         TenantScope.requirePermissionIfAuthenticated("notification:send");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> body = new HashMap<>();
         body.put("integratedNumber", req.integratedNumber());
         if (req.providerReference() != null) body.put("providerReference", req.providerReference());
@@ -195,7 +195,7 @@ public class SenderProfileController {
             @Valid @RequestBody FailWhatsappOnboardingRequest req) {
         requireToken(token, "notification:write");
         TenantScope.requirePermissionIfAuthenticated("notification:send");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> body = new HashMap<>();
         if (req.failureReason() != null) body.put("failureReason", req.failureReason());
         if (req.providerReference() != null) body.put("providerReference", req.providerReference());

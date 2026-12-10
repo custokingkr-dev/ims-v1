@@ -45,5 +45,10 @@ public final class TenantContext {
 
     public boolean isSuperAdmin() { return role != null && role.equalsIgnoreCase("SUPERADMIN"); }
 
+    public boolean isOperatorSuperAdmin() { return role != null && role.equalsIgnoreCase("OPERATOR_SUPERADMIN"); }
+
+    /** Cross-school order scope, not permission or setup authority. */
+    public boolean isPlatformOrderAdmin() { return isSuperAdmin() || isOperatorSuperAdmin(); }
+
     public boolean isAuthenticated() { return userId != null || (role != null && !role.isBlank()); }
 }

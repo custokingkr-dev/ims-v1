@@ -12,6 +12,8 @@ vi.mock('../../../features/orders/workflow', () => ({
 }));
 
 const SUMMARY = { totalOrders: 3, pendingApproval: 0, approved: 0, rejected: 0, gmv: 0, activeOrders: 3, termSpend: 0, activeServices: 0, deliveredCount: 0 };
+const auth = vi.hoisted(() => ({ user: { role: 'OPERATOR_SUPERADMIN', permissions: ['order:read', 'order:update', 'order:fulfill', 'order:create', 'invoice:read', 'invoice:create'] } }));
+vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => auth }));
 
 function order(id: string, overrides: Record<string, unknown> = {}) {
   return { id, category: 'FLIERS', schoolId: 7, schoolName: 'Delhi Public School', status: 'PROCESSING', totalAmount: 50000, pricingStatus: 'QUOTED',
@@ -22,19 +24,34 @@ const page = (content: unknown[]) => ({ content, page: 0, size: 200, totalElemen
 
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.user = { role: 'OPERATOR_SUPERADMIN', permissions: ['order:read', 'order:update', 'order:fulfill', 'order:create', 'invoice:read', 'invoice:create'] };
   vi.mocked(catalogClient.getOrderSummary).mockResolvedValue(SUMMARY as never);
 });
 afterEach(cleanup);
 
 describe('All orders (section 4.8)', () => {
+  it('retains order actions without new-order or invoice escape paths for Superadmin with stale grants', async () => {
+    auth.user.role = 'SUPERADMIN';
+    vi.mocked(catalogClient.getOrderPage).mockResolvedValue(page([order('CK-1015', { formVersion: 1, status: 'APPROVED' })]));
+    vi.mocked(api.get).mockResolvedValue({ data: order('CK-1015', { formVersion: 1, status: 'APPROVED' }) });
+    render(<SaAllOrdersPanel onNewOrder={vi.fn()} />);
+    const row = await screen.findByRole('row', { name: /CK-1015/ });
+    expect(within(row).getByRole('button', { name: 'Mark delivered' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /New order request|^Invoice$/ })).not.toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: 'View' }));
+    const detail = await screen.findByRole('dialog', { name: 'Order detail' });
+    expect(within(detail).queryByRole('button', { name: 'Generate invoice' })).not.toBeInTheDocument();
+    expect(within(detail).getByRole('button', { name: 'Update status' })).toBeInTheDocument();
+    expect(vi.mocked(api.get).mock.calls.some(([path]) => String(path).includes('/billing/'))).toBe(false);
+  });
   it('heads each order with its number and keeps the CK id beneath, or the CK id alone when there is no number', async () => {
     vi.mocked(catalogClient.getOrderPage).mockResolvedValue(page([
       order('CK-1015', { orderNumber: 'FE-DPS_GUR-26-11-13-0042' }),
       order('CK-1016', { orderNumber: null, status: 'DRAFT' }),
     ]));
     render(<SaAllOrdersPanel onNewOrder={vi.fn()} />);
-    const numbered = await screen.findByRole('row', { name: /FE-DPS_GUR-26-11-13-0042/ });
-    expect(within(numbered).getByText('FE-DPS_GUR-26-11-13-0042')).toHaveClass('tb');
+    const numbered = await screen.findByRole('row', { name: /FE-DPS_GUR-2611130042/ });
+    expect(within(numbered).getByText('FE-DPS_GUR-2611130042')).toHaveClass('tb');
     expect(within(numbered).getByText('Ref CK-1015')).toBeInTheDocument();
     const plain = screen.getByRole('row', { name: /CK-1016/ });
     expect(within(plain).getByText('CK-1016')).toHaveClass('tb');
@@ -49,7 +66,7 @@ describe('All orders (section 4.8)', () => {
     expect(catalogClient.getOrderPage).toHaveBeenCalledWith({ page: 0, size: 200, q: undefined });
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: '  fe-dps ' } });
     await waitFor(() => expect(catalogClient.getOrderPage).toHaveBeenLastCalledWith({ page: 0, size: 200, q: 'fe-dps' }));
-    expect(await screen.findByText('FE-DPS_GUR-26-11-13-0042')).toBeInTheDocument();
+    expect(await screen.findByText('FE-DPS_GUR-2611130042')).toBeInTheDocument();
     expect(screen.queryByRole('row', { name: /CK-1016/ })).toBeNull();
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Order number, school or old order ID');
   });
@@ -96,7 +113,7 @@ describe('All orders (section 4.8)', () => {
     expect(api.get).toHaveBeenCalledWith('/billing/sa/invoices/by-order/CK-1015');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send to school' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/billing/sa/invoices', expect.objectContaining({
-      orderRef: 'CK-1015', description: 'NB-DPS_GUR-26-11-13-0042',
+      orderRef: 'CK-1015', description: 'NB-DPS_GUR-2611130042',
     })));
   });
 });

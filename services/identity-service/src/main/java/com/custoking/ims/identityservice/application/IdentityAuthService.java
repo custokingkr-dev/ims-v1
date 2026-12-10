@@ -8,6 +8,7 @@ import com.custoking.ims.identityservice.persistence.AuthSessionRepository;
 import com.custoking.ims.identityservice.persistence.RbacLookupRepository;
 import com.custoking.ims.identityservice.persistence.RbacReadRepository;
 import com.custoking.ims.identityservice.security.JwtService;
+import com.custoking.ims.identityservice.security.PrimaryRolePolicy;
 import io.jsonwebtoken.Claims;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -161,8 +162,8 @@ public class IdentityAuthService {
     private LoginResult issueSession(AppUserEntity user, String familyId) {
         // Derive the operator school set from the user's active OPERATIONS assignments, not the
         // display-only legacy `role` column. operatorSchoolIds returns [] for non-operators.
-        List<Long> opsSchools = rbacRead.operatorSchoolIds(user.getId());
-        List<String> opsScopes = rbacRead.operatorScopeKeys(user.getId());
+        List<Long> opsSchools = platformUser(user) ? List.of() : rbacRead.operatorSchoolIds(user.getId());
+        List<String> opsScopes = platformUser(user) ? List.of() : rbacRead.operatorScopeKeys(user.getId());
         AuthenticatedUserSnapshot snapshot = snapshot(user, dropsSchoolContext(user, opsSchools, opsScopes));
         List<String> permissions = loginPermissions(user, opsSchools, opsScopes);
         String accessToken = jwtService.generateAccessToken(snapshot, permissions, opsSchools, opsScopes);
@@ -182,11 +183,11 @@ public class IdentityAuthService {
     }
 
     private AuthResponse responseFor(AppUserEntity user, String accessToken) {
-        List<String> roles = rbac.roleNames(user.getId());
+        List<String> roles = platformUser(user) ? List.of(user.getRole()) : rbac.roleNames(user.getId());
         // Resolve current assignments on every introspection so removed school access cannot
         // survive until an enriched JWT expires.
-        List<Long> operatorSchools = rbacRead.operatorSchoolIds(user.getId());
-        List<String> operatorScopes = rbacRead.operatorScopeKeys(user.getId());
+        List<Long> operatorSchools = platformUser(user) ? List.of() : rbacRead.operatorSchoolIds(user.getId());
+        List<String> operatorScopes = platformUser(user) ? List.of() : rbacRead.operatorScopeKeys(user.getId());
         List<String> permissions = loginPermissions(user, operatorSchools, operatorScopes);
         boolean noSchool = dropsSchoolContext(user, operatorSchools, operatorScopes);
         AuthSessionEntity session = sessions.findByAccessTokenHash(tokenDigest(accessToken)).orElse(null);
@@ -198,8 +199,8 @@ public class IdentityAuthService {
                 user.getRole(),
                 noSchool ? null : user.getBranchId(),
                 noSchool ? null : user.getBranchName(),
-                user.getZoneId(),
-                user.getZoneName(),
+                platformUser(user) ? null : user.getZoneId(),
+                platformUser(user) ? null : user.getZoneName(),
                 roles,
                 permissions,
                 operatorSchools, operatorScopes, session == null ? null : session.getId());
@@ -234,6 +235,7 @@ public class IdentityAuthService {
         if (!operatorScopes.isEmpty()) {
             codes.addAll(ITEM_OPERATOR_PERMISSIONS);
         }
+        codes.removeIf(code -> !PrimaryRolePolicy.allows(user.getRole(), code));
         return new ArrayList<>(codes);
     }
 
@@ -244,7 +246,11 @@ public class IdentityAuthService {
      * operator scoped to one catalogue item. Users without item scopes are deliberately unaffected.
      */
     private static boolean dropsSchoolContext(AppUserEntity user, List<Long> operatorSchools, List<String> operatorScopes) {
-        return !operatorScopes.isEmpty() && user.getBranchId() != null && !operatorSchools.contains(user.getBranchId());
+        return platformUser(user) || (!operatorScopes.isEmpty() && user.getBranchId() != null && !operatorSchools.contains(user.getBranchId()));
+    }
+
+    private static boolean platformUser(AppUserEntity user) {
+        return PrimaryRolePolicy.isPlatformRole(user.getRole());
     }
 
     private AuthenticatedUserSnapshot snapshot(AppUserEntity user, boolean noSchool) {
@@ -255,8 +261,8 @@ public class IdentityAuthService {
                 user.getRole(),
                 noSchool ? null : user.getBranchId(),
                 noSchool ? null : user.getBranchName(),
-                user.getZoneId(),
-                user.getZoneName());
+                platformUser(user) ? null : user.getZoneId(),
+                platformUser(user) ? null : user.getZoneName());
     }
 
     private ResponseStatusException unauthorized(String message) {

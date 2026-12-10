@@ -31,7 +31,7 @@ class CatalogPublicCompatibilityControllerTest {
     @Test
     void markPaidDelegatesToRepository() {
         // Set SUPERADMIN context so resolveSchoolId(1L) passes through to the repo call
-        TenantContext.set(new TenantContext(null, null, "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(null, null, "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
 
         CatalogOrderRow row = order("12");
         // actorId is always sourced from TenantContext (null here), never from the client body's "actorId":9.
@@ -71,7 +71,7 @@ class CatalogPublicCompatibilityControllerTest {
 
     @Test
     void updateOrderStatusDelegatesForSuperAdmin() {
-        TenantContext.set(new TenantContext(1L, "sa@custoking.test", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@custoking.test", "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
         CatalogOrderRow row = order("12");
         when(repo.updateOrderStatus("12", "APPROVED")).thenReturn(row);
 

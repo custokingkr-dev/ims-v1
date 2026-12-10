@@ -163,8 +163,7 @@ class PhotoImportRecoveryRepositoryIntegrationTest {
 
     @Test
     void recoveryClaimCompletionAndRepeatAreAtomicAuditedAndIdempotent() {
-        TenantContext.set(new TenantContext(1L, "superadmin@example.com", "SUPERADMIN", null, null,
-                Set.of(), Set.of()));
+        TenantContext.set(new TenantContext(1L, "superadmin@example.com", "OPERATOR_SUPERADMIN", null, null, Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         String version = "fit-without-crop-v1";
         String campaignId = UUID.randomUUID().toString();
         String reviewItemId = UUID.randomUUID().toString();
@@ -263,8 +262,7 @@ class PhotoImportRecoveryRepositoryIntegrationTest {
 
     @Test
     void newerStudentPhotoIsDurablyClassifiedAsProtectedWithoutRepeatedAttempts() {
-        TenantContext.set(new TenantContext(1L, "superadmin@example.com", "SUPERADMIN", null, null,
-                Set.of(), Set.of()));
+        TenantContext.set(new TenantContext(1L, "superadmin@example.com", "OPERATOR_SUPERADMIN", null, null, Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         String version = "fit-without-crop-v1";
 
         var protectedResult = repository.beginPhotoRecovery(
@@ -298,8 +296,7 @@ class PhotoImportRecoveryRepositoryIntegrationTest {
 
     @Test
     void applyPhotoUsesUnifiedPhotoReviewInvalidationAndOutboxEvent() {
-        TenantContext.set(new TenantContext(1L, "superadmin@example.com", "SUPERADMIN", null, null,
-                Set.of(), Set.of()));
+        TenantContext.set(new TenantContext(1L, "superadmin@example.com", "OPERATOR_SUPERADMIN", null, null, Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         UUID applyBatchId = UUID.randomUUID();
         UUID applyRowId = UUID.randomUUID();
         String campaignId = UUID.randomUUID().toString();

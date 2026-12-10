@@ -21,7 +21,7 @@ public class ModuleEntitlementGuard {
 
     public void requireErpEnabled(Long schoolId) {
         TenantContext ctx = TenantContext.get();
-        if (!ctx.isAuthenticated() || ctx.isSuperAdmin()) {
+        if (!ctx.isAuthenticated() || ctx.isSuperAdmin() || (ctx.isOperatorSuperAdmin() && schoolId == null)) {
             return;
         }
         if (schoolId == null || !modules.anyEnabled(schoolId, ERP_MODULES)) {
@@ -31,7 +31,7 @@ public class ModuleEntitlementGuard {
 
     public void requireModuleEnabled(Long schoolId, String moduleCode) {
         TenantContext ctx = TenantContext.get();
-        if (!ctx.isAuthenticated() || ctx.isSuperAdmin()) {
+        if (!ctx.isAuthenticated() || ctx.isSuperAdmin() || (ctx.isOperatorSuperAdmin() && schoolId == null)) {
             return;
         }
         if (ctx.isOperations() && schoolId == null) {

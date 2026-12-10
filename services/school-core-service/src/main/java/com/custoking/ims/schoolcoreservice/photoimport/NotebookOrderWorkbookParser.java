@@ -1,5 +1,7 @@
 package com.custoking.ims.schoolcoreservice.photoimport;
 
+import com.custoking.ims.schoolcoreservice.catalog.domain.OrderNumbers;
+
 import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -75,8 +77,8 @@ public class NotebookOrderWorkbookParser {
             if (tables.size() > 1) {
                 throw new IllegalArgumentException("The workbook has multiple matching sheets; keep one order table");
             }
-            if (workbookOrderId != null && !workbookOrderId.equalsIgnoreCase(orderId.strip())
-                    && (orderNumber == null || !workbookOrderId.equalsIgnoreCase(orderNumber.strip()))) {
+            if (workbookOrderId != null && !sameOrderReference(workbookOrderId, orderId.strip())
+                    && !sameOrderReference(workbookOrderId, orderNumber)) {
                 throw new IllegalArgumentException("The workbook order ID does not match the open order");
             }
             return totals(tables.getFirst(), normalizedName, workbookOrderId, orderId.strip(), formatter);
@@ -157,7 +159,7 @@ public class NotebookOrderWorkbookParser {
                         if (nextRow != null) value = nextValue(nextRow, cell.getColumnIndex() - 1, formatter);
                     }
                     if (value != null) {
-                        if (found != null && !found.equalsIgnoreCase(value)) {
+                        if (found != null && !sameOrderReference(found, value)) {
                             throw new IllegalArgumentException("The workbook contains conflicting order IDs");
                         }
                         found = value;
@@ -166,6 +168,13 @@ public class NotebookOrderWorkbookParser {
             }
         }
         return found;
+    }
+
+    private static boolean sameOrderReference(String left, String right) {
+        if (left == null || right == null) return false;
+        if (left.equalsIgnoreCase(right)) return true;
+        var aliases = OrderNumbers.aliases(left);
+        return !aliases.isEmpty() && aliases.contains(OrderNumbers.compact(right));
     }
 
     private String nextValue(Row row, int column, DataFormatter formatter) {

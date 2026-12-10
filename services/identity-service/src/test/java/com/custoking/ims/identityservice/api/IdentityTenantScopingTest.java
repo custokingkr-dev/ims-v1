@@ -66,12 +66,12 @@ class IdentityTenantScopingTest {
     }
 
     @Test
-    void superadmin_canTargetAnyBranchId() throws Exception {
+    void operatorSuperadmin_canTargetAnyBranchId() throws Exception {
         when(users.users(any(), eq(99L), any(), any(), anyInt())).thenReturn(List.of());
 
         usersMvc.perform(get("/api/v1/users?branchId=99")
                         .header("X-Identity-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isOk());
         verify(users).users(any(), eq(99L), any(), any(), anyInt());
     }
@@ -103,12 +103,12 @@ class IdentityTenantScopingTest {
     }
 
     @Test
-    void superadmin_canQueryAnySchoolPermissions() throws Exception {
+    void operatorSuperadmin_canQueryAnySchoolPermissions() throws Exception {
         when(rbac.effectivePermissions(eq(9L), eq(99L), isNull())).thenReturn(List.of());
 
         rbacMvc.perform(get("/api/v1/rbac/users/9/permissions?schoolId=99")
                         .header("X-Identity-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isOk());
         verify(rbac).effectivePermissions(eq(9L), eq(99L), isNull());
     }
@@ -128,12 +128,12 @@ class IdentityTenantScopingTest {
     }
 
     @Test
-    void superadmin_canPassAnyZoneId_userPermissions() throws Exception {
+    void operatorSuperadmin_canPassAnyZoneId_userPermissions() throws Exception {
         when(rbac.effectivePermissions(eq(9L), isNull(), eq(99L))).thenReturn(List.of());
 
         rbacMvc.perform(get("/api/v1/rbac/users/9/permissions?zoneId=99")
                         .header("X-Identity-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isOk());
         verify(rbac).effectivePermissions(eq(9L), isNull(), eq(99L));
     }
@@ -174,7 +174,7 @@ class IdentityTenantScopingTest {
     }
 
     @Test
-    void superadmin_getUserById_anySchool_isAllowed() throws Exception {
+    void operatorSuperadmin_getUserById_anySchool_isAllowed() throws Exception {
         UserDirectoryRow anyUser = new UserDirectoryRow(
                 9L, "Remote", "r@school.com", "ADMIN", 99L, "School99",
                 null, null, null, null, null, true);
@@ -182,7 +182,7 @@ class IdentityTenantScopingTest {
 
         usersMvc.perform(get("/api/v1/users/9")
                         .header("X-Identity-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isOk());
         verify(users).user(9L);
     }

@@ -1175,7 +1175,7 @@ class NotebookTrackerIntegrationTest {
                 "schoolName", "schoolCity", "schoolContactEmail", "schoolContactPhone", "status", "customised", "requiredByDate", "placedAt",
                 "schoolNotes", "orderedCount", "lines", "quantities", "titleCards", "trackerPending");
         assertThat(summary).containsEntry("category", "NOTEBOOKS").containsEntry("itemCode", "NB").containsEntry("itemLabel", "Notebooks");
-        assertThat(String.valueOf(summary.get("orderNumber"))).matches("NB-SA_IN-\\d\\d-\\d\\d-\\d\\d-\\d{4}");
+        assertThat(String.valueOf(summary.get("orderNumber"))).matches("NB-SA_IN-\\d{6}\\d{4}");
         // Design D25: each line's quantity with its main selection (the size) and the rest as details.
         @SuppressWarnings("unchecked") var quantities = (Map<String, Object>) summary.get("quantities");
         assertThat(quantities).containsEntry("total", 2000);
@@ -1191,6 +1191,22 @@ class NotebookTrackerIntegrationTest {
 
         school(1);
         assertThatThrownBy(() -> tx(() -> forms.trackerSummary(order.id()))).isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
+    void compactAndLegacyNumbersFindTheSameImmutableHistoricalOrder() {
+        var id = notebook(false);
+        String legacy = "NB-SA_IN-26-12-10-9001";
+        jdbc.sql("UPDATE catalog.catalog_orders SET order_number = :number WHERE id = :id")
+                .param("number", legacy).param("id", id).update();
+        place(id);
+        superadmin();
+        assertThat(tx(() -> forms.orderByNumber("nb-sa_in-2612109001"))).containsEntry("id", id)
+                .containsEntry("orderNumber", "NB-SA_IN-2612109001");
+        assertThat(tx(() -> forms.orderByNumber(legacy))).containsEntry("id", id);
+        assertThat(tx(() -> forms.trackerSummary(id))).containsEntry("orderNumber", "NB-SA_IN-2612109001");
+        assertThat(jdbc.sql("SELECT order_number FROM catalog.catalog_orders WHERE id = :id")
+                .param("id", id).query(String.class).single()).isEqualTo(legacy);
     }
 
     @Test
@@ -1588,13 +1604,12 @@ class NotebookTrackerIntegrationTest {
                 Set.of("order:create", "order:read", "order:update")));
     }
 
-    private static void superadmin() { TenantContext.set(new TenantContext(99L, "superadmin@example.test", "SUPERADMIN", null, null)); }
+    private static void superadmin() { TenantContext.set(new TenantContext(99L, "superadmin@example.test", "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL)); }
 
     /** The OPERATIONS role's codes as identity grants them (V4, V5, V6, V12): no workflow:act. */
     static final Set<String> OPERATIONS = Set.of("workspace:access", "student:read", "student:create", "student:update",
             "attendance:read", "attendance:manage", "order:read", "order:create", "order:update", "firefighting:read",
-            "firefighting:create", "firefighting:update", "timetable:read", "workflow:read", "student:photo-import",
-            "student:export", "notebook-tracker:read", "notebook-tracker:act");
+            "firefighting:create", "firefighting:update", "timetable:read", "workflow:read", "notebook-tracker:read", "notebook-tracker:act");
     /** What an operator holding only item scopes is granted (owner decision D2). */
     static final Set<String> ITEM_ONLY = Set.of("workspace:access", "notebook-tracker:read", "notebook-tracker:act",
             "order:read", "order:update");

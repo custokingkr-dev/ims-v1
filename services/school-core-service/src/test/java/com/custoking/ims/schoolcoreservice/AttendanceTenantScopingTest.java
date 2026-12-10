@@ -55,7 +55,7 @@ class AttendanceTenantScopingTest {
         when(repo.records(any(), eq(99L), any(), anyInt())).thenReturn(List.of());
         mvc.perform(get("/api/v1/attendance/records?schoolId=99")
                         .header("X-Attendance-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV))
                 .andExpect(status().isOk());
         verify(repo).records(any(), eq(99L), any(), anyInt());
     }

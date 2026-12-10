@@ -4,6 +4,7 @@ import com.custoking.ims.schoolcoreservice.catalog.domain.DesignDraftRules;
 import com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRuleEngine;
 import com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRuleEngine.NormalisationResult;
 import com.custoking.ims.schoolcoreservice.catalog.domain.TitleCardQuantities;
+import com.custoking.ims.schoolcoreservice.catalog.domain.OrderNumbers;
 import com.custoking.ims.schoolcoreservice.infrastructure.CatalogOrderAssetStorage;
 import com.custoking.ims.schoolcoreservice.infrastructure.TrackerGateway;
 import com.custoking.ims.schoolcoreservice.outbox.OutboxWriter;
@@ -239,7 +240,7 @@ public class CatalogOrderFormService {
                 approval = "PENDING";
             }
             case "APPROVED" -> {
-                TenantScope.requireSuperAdmin();
+                TenantScope.requireOrderAdministrator();
                 TenantScope.requirePermissionIfAuthenticated("order:approve");
                 requireStatus(order, "PROCESSING", "DESIGN_APPROVED_PROCESSING");
                 if (!"QUOTED".equals(order.get("pricing_status"))) throw bad("Save the superadmin quote before final approval");
@@ -305,7 +306,7 @@ public class CatalogOrderFormService {
 
     @Transactional
     public void returnOrder(String id, String reason) {
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         Map<String, Object> order = load(id, true);
         requireV2(order);
         if (trackerManaged(order)) throw bad("Orders on an order workflow are not returned for design approval; Head Approval requests changes there");
@@ -322,7 +323,7 @@ public class CatalogOrderFormService {
 
     @Transactional
     public void quote(String id, Map<String, Object> request) {
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         TenantScope.requirePermissionIfAuthenticated("catalog:quote");
         Map<String, Object> order = load(id, true);
         requireV2(order);
@@ -391,7 +392,7 @@ public class CatalogOrderFormService {
     private List<Map<String, Object>> assetList(String id, boolean includeSuperseded) {
         load(id, false);
         // Design drafts are internal to superadmin and operators; the school never sees them.
-        boolean internal = TenantContext.get().isSuperAdmin() || TenantContext.get().isOperations();
+        boolean internal = TenantContext.get().isPlatformOrderAdmin() || TenantContext.get().isOperations();
         return jdbc.sql("""
                 SELECT id, asset_kind AS "assetKind", content_type AS "contentType", size_bytes AS "sizeBytes",
                     checksum_sha256 AS "checksumSha256", original_filename AS "originalFilename",
@@ -578,16 +579,17 @@ public class CatalogOrderFormService {
     public Map<String, Object> orderByNumber(String orderNumber) {
         TenantScope.requirePermissionIfAuthenticated("order:read");
         String number = string(orderNumber).strip().toUpperCase(Locale.ROOT);
-        if (!com.custoking.ims.schoolcoreservice.catalog.domain.OrderNumbers.LOOKUP.matcher(number).matches()) {
-            throw bad("Enter an order number such as NB-DPS_GUR-26-11-13-0042");
+        List<String> aliases = OrderNumbers.aliases(number);
+        if (aliases.isEmpty()) {
+            throw bad("Enter an order number such as NB-DPS_GUR-2611130042");
         }
         scope();
-        String id = jdbc.sql("SELECT id FROM catalog.catalog_orders WHERE order_number = :number").param("number", number)
+        String id = jdbc.sql("SELECT id FROM catalog.catalog_orders WHERE order_number IN (:numbers)").param("numbers", aliases)
                 .query(String.class).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         Map<String, Object> order = load(id, false);
         Map<String, Object> found = new LinkedHashMap<>();
         found.put("id", order.get("id"));
-        found.put("orderNumber", order.get("order_number"));
+        found.put("orderNumber", OrderNumbers.compact((String) order.get("order_number")));
         return found;
     }
 
@@ -619,7 +621,7 @@ public class CatalogOrderFormService {
                 .param("id", order.get("school_id")).query().listOfRows().stream().findFirst().orElse(Map.of());
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("orderId", id);
-        summary.put("orderNumber", order.get("order_number"));
+        summary.put("orderNumber", OrderNumbers.compact((String) order.get("order_number")));
         summary.put("category", category);
         summary.put("itemCode", item.get("order_code"));
         summary.put("itemLabel", item.get("label") == null ? category : string(item.get("label")));
@@ -835,7 +837,7 @@ public class CatalogOrderFormService {
         load(id, false);
         Map<String, Object> asset = asset(id, assetId, true);
         if (DesignDraftRules.KIND.equals(string(asset.get("asset_kind")))
-                && !TenantContext.get().isSuperAdmin() && !TenantContext.get().isOperations()) {
+                && !TenantContext.get().isPlatformOrderAdmin() && !TenantContext.get().isOperations()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment not found");
         }
         // Served under a name whose extension matches the stored type, also for a file stored before uploads were named so.
@@ -1125,7 +1127,7 @@ public class CatalogOrderFormService {
             throw bad("Design files apply to placed orders on an order workflow that has a Designing Activity step; wholesale notebooks take none");
         }
         TenantContext ctx = TenantContext.get();
-        if (!ctx.isSuperAdmin() && !ctx.isOperations()) {
+        if (!ctx.isPlatformOrderAdmin() && !ctx.isOperations()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Design files are managed by superadmin and operators");
         }
     }

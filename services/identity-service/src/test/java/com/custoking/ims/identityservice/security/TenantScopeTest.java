@@ -67,9 +67,19 @@ class TenantScopeTest {
     }
 
     @Test
-    void superadminBypassesPermissionCheck() {
-        TenantContext.set(new TenantContext(3L, "s@x", "SUPERADMIN", null, null));
-        assertDoesNotThrow(() -> TenantScope.requirePermission("role:assign"));
+    void superadminCannotRestoreAdministrationWithStalePermissions() {
+        TenantContext.set(new TenantContext(3L, "s@x", "SUPERADMIN", null, null, Set.of("role:assign", "user:read")));
+        assertThrows(ResponseStatusException.class, () -> TenantScope.requirePermission("role:assign"));
+        assertThrows(ResponseStatusException.class, () -> TenantScope.requirePermission("user:read"));
+    }
+
+    @Test
+    void operatorSuperadminHasPlatformScopeButStillRequiresExplicitPermission() {
+        TenantContext.set(new TenantContext(3L, "s@x", "OPERATOR_SUPERADMIN", null, null, Set.of("user:create")));
+        assertEquals(77L, TenantScope.resolveSchoolId(77L));
+        assertNull(TenantScope.resolveSchoolId(null));
+        assertDoesNotThrow(() -> TenantScope.requirePermission("user:create"));
+        assertThrows(ResponseStatusException.class, () -> TenantScope.requirePermission("role:assign"));
     }
 
     @Test

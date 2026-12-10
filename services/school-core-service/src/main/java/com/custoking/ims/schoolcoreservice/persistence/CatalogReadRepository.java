@@ -100,13 +100,15 @@ public class CatalogReadRepository {
         if (schoolId != null) filter.append(" AND co.school_id = :schoolId");
         if (status != null && !status.isBlank()) filter.append(" AND co.status = :status");
         if (search != null) {
-            filter.append(" AND (co.order_number ILIKE :q ESCAPE '!' OR co.id ILIKE :q ESCAPE '!' OR s.name ILIKE :q ESCAPE '!')");
+            filter.append(" AND (co.order_number ILIKE :q ESCAPE '!' OR replace(co.order_number, '-', '') ILIKE :numberQ ESCAPE '!' OR co.id ILIKE :q ESCAPE '!' OR s.name ILIKE :q ESCAPE '!')");
         }
 
         var countSpec = jdbc.sql("SELECT count(*) FROM catalog.catalog_orders co LEFT JOIN tenant_school.schools s ON s.id = co.school_id" + filter);
         if (schoolId != null) countSpec = countSpec.param("schoolId", schoolId);
         if (status != null && !status.isBlank()) countSpec = countSpec.param("status", status);
-        if (search != null) countSpec = countSpec.param("q", search);
+        String numberSearch = q == null ? "" : q.strip().replace("-", "");
+        String numberQ = "%" + likeEscaped(numberSearch.isEmpty() ? String.valueOf(q) : numberSearch) + "%";
+        if (search != null) countSpec = countSpec.param("q", search).param("numberQ", numberQ);
         long totalElements = countSpec.query(Long.class).single();
 
         StringBuilder sql = new StringBuilder(orderSelect()).append(filter)
@@ -116,7 +118,7 @@ public class CatalogReadRepository {
                 .param("offset", (long) safePage * safeSize);
         if (schoolId != null) itemSpec = itemSpec.param("schoolId", schoolId);
         if (status != null && !status.isBlank()) itemSpec = itemSpec.param("status", status);
-        if (search != null) itemSpec = itemSpec.param("q", search);
+        if (search != null) itemSpec = itemSpec.param("q", search).param("numberQ", numberQ);
         List<CatalogOrderRow> content = itemSpec.query(CatalogOrderRow.class).list();
 
         int totalPages = (int) Math.ceil(totalElements / (double) safeSize);
@@ -960,6 +962,9 @@ public class CatalogReadRepository {
             String itemCode,
             /* attributes.workflowStep as JSON, {order, title, total, completed}; null without a workflow report (design D5). */
             @com.fasterxml.jackson.annotation.JsonRawValue String workflowStep) {
+        public CatalogOrderRow {
+            orderNumber = com.custoking.ims.schoolcoreservice.catalog.domain.OrderNumbers.compact(orderNumber);
+        }
         public CatalogOrderRow(String id, String category, String orderData, Long subtotal, Long gst,
                 Long totalAmount, String status, String classGroup, String logoOnUniform, String notebookCoverLogo,
                 String notebookDeliveryMode, String notebookSpineName, String stationeryPackType, String eventName,
@@ -1025,6 +1030,9 @@ public class CatalogReadRepository {
             Integer formVersion,
             String pricingStatus,
             String orderNumber) {
+        public PendingCatalogOrderRow {
+            orderNumber = com.custoking.ims.schoolcoreservice.catalog.domain.OrderNumbers.compact(orderNumber);
+        }
         public PendingCatalogOrderRow(String id, String category, String orderData, Long subtotal, Long gst,
                 Long totalAmount, String status, String classGroup, String logoOnUniform, String notebookCoverLogo,
                 String notebookDeliveryMode, String notebookSpineName, String stationeryPackType, String eventName,

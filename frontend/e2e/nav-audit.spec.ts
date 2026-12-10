@@ -95,12 +95,12 @@ const ROLES = [
     },
   },
   {
-    id: 'SUPERADMIN',
+    id: 'OPERATOR_SUPERADMIN',
     note: 'platform admin (worst case for group count; also what plain signIn() renders)',
     session: {
-      role: 'SUPERADMIN',
+      role: 'OPERATOR_SUPERADMIN',
       fullName: 'Priya Platform',
-      permissions: ['platform:admin'],
+      permissions: [...ADMIN_PERMISSIONS, 'platform:admin', 'workflow:setup', 'notebook-tracker:read', 'invoice:read', 'report:read', 'catalog:manage', 'order:create'],
       modules: [],
       pendingInvoices: 7,
     },

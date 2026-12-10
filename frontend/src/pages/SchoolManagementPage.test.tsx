@@ -15,7 +15,7 @@ vi.mock('../services/api', () => ({
   },
 }));
 
-const authRole = vi.hoisted(() => ({ role: 'SUPERADMIN' }));
+const authRole = vi.hoisted(() => ({ role: 'OPERATOR_SUPERADMIN' }));
 
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -313,7 +313,7 @@ describe('SchoolManagementPage superadmin workflows', () => {
 describe('SchoolManagementPage school order code', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authRole.role = 'SUPERADMIN';
+    authRole.role = 'OPERATOR_SUPERADMIN';
     mockApi();
   });
 
@@ -345,7 +345,7 @@ describe('SchoolManagementPage school order code', () => {
     await user.click(within(dialog).getByRole('textbox', { name: /^city$/i }));
     await user.paste('Gurugram');
     expect(code).toHaveValue('DPS_GUR');
-    expect(code).toHaveAccessibleDescription(/Used in order numbers like NB-DPS_GUR-26-11-13-0001/);
+    expect(code).toHaveAccessibleDescription(/Used in order numbers like NB-DPS_GUR-2611130001/);
     await user.clear(code);
     await user.type(code, 'dps-gur');
     await user.type(within(dialog).getByRole('textbox', { name: /short code/i }), 'dps');

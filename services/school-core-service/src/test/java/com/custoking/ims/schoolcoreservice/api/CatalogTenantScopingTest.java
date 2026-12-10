@@ -56,7 +56,7 @@ class CatalogTenantScopingTest {
         when(repo.orders(eq(99L), isNull(), eq(100))).thenReturn(List.of());
         mvc.perform(get("/api/v1/catalog/orders?schoolId=99")
                         .header("X-Catalog-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "SUPERADMIN").header("X-Authenticated-Permissions", "order:read"))
                 .andExpect(status().isOk());
         verify(repo).orders(eq(99L), isNull(), eq(100));
     }
@@ -79,7 +79,7 @@ class CatalogTenantScopingTest {
         when(repo.pendingApprovalOrders(anyInt())).thenReturn(List.of());
         mvc.perform(get("/api/v1/catalog/orders/pending-approval")
                         .header("X-Catalog-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "SUPERADMIN").header("X-Authenticated-Permissions", "order:read"))
                 .andExpect(status().isOk());
         verify(repo).pendingApprovalOrders(100);
     }

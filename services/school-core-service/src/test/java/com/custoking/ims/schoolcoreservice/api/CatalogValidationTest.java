@@ -39,7 +39,7 @@ class CatalogValidationTest {
                 .setControllerAdvice(new ValidationExceptionHandler())
                 .build();
         // Set SUPERADMIN context so tenant-scoping passes through
-        TenantContext.set(new TenantContext(null, null, "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(null, null, "OPERATOR_SUPERADMIN", null, null, Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
     }
 
     @AfterEach

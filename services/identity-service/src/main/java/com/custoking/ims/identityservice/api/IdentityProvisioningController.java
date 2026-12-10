@@ -43,7 +43,7 @@ public class IdentityProvisioningController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_CREATE);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> stamped = new HashMap<>(body == null ? Map.of() : body);
         stamped.put("assignedBy", TenantContext.get().userId());
         return users.provisionSchoolUser(schoolId, role, stamped);
@@ -57,10 +57,23 @@ public class IdentityProvisioningController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_CREATE);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> stamped = new HashMap<>(body == null ? Map.of() : body);
         stamped.put("assignedBy", TenantContext.get().userId());
         return users.provisionZoneAdmin(zoneId, stamped);
+    }
+
+    @PostMapping("/platform/operator-superadmin")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, Object> provisionOperatorSuperAdmin(
+            @RequestHeader(value = "X-Identity-Service-Token", required = false) String token,
+            @RequestBody Map<String, Object> body) {
+        requireToken(token, "identity:write");
+        TenantScope.requirePermissionIfAuthenticated(USER_CREATE);
+        TenantScope.requireOperatorSuperAdmin();
+        Map<String, Object> stamped = new HashMap<>(body == null ? Map.of() : body);
+        stamped.put("assignedBy", TenantContext.get().userId());
+        return users.provisionOperatorSuperAdmin(stamped);
     }
 
     private void requireToken(String token, String requiredScope) {

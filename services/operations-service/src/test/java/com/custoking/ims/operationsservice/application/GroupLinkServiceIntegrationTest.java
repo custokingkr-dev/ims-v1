@@ -26,7 +26,7 @@ import static com.custoking.ims.operationsservice.application.WorkflowExtrasData
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.READ_ONLY_PERMISSIONS;
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.operator;
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.schoolAdmin;
-import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.superadmin;
+import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.operatorSuperadmin;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -79,6 +79,7 @@ class GroupLinkServiceIntegrationTest {
         schoolLink(school, "SCHOOL_GROUP", SCHOOL_INVITE);
         assertEquals(new GroupLink(SCHOOL_INVITE, Source.SCHOOL), groups.orderGroups(flier.orderId()).school());
 
+        operatorSuperadmin();
         assertEquals(new GroupLink(ITEM_INVITE, Source.ITEM), groups.setOrderSchoolGroup(flier.orderId(), ITEM_INVITE).school());
         assertEquals(new GroupLink(ITEM_INVITE, Source.ITEM), groups.orderGroups(flier.orderId()).school(), "the item's group wins");
         assertEquals(new GroupLink(SCHOOL_INVITE, Source.SCHOOL), groups.orderGroups(notebook.orderId()).school(),
@@ -94,7 +95,7 @@ class GroupLinkServiceIntegrationTest {
     @Test void theInternalApprovalGroupIsTheSchoolsOwnElseTheGlobalOneElseNone() {
         long school = SCHOOLS.incrementAndGet();
         Order order = db.notebook(school, 7, ASSIGNEE);
-        superadmin();
+        operatorSuperadmin();
 
         assertEquals(GroupLink.none(), groups.orderGroups(order.orderId()).internalApproval());
         globalApprovalGroup(GLOBAL_APPROVAL_INVITE);
@@ -135,20 +136,20 @@ class GroupLinkServiceIntegrationTest {
         assertEquals(GroupLink.none(), groups.resolve(school, "FLIERS", List.of()).school(),
                 "an operator elsewhere cannot read the school's links, even through the resolver");
 
-        superadmin();
+        operatorSuperadmin();
         ResolvedGroups inside = db.tx.execute(status -> groups.resolve(school, "FLIERS", List.of()));
         assertEquals(new GroupLink(ITEM_INVITE, Source.ITEM), inside.school());
     }
 
     // ---- who may save the item's school group ---------------------------------------------------------------------------
 
-    @Test void superadminOrTheCurrentStagesAssigneeSavesTheItemsGroupAndTheChangeIsRecorded() {
+    @Test void onlyTheOperatorSuperadminSavesTheItemsGroupAndTheChangeIsRecorded() {
         long school = SCHOOLS.incrementAndGet();
         Order order = db.flier(school, 1, ASSIGNEE);
 
         operator(OTHER, school);
         WorkflowRuleViolation notAssignee = assertThrows(WorkflowRuleViolation.class, () -> groups.setOrderSchoolGroup(order.orderId(), ITEM_INVITE));
-        assertEquals(WorkflowRuleViolation.NOT_ASSIGNEE, notAssignee.code());
+        assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, notAssignee.code());
         assertEquals(403, notAssignee.httpStatus());
 
         operator(ASSIGNEE, Set.of(school), Set.of(), READ_ONLY_PERMISSIONS);
@@ -157,24 +158,26 @@ class GroupLinkServiceIntegrationTest {
         assertEquals(403, status(() -> groups.setOrderSchoolGroup(order.orderId(), ITEM_INVITE)));
         assertEquals(403, status(() -> groups.orderGroups(order.orderId())));
         operator(ASSIGNEE, school + 1000);
-        assertEquals(404, status(() -> groups.setOrderSchoolGroup(order.orderId(), ITEM_INVITE)));
+        assertEquals(403, status(() -> groups.setOrderSchoolGroup(order.orderId(), ITEM_INVITE)));
         assertTrue(itemLink(school, "FLIERS").isEmpty(), "nothing refused was saved");
 
         operator(ASSIGNEE, Set.of(), Set.of(school + ":FLIERS"), OPERATOR_PERMISSIONS);
+        assertEquals(403, status(() -> groups.setOrderSchoolGroup(order.orderId(), ITEM_INVITE)), "assignee cannot administer shared links");
+        operatorSuperadmin();
         groups.setOrderSchoolGroup(order.orderId(), ITEM_INVITE);
         groups.setOrderSchoolGroup(order.orderId(), " " + ITEM_INVITE + " ");
         assertEquals(Optional.of(ITEM_INVITE), itemLink(school, "FLIERS"));
-        assertEquals(ASSIGNEE, db.owner.sql("SELECT updated_by FROM workflow.workflow_school_item_group_links WHERE school_id = :s")
+        assertEquals(WorkflowExtrasDatabase.SUPER, db.owner.sql("SELECT updated_by FROM workflow.workflow_school_item_group_links WHERE school_id = :s")
                 .param("s", school).query(Long.class).single());
         List<Map<String, Object>> recorded = db.owner.sql("SELECT step_order, action, actor_id, notes FROM workflow.workflow_actions "
                 + "WHERE instance_id = :id ORDER BY id").param("id", order.instanceId()).query().listOfRows();
         assertEquals(1, recorded.size(), "saving the same link again records nothing: " + recorded);
         assertEquals("GROUP_LINK_SET", recorded.get(0).get("action"));
         assertEquals(1, recorded.get(0).get("step_order"));
-        assertEquals(ASSIGNEE, ((Number) recorded.get(0).get("actor_id")).longValue());
+        assertEquals(WorkflowExtrasDatabase.SUPER, ((Number) recorded.get(0).get("actor_id")).longValue());
         assertEquals("{\"group\":\"SCHOOL\",\"level\":\"ITEM\",\"removed\":false}", recorded.get(0).get("notes"));
 
-        superadmin();
+        operatorSuperadmin();
         groups.setOrderSchoolGroup(order.orderId(), null);
         assertTrue(itemLink(school, "FLIERS").isEmpty());
         assertEquals("{\"group\":\"SCHOOL\",\"level\":\"ITEM\",\"removed\":true}", db.owner.sql("SELECT notes FROM workflow.workflow_actions "
@@ -185,9 +188,9 @@ class GroupLinkServiceIntegrationTest {
         long school = SCHOOLS.incrementAndGet();
         Order done = db.flier(school, 0, ASSIGNEE);
         operator(ASSIGNEE, school);
-        assertEquals(WorkflowRuleViolation.NOT_ASSIGNEE, assertThrows(WorkflowRuleViolation.class,
+        assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, assertThrows(WorkflowRuleViolation.class,
                 () -> groups.setOrderSchoolGroup(done.orderId(), ITEM_INVITE)).code());
-        superadmin();
+        operatorSuperadmin();
         assertEquals(Source.ITEM, groups.setOrderSchoolGroup(done.orderId(), ITEM_INVITE).school().source());
         assertEquals(9, db.owner.sql("SELECT step_order FROM workflow.workflow_actions WHERE instance_id = :id")
                 .param("id", done.instanceId()).query(Integer.class).single(), "recorded on the last stage");
@@ -196,7 +199,7 @@ class GroupLinkServiceIntegrationTest {
     @Test void anythingButAWhatsAppGroupInviteIsRefusedBeforeTheOrderIsTouched() {
         long school = SCHOOLS.incrementAndGet();
         Order order = db.flier(school, 1, ASSIGNEE);
-        superadmin();
+        operatorSuperadmin();
         for (String invite : List.of("https://chat.whatsapp.com/short", "https://evil.example/AbCdEf1234567890",
                 "https://chat.whatsapp.com:443/AbCdEf1234567890", "javascript:alert(1)")) {
             WorkflowRuleViolation refused = assertThrows(WorkflowRuleViolation.class, () -> groups.setOrderSchoolGroup(order.orderId(), invite));
@@ -230,7 +233,7 @@ class GroupLinkServiceIntegrationTest {
     @Test void superadminKeepsASchoolsItemGroupsAndSchoolWideOperatorsReadThem() {
         long school = SCHOOLS.incrementAndGet();
         Order flier = db.flier(school, 2, ASSIGNEE);
-        superadmin();
+        operatorSuperadmin();
         assertEquals(List.of(), groups.schoolItemGroupLinks(school));
 
         List<GroupLinkService.ItemGroupLinkView> saved = groups.setSchoolItemGroupLink(school, " fliers ", " " + ITEM_INVITE + "?mode=ems_copy_t");
@@ -244,7 +247,7 @@ class GroupLinkServiceIntegrationTest {
                 .param("id", flier.instanceId()).query(Integer.class).single(), "a set-up change belongs to no order's history");
 
         operator(ASSIGNEE, school);
-        assertEquals(saved, groups.schoolItemGroupLinks(school), "an operator assigned to the whole school reads them");
+        assertEquals(403, status(() -> groups.schoolItemGroupLinks(school)), "raw configuration belongs to workflow setup");
         WorkflowRuleViolation notSuper = assertThrows(WorkflowRuleViolation.class,
                 () -> groups.setSchoolItemGroupLink(school, "FLIERS", null));
         assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, notSuper.code());
@@ -253,7 +256,7 @@ class GroupLinkServiceIntegrationTest {
         schoolAdmin(school);
         assertEquals(403, status(() -> groups.schoolItemGroupLinks(school)));
 
-        superadmin();
+        operatorSuperadmin();
         assertEquals(400, status(() -> groups.setSchoolItemGroupLink(school, "fliers & flex", ITEM_INVITE)));
         assertEquals(400, status(() -> groups.setSchoolItemGroupLink(0, "FLIERS", ITEM_INVITE)));
         assertEquals(WorkflowRuleViolation.INVALID_INVITE, assertThrows(WorkflowRuleViolation.class,
@@ -281,7 +284,7 @@ class GroupLinkServiceIntegrationTest {
         schoolLink(school, "INTERNAL_APPROVAL", SCHOOL_APPROVAL_INVITE);
         long vendor = db.vendor("Import Offset " + school, "9876500001", null, "OFFSET_PRINTERS");
         long kept = db.vendor("Import Binder " + school, "9876500002", "https://chat.whatsapp.com/BinderGroup00001", "BINDERS");
-        superadmin();
+        operatorSuperadmin();
         List<GroupLinkService.ImportRow> rows = List.of(
                 row(2, "SCHOOL_GROUP", school, null, null, "https://chat.whatsapp.com/NewSchoolGroup001"),
                 row(3, "internal_approval", school, null, null, null),
@@ -326,7 +329,7 @@ class GroupLinkServiceIntegrationTest {
 
     @Test void oneRowInErrorAppliesNothingAndEveryErrorNamesItsLine() {
         long school = SCHOOLS.incrementAndGet();
-        superadmin();
+        operatorSuperadmin();
         List<GroupLinkService.ImportRow> rows = List.of(
                 row(2, "SCHOOL_GROUP", school, null, null, SCHOOL_INVITE),
                 row(3, "SCHOOL_GROUP", school, null, null, "https://chat.whatsapp.com/Duplicate000001"),
@@ -359,7 +362,7 @@ class GroupLinkServiceIntegrationTest {
         schoolAdmin(school);
         assertEquals(403, status(() -> groups.importGroupLinks(new GroupLinkService.ImportRequest(false, rows))));
 
-        superadmin();
+        operatorSuperadmin();
         assertEquals(400, status(() -> groups.importGroupLinks(null)));
         assertEquals(400, status(() -> groups.importGroupLinks(new GroupLinkService.ImportRequest(true, List.of()))));
         List<GroupLinkService.ImportRow> tooMany = java.util.Collections.nCopies(GroupLinkService.MAX_IMPORT_ROWS + 1, rows.get(0));
@@ -371,7 +374,7 @@ class GroupLinkServiceIntegrationTest {
     // ---- the global internal approval group ----------------------------------------------------------------------------
 
     @Test void superadminSetsTheGlobalInternalApprovalGroupThatOperatorsRead() {
-        superadmin();
+        operatorSuperadmin();
         assertEquals(new InternalApprovalGroupView(null, null, null), settings.internalApprovalGroup());
         InternalApprovalGroupView saved = settings.setInternalApprovalGroup(" https://CHAT.whatsapp.com/GlobalApproval0001 ");
         assertEquals(GLOBAL_APPROVAL_INVITE, saved.inviteUrl());
@@ -379,7 +382,7 @@ class GroupLinkServiceIntegrationTest {
         assertNotNull(saved.updatedAt());
 
         operator(ASSIGNEE, Set.of(), Set.of("20:FLIERS"), READ_ONLY_PERMISSIONS);
-        assertEquals(GLOBAL_APPROVAL_INVITE, settings.internalApprovalGroup().inviteUrl());
+        assertEquals(403, status(() -> settings.internalApprovalGroup()), "orders receive the resolved group through their own view");
         WorkflowRuleViolation notSuper = assertThrows(WorkflowRuleViolation.class,
                 () -> settings.setInternalApprovalGroup("https://chat.whatsapp.com/OperatorGroup0001"));
         assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, notSuper.code());
@@ -390,7 +393,7 @@ class GroupLinkServiceIntegrationTest {
         operator(ASSIGNEE, Set.of(10L), Set.of(), Set.of("workspace:access"));
         assertEquals(403, status(() -> settings.internalApprovalGroup()), "reading needs the order workflow read permission");
 
-        superadmin();
+        operatorSuperadmin();
         assertEquals(WorkflowRuleViolation.INVALID_INVITE, assertThrows(WorkflowRuleViolation.class,
                 () -> settings.setInternalApprovalGroup("https://example.com/group")).code());
         assertEquals(GLOBAL_APPROVAL_INVITE, settings.internalApprovalGroup().inviteUrl(), "a refused link changes nothing");
@@ -439,6 +442,9 @@ class GroupLinkServiceIntegrationTest {
     }
 
     static int status(Executable call) {
-        return assertThrows(ResponseStatusException.class, call).getStatusCode().value();
+        RuntimeException failure = assertThrows(RuntimeException.class, call);
+        if (failure instanceof WorkflowRuleViolation rule) return rule.httpStatus();
+        assertInstanceOf(ResponseStatusException.class, failure);
+        return ((ResponseStatusException) failure).getStatusCode().value();
     }
 }

@@ -4,6 +4,7 @@ import {
   ADMIN_NAV_SECTIONS,
   OPERATIONS_NAV_SECTIONS,
   SUPERADMIN_NAV_SECTIONS,
+  OPERATOR_SUPERADMIN_NAV_SECTIONS,
   TEACHER_NAV_SECTIONS,
   VIEWER_NAV_SECTIONS,
   filterNavSectionsForModules,
@@ -91,13 +92,14 @@ describe('workspace nav module filtering', () => {
     const items = filtered.flatMap((section) => section.items);
 
     expect(items).not.toContainEqual(expect.objectContaining({ key: 'home' }));
-    expect(items).toContainEqual(expect.objectContaining({ key: 'photoimport' }));
-    expect(items).toContainEqual(expect.objectContaining({ key: 'studentexport' }));
+    expect(items).not.toContainEqual(expect.objectContaining({ key: 'photoimport' }));
+    expect(items).not.toContainEqual(expect.objectContaining({ key: 'studentexport' }));
     expect(items).not.toContainEqual(expect.objectContaining({ key: 'guardianreview' }));
   });
 
-  it('exposes the student export workflow to platform superadmins', () => {
-    const items = SUPERADMIN_NAV_SECTIONS.flatMap((section) => section.items);
+  it('transfers the student export workflow to Operator Superadmin and limits Superadmin to its three panels', () => {
+    expect(SUPERADMIN_NAV_SECTIONS.flatMap(section => section.items.map(item => item.key))).toEqual(['orders', 'sa-all-orders', 'nb-work']);
+    const items = OPERATOR_SUPERADMIN_NAV_SECTIONS.flatMap((section) => section.items);
 
     expect(items).toContainEqual(expect.objectContaining({
       key: 'studentexport',

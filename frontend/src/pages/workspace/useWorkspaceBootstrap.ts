@@ -27,6 +27,7 @@ export function useWorkspaceBootstrap({ user, isPlatformAdmin, isZoneAdmin, isOp
   const refresh = async () => {
     try {
       setWorkspaceError('');
+      if (isPlatformAdmin) return;
       if (isZoneAdmin || (isOperations && !user?.branchId)) {
         setWorkspace({
           school: {
@@ -82,7 +83,7 @@ export function useWorkspaceBootstrap({ user, isPlatformAdmin, isZoneAdmin, isOp
   useEffect(() => {
     if (isPlatformAdmin) {
       setWorkspace({
-        school: { name: 'Custoking Platform', meta: 'Super Admin' },
+        school: { name: 'Custoking Platform', meta: user?.role === 'OPERATOR_SUPERADMIN' ? 'Operator Superadmin' : 'Superadmin' },
         dashboard: {
           students: 0,
           sections: 0,
@@ -101,7 +102,7 @@ export function useWorkspaceBootstrap({ user, isPlatformAdmin, isZoneAdmin, isOp
       return;
     }
     refresh();
-  }, [isPlatformAdmin, isZoneAdmin, user?.branchId, user?.zoneId]);
+  }, [isPlatformAdmin, isZoneAdmin, user?.role, user?.branchId, user?.zoneId]);
 
   return { workspace, workspaceError, refresh, schoolScopedParams };
 }

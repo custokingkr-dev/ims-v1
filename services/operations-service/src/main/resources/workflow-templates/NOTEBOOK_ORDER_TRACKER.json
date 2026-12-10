@@ -213,6 +213,10 @@
           "title": "Notebook title card quantities"
         },
         {
+          "type": "ITEM_QUANTITIES",
+          "title": "Placed notebook specifications"
+        },
+        {
           "type": "VENDOR_DIRECTORY",
           "title": "Supplier Contact Groups",
           "categories": ["BOARD_SUPPLIERS", "LAMINATION_VENDORS", "BINDERS", "OFFSET_PRINTERS"]

@@ -119,7 +119,7 @@ class AttendanceReportControllerTest {
 
     @Test
     void reportSummary_superadmin_mayWidenToAllSchools() {
-        TenantContext.set(new TenantContext(1L, "root@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "root@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         when(attendance.sectionSummary(FROM, TO, null)).thenReturn(Map.of("sections", List.of()));
         assertThat(controller.reportSummary(TOKEN, null, FROM, TO)).containsKey("sections");
         verify(attendance).sectionSummary(FROM, TO, null);

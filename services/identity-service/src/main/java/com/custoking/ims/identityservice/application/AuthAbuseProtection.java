@@ -57,7 +57,7 @@ public class AuthAbuseProtection {
         // It is an accounting hint, never authorization for the downstream operation itself.
         Long schoolId = principal.branchId();
         if (requestedSchoolId != null && requestedSchoolId > 0
-                && ("SUPERADMIN".equals(principal.role()) || requestedSchoolId.equals(principal.branchId())
+                && (com.custoking.ims.identityservice.security.PrimaryRolePolicy.isPlatformRole(principal.role()) || requestedSchoolId.equals(principal.branchId())
                     || (principal.operatorSchools() != null && principal.operatorSchools().contains(requestedSchoolId)))) {
             schoolId = requestedSchoolId;
         }

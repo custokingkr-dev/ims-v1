@@ -3,6 +3,7 @@ package com.custoking.ims.operationsservice.application;
 import com.custoking.ims.operationsservice.application.orderworkflow.AccessibleOrder;
 import com.custoking.ims.operationsservice.application.orderworkflow.OrderAccess;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.Role;
+import com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowRuleViolation;
 import com.custoking.ims.operationsservice.persistence.OrderWorkflowRepository;
 import com.custoking.ims.operationsservice.persistence.OrderWorkflowRepository.StepRow;
 import com.custoking.ims.operationsservice.persistence.OrderWorkflowRepository.TrackerRow;
@@ -16,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
  * The read and act rules of the order workflows (design §3.5, D42), in one place for every feature that touches an order:
  * the order workflow service, and the call log, activity, notes and group-link features through {@link OrderAccess}.
  * <ul>
- *   <li>Superadmin reads and acts on every order.</li>
+ *   <li>Both platform roles have cross-school scope, with current tracker read/action grants.</li>
  *   <li>An operator reads with {@code notebook-tracker:read} and acts with {@code notebook-tracker:act}, and only on orders
  *       of a school and category their assignments cover: a school-wide assignment covers every item there, an item
  *       scope only its own category.</li>
@@ -78,16 +79,19 @@ public class OrderWorkflowAccess implements OrderAccess {
     static Role role(boolean write, String staffOnlyMessage) {
         TenantContext ctx = TenantContext.get();
         if (ctx.userId() == null) throw forbidden("Authenticated user required");
-        if (ctx.isSuperAdmin()) return Role.SUPERADMIN;
+        if (ctx.isPlatformOrderAdmin()) {
+            if (!ctx.hasPermission(write ? ACT : READ)) throw forbidden("permission required: " + (write ? ACT : READ));
+            return Role.SUPERADMIN;
+        }
         if (!ctx.isOperations()) throw forbidden(staffOnlyMessage);
         TenantScope.requirePermission(write ? ACT : READ);
         return Role.OPERATOR;
     }
 
-    /** Whether the caller may act (superadmin, or an operator holding the act permission). */
+    /** Whether the current authenticated role and action grant allow order execution. */
     static boolean canAct() {
         TenantContext ctx = TenantContext.get();
-        return ctx.isSuperAdmin() || (ctx.isOperations() && ctx.hasPermission(ACT));
+        return ctx.userId() != null && (ctx.isPlatformOrderAdmin() || ctx.isOperations()) && ctx.hasPermission(ACT);
     }
 
     /**
@@ -96,12 +100,28 @@ public class OrderWorkflowAccess implements OrderAccess {
      */
     static void requireScope(long schoolId, String categoryCode) {
         TenantContext ctx = TenantContext.get();
-        if (ctx.isSuperAdmin()) return;
+        if (ctx.isPlatformOrderAdmin()) return;
         if (!ctx.operatorMayWork(schoolId, categoryCode)) throw notFound();
     }
 
     static ResponseStatusException notFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "Order workflow not found");
+    }
+
+    /** Setup is a separate capability, even for a caller who can sign off every existing order. */
+    static void requireSetup() {
+        TenantContext ctx = TenantContext.get();
+        if (ctx.userId() == null) throw forbidden("Authenticated user required");
+        if (!canSetup()) {
+            throw new WorkflowRuleViolation(
+                    WorkflowRuleViolation.SUPERADMIN_ONLY,
+                    "Operator Superadmin with workflow:setup required");
+        }
+    }
+
+    static boolean canSetup() {
+        TenantContext ctx = TenantContext.get();
+        return ctx.userId() != null && ctx.isOperatorSuperAdmin() && ctx.hasPermission("workflow:setup");
     }
 
     static ResponseStatusException forbidden(String message) {

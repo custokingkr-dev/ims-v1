@@ -73,7 +73,7 @@ public class TenantSchoolController {
     public List<SchoolResponse> schools(@RequestHeader(value = "X-Tenant-School-Token", required = false) String token) {
         requireToken(token, "tenant-school:read");
         TenantScope.requirePermissionIfAuthenticated("school:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return schools.findAllByOrderByNameAsc().stream().map(SchoolResponse::from).toList();
     }
 
@@ -112,7 +112,7 @@ public class TenantSchoolController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "tenant-school:write");
         TenantScope.requirePermissionIfAuthenticated("school:create");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> school = runCommand(() -> structure.createSchool(body));
         long schoolId = ((Number) school.get("id")).longValue();
         Map<String, Object> response = new LinkedHashMap<>(school);
@@ -127,7 +127,7 @@ public class TenantSchoolController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "tenant-school:write");
         TenantScope.requirePermissionIfAuthenticated("school:update");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return runCommand(() -> structure.updateSchool(id, body));
     }
 
@@ -180,7 +180,7 @@ public class TenantSchoolController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "tenant-school:write");
         TenantScope.requirePermissionIfAuthenticated("school:update");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         try {
             return modules.upsert(
                     id,
@@ -204,7 +204,7 @@ public class TenantSchoolController {
             @PathVariable String moduleCode) {
         requireToken(token, "tenant-school:write");
         TenantScope.requirePermissionIfAuthenticated("school:update");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         try {
             modules.disable(id, moduleCode);
         } catch (IllegalArgumentException ex) {
@@ -352,7 +352,7 @@ public class TenantSchoolController {
             @RequestHeader(value = "X-Tenant-School-Token", required = false) String token) {
         requireToken(token, "tenant-school:read");
         TenantScope.requirePermissionIfAuthenticated("school:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return structure.schoolStats();
     }
 
@@ -361,10 +361,15 @@ public class TenantSchoolController {
             @RequestHeader(value = "X-Tenant-School-Token", required = false) String token) {
         requireToken(token, "tenant-school:read");
         TenantScope.requirePermissionIfAuthenticated("school:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         return structure.schoolStats().stream().map(row -> {
             Map<String, Object> school = new LinkedHashMap<>();
             school.put("id", row.id());
+            if (TenantContext.get().isSuperAdmin()) {
+                school.put("name", row.name());
+                school.put("city", row.city());
+                return school;
+            }
             school.put("schoolUid", row.schoolUid());
             school.put("name", row.name());
             school.put("shortCode", row.shortCode());
@@ -391,7 +396,7 @@ public class TenantSchoolController {
     public List<ZoneResponse> zones(@RequestHeader(value = "X-Tenant-School-Token", required = false) String token) {
         requireToken(token, "tenant-school:read");
         TenantScope.requirePermissionIfAuthenticated("zone:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return zones.findAllByOrderByNameAsc().stream().map(ZoneResponse::from).toList();
     }
 
@@ -401,7 +406,7 @@ public class TenantSchoolController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "tenant-school:write");
         TenantScope.requirePermissionIfAuthenticated("zone:manage");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return runCommand(() -> zoneCommands.createZone(body));
     }
 
@@ -423,7 +428,7 @@ public class TenantSchoolController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "tenant-school:write");
         TenantScope.requirePermissionIfAuthenticated("zone:manage");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return runCommand(() -> zoneCommands.updateZone(id, body));
     }
 
@@ -435,7 +440,7 @@ public class TenantSchoolController {
             @RequestBody(required = false) Map<String, Object> body) {
         requireToken(token, "tenant-school:write");
         TenantScope.requireAnyPermissionIfAuthenticated("zone:assign_school", "zone:manage");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         runCommand(() -> {
             zoneCommands.assignSchool(id, schoolId, TenantContext.get().userId());
             return Map.of("ok", true);
@@ -449,7 +454,7 @@ public class TenantSchoolController {
             @PathVariable Long schoolId) {
         requireToken(token, "tenant-school:write");
         TenantScope.requireAnyPermissionIfAuthenticated("zone:assign_school", "zone:manage");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         runCommand(() -> {
             zoneCommands.removeSchool(id, schoolId);
             return Map.of("ok", true);
@@ -464,7 +469,7 @@ public class TenantSchoolController {
         requireToken(token, "tenant-school:read");
         TenantScope.requirePermissionIfAuthenticated("zone:read");
         TenantScope.requireZoneRead(id);
-        if (!TenantContext.get().isSuperAdmin()) active = true;
+        if (!TenantContext.get().isOperatorSuperAdmin()) active = true;
         return structure.zoneSchools(id, active);
     }
 
@@ -475,7 +480,7 @@ public class TenantSchoolController {
             @RequestParam(required = false) Boolean active) {
         requireToken(token, "tenant-school:read");
         TenantScope.requirePermissionIfAuthenticated("zone:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return structure.zoneAdmins(id, active);
     }
 
@@ -486,7 +491,7 @@ public class TenantSchoolController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "tenant-school:write");
         TenantScope.requireAnyPermissionIfAuthenticated("zone:assign_school", "zone:manage");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         runCommand(() -> {
             zoneCommands.assignZoneAdmin(id, parseLong(body.get("userId")), TenantContext.get().userId());
             return Map.of("ok", true);
@@ -500,7 +505,7 @@ public class TenantSchoolController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "tenant-school:write");
         TenantScope.requireAnyPermissionIfAuthenticated("zone:assign_school", "zone:manage");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         runCommand(() -> {
             zoneCommands.retireZoneAdmins(id, parseLongList(body.get("userIds")));
             return Map.of("ok", true);

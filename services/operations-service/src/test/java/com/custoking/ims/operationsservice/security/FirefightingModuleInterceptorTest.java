@@ -46,7 +46,7 @@ class FirefightingModuleInterceptorTest {
 
     @Test
     void superAdminIsAlwaysAllowedAndClientNotConsulted() throws Exception {
-        TenantContext.set(new TenantContext(1L, "a@b.com", "SUPERADMIN", 10L, null));
+        TenantContext.set(new TenantContext(1L, "a@b.com", "OPERATOR_SUPERADMIN", 10L, null, java.util.Set.of("firefighting:read", "firefighting:create", "firefighting:update", "firefighting:approve", "firefighting:fulfill", "workflow:read", "workflow:act", "order:fulfill")));
 
         boolean allowed = interceptor.preHandle(new MockHttpServletRequest(), new MockHttpServletResponse(), new Object());
 

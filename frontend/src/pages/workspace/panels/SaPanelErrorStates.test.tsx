@@ -9,6 +9,9 @@ import { SaErpPanel } from './SaErpPanel';
 
 vi.mock('../../../services/api');
 vi.mock('../../../api/dashboardCommandCenterApi');
+vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: {
+  role: 'OPERATOR_SUPERADMIN', permissions: ['order:read', 'order:create', 'order:update', 'order:approve', 'invoice:read', 'invoice:create', 'invoice:update', 'report:read'],
+} }) }));
 
 /**
  * A failed load used to end in one of three different shapes across these panels: a bare

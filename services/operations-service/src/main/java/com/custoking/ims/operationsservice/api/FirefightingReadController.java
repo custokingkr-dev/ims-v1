@@ -238,7 +238,7 @@ public class FirefightingReadController {
             @PathVariable String code) {
         requireToken(token, "firefighting:write");
         TenantScope.requirePermissionIfAuthenticated("firefighting:fulfill");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return execute(() -> firefighting.approveCustoking(code));
     }
 

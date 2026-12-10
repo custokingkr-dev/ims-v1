@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
+import { isPlatformRole } from '../../../types/auth';
 import { orderHeadline } from '../shared/orderLabel';
 import { clockOffset } from '../shared/slaFormat';
 import { gateFailures, isConflict, workflowApi, workflowError } from './api';
@@ -203,7 +204,7 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, backLab
 
   const context: WorkflowContextValue = {
     view, template, stages, summary, summaryError,
-    user: { userId: user.userId, fullName: user.fullName ?? '', superadmin: user.role === 'SUPERADMIN' },
+    user: { userId: user.userId, fullName: user.fullName ?? '', superadmin: isPlatformRole(user.role) },
     offsetMs, busy, mutate, run, reload, toast: show, goToStage, openCallForm, callPreset, designFiles, directory, callsVersion, callLogged,
   };
 

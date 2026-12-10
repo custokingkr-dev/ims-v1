@@ -6,6 +6,8 @@ import type { FirefightingRequest } from '../../../types/workspace';
 import { getDisplayStatus } from '../../../shared/display/status';
 import { markFirefightingVendorPaid } from '../../../api/dashboardCommandCenterApi';
 import { type FfTrackItem, formatFfDate, labelFfStatus } from './ffUtils';
+import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 interface Props {
   isSuperAdmin: boolean;
@@ -13,6 +15,12 @@ interface Props {
 }
 
 export function FirefightingOrdersPanel({ isSuperAdmin, onRefresh }: Props) {
+  const { user } = useAuth();
+  const { can } = usePermissions();
+  const platformOperator = isSuperAdmin && user?.role === 'OPERATOR_SUPERADMIN';
+  const canApprove = platformOperator && can('firefighting:fulfill');
+  const canFulfill = platformOperator && (can('firefighting:fulfill') || can('firefighting:update'));
+  const canPayVendor = platformOperator && can('firefighting:update');
   const [saFfRequests, setSaFfRequests] = useState<FirefightingRequest[]>([]);
   const [saFfLoading, setSaFfLoading] = useState(false);
   const [saFfError, setSaFfError] = useState('');
@@ -57,6 +65,7 @@ export function FirefightingOrdersPanel({ isSuperAdmin, onRefresh }: Props) {
   };
 
   const approveFfCustoking = async (req: FirefightingRequest) => {
+    if (!canApprove) return;
     try {
       await api.post(`/ff/requests/${req.code}/approve-custoking`, {});
       const res = await api.get('/ff/requests', { params: { limit: 200 } });
@@ -69,6 +78,7 @@ export function FirefightingOrdersPanel({ isSuperAdmin, onRefresh }: Props) {
   };
 
   const fulfillFfRequest = async (req: FirefightingRequest) => {
+    if (!canFulfill) return;
     try {
       await api.patch(`/ff/requests/${req.code}/fulfill`);
       const res = await api.get('/ff/requests', { params: { limit: 200 } });
@@ -81,6 +91,7 @@ export function FirefightingOrdersPanel({ isSuperAdmin, onRefresh }: Props) {
   };
 
   const handleMarkVendorPaid = async (req: FirefightingRequest) => {
+    if (!canPayVendor) return;
     const note = window.prompt('Payment note / paid by (optional — press OK to skip, Cancel to abort):');
     if (note === null) return; // user cancelled
     setVendorPaidLoading(req.code);
@@ -141,9 +152,9 @@ export function FirefightingOrdersPanel({ isSuperAdmin, onRefresh }: Props) {
                   <td style={{ color: 'var(--ink3)' }}>{formatFfDate(row.createdAt)}</td>
                   {isSuperAdmin && (
                     <td>
-                      {row.status === 'APPROVED' && <button className="ck-btn ck-btn-or" style={{ fontSize: 11, padding: '5px 12px' }} onClick={() => void approveFfCustoking(row)}>Move to Fulfilment</button>}
-                      {row.status === 'CUSTOKING_APPROVED' && <button className="ck-btn ck-btn-g" style={{ fontSize: 11, padding: '5px 12px' }} onClick={() => void fulfillFfRequest(row)}>Mark as Delivered</button>}
-                      {row.status === 'FULFILLED' && <button className="ck-btn ck-btn-b ck-btn-sm" disabled={vendorPaidLoading === row.code} onClick={() => void handleMarkVendorPaid(row)}>{vendorPaidLoading === row.code ? 'Saving…' : 'Mark Vendor Paid'}</button>}
+                      {canApprove && row.status === 'APPROVED' && <button className="ck-btn ck-btn-or" style={{ fontSize: 11, padding: '5px 12px' }} onClick={() => void approveFfCustoking(row)}>Move to Fulfilment</button>}
+                      {canFulfill && row.status === 'CUSTOKING_APPROVED' && <button className="ck-btn ck-btn-g" style={{ fontSize: 11, padding: '5px 12px' }} onClick={() => void fulfillFfRequest(row)}>Mark as Delivered</button>}
+                      {canPayVendor && row.status === 'FULFILLED' && <button className="ck-btn ck-btn-b ck-btn-sm" disabled={vendorPaidLoading === row.code} onClick={() => void handleMarkVendorPaid(row)}>{vendorPaidLoading === row.code ? 'Saving…' : 'Mark Vendor Paid'}</button>}
                     </td>
                   )}
                 </tr>

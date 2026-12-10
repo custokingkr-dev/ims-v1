@@ -27,7 +27,7 @@ import static com.custoking.ims.operationsservice.application.WorkflowExtrasData
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.READ_ONLY_PERMISSIONS;
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.operator;
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.schoolAdmin;
-import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.superadmin;
+import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.operatorSuperadmin;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -82,7 +82,7 @@ class CallLogServiceIntegrationTest {
 
     @Test void theCallLogIsReadByAnyoneWhoMaySeeTheOrderAndWrittenOnlyByThoseWhoMayWorkIt() {
         Order order = db.flier(10, 3, ASSIGNEE);
-        superadmin();
+        operatorSuperadmin();
         calls.log(order.orderId(), call(Contacted.DESIGNER, Outcome.BUSY, null));
 
         operator(40, Set.of(10L), Set.of(), READ_ONLY_PERMISSIONS);
@@ -100,7 +100,7 @@ class CallLogServiceIntegrationTest {
 
         TenantContext.clear();
         assertEquals(403, status(() -> calls.list(order.orderId(), null)));
-        superadmin();
+        operatorSuperadmin();
         assertEquals(1, calls.list(order.orderId(), null).size(), "nothing refused was stored");
         assertEquals(404, status(() -> calls.list("CK-404404", null)));
     }
@@ -235,7 +235,7 @@ class CallLogServiceIntegrationTest {
 
     @Test void aCallOnAFinishedOrderHasNoStageUnlessOneIsChosen() {
         Order done = db.flier(10, 0, ASSIGNEE);
-        superadmin();
+        operatorSuperadmin();
         assertNull(calls.log(done.orderId(), call(Contacted.SCHOOL, Outcome.APPROVAL_RECEIVED, null)).stepOrder());
         assertEquals(9, calls.log(done.orderId(), new NewCall("SCHOOL", "CONNECTED", null, null, null, 9, null, null)).stepOrder());
     }
@@ -296,7 +296,7 @@ class CallLogServiceIntegrationTest {
 
     @Test void rowLevelSecurityKeepsAnotherSchoolsCallLogOutOfAnOperatorsReach() {
         Order theirs = db.notebook(20, 3, ASSIGNEE);
-        superadmin();
+        operatorSuperadmin();
         calls.log(theirs.orderId(), call(Contacted.SCHOOL, Outcome.CONNECTED, "Theirs"));
         CallLogRepository repo = new CallLogRepository(db.runtime, WorkflowExtrasDatabase.SCHEMA);
 

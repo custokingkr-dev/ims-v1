@@ -58,7 +58,7 @@ public class OperatorScopeController {
             @PathVariable Long userId, @RequestBody ScopeRequest request) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(ROLE_ASSIGN);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return commands.assignOperatorScope(userId, request.schoolId(), request.catalogCategory(), TenantContext.get().userId());
     }
 
@@ -68,10 +68,15 @@ public class OperatorScopeController {
             @RequestHeader(value = "X-Identity-Service-Token", required = false) String token,
             @RequestParam(required = false) Long schoolId, @RequestParam(required = false) String catalogCategory) {
         requireToken(token, "identity:read");
-        TenantScope.requirePermissionIfAuthenticated(ROLE_READ);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireAnyPermissionIfAuthenticated("operator:read", ROLE_READ);
+        if (!TenantContext.get().isSuperAdmin()) TenantScope.requireOperatorSuperAdmin();
         try {
-            return directory.list(schoolId, catalogCategory);
+            List<OperatorRow> rows = directory.list(schoolId, catalogCategory);
+            if (TenantContext.get().isSuperAdmin()) {
+                return rows.stream().map(row -> new OperatorRow(row.assignmentId(), row.userId(), row.fullName(),
+                        null, row.schoolId(), row.catalogCategory())).toList();
+            }
+            return rows;
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage());
         }

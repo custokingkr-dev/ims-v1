@@ -127,6 +127,8 @@ class TemplateContentTest {
     /** D25: Step 5 of a nine-step order titles the quantities with the item's own noun ("Certificate quantities"). */
     @Test
     void theQuantitiesCardNamesTheItem() {
+        assertFalse(blocks(step(NB, 5), "ITEM_QUANTITIES").isEmpty(), "Notebook planning must show persisted source lines");
+        assertEquals("Placed notebook specifications", blocks(step(NB, 5), "ITEM_QUANTITIES").getFirst().get("title"));
         assertEquals("Flier quantities", blocks(step(FE, 5), "ITEM_QUANTITIES").getFirst().get("title"));
         assertEquals("Flex quantities", blocks(step(FX, 5), "ITEM_QUANTITIES").getFirst().get("title"));
         assertEquals("Bill book quantities", blocks(step(BBK, 5), "ITEM_QUANTITIES").getFirst().get("title"));

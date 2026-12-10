@@ -4,6 +4,7 @@ import { SaOrderApprovalsPanel } from './SaOrderApprovalsPanel';
 import api from '../../../services/api';
 
 vi.mock('../../../services/api');
+vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: 'OPERATOR_SUPERADMIN', permissions: ['order:read', 'order:approve', 'order:reject'] } }) }));
 
 const NOOP = {
   loading: false, notice: null, savingId: '',
@@ -90,8 +91,8 @@ describe('order numbers in approvals (section 4.8)', () => {
   it('heads an order with its number and keeps the CK id beneath it', async () => {
     catalogue();
     render(<SaOrderApprovalsPanel orders={[rowFor({ orderNumber: 'RC-GVS_PUN-26-11-13-0007' })]} {...NOOP} />);
-    const row = await screen.findByRole('row', { name: /RC-GVS_PUN-26-11-13-0007/ });
-    expect(within(row).getByText('RC-GVS_PUN-26-11-13-0007')).toHaveClass('tb');
+    const row = await screen.findByRole('row', { name: /RC-GVS_PUN-2611130007/ });
+    expect(within(row).getByText('RC-GVS_PUN-2611130007')).toHaveClass('tb');
     expect(within(row).getByText('Ref CK-1042')).toBeInTheDocument();
   });
 
@@ -99,6 +100,6 @@ describe('order numbers in approvals (section 4.8)', () => {
     catalogue();
     render(<SaOrderApprovalsPanel orders={[rowFor({ orderNumber: 'RC-GVS_PUN-26-11-13-0007' })]} {...NOOP} rejectModalOrderId="CK-1042" />);
     const dialog = await screen.findByRole('dialog', { name: 'Return order for revision' });
-    expect(within(dialog).getByText('RC-GVS_PUN-26-11-13-0007')).toBeInTheDocument();
+    expect(within(dialog).getByText('RC-GVS_PUN-2611130007')).toBeInTheDocument();
   });
 });

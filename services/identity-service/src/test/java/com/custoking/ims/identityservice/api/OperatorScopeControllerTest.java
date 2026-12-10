@@ -47,17 +47,17 @@ class OperatorScopeControllerTest {
 
     @Test
     void assigningAScopeNeedsTheServiceToken() throws Exception {
-        mvc.perform(post("/api/v1/rbac/users/7/operator-scopes").header("X-Authenticated-Role", "SUPERADMIN")
+        mvc.perform(post("/api/v1/rbac/users/7/operator-scopes").header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"schoolId\":4,\"catalogCategory\":\"NOTEBOOKS\"}"))
                 .andExpect(status().isUnauthorized());
         verify(commands, never()).assignOperatorScope(any(), any(), any(), any());
     }
 
     @Test
-    void superadminAssignsAScopeAndTheActorIsRecorded() throws Exception {
+    void operatorSuperadminAssignsAScopeAndTheActorIsRecorded() throws Exception {
         when(commands.assignOperatorScope(eq(7L), eq(4L), eq("NOTEBOOKS"), any())).thenReturn(Map.of("id", 55, "catalogCategory", "NOTEBOOKS"));
         mvc.perform(post("/api/v1/rbac/users/7/operator-scopes").header("X-Identity-Service-Token", IDENTITY_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"schoolId\":4,\"catalogCategory\":\"NOTEBOOKS\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.catalogCategory").value("NOTEBOOKS"));
@@ -71,7 +71,7 @@ class OperatorScopeControllerTest {
                         .header("X-Authenticated-Role", "OPERATIONS").header("X-Authenticated-Permissions", "role:read"))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/rbac/operators").param("schoolId", "4").header("X-Identity-Service-Token", IDENTITY_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].catalogCategory").value("NOTEBOOKS"))
                 .andExpect(jsonPath("$[0].fullName").value("Op One"));
@@ -97,7 +97,7 @@ class OperatorScopeControllerTest {
                             .header("X-Operator-Directory-Service-Token", "directory-token"))
                     .andExpect(status().isNotFound());
             mvc.perform(get(path).param("schoolId", "4").param("catalogCategory", "NOTEBOOKS").param("userId", "7")
-                            .header("X-Identity-Service-Token", IDENTITY_TOKEN).header("X-Authenticated-Role", "SUPERADMIN"))
+                            .header("X-Identity-Service-Token", IDENTITY_TOKEN).header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                     .andExpect(status().isNotFound());
         }
         verifyNoInteractions(directory);

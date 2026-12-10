@@ -79,6 +79,6 @@ public class ProductOrderWorkflowService {
     /** Superadmin and operators see stage details and notes; a school sees titles and statuses only. */
     private static boolean internal() {
         TenantContext ctx = TenantContext.get();
-        return ctx.isSuperAdmin() || ctx.isOperations();
+        return ctx.isPlatformOrderAdmin() || ctx.isOperations();
     }
 }

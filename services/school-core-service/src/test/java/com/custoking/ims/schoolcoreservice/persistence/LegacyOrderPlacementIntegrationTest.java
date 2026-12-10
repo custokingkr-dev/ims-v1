@@ -85,7 +85,7 @@ class LegacyOrderPlacementIntegrationTest {
     void clear() {
         jdbc.sql("DELETE FROM catalog.catalog_orders").update();
         jdbc.sql("DELETE FROM tenant_school.outbox_events").update();
-        superadmin();
+        operatorSuperadmin();
     }
 
     @AfterEach void clearContext() { TenantContext.clear(); }
@@ -149,7 +149,7 @@ class LegacyOrderPlacementIntegrationTest {
                     });
             var before = state(id);
             for (String path : List.of("/api/v1/catalog/orders/" + id + "/place", "/api/v1/supply/orders/" + id + "/place")) {
-                superadmin();
+                operatorSuperadmin();
                 mvc.perform(post(path).header("X-Catalog-Service-Token", "tok"))
                         .andExpect(status().isBadRequest())
                         .andExpect(status().reason("This action is unavailable while the order is PROCESSING"));
@@ -170,7 +170,7 @@ class LegacyOrderPlacementIntegrationTest {
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
             Future<?> first = threads.submit(() -> {
-                superadmin();
+                operatorSuperadmin();
                 return tx(() -> {
                     orders.placeOrder(id, 1L);
                     firstPlaced.countDown();
@@ -181,7 +181,7 @@ class LegacyOrderPlacementIntegrationTest {
             });
             assertThat(firstPlaced.await(30, TimeUnit.SECONDS)).isTrue();
             Future<?> second = threads.submit(() -> {
-                superadmin();
+                operatorSuperadmin();
                 return tx(() -> orders.placeOrder(id, 2L));
             });
             waitForALockWait();
@@ -237,8 +237,9 @@ class LegacyOrderPlacementIntegrationTest {
         return jdbc.sql("SELECT count(*) FROM tenant_school.outbox_events").query(Long.class).single();
     }
 
-    private static void superadmin() {
-        TenantContext.set(new TenantContext(99L, "superadmin@example.test", "SUPERADMIN", null, null));
+    private static void operatorSuperadmin() {
+        TenantContext.set(new TenantContext(99L, "operator-superadmin@example.test", "OPERATOR_SUPERADMIN", null, null,
+                java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
     }
 
     private static <T> T tx(Supplier<T> operation) { return transaction.execute(status -> operation.get()); }

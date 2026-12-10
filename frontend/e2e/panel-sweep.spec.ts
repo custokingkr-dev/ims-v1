@@ -25,11 +25,11 @@ const SCHOOL_PERMISSIONS = [
   'fee:read', 'payment:read', 'fee_structure:read', 'order:read', 'plan:read',
   'firefighting:read', 'firefighting:create', 'firefighting:approve',
 ];
-const PLATFORM_PERMISSIONS = [...SCHOOL_PERMISSIONS, 'platform:admin'];
+const PLATFORM_PERMISSIONS = [...SCHOOL_PERMISSIONS, 'platform:admin', 'workflow:setup', 'notebook-tracker:read', 'invoice:read', 'invoice:create', 'report:read', 'catalog:manage', 'order:create'];
 
 const personas = [
   { name: 'school admin', role: 'ADMIN', permissions: SCHOOL_PERMISSIONS },
-  { name: 'platform admin', role: 'ADMIN', permissions: PLATFORM_PERMISSIONS },
+  { name: 'Operator Superadmin', role: 'OPERATOR_SUPERADMIN', permissions: PLATFORM_PERMISSIONS },
 ];
 
 const ALL_MODULES = [

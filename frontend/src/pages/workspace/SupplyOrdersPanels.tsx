@@ -21,7 +21,7 @@ interface SupplyOrdersPanelsProps {
 export function SupplyOrdersPanels({ panel, panelAllowed, isPlatformAdmin, isOperations, setPanel, snapshotOrders, orders }: SupplyOrdersPanelsProps) {
   const orderRows: any[] = orders.liveOrders?.content ?? snapshotOrders ?? [];
   return <>
-    {panel === 'orders' && isPlatformAdmin && (
+    {panelAllowed && panel === 'orders' && isPlatformAdmin && (
       <SaOrderApprovalsPanel
         orders={orders.pendingApprovalOrders}
         loading={orders.pendingApprovalLoading}
@@ -38,7 +38,7 @@ export function SupplyOrdersPanels({ panel, panelAllowed, isPlatformAdmin, isOpe
       />
     )}
     {/* Order workflows: superadmin and operators, school-wide or item-only (section 4.1). */}
-    {panel === 'nb-work' && (isPlatformAdmin || (panelAllowed && isOperations)) && <NotebookWorklistPanel />}
+    {panelAllowed && panel === 'nb-work' && (isPlatformAdmin || isOperations) && <NotebookWorklistPanel />}
     {panelAllowed && panel === 'orders' && isOperations && (
       <SaAllOrdersPanel onNewOrder={() => setPanel('catalog')} canManage={false} />
     )}

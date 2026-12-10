@@ -91,7 +91,7 @@ public class RbacReadController {
             @RequestParam(defaultValue = "100") int limit) {
         requireToken(token, "identity:read");
         TenantScope.requirePermissionIfAuthenticated(ROLE_READ);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return rbac.userAssignments(userId, active, limit);
     }
 
@@ -106,7 +106,7 @@ public class RbacReadController {
         // Same unscoped cross-school assignments as GET /user-role-assignments (both call
         // rbac.userAssignments); gate identically so enumerating userIds can't reconstruct
         // another school's role assignments. Per-user permissions read below IS school-scoped.
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return rbac.userAssignments(userId, active, limit);
     }
 
@@ -131,7 +131,7 @@ public class RbacReadController {
             @RequestParam(defaultValue = "100") int limit) {
         requireToken(token, "identity:read");
         TenantScope.requirePermissionIfAuthenticated(AUDIT_READ);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return rbac.audit(actorUserId, targetUserId, limit);
     }
 
@@ -142,7 +142,7 @@ public class RbacReadController {
             @Valid @RequestBody CreateRoleRequest req) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(ROLE_CREATE);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> body = new HashMap<>();
         body.put("name", req.name());
         body.put("description", req.description());
@@ -158,7 +158,7 @@ public class RbacReadController {
             @Valid @RequestBody UpdateRoleRequest req) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(ROLE_UPDATE);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> body = new HashMap<>();
         if (req.description() != null) body.put("description", req.description());
         if (req.permissions() != null) body.put("permissions", req.permissions());
@@ -173,7 +173,7 @@ public class RbacReadController {
             @Valid @RequestBody AssignPlatformRoleRequest req) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(ROLE_ASSIGN);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> body = new HashMap<>();
         body.put("role", req.role());
         body.put("assignedBy", TenantContext.get().userId());
@@ -187,7 +187,7 @@ public class RbacReadController {
             @Valid @RequestBody AssignSchoolRoleRequest req) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(ROLE_ASSIGN);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> body = new HashMap<>();
         body.put("role", req.role());
         body.put("schoolId", req.schoolId());
@@ -202,7 +202,7 @@ public class RbacReadController {
             @Valid @RequestBody AssignZoneRoleRequest req) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(ROLE_ASSIGN);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> body = new HashMap<>();
         body.put("role", req.role());
         body.put("zoneId", req.zoneId());
@@ -218,7 +218,7 @@ public class RbacReadController {
             @RequestBody(required = false) Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(ROLE_REVOKE);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> stamped = body == null ? new HashMap<>() : new HashMap<>(body);
         stamped.put("revokedBy", TenantContext.get().userId());
         commands.revokeAssignment(userId, assignmentId, stamped);
@@ -231,7 +231,7 @@ public class RbacReadController {
             @RequestBody(required = false) Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(ROLE_ASSIGN);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return commands.syncOperatorSchools(userId, extractSchoolIds(body), TenantContext.get().userId());
     }
 
@@ -241,7 +241,7 @@ public class RbacReadController {
             @PathVariable Long userId) {
         requireToken(token, "identity:read");
         TenantScope.requirePermissionIfAuthenticated(ROLE_READ);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         List<Long> schoolIds = rbac.operatorSchoolIds(userId);
         List<Map<String, Object>> result = new ArrayList<>();
         for (Long schoolId : schoolIds) {
@@ -279,7 +279,7 @@ public class RbacReadController {
 
     private Long resolveZoneId(Long requested) {
         TenantContext ctx = TenantContext.get();
-        if (ctx.isSuperAdmin()) return requested;
+        if (ctx.isOperatorSuperAdmin()) return requested;
         if (requested == null) return null;
         if (requested.equals(ctx.zoneId())) return requested;
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "cross-zone access denied");

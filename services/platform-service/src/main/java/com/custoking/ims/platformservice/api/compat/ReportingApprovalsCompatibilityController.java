@@ -1,7 +1,7 @@
 package com.custoking.ims.platformservice.api.compat;
 
 import com.custoking.ims.platformservice.persistence.ReportingApprovalRepository;
-import com.custoking.ims.platformservice.security.TenantScope;
+import com.custoking.ims.platformservice.security.TenantContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.StringUtils;
@@ -36,8 +36,8 @@ public class ReportingApprovalsCompatibilityController {
             @RequestHeader(value = "X-Reporting-Service-Token", required = false) String token,
             @RequestParam(defaultValue = "100") int limit) {
         requireToken(token, "reporting:read");
-        TenantScope.requireSuperAdmin();
-        return approvals.approvals(limit);
+        requireOrderApprovals(false, null);
+        return TenantContext.get().isSuperAdmin() ? approvals.catalogOnlyApprovals(limit) : approvals.approvals(limit);
     }
 
     // The gateway commits the selected command with the original verified principal at the owner.
@@ -49,7 +49,10 @@ public class ReportingApprovalsCompatibilityController {
             @PathVariable String action,
             @RequestBody(required = false) Map<String, Object> request) {
         requireToken(token, "reporting:read");
-        TenantScope.requireSuperAdmin();
+        requireOrderApprovals(true, action);
+        if (TenantContext.get().isSuperAdmin() && (id == null || !id.regionMatches(true, 0, "catalog:", 0, 8))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Superadmin may decide catalog orders only");
+        }
         try {
             return approvals.decide(id, action, request == null ? Map.of() : request);
         } catch (IllegalArgumentException ex) {
@@ -62,6 +65,16 @@ public class ReportingApprovalsCompatibilityController {
     private void requireToken(String token, String requiredScope) {
         if (!StringUtils.hasText(requiredScope) || !StringUtils.hasText(readToken) || !readToken.equals(token)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid reporting service token");
+        }
+    }
+
+    private void requireOrderApprovals(boolean write, String action) {
+        TenantContext ctx = TenantContext.get();
+        String permission = ctx.isSuperAdmin()
+                ? write ? ("reject".equalsIgnoreCase(action) ? "order:reject" : "order:approve") : "order:read"
+                : write ? "workflow:act" : "workflow:read";
+        if (!ctx.isPlatformOrderAdmin() || !ctx.hasPermission(permission)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Order approval permission required");
         }
     }
 }

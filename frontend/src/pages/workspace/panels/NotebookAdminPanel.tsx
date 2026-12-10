@@ -545,11 +545,11 @@ function SetupHeading() {
 export function NotebookAdminPanel() {
   const { user } = useAuth();
   const { can } = usePermissions();
-  if (user?.role !== 'SUPERADMIN' && !can('platform:admin')) {
+  if (user?.role !== 'OPERATOR_SUPERADMIN' || !can('workflow:setup')) {
     return (
       <div className="ck-setup">
         <SetupHeading />
-        <p className="ck-setup-muted" role="status">Only a superadmin manages workflow set-up. Operators see each order's vendors on its stage cards.</p>
+        <p className="ck-setup-muted" role="status">Only an Operator Superadmin with workflow setup access manages workflow set-up. Operators see each order's vendors on its stage cards.</p>
       </div>
     );
   }

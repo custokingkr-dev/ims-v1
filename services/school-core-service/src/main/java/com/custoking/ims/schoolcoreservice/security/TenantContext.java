@@ -79,6 +79,11 @@ public final class TenantContext {
 
     public boolean isSuperAdmin() { return role != null && role.equalsIgnoreCase("SUPERADMIN"); }
 
+    public boolean isOperatorSuperAdmin() { return "OPERATOR_SUPERADMIN".equalsIgnoreCase(role); }
+
+    /** Platform scope is separate from permission or setup authority. */
+    public boolean isPlatformOrderAdmin() { return isSuperAdmin() || isOperatorSuperAdmin(); }
+
     public boolean isOperations() { return role != null && role.equalsIgnoreCase("OPERATIONS"); }
 
     public boolean isAuthenticated() { return userId != null || (role != null && !role.isBlank()); }

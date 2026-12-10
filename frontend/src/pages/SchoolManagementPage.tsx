@@ -645,7 +645,7 @@ export default function SchoolManagementPage() {
     }
   };
 
-  const canEditOrderCode = user?.role === 'SUPERADMIN' && can('school:update');
+  const canEditOrderCode = user?.role === 'OPERATOR_SUPERADMIN' && can('school:update');
 
   const saveOrderCode = async (school: SchoolRow) => {
     if (!codeEdit) return;

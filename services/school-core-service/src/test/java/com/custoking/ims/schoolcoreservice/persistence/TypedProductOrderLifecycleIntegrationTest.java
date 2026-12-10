@@ -76,7 +76,7 @@ class TypedProductOrderLifecycleIntegrationTest {
 
     record Actor(String role, long userId, Long schoolId, String permissions) { }
 
-    static final Actor SUPERADMIN = new Actor("SUPERADMIN", 99, null, null);
+    static final Actor SUPERADMIN = new Actor("SUPERADMIN", 99, null, com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.CSV);
     static final Actor SCHOOL_ADMIN = new Actor("ADMIN", 7, 1L, "order:create,order:read,order:update");
 
     @BeforeAll
@@ -195,7 +195,7 @@ class TypedProductOrderLifecycleIntegrationTest {
         var placed = form(id, SUPERADMIN);
         assertThat(attributes(placed)).as(category).isEqualTo(expected);
         assertThat(String.valueOf(((Map<?, ?>) placed.get("order")).get("orderNumber"))).as(category)
-                .matches("[A-Z]{2,4}-SA_IN-\\d\\d-\\d\\d-\\d\\d-0001");
+                .matches("[A-Z]{2,4}-SA_IN-\\d{6}0001");
         var quote = new LinkedHashMap<String, Object>();
         quote.put("version", placed.get("version"));
         quote.put("gstPaise", 1800);

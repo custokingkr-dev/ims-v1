@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
 
 class IdentityControllersTest {
     @org.junit.jupiter.api.BeforeEach
-    void trustedActor() { TenantContext.set(new TenantContext(1L, "admin@test", "SUPERADMIN", null, null)); }
+    void trustedActor() { TenantContext.set(new TenantContext(1L, "admin@test", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workspace:access","user:read","user:create","user:update","user:disable","user:reset_password","role:read","role:create","role:update","role:assign","role:revoke","permission:read","audit:read","operator:read"))); }
 
 
     @AfterEach
@@ -163,7 +163,7 @@ class IdentityControllersTest {
 
     @Test
     void rbacUserPermissionsDelegatesFilters() {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workspace:access","user:read","user:create","user:update","user:disable","user:reset_password","role:read","role:create","role:update","role:assign","role:revoke","permission:read","audit:read","operator:read")));
         RbacReadRepository rbac = mock(RbacReadRepository.class);
         RbacReadController controller = new RbacReadController(rbac, mock(RbacCommandRepository.class), mock(TenantSchoolClient.class), "identity-token");
         when(rbac.effectivePermissions(9L, 4L, 2L)).thenReturn(List.of("STUDENTS_READ"));
@@ -176,7 +176,7 @@ class IdentityControllersTest {
 
     @Test
     void rbacAssignSchoolRoleDelegatesBody() {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workspace:access","user:read","user:create","user:update","user:disable","user:reset_password","role:read","role:create","role:update","role:assign","role:revoke","permission:read","audit:read","operator:read")));
         RbacCommandRepository commands = mock(RbacCommandRepository.class);
         RbacReadController controller = new RbacReadController(mock(RbacReadRepository.class), commands, mock(TenantSchoolClient.class), "identity-token");
         Map<String, Object> result = Map.of("id", 44L);
@@ -210,7 +210,7 @@ class IdentityControllersTest {
 
     @Test
     void userDirectoryResetPasswordUsesAuthenticatedActorNotClientSuppliedFields() {
-        TenantContext.set(new TenantContext(7L, "authenticated-admin@custoking.com", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(7L, "authenticated-admin@custoking.com", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workspace:access","user:read","user:create","user:update","user:disable","user:reset_password","role:read","role:create","role:update","role:assign","role:revoke","permission:read","audit:read","operator:read")));
         UserDirectoryReadRepository users = mock(UserDirectoryReadRepository.class);
         UserDirectoryController controller = new UserDirectoryController(users, "identity-token");
 
@@ -237,7 +237,7 @@ class IdentityControllersTest {
 
     @Test
     void provisioningDelegatesZoneAdminCreation() {
-        TenantContext.set(new TenantContext(7L, "authenticated-admin@custoking.com", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(7L, "authenticated-admin@custoking.com", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workspace:access","user:read","user:create","user:update","user:disable","user:reset_password","role:read","role:create","role:update","role:assign","role:revoke","permission:read","audit:read","operator:read")));
         IdentityUserProvisioningRepository users = mock(IdentityUserProvisioningRepository.class);
         IdentityProvisioningController controller = new IdentityProvisioningController(users, "identity-token");
         Map<String, Object> request = Map.of("email", "zone@school.test");

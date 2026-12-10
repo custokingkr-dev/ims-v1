@@ -5,7 +5,7 @@ import { ProductCatalogManager } from './ProductCatalogManager';
 import { notebookDefinition } from './catalogTestFixtures';
 vi.mock('../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true }) }));
-vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: 'SUPERADMIN' } }) }));
+vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: 'OPERATOR_SUPERADMIN' } }) }));
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(api.get).mockImplementation(async (url) => ({ data: String(url).endsWith('/categories') ? [notebookDefinition.category] : notebookDefinition })); });
 afterEach(cleanup);
 it('creates products with valid order types and edits guided quantity with an unsaved preview', async () => {

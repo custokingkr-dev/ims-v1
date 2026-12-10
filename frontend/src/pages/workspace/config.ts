@@ -159,8 +159,6 @@ export const OPERATIONS_NAV_SECTIONS: WorkspaceNavSection[] = [
   {
     title: 'ERP',
     items: [
-      { key: 'photoimport', label: 'Student photo import', icon: '' },
-      { key: 'studentexport', label: 'Student data export', icon: '' },
       { key: 'students',   label: 'Students',    icon: '🎓', module: 'ERP' },
       { key: 'attendance', label: 'Attendance',  icon: '✓', module: 'ERP' },
     ],
@@ -217,7 +215,16 @@ export const ZONE_ADMIN_NAV_SECTIONS: Array<{
   },
 ];
 
-export const SUPERADMIN_NAV_SECTIONS: Array<{
+export const SUPERADMIN_NAV_SECTIONS: WorkspaceNavSection[] = [{
+  title: 'Operations',
+  items: [
+    { key: 'orders', label: 'Order approvals', icon: '📦' },
+    { key: 'sa-all-orders', label: 'All orders', icon: '📋' },
+    { key: 'nb-work', label: 'Order workflows', icon: '' },
+  ],
+}];
+
+export const OPERATOR_SUPERADMIN_NAV_SECTIONS: Array<{
   title: string;
   fire?: boolean;
   items: Array<{ key: PanelKey; label: string; icon: string; module?: ModuleCode }>;

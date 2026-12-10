@@ -72,4 +72,37 @@ class TitleCardQuantitiesTest {
         assertThat(result.rows().get(2).notebooks()).isEqualTo(4);
         assertThat(result.rows().get(2).sheets()).isEqualTo(26);
     }
+
+    @Test
+    void authoritativeSizeCodesCannotBeReclassifiedByRulingOrIncidentalLabels() {
+        var result = TitleCardQuantities.compute(List.of(
+                new Line(1, Map.of("SIZE", Map.of("code", "LONG", "label", "Long"),
+                        "RULING", Map.of("code", "ASSESSMENT_RULE", "label", "Assessment ruling")), 80),
+                new Line(2, Map.of("SIZE", Map.of("code", "KING", "label", "King assessment edition"),
+                        "RULING", Map.of("code", "LONG_RULE", "label", "Long ruling")), 8)));
+
+        assertThat(result.counts()).containsEntry("long", 80).containsEntry("king", 8).containsEntry("fa", 0);
+        assertThat(result.rows()).extracting(Row::notebooks).containsExactly(8, 80, 0, 0);
+        assertThat(result.rows()).extracting(Row::sheets).containsExactly(14, 23, 0, 0);
+    }
+
+    @Test
+    void anUnknownExplicitSizeCannotBorrowARecognizedWordFromAnotherSelectionGroup() {
+        var result = TitleCardQuantities.compute(List.of(new Line(1,
+                Map.of("SIZE", Map.of("code", "DRAWING_BOOK", "label", "Drawing book"),
+                        "RULING", Map.of("code", "ASSESSMENT_RULE", "label", "Long king assessment ruling")), 80)));
+
+        assertThat(result.counts()).containsEntry("other", 80).containsEntry("king", 0).containsEntry("long", 0).containsEntry("fa", 0);
+        assertThat(result.rows()).extracting(Row::sheets).containsExactly(0, 0, 0, 0);
+        assertThat(result.unmatched()).containsExactly(new Unmatched(1, "Drawing book", 80));
+    }
+
+    @Test
+    void legacySelectionsWithoutASizeGroupRetainTheirExistingTextFallback() {
+        var result = TitleCardQuantities.compute(List.of(
+                new Line(1, Map.of("BOOK_TYPE", Map.of("code", "JUMBO_LONG", "label", "Jumbo Long")), 4),
+                new Line(2, Map.of("BOOK_TYPE", "King"), 8)));
+        assertThat(result.counts()).containsEntry("jumboLong", 4).containsEntry("king", 8);
+        assertThat(result.rows()).extracting(Row::sheets).containsExactly(14, 0, 26, 0);
+    }
 }

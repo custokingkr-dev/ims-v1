@@ -43,7 +43,7 @@ public class PhotoImportRepository {
     public List<SchoolContext> allowedSchools() {
         bypassRls();
         TenantContext context = TenantContext.get();
-        Set<Long> allowed = context.isSuperAdmin() ? Set.of() : context.operatorSchools();
+        Set<Long> allowed = context.isOperatorSuperAdmin() ? Set.of() : context.operatorSchools();
         List<SchoolBase> schools = jdbc.sql("""
                 SELECT id, school_uid::text AS school_uid, name, short_code
                 FROM tenant_school.schools
@@ -58,7 +58,7 @@ public class PhotoImportRepository {
                 .list();
         List<SchoolContext> result = new ArrayList<>();
         for (SchoolBase school : schools) {
-            if (!context.isSuperAdmin() && !allowed.contains(school.id())) {
+            if (!context.isOperatorSuperAdmin() && !allowed.contains(school.id())) {
                 continue;
             }
             var year = AcademicCalendarAccess.currentAcademicYear(jdbc, school.id());

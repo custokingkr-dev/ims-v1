@@ -47,7 +47,7 @@ class NotebookTrackerEndpointsTest {
     }
 
     @Test void trackerSummaryAndEnsureUseTheUsualTokenAndPermissions() throws Exception {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
         mvc.perform(get("/api/v1/catalog/orders/CK-1/tracker-summary")).andExpect(status().isUnauthorized());
         when(forms.trackerSummary("CK-1")).thenReturn(Map.of("orderId", "CK-1"));
         mvc.perform(get("/api/v1/catalog/orders/CK-1/tracker-summary").header("X-Catalog-Service-Token", "test-token"))
@@ -63,7 +63,7 @@ class NotebookTrackerEndpointsTest {
     }
 
     @Test void workbookPreviewRequiresOrderAccessAndDoesNotMutateTheOrder() throws Exception {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
         when(forms.trackerSummary("CK-1")).thenReturn(Map.of("orderId", "CK-1"));
         byte[] bytes;
         try (var workbook = new XSSFWorkbook(); var output = new ByteArrayOutputStream()) {
@@ -106,7 +106,7 @@ class NotebookTrackerEndpointsTest {
     @Test void aRefusedRequestCarriesItsReasonToTheScreenAsAMessage() throws Exception {
         MockMvc withAdvice = MockMvcBuilders.standaloneSetup(new CatalogOrderFormController(forms, mock(CatalogReadRepository.class), "test-token"))
                 .setControllerAdvice(new CatalogOrderFormExceptionHandler()).build();
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
         when(forms.upload(any(), any(), any(), any())).thenThrow(new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.CONFLICT, "No more images allowed. Contact IT."));
         withAdvice.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/supply/orders/CK-1/assets")
@@ -119,7 +119,7 @@ class NotebookTrackerEndpointsTest {
     @Test void aRefusalWithNoReasonStillGetsAMessage() throws Exception {
         MockMvc withAdvice = MockMvcBuilders.standaloneSetup(new CatalogOrderFormController(forms, mock(CatalogReadRepository.class), "test-token"))
                 .setControllerAdvice(new CatalogOrderFormExceptionHandler()).build();
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
         when(forms.trackerSummary("CK-1")).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
         withAdvice.perform(get("/api/v1/catalog/orders/CK-1/tracker-summary").header("X-Catalog-Service-Token", "test-token"))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("Not Found"));

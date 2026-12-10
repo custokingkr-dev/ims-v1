@@ -128,12 +128,13 @@ class NotificationTenantScopingTest {
     // --- broadcast endpoint: superadmin allowed ---
 
     @Test
-    void superadmin_canListBroadcasts() throws Exception {
+    void operatorSuperadmin_canListBroadcasts() throws Exception {
         when(broadcasts.list(isNull(), isNull(), anyInt())).thenReturn(List.of());
 
         broadcastMvc.perform(get("/api/v1/notifications/broadcasts")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send"))
                 .andExpect(status().isOk());
 
         verify(broadcasts).list(isNull(), isNull(), anyInt());
@@ -185,12 +186,13 @@ class NotificationTenantScopingTest {
     // --- SenderProfileController: superadmin may read any school profile ---
 
     @Test
-    void superadmin_canReadAnySchoolProfile() throws Exception {
+    void operatorSuperadmin_canReadAnySchoolProfile() throws Exception {
         when(senderProfiles.resolve(99L)).thenReturn(STUB_PROFILE);
 
         senderProfileMvc.perform(get("/api/v1/notifications/sender-profiles/schools/99")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send"))
                 .andExpect(status().isOk());
 
         verify(senderProfiles).resolve(99L);
@@ -227,12 +229,13 @@ class NotificationTenantScopingTest {
     }
 
     @Test
-    void superadmin_canUpdateSchoolSenderProfile() throws Exception {
+    void operatorSuperadmin_canUpdateSchoolSenderProfile() throws Exception {
         when(senderProfiles.upsert(eq(10L), any())).thenReturn(STUB_PROFILE);
 
         senderProfileMvc.perform(put("/api/v1/notifications/sender-profiles/schools/10")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"authKey\":\"key\"}"))
                 .andExpect(status().isOk());
@@ -328,13 +331,14 @@ class NotificationTenantScopingTest {
     }
 
     @Test
-    void superadmin_canCompleteWhatsappOnboarding() throws Exception {
+    void operatorSuperadmin_canCompleteWhatsappOnboarding() throws Exception {
         when(senderProfiles.completeWhatsappOnboarding(eq(10L), eq(SESSION), anyMap()))
                 .thenReturn(Map.of("id", SESSION, "status", "COMPLETED"));
 
         senderProfileMvc.perform(post(ONBOARDING + "/complete")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"integratedNumber\":\"911234567890\"}"))
                 .andExpect(status().isOk());
@@ -343,13 +347,14 @@ class NotificationTenantScopingTest {
     }
 
     @Test
-    void superadmin_canFailWhatsappOnboarding() throws Exception {
+    void operatorSuperadmin_canFailWhatsappOnboarding() throws Exception {
         when(senderProfiles.failWhatsappOnboarding(eq(10L), eq(SESSION), anyMap()))
                 .thenReturn(Map.of("id", SESSION, "status", "FAILED"));
 
         senderProfileMvc.perform(post(ONBOARDING + "/fail")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isOk());
@@ -364,7 +369,8 @@ class NotificationTenantScopingTest {
 
         senderProfileMvc.perform(post(ONBOARDING + "/complete")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"integratedNumber\":\"911234567890\"}"))
                 .andExpect(status().isNotFound())
@@ -380,14 +386,16 @@ class NotificationTenantScopingTest {
 
         senderProfileMvc.perform(post(ONBOARDING + "/complete")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"integratedNumber\":\"911234567890\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This WhatsApp onboarding request is already failed"));
         senderProfileMvc.perform(post(ONBOARDING + "/fail")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isConflict())

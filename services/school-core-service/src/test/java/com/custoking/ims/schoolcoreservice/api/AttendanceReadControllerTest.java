@@ -33,7 +33,7 @@ class AttendanceReadControllerTest {
 
     @BeforeEach
     void setUpSuperAdminContext() {
-        TenantContext.set(new TenantContext(1L, "superadmin@test.com", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "superadmin@test.com", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
     }
 
     @AfterEach

@@ -57,12 +57,13 @@ class BillingInvoiceTenantScopingTest {
     }
 
     @Test
-    void superadmin_canListInvoices() throws Exception {
+    void operatorSuperadmin_canListInvoices() throws Exception {
         when(invoices.list(isNull(), isNull(), anyInt())).thenReturn(List.of());
 
         mvc.perform(get("/api/v1/billing/sa/invoices")
                         .header("X-Billing-Service-Token", "billing-token")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "invoice:read,invoice:create,payment:read,payment:create"))
                 .andExpect(status().isOk());
 
         verify(invoices).list(isNull(), isNull(), anyInt());
@@ -80,12 +81,13 @@ class BillingInvoiceTenantScopingTest {
     }
 
     @Test
-    void superadmin_canGetStats() throws Exception {
+    void operatorSuperadmin_canGetStats() throws Exception {
         when(invoices.stats()).thenReturn(java.util.Map.of("total", 0));
 
         mvc.perform(get("/api/v1/billing/sa/invoices/stats")
                         .header("X-Billing-Service-Token", "billing-token")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "invoice:read,invoice:create,payment:read,payment:create"))
                 .andExpect(status().isOk());
 
         verify(invoices).stats();

@@ -79,7 +79,8 @@ class NotificationValidationTest {
     void createBroadcast_missingTitle_returns400WithFieldError() throws Exception {
         broadcastMvc.perform(post("/api/v1/notifications/broadcasts")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"message\":\"Hello everyone\"}"))
                 .andExpect(status().isBadRequest())
@@ -92,7 +93,8 @@ class NotificationValidationTest {
     void createBroadcast_blankTitle_returns400WithFieldError() throws Exception {
         broadcastMvc.perform(post("/api/v1/notifications/broadcasts")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"title\":\"\",\"message\":\"Hello everyone\"}"))
                 .andExpect(status().isBadRequest())
@@ -105,7 +107,8 @@ class NotificationValidationTest {
     void createBroadcast_missingMessage_returns400WithFieldError() throws Exception {
         broadcastMvc.perform(post("/api/v1/notifications/broadcasts")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"title\":\"Announcement\"}"))
                 .andExpect(status().isBadRequest())
@@ -118,7 +121,8 @@ class NotificationValidationTest {
     void createBroadcast_blankMessage_returns400WithFieldError() throws Exception {
         broadcastMvc.perform(post("/api/v1/notifications/broadcasts")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"title\":\"Announcement\",\"message\":\"\"}"))
                 .andExpect(status().isBadRequest())
@@ -134,7 +138,8 @@ class NotificationValidationTest {
 
         broadcastMvc.perform(post("/api/v1/notifications/broadcasts")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"title\":\"School Announcement\",\"message\":\"Dear parents, school is closed tomorrow.\",\"audienceType\":\"ALL\"}"))
                 .andExpect(status().isOk());
@@ -153,7 +158,8 @@ class NotificationValidationTest {
 
         broadcastMvc.perform(post("/api/v1/notifications/broadcasts")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .header("X-Authenticated-User-Id", "99")
                         .contentType("application/json")
                         .content("{\"title\":\"Test\",\"message\":\"Body\",\"schoolId\":10,\"module\":\"FEES\"}"))
@@ -174,7 +180,8 @@ class NotificationValidationTest {
 
         broadcastMvc.perform(post("/api/v1/notifications/broadcasts")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"title\":\"Test\",\"message\":\"Body\"}"))
                 .andExpect(status().isOk());
@@ -192,7 +199,8 @@ class NotificationValidationTest {
     void updateDefaultProfile_invalidEmail_returns400WithFieldError() throws Exception {
         senderProfileMvc.perform(put("/api/v1/notifications/sender-profiles/default")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"emailFromAddress\":\"not-an-email\"}"))
                 .andExpect(status().isBadRequest())
@@ -210,7 +218,8 @@ class NotificationValidationTest {
 
         senderProfileMvc.perform(put("/api/v1/notifications/sender-profiles/default")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"profileName\":\"Test Profile\",\"emailFromAddress\":\"test@example.com\"}"))
                 .andExpect(status().isOk());
@@ -235,7 +244,8 @@ class NotificationValidationTest {
 
         broadcastMvc.perform(post("/api/v1/notifications/broadcasts/" + id + "/approve")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .header("X-Authenticated-User-Id", "5")
                         .contentType("application/json")
                         .content("{}"))
@@ -252,7 +262,8 @@ class NotificationValidationTest {
 
         broadcastMvc.perform(post("/api/v1/notifications/broadcasts/" + id + "/send")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .header("X-Authenticated-User-Id", "5")
                         .contentType("application/json")
                         .content("{}"))
@@ -269,7 +280,8 @@ class NotificationValidationTest {
 
         broadcastMvc.perform(post("/api/v1/notifications/broadcasts/" + id + "/approve")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send"))
                 .andExpect(status().isOk());
 
         verify(dispatch).approve(eq(id), isNull(), isNull());
@@ -283,7 +295,8 @@ class NotificationValidationTest {
 
         senderProfileMvc.perform(post("/api/v1/notifications/sender-profiles/schools/4/whatsapp-onboarding")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .header("X-Authenticated-User-Id", "9")
                         .contentType("application/json")
                         .content("{\"schoolName\":\"Demo\",\"contactEmail\":\"a@b.com\"}"))
@@ -302,7 +315,8 @@ class NotificationValidationTest {
     void requestWhatsappOnboarding_invalidContactEmail_returns400() throws Exception {
         senderProfileMvc.perform(post("/api/v1/notifications/sender-profiles/schools/4/whatsapp-onboarding")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"contactEmail\":\"not-an-email\"}"))
                 .andExpect(status().isBadRequest())
@@ -317,7 +331,8 @@ class NotificationValidationTest {
 
         broadcastMvc.perform(post("/api/v1/notifications/broadcasts/" + id + "/approve")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"actorId\":-1}"))
                 .andExpect(status().isBadRequest())
@@ -334,7 +349,8 @@ class NotificationValidationTest {
         senderProfileMvc.perform(post("/api/v1/notifications/sender-profiles/schools/10/whatsapp-onboarding/"
                         + UUID.randomUUID() + "/complete")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"providerReference\":\"ref-123\"}"))
                 .andExpect(status().isBadRequest())
@@ -349,7 +365,8 @@ class NotificationValidationTest {
         senderProfileMvc.perform(post("/api/v1/notifications/sender-profiles/schools/10/whatsapp-onboarding/"
                         + UUID.randomUUID() + "/complete")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"integratedNumber\":\"\"}"))
                 .andExpect(status().isBadRequest())
@@ -368,7 +385,8 @@ class NotificationValidationTest {
                 "{\"integratedNumber\":\"911111111111\",\"providerReference\":\"" + "r".repeat(221) + "\"}")) {
             senderProfileMvc.perform(post(session + "/complete")
                             .header("X-Notification-Service-Token", TOKEN)
-                            .header("X-Authenticated-Role", "SUPERADMIN")
+                            .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                             .contentType("application/json")
                             .content(body))
                     .andExpect(status().isBadRequest())
@@ -376,7 +394,8 @@ class NotificationValidationTest {
         }
         senderProfileMvc.perform(post(session + "/fail")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"providerReference\":\"" + "r".repeat(221) + "\"}"))
                 .andExpect(status().isBadRequest())
@@ -395,7 +414,8 @@ class NotificationValidationTest {
         senderProfileMvc.perform(post("/api/v1/notifications/sender-profiles/schools/10/whatsapp-onboarding/"
                         + sessionId + "/complete")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"integratedNumber\":\"911234567890\",\"providerReference\":\"WABA-XYZ\"}"))
                 .andExpect(status().isOk());
@@ -416,7 +436,8 @@ class NotificationValidationTest {
         senderProfileMvc.perform(post("/api/v1/notifications/sender-profiles/schools/10/whatsapp-onboarding/"
                         + sessionId + "/complete")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType("application/json")
                         .content("{\"integratedNumber\":\"911234567890\",\"whatsappDisplayName\":\"Custoking School\",\"msg91SmsFlowId\":\"flow-1\"}"))
                 .andExpect(status().isOk());

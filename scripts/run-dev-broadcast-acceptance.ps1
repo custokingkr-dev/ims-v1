@@ -264,7 +264,7 @@ try {
   Assert ($emails.Count -eq 1) 'Bootstrap account ambiguous'
   $password=Secret 'superadmin-password-dev';$login=Api POST '/auth/login' @{email=$emails[0];password=$password};$password=$null;$emails=$null
   $authenticated=$true
-  Assert ($login.role -eq 'SUPERADMIN' -and $login.accessToken) 'Unexpected bootstrap actor'
+  Assert ($login.role -eq 'OPERATOR_SUPERADMIN' -and $login.accessToken) 'Unexpected bootstrap actor'
   $headers.Authorization="Bearer $($login.accessToken)";$login=$null
   $cap=Api GET '/notifications/broadcasts/capabilities';Assert ($cap.mode -ceq 'DRY_RUN' -and $cap.canQueue -eq $true -and $cap.canSend -eq $false -and $cap.canApprove -eq $true -and $cap.canPreview -eq $true) 'Capabilities do not allow dry-run-only queuing'
   $student=Api GET "/students/$StudentId/workspace";Assert ($student.id -eq $StudentId -and $student.schoolId -eq 1 -and $student.admissionNumber -ceq "QA-$RunId" -and $student.fullName -ceq "Synthetic Student $RunId" -and $student.sectionName -ceq "QA-$($RunId.ToUpperInvariant())") 'Student is not owned by this acceptance run';$student=$null

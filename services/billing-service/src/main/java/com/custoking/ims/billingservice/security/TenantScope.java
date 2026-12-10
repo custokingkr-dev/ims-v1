@@ -9,13 +9,13 @@ public final class TenantScope {
 
     /**
      * Resolve the effective school id for the current request.
-     * Superadmin may widen (returns {@code requested}, possibly null = all schools).
+     * Operator Superadmin may widen (returns {@code requested}, possibly null = all schools).
      * Otherwise the request is locked to the authenticated school; a cross-tenant
      * request (or absence of an authenticated school) is rejected with 403.
      */
     public static Long resolveSchoolId(Long requested) {
         TenantContext ctx = TenantContext.get();
-        if (ctx.isSuperAdmin()) {
+        if (ctx.isOperatorSuperAdmin()) {
             return requested;
         }
         Long authed = ctx.schoolId();
@@ -28,9 +28,16 @@ public final class TenantScope {
         return authed;
     }
 
-    public static void requireSuperAdmin() {
-        if (!TenantContext.get().isSuperAdmin()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "superadmin required");
+    public static void requireOperatorSuperAdmin() {
+        if (!TenantContext.get().isOperatorSuperAdmin()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Operator Superadmin required");
+        }
+    }
+
+    public static void requireOperatorSuperAdmin(String permission) {
+        requireOperatorSuperAdmin();
+        if (!TenantContext.get().hasPermission(permission)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "permission required: " + permission);
         }
     }
 }

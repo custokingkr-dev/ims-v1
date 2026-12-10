@@ -1,5 +1,7 @@
 package com.custoking.ims.operationsservice.persistence;
 
+import com.custoking.ims.operationsservice.application.OrderNumberPresentation;
+
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla;
 import com.custoking.ims.operationsservice.security.TenantContext;
 import org.slf4j.Logger;
@@ -524,7 +526,18 @@ public class OrderWorkflowRepository {
             params.put("soon", f.dueSoonUntil());
         }
         if (f.q() != null && !f.q().isBlank()) {
-            sql.append(" AND (t.order_number ILIKE :q ESCAPE '\\' OR t.order_id ILIKE :q ESCAPE '\\' OR t.school_name ILIKE :q ESCAPE '\\')");
+            sql.append(" AND (t.order_number ILIKE :q ESCAPE '\\' OR t.order_id ILIKE :q ESCAPE '\\' OR t.school_name ILIKE :q ESCAPE '\\'");
+            List<String> aliases = OrderNumberPresentation.aliases(f.q());
+            if (!aliases.isEmpty()) {
+                sql.append(" OR upper(t.order_number) IN (:numberAliases)");
+                params.put("numberAliases", aliases);
+            }
+            String compactQuery = f.q().strip().replace("-", "");
+            if (!compactQuery.isBlank()) {
+                sql.append(" OR replace(t.order_number, '-', '') ILIKE :compactQuery ESCAPE '\\'");
+                params.put("compactQuery", "%" + compactQuery.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+            }
+            sql.append(")");
             params.put("q", "%" + f.q().strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
         }
     }

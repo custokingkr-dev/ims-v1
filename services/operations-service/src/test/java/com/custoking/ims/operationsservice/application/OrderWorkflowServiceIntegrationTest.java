@@ -273,7 +273,8 @@ class OrderWorkflowServiceIntegrationTest {
 
     // ==== helpers ========================================================================================================
 
-    static void asSuper() { TenantContext.set(new TenantContext(SUPER, "sa@x", "SUPERADMIN", null, null)); }
+    static void asSetup() { TenantContext.set(new TenantContext(SUPER, "sa@x", "OPERATOR_SUPERADMIN", null, null, Set.of("notebook-tracker:read", "notebook-tracker:act", "workflow:setup", "workflow:act"))); }
+    static void asSuper() { TenantContext.set(new TenantContext(SUPER, "sa@x", "SUPERADMIN", null, null, Set.of("notebook-tracker:read", "notebook-tracker:act"))); }
 
     /** A school-wide operator as the gateway forwards them: their branch (the first school) is their school id. */
     static void asOperator(long user, Long... schools) {
@@ -348,7 +349,9 @@ class OrderWorkflowServiceIntegrationTest {
     }
 
     static int http(Runnable action) {
-        return assertThrows(ResponseStatusException.class, action::run).getStatusCode().value();
+        RuntimeException denied = assertThrows(RuntimeException.class, action::run);
+        if (denied instanceof WorkflowRuleViolation rule) return rule.httpStatus();
+        return assertInstanceOf(ResponseStatusException.class, denied).getStatusCode().value();
     }
 
     static long vendorIn(String category) {
@@ -439,13 +442,54 @@ class OrderWorkflowServiceIntegrationTest {
     // ==== creation (design §3.5 machine create, D4, D6, D13) ============================================================
 
     @Test
+    void bothPlatformRolesReadAndActAcrossSchoolsWhileOnlyTheSetupRoleChangesConfiguration() {
+        String order = create(FE, true, 9876L, OP_A);
+        for (Runnable login : List.<Runnable>of(OrderWorkflowServiceIntegrationTest::asSuper, OrderWorkflowServiceIntegrationTest::asSetup)) {
+            OrderWorkflowView view = as(login, () -> service.view(order));
+            assertEquals(9876L, view.schoolId());
+            assertEquals("Reviewed across schools", as(login, () -> service.addNote(order, "Reviewed across schools", null)).body());
+        }
+        assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, as(() -> asSuper(),
+                () -> codeOf(() -> service.setDefaultSla(FE, 6, Sla.hours(30)))));
+        assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, as(() -> asSuper(),
+                () -> codeOf(() -> service.createDesigner("Forbidden designer", "98450 11111"))));
+        assertEquals(0L, owner.sql("SELECT count(*) FROM workflow.workflow_designers WHERE name = 'Forbidden designer'").query(Long.class).single());
+    }
+
+    @Test
+    void readOnlyPlatformRolesCannotSignOffReopenOrMutateAnExistingOrder() {
+        String order = create(NB, true, 10L, OP_A);
+        advance(order, 6);
+        long id = instanceId(order);
+        long before = owner.sql("SELECT count(*) FROM workflow.workflow_actions WHERE instance_id = :id").param("id", id).query(Long.class).single();
+        for (String role : List.of("SUPERADMIN", "OPERATOR_SUPERADMIN")) {
+            TenantContext.set(new TenantContext(SUPER, "staff@x", role, null, null, Set.of("notebook-tracker:read")));
+            OrderWorkflowView view = service.view(order);
+            assertFalse(view.can().canAssign(), role);
+            assertFalse(view.can().canSelectVendors(), role);
+            assertFalse(view.can().canSetContacts(), role);
+            assertFalse(view.can().canManageDesignFiles(), role);
+            assertFalse(step(view, 1).can().canReopen(), role);
+            assertFalse(step(view, 7).can().canSignOff(), role);
+            assertEquals(403, http(() -> service.signOff(order, 7, step(view, 7).version())), role);
+            assertEquals(403, http(() -> service.reopenStep(order, 1, "Reopen", step(view, 1).version())), role);
+            assertEquals(403, http(() -> service.addNote(order, "Denied note", null)), role);
+            assertEquals(before, owner.sql("SELECT count(*) FROM workflow.workflow_actions WHERE instance_id = :id").param("id", id).query(Long.class).single());
+            TenantContext.set(new TenantContext(SUPER, "staff@x", role, null, null, Set.of("notebook-tracker:act")));
+            assertEquals(403, http(() -> service.view(order)), role);
+        }
+    }
+
+    @Test
     void aNotebookOrderStartsStepOneWithItsClockAsAnItemOrderAndShowsItsStep() {
         String order = create(NB, true, 10L, OP_A, "NB-DPS_DEL-26-10-19-0001", "Delhi Public School", List.of());
         OrderWorkflowView view = as(() -> asOperator(OP_A, 10L), () -> service.view(order));
         assertEquals(NB, view.definitionId());
         assertEquals("NOTEBOOKS", view.categoryCode());
         assertEquals("NB", view.itemCode());
-        assertEquals("NB-DPS_DEL-26-10-19-0001", view.orderNumber());
+        assertEquals("NB-DPS_DEL-2610190001", view.orderNumber());
+        assertEquals("NB-DPS_DEL-26-10-19-0001", owner.sql("SELECT order_number FROM workflow.workflow_notebook_trackers WHERE order_id = :id")
+                .param("id", order).query(String.class).single(), "presentation does not rewrite the snapshot");
         assertEquals(12, view.progress().total());
         assertEquals(1, view.progress().currentStep());
         assertEquals("ORDER_DETAILS", view.status());
@@ -477,7 +521,7 @@ class OrderWorkflowServiceIntegrationTest {
         OrderWorkflowService.Created repeated = service.create(again);
         assertFalse(repeated.created());
         assertEquals(instanceId(order), repeated.instanceId());
-        assertEquals("FE-DPS_DEL-26-10-19-0007", as(() -> asSuper(), () -> service.view(order)).orderNumber());
+        assertEquals("FE-DPS_DEL-2610190007", as(() -> asSuper(), () -> service.view(order)).orderNumber());
         // A workflow numbered late (catalog V38 re-queues the creates of workflows made before numbers) pushes its status
         // again at a newer version, now with the step report the catalogue's lists show.
         assertEquals(List.of(order + ":ORDER_DETAILS"), PUSHED);
@@ -491,7 +535,7 @@ class OrderWorkflowServiceIntegrationTest {
         asNobody();
         service.create(new CreateWorkflow(order, 10, true, 1000, PLACED, "Asia/Kolkata", 77L, OP_A, null, FE, "FLIERS", "FE", "flier",
                 "FE-DPS_DEL-26-10-19-0008", List.of()));
-        assertEquals("FE-DPS_DEL-26-10-19-0007", as(() -> asSuper(), () -> service.view(order)).orderNumber());
+        assertEquals("FE-DPS_DEL-2610190007", as(() -> asSuper(), () -> service.view(order)).orderNumber());
         asNobody();
         service.create(again);
         assertTrue(PUSHED.isEmpty(), "an existing workflow is not pushed again");
@@ -1075,18 +1119,19 @@ class OrderWorkflowServiceIntegrationTest {
         String fresh = create(FE, true, 10L, OP_A);
         String wholesale = create(NB, false, 10L, OP_A);
         String name = "Designer " + ORDERS.incrementAndGet();
-        long designer = as(() -> asSuper(), () -> service.createDesigner(name, "98450 11111")).id();
-        assertEquals(409, as(() -> asSuper(), () -> http(() -> service.createDesigner(name, "98450 11111"))));
+        long designer = as(() -> asSetup(), () -> service.createDesigner(name, "98450 11111")).id();
+        assertEquals(409, as(() -> asSetup(), () -> http(() -> service.createDesigner(name, "98450 11111"))));
         assertEquals(WorkflowRuleViolation.NOT_ASSIGNEE, as(() -> asOperator(OP_B, 10L), () -> codeOf(() -> service.setDesigner(order, designer))));
         OrderWorkflowView chosen = as(() -> asOperator(OP_A, 10L), () -> service.setDesigner(order, designer));
         assertEquals(name, chosen.designer().name());
         assertTrue(actionNotes(order, "DESIGNER_SET").contains(String.valueOf(designer)));
-        as(() -> asSuper(), () -> service.updateDesigner(designer, name, "98450 11111", false));
+        as(() -> asSetup(), () -> service.updateDesigner(designer, name, "98450 11111", false));
         assertEquals(400, as(() -> asOperator(OP_A, 10L), () -> http(() -> service.setDesigner(fresh, designer))),
                 "an inactive designer is not chosen anew");
         assertFalse(as(() -> asOperator(OP_A, 10L), () -> service.designers()).stream().anyMatch(d -> d.id() == designer),
                 "operators see active designers only");
-        assertTrue(as(() -> asSuper(), () -> service.designers()).stream().anyMatch(d -> d.id() == designer));
+        assertFalse(as(() -> asSuper(), () -> service.designers()).stream().anyMatch(d -> d.id() == designer), "Superadmin gets active choices only");
+        assertTrue(as(() -> asSetup(), () -> service.designers()).stream().anyMatch(d -> d.id() == designer));
         assertEquals(409, as(() -> asSuper(), () -> http(() -> service.setDesigner(wholesale, null))),
                 "a wholesale notebook has no design stage");
 
@@ -1144,6 +1189,16 @@ class OrderWorkflowServiceIntegrationTest {
         assertEquals(Set.of(a, b, c), Set.copyOf(ids.apply(new ListQuery("NB,FE", null, null, null, school, null, null, null, null, null, null))));
         assertEquals(List.of(c), ids.apply(new ListQuery(null, null, null, null, school, null, "dps_roh-26-10-19-0002", null, null, null, null)),
                 "search is case-insensitive on the order number");
+        assertEquals(List.of(c), ids.apply(new ListQuery(null, null, null, null, school, null, "fe-dps_roh-2610190002", null, null, null, null)),
+                "compact pasted numbers find immutable legacy snapshots");
+        assertEquals(Set.of(b, c), Set.copyOf(ids.apply(new ListQuery(null, null, null, null, school, null, "fe-dps_roh-261019", null, null, null, null))),
+                "a compact prefix finds immutable legacy snapshots");
+        assertEquals(List.of(), ids.apply(new ListQuery(null, null, null, null, school, null, "fe-dps_roh-261019%", null, null, null, null)),
+                "percent signs remain literal in the normalized predicate");
+        assertEquals(List.of(), ids.apply(new ListQuery(null, null, null, null, school, null, "fe-dps_roh-261019000_", null, null, null, null)),
+                "underscores remain literal in the normalized predicate");
+        assertEquals(List.of(), ids.apply(new ListQuery(null, null, null, null, school, null, "---", null, null, null, null)),
+                "hyphen-only search must not become an empty match-all prefix");
         assertEquals(List.of(a), ids.apply(new ListQuery(null, null, null, null, school, null, a.toLowerCase(), null, null, null, null)),
                 "and on the CK id");
         assertEquals(Set.of(a, b, c), Set.copyOf(ids.apply(new ListQuery(null, null, null, null, school, null, "ROHINI", null, null, null, null))),
@@ -1360,45 +1415,45 @@ class OrderWorkflowServiceIntegrationTest {
         assertEquals(404, as(() -> asSuper(), () -> http(() -> service.template("NOPE"))));
         assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, as(() -> asOperator(OP_A, 10L), () -> codeOf(() -> service.setDefaultSla(FE, 6, Sla.hours(30)))));
         try {
-            WorkflowTemplate changed = as(() -> asSuper(), () -> service.setDefaultSla(FE, 6, Sla.hours(30)));
+            WorkflowTemplate changed = as(() -> asSetup(), () -> service.setDefaultSla(FE, 6, Sla.hours(30)));
             assertEquals(Sla.hours(30), changed.step(6).orElseThrow().defaultSla());
-            assertNull(as(() -> asSuper(), () -> service.setDefaultSla(FE, 7, null)).step(7).orElseThrow().defaultSla(), "no timer");
+            assertNull(as(() -> asSetup(), () -> service.setDefaultSla(FE, 7, null)).step(7).orElseThrow().defaultSla(), "no timer");
             assertEquals(Sla.hours(24), as(() -> asSuper(), () -> service.template(WorkflowTemplates.BILL_BOOK)).step(6).orElseThrow().defaultSla(),
                     "other templates keep theirs");
-            assertEquals(404, as(() -> asSuper(), () -> http(() -> service.setDefaultSla(FE, 10, Sla.hours(3)))));
+            assertEquals(404, as(() -> asSetup(), () -> http(() -> service.setDefaultSla(FE, 10, Sla.hours(3)))));
         } finally {
-            as(() -> asSuper(), () -> service.setDefaultSla(FE, 6, Sla.hours(24)));
-            as(() -> asSuper(), () -> service.setDefaultSla(FE, 7, Sla.hours(72)));
+            as(() -> asSetup(), () -> service.setDefaultSla(FE, 6, Sla.hours(24)));
+            as(() -> asSetup(), () -> service.setDefaultSla(FE, 7, Sla.hours(72)));
         }
     }
 
     @Test
     void timeSlotsArePerSchoolAndTemplateAndApplyToStagesThatStartAfterwards() {
         long school = 40;
-        as(() -> asSuper(), () -> { service.setTimeSlot(school, FE, 2, Sla.hours(48)); return null; });
+        as(() -> asSetup(), () -> { service.setTimeSlot(school, FE, 2, Sla.hours(48)); return null; });
         try {
             String order = create(FE, true, school, OP_A);
             OrderWorkflowView next = advance(order, 1);
             assertEquals(now.plusSeconds(48 * 3600), step(next, 2).dueAt().toInstant());
             assertEquals(new OrderWorkflowView.EffectiveSla(48, "HOURS", "SCHOOL"), step(next, 2).sla());
-            List<TimeSlotRow> fe = as(() -> asOperator(OP_A, school), () -> service.timeSlots(school, FE));
+            List<TimeSlotRow> fe = as(() -> asSetup(), () -> service.timeSlots(school, FE));
             assertEquals(new TimeSlotRow(2, "DESIGNING_ACTIVITY", "Designing Activity", Sla.hours(72),
                     new OrderWorkflowView.EffectiveSla(48, "HOURS", "SCHOOL")), fe.get(1));
             assertEquals(9, fe.size());
-            List<TimeSlotRow> nb = as(() -> asOperator(OP_A, school), () -> service.timeSlots(school, NB));
+            List<TimeSlotRow> nb = as(() -> asSetup(), () -> service.timeSlots(school, NB));
             assertEquals(new OrderWorkflowView.EffectiveSla(72, "HOURS", "DEFAULT"), nb.get(1).effective(), "the notebook template is untouched");
             assertEquals(12, nb.size());
             assertEquals(403, as(() -> asOperator(OP_A, 10L), () -> http(() -> service.timeSlots(school, FE))));
             assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, as(() -> asOperator(OP_A, school),
                     () -> codeOf(() -> service.setTimeSlot(school, FE, 2, Sla.hours(1)))));
-            assertEquals(400, as(() -> asSuper(), () -> http(() -> service.setTimeSlot(school, FE, 10, Sla.hours(1)))));
-            assertEquals(400, as(() -> asSuper(), () -> http(() -> service.timeSlots(school, "NOPE"))));
-            as(() -> asSuper(), () -> { service.setTimeSlot(school, FE, 3, null); return null; });
-            assertNull(as(() -> asSuper(), () -> service.timeSlots(school, FE)).get(2).effective(), "an empty override is no timer");
+            assertEquals(400, as(() -> asSetup(), () -> http(() -> service.setTimeSlot(school, FE, 10, Sla.hours(1)))));
+            assertEquals(400, as(() -> asSetup(), () -> http(() -> service.timeSlots(school, "NOPE"))));
+            as(() -> asSetup(), () -> { service.setTimeSlot(school, FE, 3, null); return null; });
+            assertNull(as(() -> asSetup(), () -> service.timeSlots(school, FE)).get(2).effective(), "an empty override is no timer");
         } finally {
-            as(() -> asSuper(), () -> { service.clearTimeSlot(school, FE, 2); service.clearTimeSlot(school, FE, 3); return null; });
+            as(() -> asSetup(), () -> { service.clearTimeSlot(school, FE, 2); service.clearTimeSlot(school, FE, 3); return null; });
         }
-        assertEquals("DEFAULT", as(() -> asSuper(), () -> service.timeSlots(school, FE)).get(1).effective().source());
+        assertEquals("DEFAULT", as(() -> asSetup(), () -> service.timeSlots(school, FE)).get(1).effective().source());
     }
 
     // ==== history (D40) and the generic workflow API ====================================================================
@@ -1439,7 +1494,7 @@ class OrderWorkflowServiceIntegrationTest {
         String order = create(FE, true, 10L, OP_A);
         long id = instanceId(order);
         WorkflowReadRepository generic = new WorkflowReadRepository(JdbcClient.create(dataSource), "workflow");
-        for (Runnable login : List.<Runnable>of(() -> asSchoolAdmin(10L), OrderWorkflowServiceIntegrationTest::asSuper)) {
+        for (Runnable login : List.<Runnable>of(() -> asSchoolAdmin(10L), OrderWorkflowServiceIntegrationTest::asSetup)) {
             assertTrue(as(login, () -> generic.instance(id)).isEmpty());
             assertTrue(as(login, () -> generic.actions(id)).isEmpty());
             assertFalse(as(login, () -> generic.instances(10L, null, null, 500)).stream().anyMatch(row -> row.id().equals(id)));
@@ -1487,8 +1542,9 @@ class OrderWorkflowServiceIntegrationTest {
                 + "VALUES (:s, 'SCHOOL_GROUP', :u, 1)").param("s", school).param("u", invite).update();
         try {
             Map<String, String> saved = Map.of("SCHOOL_GROUP", invite);
-            assertEquals(saved, as(() -> asSuper(), () -> service.schoolWhatsAppGroupLinks(school)));
-            assertEquals(saved, as(() -> asOperator(OP_A, school), () -> service.schoolWhatsAppGroupLinks(school)));
+            assertEquals(saved, as(() -> asSetup(), () -> service.schoolWhatsAppGroupLinks(school)));
+            assertEquals(403, as(() -> asSuper(), () -> http(() -> service.schoolWhatsAppGroupLinks(school))));
+            assertEquals(403, as(() -> asOperator(OP_A, school), () -> http(() -> service.schoolWhatsAppGroupLinks(school))));
             assertEquals(403, as(() -> asScopedOperator(OP_A, school + ":FLIERS"), () -> http(() -> service.schoolWhatsAppGroupLinks(school))));
         } finally {
             owner.sql("DELETE FROM workflow.workflow_school_whatsapp_group_links WHERE school_id = :s").param("s", school).update();

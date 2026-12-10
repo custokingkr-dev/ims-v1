@@ -450,7 +450,7 @@ public class OrderWorkflowService {
             WorkflowProgress progress = progress(template, t, rows);
             Optional<StepSpec> design = progress.designStep();
             if (design.isEmpty()) return new DesignFileAccess(false, "Design files do not apply to this order");
-            Role actor = "SUPERADMIN".equalsIgnoreCase(role) ? Role.SUPERADMIN : "OPERATIONS".equalsIgnoreCase(role) ? Role.OPERATOR : null;
+            Role actor = ("SUPERADMIN".equalsIgnoreCase(role) || "OPERATOR_SUPERADMIN".equalsIgnoreCase(role)) ? Role.SUPERADMIN : "OPERATIONS".equalsIgnoreCase(role) ? Role.OPERATOR : null;
             if (actor == null) return new DesignFileAccess(false, "Design files are managed by superadmin and operators");
             if (actor == Role.OPERATOR && !Objects.equals(userId, byOrder(rows).get(design.get().order()).assigneeUserId())) {
                 return new DesignFileAccess(false, design.get().title() + " is assigned to another operator");
@@ -539,7 +539,7 @@ public class OrderWorkflowService {
         OffsetDateTime dueAt = finished ? null : row.dueAt();
         boolean overdue = dueAt != null && now.isAfter(dueAt);
         String slaState = Sla.state(dueAt == null ? null : dueAt.toInstant(), now.toInstant()).name();
-        return new OrderWorkflowListItem(row.orderId(), row.orderNumber(), row.definitionId(), row.categoryCode(), row.itemCode(),
+        return new OrderWorkflowListItem(row.orderId(), OrderNumberPresentation.compact(row.orderNumber()), row.definitionId(), row.categoryCode(), row.itemCode(),
                 row.schoolId(), row.schoolName(), row.customised(), row.orderedCount(), row.placedAt(), row.timeZone(), status, phase,
                 finished ? null : row.activeStep(), title, finished ? null : row.assigneeUserId(), null, dueAt, overdue, slaState,
                 row.completed(), row.total());
@@ -572,8 +572,7 @@ public class OrderWorkflowService {
     /** Superadmin changes a template step's default time slot; it applies to stages that start afterwards (D23). */
     public WorkflowTemplate setDefaultSla(String definitionId, int step, Sla sla) {
         return tx.execute(status -> {
-            Role role = OrderWorkflowAccess.role(true);
-            requireSuperadmin(role, "Only superadmin can change a template's time slots");
+            OrderWorkflowAccess.requireSetup();
             WorkflowTemplate template = knownTemplate(definitionId);
             if (template.step(step).isEmpty()) throw notFound("Step " + step + " is not a step of " + template.title());
             if (repo.updateDefaultSla(definitionId, step, sla, TenantContext.get().userId()) == 0) {
@@ -1048,14 +1047,17 @@ public class OrderWorkflowService {
 
     // ==== designers (global, superadmin-maintained) and time slots =======================================================
 
-    /** Superadmin sees every designer; an operator only the active ones. */
+    /** Active designer choices for order execution; setup administrators also see inactive designers. */
     public List<DesignerRow> designers() {
-        return tx.execute(status -> repo.designers(OrderWorkflowAccess.role(false) != Role.SUPERADMIN));
+        return tx.execute(status -> {
+            OrderWorkflowAccess.role(false);
+            return repo.designers(!OrderWorkflowAccess.canSetup());
+        });
     }
 
     public DesignerRow createDesigner(String name, String phone) {
         return tx.execute(status -> {
-            requireSuperadmin(OrderWorkflowAccess.role(true), "Only superadmin can maintain designers");
+            OrderWorkflowAccess.requireSetup();
             String n = designerName(name);
             String p = designerPhone(phone);
             long id;
@@ -1070,7 +1072,7 @@ public class OrderWorkflowService {
 
     public DesignerRow updateDesigner(long id, String name, String phone, boolean active) {
         return tx.execute(status -> {
-            requireSuperadmin(OrderWorkflowAccess.role(true), "Only superadmin can maintain designers");
+            OrderWorkflowAccess.requireSetup();
             String n = designerName(name);
             String p = designerPhone(phone);
             int updated;
@@ -1098,9 +1100,10 @@ public class OrderWorkflowService {
 
     /**
      * The time slot of every step of one template for a school (design D23): its override when set (an empty override is
-     * "no timer"), otherwise the template default. Superadmin, or an operator who works some item at the school.
+     * "no timer"), otherwise the template default. Raw configuration requires setup authority.
      */
     public List<TimeSlotRow> timeSlots(long schoolId, String definitionId) {
+        OrderWorkflowAccess.requireSetup();
         if (schoolId <= 0) throw bad("A positive schoolId is required");
         return tx.execute(status -> {
             OrderWorkflowAccess.role(false);
@@ -1124,7 +1127,7 @@ public class OrderWorkflowService {
     public void setTimeSlot(long schoolId, String definitionId, int step, Sla sla) {
         if (schoolId <= 0) throw bad("A positive schoolId is required");
         tx.executeWithoutResult(status -> {
-            requireSuperadmin(OrderWorkflowAccess.role(true), "Only superadmin can change time slots");
+            OrderWorkflowAccess.requireSetup();
             WorkflowTemplate template = timeSlotTemplate(definitionId);
             if (template.step(step).isEmpty()) throw bad("Unknown step " + step + " of " + template.title());
             repo.upsertSchoolSla(schoolId, template.definitionId(), step, sla, TenantContext.get().userId());
@@ -1135,7 +1138,7 @@ public class OrderWorkflowService {
     public void clearTimeSlot(long schoolId, String definitionId, int step) {
         if (schoolId <= 0) throw bad("A positive schoolId is required");
         tx.executeWithoutResult(status -> {
-            requireSuperadmin(OrderWorkflowAccess.role(true), "Only superadmin can change time slots");
+            OrderWorkflowAccess.requireSetup();
             WorkflowTemplate template = timeSlotTemplate(definitionId);
             repo.deleteSchoolSla(schoolId, template.definitionId(), step);
         });
@@ -1149,19 +1152,18 @@ public class OrderWorkflowService {
     /** Superadmin, or an operator who works some item at the school. */
     private static void requireSchoolAccess(long schoolId) {
         TenantContext ctx = TenantContext.get();
-        if (!ctx.isSuperAdmin() && !ctx.operatorSchoolsForAnyItem().contains(schoolId)) throw forbidden("No access to this school");
+        if (!ctx.isPlatformOrderAdmin() && !ctx.operatorSchoolsForAnyItem().contains(schoolId)) throw forbidden("No access to this school");
     }
 
     // ==== a school's own WhatsApp groups (by school) =====================================================================
 
     /**
-     * The school's own groups (SCHOOL_GROUP, INTERNAL_APPROVAL) as target to invite link: superadmin, or an operator
-     * assigned to the whole school. Item-level groups and vendor groups are read through the order (design D34).
+     * The school's own groups (SCHOOL_GROUP, INTERNAL_APPROVAL) as raw setup configuration. Item-level groups and vendor groups are read through the order (design D34).
      * Superadmin changes them through {@link GroupLinkService#setSchoolGroupLink}, which logs every change.
      */
     public Map<String, String> schoolWhatsAppGroupLinks(long schoolId) {
+        OrderWorkflowAccess.requireSetup();
         return tx.execute(status -> {
-            OrderWorkflowAccess.role(false, WHATSAPP_STAFF_ONLY);
             if (schoolId <= 0) throw bad("A positive schoolId is required");
             requireSchoolWideAccess(schoolId);
             repo.applySchoolScope(schoolId);
@@ -1178,7 +1180,7 @@ public class OrderWorkflowService {
     /** Superadmin, or an operator assigned to the whole school; item scopes count for nothing here. */
     private static void requireSchoolWideAccess(long schoolId) {
         TenantContext ctx = TenantContext.get();
-        if (!ctx.isSuperAdmin() && !ctx.operatorSchools().contains(schoolId)) throw forbidden("No access to this school");
+        if (!ctx.isPlatformOrderAdmin() && !ctx.operatorSchools().contains(schoolId)) throw forbidden("No access to this school");
     }
 
 
@@ -1298,8 +1300,8 @@ public class OrderWorkflowService {
             StepCapabilities can = new StepCapabilities(
                     canAct && worker && progress.canEdit(role, spec.order()),
                     canAct && worker && progress.canComplete(role, spec.order()),
-                    progress.canReopen(role, spec.order()),
-                    progress.canSignOff(role, spec.order()),
+                    canAct && progress.canReopen(role, spec.order()),
+                    canAct && progress.canSignOff(role, spec.order()),
                     canAct && progress.canAddNote(spec.order()));
             SignOffRecord signOff = StepDataRules.signOffOf(row.data())
                     .map(record -> new SignOffRecord(record.by(), null, OffsetDateTime.ofInstant(record.at(), ZoneOffset.UTC))).orElse(null);
@@ -1327,7 +1329,7 @@ public class OrderWorkflowService {
         OrderContacts contacts = new OrderContacts(t.schoolContactName(), t.schoolContactPhone(), t.vendorName(), t.vendorPhone());
         List<NoteEntry> internalNotes = notes.stream().filter(note -> note.stepOrder() == null).map(OrderWorkflowService::noteEntry).toList();
 
-        boolean superadmin = role == Role.SUPERADMIN;
+        boolean superadmin = canAct && role == Role.SUPERADMIN;
         Long currentAssignee = current.map(step -> byOrder.get(step.order()).assigneeUserId()).orElse(null);
         // The order's point of contact (D37): the current stage's assignee, or the last stage's once every stage is done.
         Long pointOfContact = current.isPresent() ? currentAssignee
@@ -1345,14 +1347,14 @@ public class OrderWorkflowService {
         boolean canApprove = superadmin && approval.isPresent() && progress.status(approval.get().order()) == StepStatus.ACTIVE
                 && currentCdr != null;
         OrderCapabilities can = new OrderCapabilities(superadmin, role == Role.OPERATOR && canAct && unassigned(progress, rows),
-                canSelectVendors, designStep.isPresent() && currentWorker, currentWorker, currentWorker, canAct, canAct,
+                canSelectVendors, designStep.isPresent() && currentWorker, currentWorker, currentWorker && OrderWorkflowAccess.canSetup(), canAct, canAct,
                 canManageDesignFiles, canApprove);
 
         Optional<StepSpec> currentStep = progress.current();
         WorkflowProgressView progressView = new WorkflowProgressView(progress.completedCount(), progress.total(),
                 currentStep.map(StepSpec::order).orElse(null), currentStep.map(StepSpec::code).orElse(null),
                 currentStep.map(StepSpec::title).orElse(null), progress.finished());
-        OrderWorkflowView view = new OrderWorkflowView(t.orderId(), t.orderNumber(), t.definitionId(), t.categoryCode(), t.itemCode(),
+        OrderWorkflowView view = new OrderWorkflowView(t.orderId(), OrderNumberPresentation.compact(t.orderNumber()), t.definitionId(), t.categoryCode(), t.itemCode(),
                 t.itemNoun(), t.schoolId(), t.schoolName(), t.customised(), t.orderedCount(), t.placedAt(), t.timeZone(),
                 t.instanceStatus(), progress.statusCode(), progressView, pointOfContact, null, design, t.vendorSelections(), resolved,
                 designer, contacts, internalNotes, upcoming, can, now, t.version(), steps);

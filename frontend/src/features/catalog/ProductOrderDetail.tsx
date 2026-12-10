@@ -35,7 +35,7 @@ export function ProductOrderDetail({ orderId, onBack, onChanged, onTrackerManage
 }) {
   const { can } = usePermissions();
   const { user } = useAuth();
-  const superadmin = user?.role === 'SUPERADMIN';
+  const superadmin = user?.role === 'SUPERADMIN' || user?.role === 'OPERATOR_SUPERADMIN';
   const canOperate = superadmin || user?.role === 'OPERATIONS';
   const [detail, setDetail] = useState<FormOrderDetail | null>(null);
   const [error, setError] = useState('');

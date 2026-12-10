@@ -45,7 +45,7 @@ class CatalogProductFormIntegrationTest {
     void setup() {
         outbox = mock(OutboxWriter.class);
         repository = new ProductCatalogRepository(jdbc, new ObjectMapper(), outbox, true);
-        TenantContext.set(new TenantContext(7L, "sa@example.test", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(7L, "sa@example.test", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
     }
     @AfterEach void clear() { TenantContext.clear(); }
     @AfterAll static void stop() { if (pg != null) pg.stop(); }

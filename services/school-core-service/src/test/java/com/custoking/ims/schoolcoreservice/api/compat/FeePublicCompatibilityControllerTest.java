@@ -37,7 +37,7 @@ class FeePublicCompatibilityControllerTest {
     void feesReceiptsPdfAliasDelegatesToPaymentIdLookup() {
         when(fees.receiptPdfByPaymentId("PMT-1")).thenReturn(new byte[]{1, 2, 3});
         // No TenantContext needed - this endpoint has no schoolId guard
-        TenantContext.set(new TenantContext(1L, "s@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "s@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         var controller = new FeePublicCompatibilityController(fees, "tok");
         ResponseEntity<byte[]> res = controller.receiptByPaymentIdPdf("tok", "PMT-1");
         assertThat(res.getBody()).containsExactly(1, 2, 3);
@@ -79,7 +79,7 @@ class FeePublicCompatibilityControllerTest {
         when(fees.feeReport(eq("c1"), eq("s1"), any(), eq(99L))).thenReturn(Map.of("content", "data"));
         mvc.perform(get("/api/v1/fees/report")
                         .header("X-Fee-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .param("classId", "c1")
                         .param("sectionId", "s1")
                         .param("schoolId", "99"))
@@ -166,7 +166,7 @@ class FeePublicCompatibilityControllerTest {
     void dashboardFeeReminders_superadmin_isRefusedBecauseMessagingIsOff() throws Exception {
         mvc.perform(post("/api/v1/dashboard/finance/fee-defaulters/reminders")
                         .header("X-Fee-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"schoolId\":1,\"studentIds\":[1,2],\"channel\":\"WhatsApp\",\"message\":\"Pay\"}"))
                 .andExpect(status().isConflict())
@@ -178,7 +178,7 @@ class FeePublicCompatibilityControllerTest {
     void dashboardFeeRemindersRejectInvalidToken() throws Exception {
         mvc.perform(post("/api/v1/dashboard/finance/fee-defaulters/reminders")
                         .header("X-Fee-Service-Token", "bad")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"schoolId\":1}"))
                 .andExpect(status().isUnauthorized());

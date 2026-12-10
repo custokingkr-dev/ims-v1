@@ -38,8 +38,8 @@ class TenantScopeTest {
     }
 
     @Test
-    void superadmin_widensToRequested_orAll() {
-        TenantContext.set(new TenantContext(3L, "s@x", "SUPERADMIN", null, null));
+    void operatorSuperadmin_widensToRequested_orAll() {
+        TenantContext.set(new TenantContext(3L, "s@x", "OPERATOR_SUPERADMIN", null, null));
         assertEquals(77L, TenantScope.resolveSchoolId(77L));
         assertNull(TenantScope.resolveSchoolId(null));
     }

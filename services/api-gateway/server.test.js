@@ -1243,7 +1243,7 @@ test('introspection treats any 403 as a refusal and never relays a step-up deman
   } finally { global.fetch = originalFetch; }
 });
 
-test('SUPERADMIN mutations and formerly sensitive paths are forwarded with no step-up gate', async () => {
+test('Operator Superadmin administration is forwarded without the retired step-up gate', async () => {
   const baseUrl = new URL(await listen());
   const originalFetch = global.fetch;
   let principal = null;
@@ -1262,7 +1262,7 @@ test('SUPERADMIN mutations and formerly sensitive paths are forwarded with no st
     assert.deepEqual(calls.introspected.at(-1), { token: 'no-step-up', method, path }, label);
   };
   try {
-    principal = { userId: 4242, role: 'SUPERADMIN', branchId: null, sessionId: 'sa-session', permissions: [] };
+    principal = { userId: 4242, role: 'OPERATOR_SUPERADMIN', branchId: null, sessionId: 'ops-sa-session', permissions: [] };
     await expectForwarded('POST', '/api/v1/catalog/orders/CK-7/approve', 'school-core-service');
     await expectForwarded('POST', '/api/v1/catalog/orders/CK-7/superadmin-approve', 'school-core-service');
     await expectForwarded('PATCH', '/api/v1/catalog/orders/CK-7/status', 'school-core-service');
@@ -1298,7 +1298,7 @@ test('a client-supplied step-up expiry header is stripped and the gateway no lon
   }));
   global.fetch = fake;
   try {
-    const response = await sendToGateway(baseUrl, 'POST', '/api/v1/catalog/orders/CK-7/approve', {
+    const response = await sendToGateway(baseUrl, 'POST', '/api/v1/catalog/orders/CK-7/superadmin-approve', {
       authorization: 'Bearer forged-step-up',
       'x-authenticated-step-up-expires-at': '2999-01-01T00:00:00Z',
       'X-Authenticated-Role': 'FORGED',

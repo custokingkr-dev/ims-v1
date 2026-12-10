@@ -28,7 +28,7 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
   backLabel?: string;
 }) {
   const { user } = useAuth();
-  const staff = user?.role === 'SUPERADMIN' || user?.role === 'OPERATIONS';
+  const staff = user?.role === 'SUPERADMIN' || user?.role === 'OPERATOR_SUPERADMIN' || user?.role === 'OPERATIONS';
   // The caller's list row can be stale: an order placed after the list loaded, or placed from the order screen below. The
   // order screen reports what the server says, and the workflow opens then.
   const [found, setFound] = useState<string | null>(null);

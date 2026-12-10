@@ -47,6 +47,9 @@ public class AuditPublicCompatibilityController {
             @RequestParam(defaultValue = "50") int size,
             @RequestParam(required = false) Integer limit) {
         requireToken(token, "audit:read");
+        if (com.custoking.ims.platformservice.security.TenantContext.get().isOperatorSuperAdmin()) {
+            TenantScope.requirePermissionIfAuthenticated("audit:read");
+        }
         Long scope = TenantScope.resolveSchoolId(schoolId);
         int safePage = Math.max(page, 0);
         int safeSize = limit == null ? Math.max(1, Math.min(size, 200)) : Math.max(1, Math.min(limit, 200));

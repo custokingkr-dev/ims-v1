@@ -140,14 +140,27 @@ export class Api {
   async get(path) { const r = await this.request('GET', path); check(r.status === 200, `READ_HTTP_${r.status}`); return r.data; }
   async login(email, password, role) {
     const r = await this.request('POST', '/auth/login', { email, password });
+    // Keep a prospectively issued bearer for cleanup even when the returned role is unexpected.
+    this.token = r.data?.accessToken || '';
     check(r.status === 200 && r.data?.role === role && r.data.accessToken, 'UNEXPECTED_AUTHENTICATED_PRINCIPAL');
-    this.token = r.data.accessToken;
     return r.data;
   }
   async logout() {
-    if (!this.loggedIn) return true;
-    const r = await this.request('POST', '/auth/logout');
-    check(r.status === 204 || r.status === 200, 'LOGOUT_UNCONFIRMED');
+    if (!this.loggedIn) return null;
+    try {
+      const r = await this.request('POST', '/auth/logout');
+      check(r.status === 204 || r.status === 200, 'LOGOUT_UNCONFIRMED');
+    } catch (error) {
+      if (error.message !== 'HTTP_RESULT_UNCONFIRMED') throw error;
+      // The server may have revoked the session before the response was lost.
+    }
+    check(this.token, 'LOGOUT_BEARER_MISSING');
+    const cookies = this.cookies;
+    this.cookies = '';
+    try {
+      const probe = await this.request('GET', '/catalog/orders/page?size=1');
+      check(probe.status === 401, 'LOGOUT_BEARER_STILL_VALID_OR_UNCONFIRMED');
+    } finally { this.cookies = cookies; }
     this.token = ''; this.cookies = ''; this.loggedIn = false; return true;
   }
 }
@@ -174,10 +187,10 @@ function bootstrapCredentials() {
 export async function withDevDemoSchool(verify) {
   const journal = { deadline: Date.now() + BUSINESS_DEADLINE_MS, requestCount: 0,
     data: { checks: [] }, fetchImpl: fetch, save() {} };
-  const api = new Api(journal, 'SUPERADMIN');
+  const api = new Api(journal, 'OPERATOR_SUPERADMIN');
   try {
     const { email, password } = bootstrapCredentials();
-    await api.login(email, password, 'SUPERADMIN');
+    await api.login(email, password, 'OPERATOR_SUPERADMIN');
     const school = await api.get('/schools/1');
     check(school.id === SCHOOL && school.active === true && school.name === 'Local Demo School', 'SYNTHETIC_SCHOOL_GUARD_FAILED');
     return await verify(api);
@@ -223,7 +236,7 @@ export async function execute(options, { credentialsReader = bootstrapCredential
   j.deadline = Date.now() + BUSINESS_DEADLINE_MS;
   j.cleanupMode = false;
   j.fetchImpl = fetchImpl;
-  const root = new Api(j, 'SUPERADMIN'); const school = new Api(j, 'ADMIN');
+  const root = new Api(j, 'OPERATOR_SUPERADMIN'); const school = new Api(j, 'ADMIN');
   const run = options.runId;
   const adminEmail = `acceptance-${run}@synthetic.invalid`;
   const adminName = `Synthetic acceptance ${run}`;
@@ -246,7 +259,7 @@ export async function execute(options, { credentialsReader = bootstrapCredential
     }
     j.data.attempts++; j.data.completed = false; j.data.failure = null; delete j.data.cleanupRequired; j.save();
     let credentials = credentialsReader();
-    await root.login(credentials.email, credentials.password, 'SUPERADMIN'); credentials = null;
+    await root.login(credentials.email, credentials.password, 'OPERATOR_SUPERADMIN'); credentials = null;
     const reference = await root.get('/schools/1');
     check(reference.id === SCHOOL && reference.active === true && reference.name === 'Local Demo School', 'SYNTHETIC_SCHOOL_GUARD_FAILED');
     const today = j.data.date;

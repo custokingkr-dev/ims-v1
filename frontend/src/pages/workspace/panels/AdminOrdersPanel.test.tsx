@@ -54,8 +54,8 @@ describe('AdminOrdersPanel, the school admin\'s order list', () => {
 
   it('heads an order with its number and the CK id beneath it', () => {
     render(<AdminOrdersPanel {...PROPS} orders={[rowFor({ id: 'CK-1015', orderNumber: 'NB-DPS_GUR-26-11-13-0042' }), rowFor({ id: 'CK-1016', orderNumber: null })]} />);
-    const numbered = screen.getByRole('row', { name: /NB-DPS_GUR-26-11-13-0042/ });
-    expect(within(numbered).getByText('NB-DPS_GUR-26-11-13-0042')).toHaveClass('tb');
+    const numbered = screen.getByRole('row', { name: /NB-DPS_GUR-2611130042/ });
+    expect(within(numbered).getByText('NB-DPS_GUR-2611130042')).toHaveClass('tb');
     expect(within(numbered).getByText('Ref CK-1015')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /CK-1016/ })).getByText('CK-1016')).toHaveClass('tb');
   });

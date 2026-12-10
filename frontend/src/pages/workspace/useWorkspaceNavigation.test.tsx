@@ -3,6 +3,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { withDerivedModuleGroups } from './config';
 import { isItemOnlyOperator, useWorkspaceNavigation } from './useWorkspaceNavigation';
+import type { Role } from '../../types/auth';
 
 afterEach(cleanup);
 const permissions = ['student:read', 'student:create', 'firefighting:read', 'firefighting:create'];
@@ -33,6 +34,38 @@ function NavItems({ granted, itemOnlyOperator }: { granted: string[]; itemOnlyOp
   </>;
 }
 const navLabels = () => within(screen.getByRole('list', { name: 'Navigation' })).queryAllByRole('listitem').map(item => item.textContent);
+
+function PlatformNav({ role, granted }: { role: Role; granted: string[] }) {
+  const state = useWorkspaceNavigation({ role, activeModules: null,
+    can: code => granted.includes(code), canAny: codes => codes.some(code => granted.includes(code)) });
+  const location = useLocation();
+  return <><output aria-label="Task URL">{location.search}</output>
+    <output aria-label="Panels">{state.navSections.flatMap(section => section.items).map(item => item.key).join(',')}</output></>;
+}
+
+describe('platform role boundaries', () => {
+  const grants = ['platform:admin', 'order:read', 'notebook-tracker:read', 'workflow:setup', 'student:photo-import', 'student:export'];
+  it.each(['photoimport', 'studentexport', 'sa-nb-admin', 'sa-new-order', 'sa-invoices', 'sa-schools', 'sa-erp', 'sa-revenue', 'sa-catalog', 'ff-dashboard', 'ff-orders', 'home'])('denies removed Superadmin deep link %s despite stale grants', async panel => {
+    render(<MemoryRouter initialEntries={[`/dashboard?panel=${panel}`]}><PlatformNav role="SUPERADMIN" granted={grants} /></MemoryRouter>);
+    expect(screen.getByLabelText('Panels')).toHaveTextContent(/^orders,sa-all-orders,nb-work$/);
+    await waitFor(() => expect(screen.getByLabelText('Task URL')).toHaveTextContent('?panel=orders'));
+  });
+  it('boots Operator Superadmin without a school into workflows and includes transferred work', async () => {
+    render(<MemoryRouter initialEntries={['/dashboard']}><PlatformNav role={'OPERATOR_SUPERADMIN' as Role} granted={grants} /></MemoryRouter>);
+    expect(screen.getByLabelText('Panels')).toHaveTextContent('photoimport,studentexport,orders,sa-all-orders,nb-work,sa-nb-admin');
+    await waitFor(() => expect(screen.getByLabelText('Task URL')).toHaveTextContent('?panel=nb-work'));
+  });
+  it('requires workflow:setup for the new role setup panel', async () => {
+    render(<MemoryRouter initialEntries={['/dashboard?panel=sa-nb-admin']}><PlatformNav role={'OPERATOR_SUPERADMIN' as Role} granted={grants.filter(code => code !== 'workflow:setup')} /></MemoryRouter>);
+    expect(screen.getByLabelText('Panels').textContent?.split(',')).not.toContain('sa-nb-admin');
+    await waitFor(() => expect(screen.getByLabelText('Task URL')).toHaveTextContent('?panel=nb-work'));
+  });
+  it('keeps photo import and export out of ordinary Operations despite stale grants', () => {
+    render(<MemoryRouter><NavItems granted={[...grants, 'student:read']} itemOnlyOperator={false} /></MemoryRouter>);
+    expect(navLabels()).not.toContain('Student photo import');
+    expect(navLabels()).not.toContain('Student data export');
+  });
+});
 
 describe('order workflow navigation', () => {
   // Exactly what identity grants an operator whose only assignment is one catalogue item at a school (owner decision D2).

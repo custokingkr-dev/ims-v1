@@ -83,7 +83,7 @@ class StudentWorkspaceCompatibilityControllerTest {
                 .thenReturn(Map.of("id", 2L));
         mvc.perform(post("/api/v1/workspace/students")
                         .header("X-Student-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"schoolId\":99,\"fullName\":\"Bob\",\"admissionNumber\":\"A002\"}"))
                 .andExpect(status().isOk());
@@ -121,7 +121,7 @@ class StudentWorkspaceCompatibilityControllerTest {
         when(repo.list(eq(99L), any(), any(), anyInt())).thenReturn(List.of());
         mvc.perform(get("/api/v1/classes/c1/sections/s1/students")
                         .header("X-Student-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .param("schoolId", "99"))
                 .andExpect(status().isOk());
         verify(repo).list(eq(99L), any(), any(), anyInt());
@@ -169,7 +169,7 @@ class StudentWorkspaceCompatibilityControllerTest {
                 .thenReturn(Map.of("ok", true));
         mvc.perform(put("/api/v1/student-review-items/RV-9")
                         .header("X-Student-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"APPROVED\"}"))
                 .andExpect(status().isOk());
@@ -193,7 +193,7 @@ class StudentWorkspaceCompatibilityControllerTest {
         when(repo.updateReviewItem(eq("RV-9"), any())).thenThrow(new IllegalArgumentException("Review item not found"));
         mvc.perform(put("/api/v1/student-review-items/RV-9")
                         .header("X-Student-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"APPROVED\"}"))
                 .andExpect(status().isBadRequest());

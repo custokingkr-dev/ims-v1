@@ -39,7 +39,8 @@ class FirefightingValidationTest {
         repo = mock(FirefightingReadRepository.class);
         mvc = MockMvcBuilders.standaloneSetup(new FirefightingReadController(repo, VALID_TOKEN))
                 .defaultRequest(post("/").header("X-Authenticated-User-Id", "1")
-                        .header("X-Authenticated-Role", "SUPERADMIN").header("X-Authenticated-Email", "s@x"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "firefighting:read,firefighting:create,firefighting:update,firefighting:approve,firefighting:fulfill,workflow:read,workflow:act,order:fulfill").header("X-Authenticated-Email", "s@x"))
                 .setControllerAdvice(new ValidationExceptionHandler())
                 .addFilters(new TenantContextFilter())
                 .build();
@@ -99,7 +100,8 @@ class FirefightingValidationTest {
         when(repo.createRequest(anyMap())).thenReturn(Map.of("code", "FF-001", "status", "DRAFT"));
         mvc.perform(post("/api/v1/ff/requests")
                         .header("X-Firefighting-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "firefighting:read,firefighting:create,firefighting:update,firefighting:approve,firefighting:fulfill,workflow:read,workflow:act,order:fulfill")
                         .header("X-Authenticated-User-Id", "5")
                         .header("X-Authenticated-Email", "trusted@school.com")
                         .contentType("application/json")
@@ -157,7 +159,8 @@ class FirefightingValidationTest {
         when(repo.createRequest(anyMap())).thenReturn(Map.of("code", "FF-003", "status", "DRAFT"));
         mvc.perform(post("/api/v1/ff/requests")
                         .header("X-Firefighting-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "firefighting:read,firefighting:create,firefighting:update,firefighting:approve,firefighting:fulfill,workflow:read,workflow:act,order:fulfill")
                         .contentType("application/json")
                         .content("{\"idempotencyKey\":\"fixture-save-key\",\"title\":\"Replace lights\",\"description\":\"Lights are broken\",\"summary\":\"Lights summary\",\"schoolId\":10}"))
                 .andExpect(status().isOk());
@@ -383,7 +386,8 @@ class FirefightingValidationTest {
     void vendorPaid_negativePaidBy_returns400WithFieldError() throws Exception {
         mvc.perform(post("/api/v1/ff/requests/FF-001/vendor-paid")
                         .header("X-Firefighting-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "firefighting:read,firefighting:create,firefighting:update,firefighting:approve,firefighting:fulfill,workflow:read,workflow:act,order:fulfill")
                         .contentType("application/json")
                         .content("{\"paidBy\":-5}"))
                 .andExpect(status().isBadRequest())
@@ -398,7 +402,8 @@ class FirefightingValidationTest {
         when(repo.markVendorPaid(anyString(), anyMap())).thenReturn(Map.of("code", "FF-001"));
         mvc.perform(post("/api/v1/ff/requests/FF-001/vendor-paid")
                         .header("X-Firefighting-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "firefighting:read,firefighting:create,firefighting:update,firefighting:approve,firefighting:fulfill,workflow:read,workflow:act,order:fulfill")
                         .header("X-Authenticated-User-Id", "7")
                         .contentType("application/json")
                         .content("{\"paidBy\":42,\"notes\":\"Wire transfer\"}"))

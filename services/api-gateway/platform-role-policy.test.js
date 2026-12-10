@@ -1,0 +1,56 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+test('Superadmin ceiling admits existing order execution and narrowly scoped support reads', () => {
+  const { platformRoleAllowed } = require('./platform-role-policy');
+  for (const [service, method, path] of [
+    ['catalog', 'GET', '/api/v1/catalog/orders/page'],
+    ['catalog', 'GET', '/api/v1/supply/orders/CK-7/form'],
+    ['catalog', 'PUT', '/api/v1/catalog/orders/CK-7/quote'],
+    ['catalog', 'POST', '/api/v1/catalog/orders/CK-7/superadmin-approve'],
+    ['catalog', 'PATCH', '/api/v1/sa/orders/CK-7/status'],
+    ['workflow', 'GET', '/api/v1/workflows/item-orders/templates'],
+    ['workflow', 'POST', '/api/v1/workflows/item-orders/CK-7/steps/5/complete'],
+    ['workflow', 'GET', '/api/v1/workflows/vendors'],
+    ['tenant', 'GET', '/api/v1/sa/schools'],
+    ['identity', 'GET', '/api/v1/rbac/operators'],
+    ['reporting', 'POST', '/api/v1/approvals/catalog%3ACK-7/approve'],
+  ]) assert.equal(platformRoleAllowed('SUPERADMIN', service, method, path), true, method + ' ' + path);
+});
+
+test('removed Superadmin APIs stay denied for encoded paths, aliases and stale administrative grants', () => {
+  const { platformRoleAllowed } = require('./platform-role-policy');
+  for (const [service, method, path] of [
+    ['student', 'GET', '/api/v1/student-photo-imports'],
+    ['catalog', 'POST', '/api/v1/catalog/orders'],
+    ['catalog', 'GET', '/api/v1/supply/product-catalog/admin/categories'],
+    ['tenant', 'GET', '/api/v1/schools'],
+    ['identity', 'POST', '/api/v1/rbac/users/7/platform-roles'],
+    ['workflow', 'PUT', '/api/v1/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER/steps/5/sla'],
+    ['workflow', 'POST', '/api/v1/workflows/vendors'],
+    ['workflow', 'GET', '/api/v1/workflows/settings/internal-approval-group'],
+    ['workflow', 'GET', '/api/v1/workflows/school-whatsapp-groups/7'],
+    ['workflow', 'GET', '/api/v1/workflows/school-whatsapp-groups/7/items'],
+    ['workflow', 'GET', '/api/v1/workflows/time-slots/7'],
+    ['workflow', 'PUT', '/api/v1/workflows/item-orders/CK-7/whatsapp-groups/school'],
+    ['workflow', 'PUT', '/api/v1/workflows/time-slots/7/NOTEBOOK_ORDER_TRACKER/5'],
+    ['reporting', 'GET', '/api/v1/reporting/vendor-dues'],
+    ['reporting', 'POST', '/api/v1/approvals/firefighting%3AFF-7/approve'],
+    ['billing', 'GET', '/api/v1/sa/invoices'],
+    ['billing', 'GET', '/api/v1/catalog/orders'],
+    ['firefighting', 'GET', '/api/v1/ff/requests'],
+    ['workflow', 'PUT', '/api/v1/workflows/%64esigners/3'],
+    ['catalog', 'GET', '/api/v1/catalog/orders/%ZZ'],
+  ]) assert.equal(platformRoleAllowed('SUPERADMIN', service, method, path), false, method + ' ' + path);
+  // Ordinary roles still rely on their existing owner scope/permissions, with no new gateway grant.
+  assert.equal(platformRoleAllowed('OPERATIONS', 'catalog', 'GET', '/api/v1/catalog/orders'), true);
+  assert.equal(platformRoleAllowed('OPERATOR_SUPERADMIN', 'workflow', 'POST', '/api/v1/workflows/vendors'), true);
+});
+
+test('Superadmin active vendor choices do not expose archived setup records through query flags', () => {
+  const { platformRoleAllowed } = require('./platform-role-policy');
+  assert.equal(platformRoleAllowed('SUPERADMIN', 'workflow', 'GET', '/api/v1/workflows/vendors', '?includeInactive=true'), false);
+  assert.equal(platformRoleAllowed('SUPERADMIN', 'workflow', 'GET', '/api/v1/workflows/vendors', '?includeInactive=false&includeInactive=true'), false);
+  assert.equal(platformRoleAllowed('SUPERADMIN', 'workflow', 'GET', '/api/v1/workflows/vendors', '?includeInactive=false'), true);
+});

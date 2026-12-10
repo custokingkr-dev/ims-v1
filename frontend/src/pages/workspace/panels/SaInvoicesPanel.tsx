@@ -3,12 +3,19 @@ import { useEffect, useState } from 'react';
 import api from '../../../services/api';
 import { ModuleShell, Field, PanelMessage, Stat } from '../ui';
 import { formatIsoDay, formatMoney, todayIso } from '../utils';
+import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 interface Props {
   onBadgeChange?: (count: number) => void;
 }
 
 export function SaInvoicesPanel({ onBadgeChange }: Props) {
+  const { user } = useAuth();
+  const { can } = usePermissions();
+  const canRead = user?.role === 'OPERATOR_SUPERADMIN' && can('invoice:read');
+  // Billing uses invoice:create for both creating and patching an invoice.
+  const canWrite = canRead && can('invoice:create');
   const [saInvoices, setSaInvoices] = useState<any[]>([]);
   const [saInvoicesLoading, setSaInvoicesLoading] = useState(false);
   const [saInvoicesError, setSaInvoicesError] = useState('');
@@ -45,6 +52,7 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
   useEffect(() => { void loadSaInvoices(); }, []);
 
   const openBlankSaInvoice = () => {
+    if (!canWrite) return;
     setSaInvError(''); setSaInvEditing(true); setSaInvSaving(false); setSaInvExistingId(null);
     setSaInvData({ school: '', orderRef: '', description: '', qty: 1, rate: 0, amount: 0, gstAmount: 0, total: 0, status: 'Awaiting payment', issuedAt: todayIso(), dueAt: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10), notes: '' });
     setSaInvOpen(true);
@@ -60,6 +68,7 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
   };
 
   const sendSaInvoice = async () => {
+    if (!canWrite) return;
     // Note: resend is not wired here — there is no resend endpoint. This only
     // handles first-time invoice creation (saInvExistingId is falsy); the button
     // is disabled once an invoice already exists (see "Resend" below).
@@ -78,7 +87,7 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
   };
 
   const saveSaInvoiceEdit = async () => {
-    if (!saInvExistingId) return;
+    if (!canWrite || !saInvExistingId) return;
     setSaInvSaving(true); setSaInvError('');
     try {
       await api.patch(`/billing/sa/invoices/${saInvExistingId}`, { description: saInvData.description, qty: Number(saInvData.qty || 0), rate: Number(saInvData.rate || 0), school: saInvData.school, status: saInvData.status });
@@ -95,7 +104,7 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
 
   return (
     <>
-      <ModuleShell title="Invoices" subtitle="All platform invoices across schools" actions={<button className="ck-btn ck-btn-g" onClick={openBlankSaInvoice}>+ Create invoice</button>}>
+      <ModuleShell title="Invoices" subtitle="All platform invoices across schools" actions={canWrite ? <button className="ck-btn ck-btn-g" onClick={openBlankSaInvoice}>+ Create invoice</button> : undefined}>
         <div className="ck-grid ck-grid-4" style={{ marginBottom: 16 }}>
           <Stat label="Issued this month" value={saInvStats?.sentThisMonth ?? 0} sub={`Invoices issued · ${saInvStats?.reportingTimeZone || 'UTC'}`} pill="Current" tone="blue" />
           <Stat label="Paid" value={saInvStats?.paid ?? 0} sub="Settled invoices · all time" tone="green" />
@@ -140,7 +149,7 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
         </div>
       </ModuleShell>
 
-      {saInvOpen && (
+      {saInvOpen && canRead && (
         <div className="ck-modal-bg" onClick={closeModal}>
           <div className="ck-modal" role="dialog" aria-modal="true" aria-label="Invoice" onClick={(e) => e.stopPropagation()}>
             <div className="ck-modal-h">
@@ -151,22 +160,22 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
               {saInvError && <div className="ck-alert ck-alert-re" style={{ marginBottom: 16 }}><span>✕</span><div>{saInvError}</div></div>}
               <div className="ck-form-grid ck-fg-2">
                 <Field label="Invoice number"><input value={saInvExistingId || 'Draft'} disabled /></Field>
-                <Field label="Bill to"><input value={saInvData.school || ''} disabled={!saInvEditing && !!saInvExistingId} onChange={(e) => setSaInvData({ ...saInvData, school: e.target.value })} /></Field>
-                <Field label="Order ref"><input value={saInvData.orderRef || ''} disabled={!saInvEditing && !!saInvExistingId} onChange={(e) => setSaInvData({ ...saInvData, orderRef: e.target.value })} /></Field>
-                <Field label="Description"><input value={saInvData.description || ''} disabled={!saInvEditing && !!saInvExistingId} onChange={(e) => setSaInvData({ ...saInvData, description: e.target.value })} /></Field>
+                <Field label="Bill to"><input value={saInvData.school || ''} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => setSaInvData({ ...saInvData, school: e.target.value })} /></Field>
+                <Field label="Order ref"><input value={saInvData.orderRef || ''} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => setSaInvData({ ...saInvData, orderRef: e.target.value })} /></Field>
+                <Field label="Description"><input value={saInvData.description || ''} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => setSaInvData({ ...saInvData, description: e.target.value })} /></Field>
                 <Field label="Qty">
-                  <input type="number" min="1" value={saInvData.qty || 1} disabled={!saInvEditing && !!saInvExistingId} onChange={(e) => { const qty = Number(e.target.value || 0); const rate = Number(saInvData.rate || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setSaInvData({ ...saInvData, qty, amount, gstAmount, total: amount + gstAmount }); }} />
+                  <input type="number" min="1" value={saInvData.qty || 1} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => { const qty = Number(e.target.value || 0); const rate = Number(saInvData.rate || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setSaInvData({ ...saInvData, qty, amount, gstAmount, total: amount + gstAmount }); }} />
                 </Field>
                 <Field label="Rate (paise)">
-                  <input type="number" min="0" value={saInvData.rate || 0} disabled={!saInvEditing && !!saInvExistingId} onChange={(e) => { const rate = Number(e.target.value || 0); const qty = Number(saInvData.qty || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setSaInvData({ ...saInvData, rate, amount, gstAmount, total: amount + gstAmount }); }} />
+                  <input type="number" min="0" value={saInvData.rate || 0} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => { const rate = Number(e.target.value || 0); const qty = Number(saInvData.qty || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setSaInvData({ ...saInvData, rate, amount, gstAmount, total: amount + gstAmount }); }} />
                 </Field>
                 <Field label="Status">
-                  <select value={saInvData.status || 'Awaiting payment'} disabled={!saInvEditing && !!saInvExistingId} onChange={(e) => setSaInvData({ ...saInvData, status: e.target.value })}>
+                  <select value={saInvData.status || 'Awaiting payment'} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => setSaInvData({ ...saInvData, status: e.target.value })}>
                     <option>Awaiting payment</option>
                     <option>Paid</option>
                   </select>
                 </Field>
-                <Field label="Due date"><input type="date" value={saInvData.dueAt || ''} disabled={!saInvEditing && !!saInvExistingId} onChange={(e) => setSaInvData({ ...saInvData, dueAt: e.target.value })} /></Field>
+                <Field label="Due date"><input type="date" value={saInvData.dueAt || ''} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => setSaInvData({ ...saInvData, dueAt: e.target.value })} /></Field>
               </div>
               <div className="ck-card" style={{ marginTop: 16 }}>
                 <div className="ck-form-body">
@@ -177,13 +186,13 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
               </div>
             </div>
             <div className="ck-modal-foot">
-              {saInvExistingId && !saInvEditing ? <button className="ck-btn ck-btn-ghost" onClick={() => setSaInvEditing(true)}>Edit invoice</button> : null}
-              {saInvExistingId && saInvEditing ? <button className="ck-btn ck-btn-ghost" disabled={saInvSaving} onClick={saveSaInvoiceEdit}>{saInvSaving ? 'Saving…' : 'Save changes'}</button> : null}
+              {canWrite && saInvExistingId && !saInvEditing ? <button className="ck-btn ck-btn-ghost" onClick={() => setSaInvEditing(true)}>Edit invoice</button> : null}
+              {canWrite && saInvExistingId && saInvEditing ? <button className="ck-btn ck-btn-ghost" disabled={saInvSaving} onClick={saveSaInvoiceEdit}>{saInvSaving ? 'Saving…' : 'Save changes'}</button> : null}
               {/* There is no resend or PDF endpoint, so these were a primary button and a
                   footer action that could never be taken. An existing invoice is edited. */}
               {saInvExistingId
                 ? null
-                : <button className="ck-btn ck-btn-g" disabled={saInvSaving} onClick={sendSaInvoice}>{saInvSaving ? 'Sending…' : 'Send to school'}</button>}
+                : canWrite && <button className="ck-btn ck-btn-g" disabled={saInvSaving} onClick={sendSaInvoice}>{saInvSaving ? 'Sending…' : 'Send to school'}</button>}
             </div>
           </div>
         </div>

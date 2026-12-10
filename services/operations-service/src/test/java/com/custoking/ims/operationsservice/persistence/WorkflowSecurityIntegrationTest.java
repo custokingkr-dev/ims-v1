@@ -47,7 +47,7 @@ class WorkflowSecurityIntegrationTest {
         assertThatThrownBy(() -> approve(id)).isInstanceOf(ResponseStatusException.class); assertThat(actions(id)).isZero();
     }
     @Test void selfApprovalDeniedIncludingSuperadmin() {
-        long id=instance("IN_PROGRESS"); actor(1,"SUPERADMIN",10);
+        long id=instance("IN_PROGRESS"); actor(1,"OPERATOR_SUPERADMIN",10,"workflow:act","order:approve");
         assertThatThrownBy(() -> approve(id)).isInstanceOf(ResponseStatusException.class); assertThat(actions(id)).isZero();
     }
     @Test void authorizedDecisionUsesAuthenticatedAttribution() {
@@ -63,7 +63,7 @@ class WorkflowSecurityIntegrationTest {
         long id=instance("IN_PROGRESS"); TenantContext.clear(); assertThatThrownBy(() -> approve(id)).isInstanceOf(ResponseStatusException.class); assertThat(actions(id)).isZero();
     }
     @Test void illegalCompleteAndTerminalCancellationDoNotMutate() {
-        actor(2,"SUPERADMIN",10);
+        actor(2,"OPERATOR_SUPERADMIN",10,"workflow:act","order:fulfill");
         for(String status: List.of("PENDING","IN_PROGRESS","REJECTED","CANCELLED","COMPLETED")) {
             long id=instance(status); assertThatThrownBy(() -> tx.execute(s -> repo.complete(id,Map.of()))).isInstanceOf(IllegalArgumentException.class); assertThat(actions(id)).isZero();
         }
@@ -89,10 +89,10 @@ class WorkflowSecurityIntegrationTest {
         assertThat(actions(broken)).isZero(); assertThat(repo.instance(broken).orElseThrow().status()).isEqualTo("IN_PROGRESS");
     }
     @Test void rolePermissionMatrixPreservesDenialsAndPrivilegedDelegation() {
-        for(String role:List.of("SUPERADMIN","PRINCIPAL","ADMIN","SCHOOL_ADMIN","OPERATIONS","TEACHER")) {
+        for(String role:List.of("SUPERADMIN","OPERATOR_SUPERADMIN","PRINCIPAL","ADMIN","SCHOOL_ADMIN","OPERATIONS","TEACHER")) {
             for(boolean permission:List.of(false,true)) {
                 long id=instance("IN_PROGRESS"); actor(2,role,10, permission ? new String[]{"workflow:act","order:approve"} : new String[]{"workflow:act"});
-                if(role.equals("SUPERADMIN") || role.equals("PRINCIPAL") && permission) { approve(id);assertThat(actions(id)).isEqualTo(1); }
+                if((role.equals("OPERATOR_SUPERADMIN") || role.equals("PRINCIPAL")) && permission) { approve(id);assertThat(actions(id)).isEqualTo(1); }
                 else { assertThatThrownBy(() -> approve(id)).isInstanceOf(ResponseStatusException.class);assertThat(actions(id)).isZero();assertThat(repo.instance(id).orElseThrow().version()).isZero(); }
             }
         }

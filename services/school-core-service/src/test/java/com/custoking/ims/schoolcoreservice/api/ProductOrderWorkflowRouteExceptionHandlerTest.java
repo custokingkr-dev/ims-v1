@@ -148,7 +148,7 @@ class ProductOrderWorkflowRouteExceptionHandlerTest {
     }
 
     private static MockHttpServletRequestBuilder superadmin(MockHttpServletRequestBuilder request) {
-        return request.header("X-Catalog-Service-Token", "test-token").header("X-Authenticated-Role", "SUPERADMIN")
+        return request.header("X-Catalog-Service-Token", "test-token").header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                 .header("X-Authenticated-User-Id", "1");
     }
 }
