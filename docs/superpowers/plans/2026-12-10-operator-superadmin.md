@@ -97,3 +97,7 @@
 - 2026-12-10: Independent runner review corrected fixture ownership/collision, reserved cleanup budget, uncertain disable reconciliation, cleanup-only/dead-process recovery, independent placed-form comparison and truthful logout revocation. Seven regression checks failed before correction; combined runner checks passed 34/34 and wrapper checks 3/3. Dev release, activation and hosted acceptance remain pending.
 
 - 2026-12-10: PR #411 published commit `8f6a6aea090b6f756a3adaa23f3fc995fbaf4728`. Initial CI caught the export audit still requiring the former compound role helper. The exact audit now requires `requireOperatorSuperAdmin`; the local authorization audit passed. No product guard was loosened.
+
+- 2026-12-10: Reviewed head `c7a79256ef5acd2422d02d5606b0ee4f8a03cec1` passed PR CI 48551307410 and both CodeQL analyses 48551307448. Linux School Core passed 1282 with zero skips; frontend passed 900 unit and 124 browser cases. PR #411 merged to dev as `a59f91d8c038a667123e54e642f544d7caa5b60e`; automatic dev release 48552873172 is running.
+
+- 2026-12-10: Initial release 48552873172 passed all service/security gates but stopped before owner migrations on gateway startup. Cloud Run logs and a real Docker-build regression showed missing `platform-role-policy.js` from the explicit COPY. The corrected Docker image passed a production-dependency/server-health smoke as USER node; gateway 131 tests passed. Independent packaging review found no material issue. A corrected all-seven-service release is required; account activation remains pending.

@@ -14,10 +14,11 @@ COPY package*.json ./
 RUN npm ci --omit=dev \
   && npm cache clean --force \
   && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
-COPY tracing.js api-contract.js api-route-inventory.json routing.js quota.js authentication.js approval-dispatch.js transport.js server.js ./
+COPY tracing.js api-contract.js api-route-inventory.json routing.js quota.js authentication.js approval-dispatch.js platform-role-policy.js transport.js server.js image-smoke.test.js ./
 ENV NODE_ENV=production
 ENV PORT=8080
 USER node
+RUN node --test image-smoke.test.js
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=10 \
   CMD wget -q -O - http://127.0.0.1:${PORT}/gateway-health | grep -q '"status":"UP"'
