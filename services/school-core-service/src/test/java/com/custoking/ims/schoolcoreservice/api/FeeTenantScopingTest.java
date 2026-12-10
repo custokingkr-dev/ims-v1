@@ -72,7 +72,7 @@ class FeeTenantScopingTest {
         when(fees.feeReport(any(), any(), any(), eq(99L))).thenReturn(Map.of("total", 0));
         mvc.perform(get("/api/v1/fees/reports/collection")
                         .header("X-Fee-Service-Token", "fee-tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .param("classId", "c1")
                         .param("sectionId", "s1")
                         .param("schoolId", "99"))
@@ -217,7 +217,7 @@ class FeeTenantScopingTest {
     void feeReminderRequests_superadmin_isRefusedForAnySchool() throws Exception {
         mvc.perform(post("/api/v1/fees/reminders/fee")
                         .header("X-Fee-Service-Token", "fee-tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"classId\":\"c1\",\"sectionId\":\"s1\",\"schoolId\":99}"))
                 .andExpect(status().isConflict())

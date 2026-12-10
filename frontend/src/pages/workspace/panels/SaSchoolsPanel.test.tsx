@@ -4,6 +4,7 @@ import { SaSchoolsPanel } from './SaSchoolsPanel';
 import api from '../../../services/api';
 
 vi.mock('../../../services/api');
+vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: 'OPERATOR_SUPERADMIN', permissions: ['school:read', 'school:create', 'school:update', 'student:photo-import'] } }) }));
 
 describe('SaSchoolsPanel structure edit', () => {
   afterEach(() => {
@@ -133,7 +134,7 @@ describe('SaSchoolsPanel school order code', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'School name *' }), { target: { value: 'Delhi Public School' } });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'City *' }), { target: { value: 'Gurugram' } });
     expect(code).toHaveValue('DPS_GUR');
-    expect(code).toHaveAccessibleDescription(/Used in order numbers like NB-DPS_GUR-26-11-13-0001/);
+    expect(code).toHaveAccessibleDescription(/Used in order numbers like NB-DPS_GUR-2611130001/);
     fireEvent.change(code, { target: { value: 'dps2_ggn' } });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'City *' }), { target: { value: 'Gurgaon' } });
     expect(code).toHaveValue('DPS2_GGN');

@@ -74,7 +74,8 @@ public class GroupLinkHistoryService {
      * @throws WorkflowRuleViolation {@code SUPERADMIN_ONLY} (403)
      */
     public GroupLinkChangePage changes(Long schoolId, Long before, Integer limit) {
-        if (OrderWorkflowAccess.role(false, GroupLinkService.STAFF_ONLY) != Role.SUPERADMIN) {
+        if (!com.custoking.ims.operationsservice.security.TenantContext.get().isOperatorSuperAdmin()
+                || OrderWorkflowAccess.role(false, GroupLinkService.STAFF_ONLY) != Role.SUPERADMIN) {
             throw new WorkflowRuleViolation(WorkflowRuleViolation.SUPERADMIN_ONLY, SUPERADMIN_ONLY_MESSAGE);
         }
         if (schoolId != null && schoolId <= 0) throw bad("A positive schoolId is required");
@@ -97,7 +98,7 @@ public class GroupLinkHistoryService {
         String outcome = row.before() == null ? "ADDED" : row.after() == null ? "REMOVED" : "CHANGED";
         return new GroupLinkChangeView(row.id(), row.changedAt(), row.kind().name(), row.schoolId(), row.categoryCode(),
                 row.vendorId(), row.vendorName(), row.before(), row.after(), outcome, row.source().name(), row.orderId(),
-                row.orderNumber(), row.changedBy(), name != null ? name : row.changedByEmail());
+                OrderNumberPresentation.compact(row.orderNumber()), row.changedBy(), name != null ? name : row.changedByEmail());
     }
 
     private static ResponseStatusException bad(String message) {

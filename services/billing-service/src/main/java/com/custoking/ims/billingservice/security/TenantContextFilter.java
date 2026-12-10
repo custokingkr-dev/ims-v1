@@ -24,7 +24,8 @@ public class TenantContextFilter extends OncePerRequestFilter {
                 trimToNull(request.getHeader("X-Authenticated-Email")),
                 trimToNull(request.getHeader("X-Authenticated-Role")),
                 parseLong(request.getHeader("X-Authenticated-School-Id")),
-                parseLong(request.getHeader("X-Authenticated-Zone-Id"))));
+                parseLong(request.getHeader("X-Authenticated-Zone-Id")),
+                parsePermissions(request.getHeader("X-Authenticated-Permissions"))));
         try {
             filterChain.doFilter(request, response);
         } finally {
@@ -39,5 +40,11 @@ public class TenantContextFilter extends OncePerRequestFilter {
 
     private static String trimToNull(String value) {
         return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    private static java.util.Set<String> parsePermissions(String value) {
+        if (!StringUtils.hasText(value)) return java.util.Set.of();
+        return java.util.Arrays.stream(value.split(",")).map(String::strip).filter(code -> !code.isEmpty())
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 }

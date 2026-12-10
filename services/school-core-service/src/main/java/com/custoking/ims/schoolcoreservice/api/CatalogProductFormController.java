@@ -114,13 +114,13 @@ public class CatalogProductFormController {
     }
     private void readAdmin(String serviceToken) {
         requireToken(serviceToken, "order:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         TenantScope.requirePermissionIfAuthenticated("catalog:manage");
         if (moduleGuard != null) moduleGuard.requireModuleEnabled(TenantContext.get().schoolId(), "ORDERS");
     }
     private void write(String serviceToken) {
         requireToken(serviceToken, "catalog:manage");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         if (moduleGuard != null) moduleGuard.requireModuleEnabled(TenantContext.get().schoolId(), "ORDERS");
     }
     private void requireToken(String serviceToken, String permission) {

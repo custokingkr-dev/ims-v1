@@ -337,7 +337,7 @@ public class WorkflowReadRepository {
     }
 
     private void requireInitiatorOrSuperAdmin(Map<String, Object> instance) {
-        if (!TenantContext.get().isSuperAdmin() && !TenantContext.get().userId().equals(instance.get("initiatedBy")))
+        if (!TenantContext.get().isOperatorSuperAdmin() && !TenantContext.get().userId().equals(instance.get("initiatedBy")))
             deny("Only the initiator or SUPERADMIN can submit or cancel this workflow");
     }
 
@@ -350,7 +350,7 @@ public class WorkflowReadRepository {
                 .orElseThrow(() -> new IllegalArgumentException("Active workflow step not found"));
         if (step.requiredPermission() != null && !step.requiredPermission().isBlank())
             TenantScope.requirePermission(step.requiredPermission());
-        if (step.requiredRole() != null && !step.requiredRole().isBlank() && !actor.isSuperAdmin()
+        if (step.requiredRole() != null && !step.requiredRole().isBlank() && !actor.isOperatorSuperAdmin()
                 && !step.requiredRole().equalsIgnoreCase(actor.role())) deny("Active step role required");
         requireEntityPermission(String.valueOf(instance.get("entityType")),
                 step.requiredPermission() != null && step.requiredPermission().endsWith(":fulfill"));
@@ -360,7 +360,7 @@ public class WorkflowReadRepository {
         switch (entityType.toUpperCase(java.util.Locale.ROOT)) {
             case "ORDER", "SUPPLY_ORDER", "SUPPLYORDER" -> TenantScope.requirePermission("order:create");
             case "FIREFIGHTING", "FIREFIGHTING_REQUEST", "FIREFIGHTINGREQUEST" -> TenantScope.requirePermission("firefighting:create");
-            default -> TenantScope.requireSuperAdmin();
+            default -> TenantScope.requireOperatorSuperAdmin();
         }
     }
 
@@ -370,7 +370,7 @@ public class WorkflowReadRepository {
             case "FIREFIGHTING", "FIREFIGHTING_REQUEST", "FIREFIGHTINGREQUEST" -> completion ? "firefighting:fulfill" : "firefighting:approve";
             default -> null;
         };
-        if (permission == null) { TenantScope.requireSuperAdmin(); return; }
+        if (permission == null) { TenantScope.requireOperatorSuperAdmin(); return; }
         TenantScope.requirePermission(permission);
     }
 

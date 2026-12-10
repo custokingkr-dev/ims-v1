@@ -53,23 +53,25 @@ class AuditPublicCompatibilityControllerTest {
     }
 
     @Test
-    void auditLogs_superadmin_fullExport_allowed() throws Exception {
+    void auditLogs_operatorSuperadmin_fullExport_allowed() throws Exception {
         when(repository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
         mvc.perform(get("/api/v1/audit-logs")
                         .header("X-Audit-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "audit:read,report:read,workflow:act,notification:read,notification:send"))
                 .andExpect(status().isOk());
         verify(repository).findAll(any(Specification.class), any(Pageable.class));
     }
 
     @Test
-    void auditLogs_superadmin_filteredBySchool_allowed() throws Exception {
+    void auditLogs_operatorSuperadmin_filteredBySchool_allowed() throws Exception {
         when(repository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
         mvc.perform(get("/api/v1/audit-logs")
                         .header("X-Audit-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "audit:read,report:read,workflow:act,notification:read,notification:send")
                         .param("schoolId", "42"))
                 .andExpect(status().isOk());
         verify(repository).findAll(any(Specification.class), any(Pageable.class));
@@ -79,7 +81,8 @@ class AuditPublicCompatibilityControllerTest {
     void auditLogs_invalidToken_isUnauthorized() throws Exception {
         mvc.perform(get("/api/v1/audit-logs")
                         .header("X-Audit-Service-Token", "bad")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "audit:read,report:read,workflow:act,notification:read,notification:send"))
                 .andExpect(status().isUnauthorized());
         verify(repository, never()).findAll(any(Specification.class), any(Pageable.class));
     }
@@ -96,7 +99,8 @@ class AuditPublicCompatibilityControllerTest {
 
         localMvc.perform(get("/api/v1/audit-logs")
                         .header("X-Audit-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "audit:read,report:read,workflow:act,notification:read,notification:send"))
                 .andExpect(status().isOk());
 
         verify(localRepository).findAll(any(Specification.class), any(Pageable.class));

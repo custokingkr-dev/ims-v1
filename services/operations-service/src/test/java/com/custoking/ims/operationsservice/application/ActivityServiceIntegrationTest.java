@@ -21,7 +21,7 @@ import java.util.Set;
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.READ_ONLY_PERMISSIONS;
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.operator;
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.schoolAdmin;
-import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.superadmin;
+import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.operatorSuperadmin;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -145,7 +145,7 @@ class ActivityServiceIntegrationTest {
 
     @Test void pagingByBeforeVisitsEveryEntryOnceAndNeverSplitsAMoment() {
         History history = history(10);
-        superadmin();
+        operatorSuperadmin();
         List<String> seen = new ArrayList<>();
         OffsetDateTime before = null;
         int pages = 0;
@@ -165,7 +165,7 @@ class ActivityServiceIntegrationTest {
 
     @Test void theStageFilterKeepsOneStagesEntries() {
         History history = history(10);
-        superadmin();
+        operatorSuperadmin();
         assertEquals(List.of(history.expectedIds().get(6), history.expectedIds().get(7)),
                 ids(activity.activity(history.order().orderId(), null, null, 2)));
         assertEquals(List.of(history.expectedIds().get(2)), ids(activity.activity(history.order().orderId(), null, null, 10)),
@@ -178,7 +178,7 @@ class ActivityServiceIntegrationTest {
     @Test void anOrderWithoutAProductionFollowUpStageStillShowsItsFollowUpsUnderNoStage() {
         Order flier = db.flier(10, 2, WORKER);
         long legacy = followUp(flier, WORKER, t(10));
-        superadmin();
+        operatorSuperadmin();
         ActivityEntry entry = activity.activity(flier.orderId(), null, null, null).entries().get(0);
         assertEquals("follow-up:" + legacy, entry.id());
         assertEquals(7, entry.stepOrder(), "the flier template's Production Follow-up is Step 7");
@@ -189,7 +189,7 @@ class ActivityServiceIntegrationTest {
         for (int i = 0; i < 5; i++) action(order, 2, "STEP_DATA_SAVED", WORKER, t(30), null);
         long older = action(order, 1, "STEP_COMPLETED", WORKER, t(20), null);
         long oldest = note(order, 1, WORKER, t(10), "First call made");
-        superadmin();
+        operatorSuperadmin();
         var repo = new com.custoking.ims.operationsservice.persistence.ActivityRepository(db.runtime, WorkflowExtrasDatabase.SCHEMA);
 
         var first = db.tx.execute(status -> repo.batch(order.instanceId(), null, null, null, 2));
@@ -222,7 +222,7 @@ class ActivityServiceIntegrationTest {
     }
 
     @Test void theLimitAndStageAreChecked() {
-        superadmin();
+        operatorSuperadmin();
         String id = db.notebook(10, 1, WORKER).orderId();
         assertBad("limit must be between 1 and 200", () -> activity.activity(id, null, 0, null));
         assertBad("limit must be between 1 and 200", () -> activity.activity(id, null, 201, null));

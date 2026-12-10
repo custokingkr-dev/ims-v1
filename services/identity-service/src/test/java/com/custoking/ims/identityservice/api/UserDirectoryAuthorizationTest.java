@@ -105,7 +105,7 @@ class UserDirectoryAuthorizationTest {
 
         mvc.perform(get("/api/v1/users/42")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isOk());
     }
 
@@ -125,10 +125,10 @@ class UserDirectoryAuthorizationTest {
     }
 
     @Test
-    void updateUser_superadmin_isAllowed() throws Exception {
+    void updateUser_operatorSuperadmin_isAllowed() throws Exception {
         mvc.perform(patch("/api/v1/users/9")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"New Admin\",\"email\":\"new@example.com\"}"))
                 .andExpect(status().isOk());
@@ -151,10 +151,10 @@ class UserDirectoryAuthorizationTest {
     }
 
     @Test
-    void resetPassword_superadmin_isAllowed() throws Exception {
+    void resetPassword_operatorSuperadmin_isAllowed() throws Exception {
         mvc.perform(post("/api/v1/users/9/password-reset")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"password\":\"longenough\"}"))
                 .andExpect(status().isNoContent());
@@ -175,10 +175,10 @@ class UserDirectoryAuthorizationTest {
     }
 
     @Test
-    void disableUser_superadmin_isAllowed() throws Exception {
+    void disableUser_operatorSuperadmin_isAllowed() throws Exception {
         mvc.perform(post("/api/v1/users/9/disable")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isNoContent());
         verify(users).disableUser(eq(9L), any(), any());
     }
@@ -197,10 +197,10 @@ class UserDirectoryAuthorizationTest {
     }
 
     @Test
-    void enableUser_superadmin_isAllowed() throws Exception {
+    void enableUser_operatorSuperadmin_isAllowed() throws Exception {
         mvc.perform(post("/api/v1/users/9/enable")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isNoContent());
         verify(users).enableUser(eq(9L), any(), any());
     }

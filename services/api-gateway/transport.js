@@ -4,6 +4,7 @@ const { once } = require('node:events');
 const { context: otelContext } = require('@opentelemetry/api');
 const { approvalRequest, commitApproval } = require('./approval-dispatch');
 const { applyDeprecationHeaders } = require('./api-contract');
+const { platformRoleAllowed } = require('./platform-role-policy');
 const NOTEBOOK_WORKBOOK_MAX_BODY_BYTES = 11 * 1024 * 1024;
 
 function boundedMilliseconds(value, fallback) {
@@ -37,6 +38,9 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
     const pathname = matched.rewrite(parsed.pathname);
     const approval = approvalRequest(req.method, matched.service, pathname);
     if (approval?.invalid) return sendJson(res, 400, { message: 'Invalid approval identifier or action' });
+    if (!platformRoleAllowed(principal?.role, matched.service, req.method, pathname, parsed.search)) {
+      return sendJson(res, 403, { message: 'Superadmin is restricted to order approvals, orders and order workflows' });
+    }
     // An older Platform cannot resolve a stage-bound decision. Never send it the legacy mutation path.
     const resolverPath = approval?.source === 'firefighting' ? pathname + '/resolve-stage' : pathname;
     const target = buildUpstreamTarget(upstream, resolverPath, parsed.search);
@@ -63,7 +67,7 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
     const lifecycle = proxyLifecycle(req, res, opts.timeoutMs ?? proxyDeadline(req.url));
     try {
     const original = opts.approval;
-    if (original && String(principal?.role || '').toUpperCase() !== 'SUPERADMIN') {
+    if (original && !['SUPERADMIN', 'OPERATOR_SUPERADMIN'].includes(String(principal?.role || '').toUpperCase())) {
       return sendJson(res, 403, { message: 'Superadmin required' });
     }
     const headers = await serviceHeaders(outboundHeaders(req, requestId), target, service, principal);

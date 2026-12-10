@@ -38,13 +38,13 @@ class ProductOrderWorkflowControllerTest {
 
     @Test void savingOrCompletingAStageAnswersWorkflowMovedWithoutTouchingTheRecord() throws Exception {
         mvc.perform(put("/api/v1/catalog/orders/CK-1/production-workflow/stages/ORDER_DETAILS")
-                        .header("X-Catalog-Service-Token", "test-token").header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Catalog-Service-Token", "test-token").header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .header("X-Authenticated-User-Id", "1").contentType("application/json")
                         .content("{\"data\":{\"details\":\"x\"},\"expectedVersion\":0}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("WORKFLOW_MOVED"))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("order workflow")));
         mvc.perform(post("/api/v1/catalog/orders/CK-1/production-workflow/stages/ORDER_DETAILS/complete")
-                        .header("X-Catalog-Service-Token", "test-token").header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Catalog-Service-Token", "test-token").header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .header("X-Authenticated-User-Id", "1"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("WORKFLOW_MOVED"));
         verifyNoInteractions(workflows);
@@ -73,7 +73,7 @@ class ProductOrderWorkflowControllerTest {
     /** A request that reaches no handler on a workflow path still carries a message (contract A5). */
     @Test void aWrongMethodOnAWorkflowPathIsA405WithAMessage() throws Exception {
         mvc.perform(get("/api/v1/catalog/orders/CK-1/production-workflow/stages/ORDER_DETAILS/complete")
-                        .header("X-Catalog-Service-Token", "test-token").header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Catalog-Service-Token", "test-token").header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .header("X-Authenticated-User-Id", "1"))
                 .andExpect(status().isMethodNotAllowed()).andExpect(header().string("Allow", "POST"))
                 .andExpect(jsonPath("$.message").value("This production workflow request does not accept that method"));
@@ -91,7 +91,7 @@ class ProductOrderWorkflowControllerTest {
                 .andExpect(jsonPath("$.stages[0].order").value(1)).andExpect(jsonPath("$.stages[0].data").isEmpty())
                 .andExpect(jsonPath("$.whatsappGroups").doesNotExist());
         mvc.perform(put("/api/v1/catalog/orders/CK-1/production-workflow/whatsapp-groups/VENDOR")
-                        .header("X-Catalog-Service-Token", "test-token").header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Catalog-Service-Token", "test-token").header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .header("X-Authenticated-User-Id", "1").contentType("application/json").content("{\"url\":\"https://chat.whatsapp.com/abcdefghijkl\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("This production workflow request does not exist"));

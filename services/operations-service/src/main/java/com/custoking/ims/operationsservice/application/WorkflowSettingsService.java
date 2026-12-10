@@ -46,9 +46,9 @@ public class WorkflowSettingsService {
         }
     }
 
-    /** Superadmin, or an operator holding the order workflow's read permission. */
+    /** Raw configuration for Operator Superadmin with the setup grant; order views resolve their own link. */
     public InternalApprovalGroupView internalApprovalGroup() {
-        requireReader();
+        OrderWorkflowAccess.requireSetup();
         return InternalApprovalGroupView.of(repo.setting(WorkflowSettingsRepository.INTERNAL_APPROVAL_GROUP_URL).orElse(null));
     }
 
@@ -60,9 +60,7 @@ public class WorkflowSettingsService {
     public InternalApprovalGroupView setInternalApprovalGroup(String inviteUrl) {
         TenantContext ctx = TenantContext.get();
         if (ctx.userId() == null) throw forbidden("Authenticated user required");
-        if (!ctx.isSuperAdmin()) {
-            throw new WorkflowRuleViolation(WorkflowRuleViolation.SUPERADMIN_ONLY, "Only superadmin can set the internal approval group");
-        }
+        OrderWorkflowAccess.requireSetup();
         String clean = GroupLinkService.canonicalInvite(inviteUrl);
         long userId = ctx.userId();
         return tx.execute(status -> {
@@ -74,14 +72,6 @@ public class WorkflowSettingsService {
             }
             return InternalApprovalGroupView.of(repo.setting(WorkflowSettingsRepository.INTERNAL_APPROVAL_GROUP_URL).orElse(null));
         });
-    }
-
-    private static void requireReader() {
-        TenantContext ctx = TenantContext.get();
-        if (ctx.userId() == null) throw forbidden("Authenticated user required");
-        if (ctx.isSuperAdmin()) return;
-        if (!ctx.isOperations()) throw forbidden("Workflow settings are for superadmin and operators only");
-        if (!ctx.hasPermission("notebook-tracker:read")) throw forbidden("permission required: notebook-tracker:read");
     }
 
     private static ResponseStatusException forbidden(String message) {

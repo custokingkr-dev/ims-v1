@@ -61,11 +61,11 @@ class RbacAuthorizationTest {
     }
 
     @Test
-    void createRole_superadmin_isAllowed() throws Exception {
+    void createRole_operatorSuperadmin_isAllowed() throws Exception {
         when(commands.createRole(anyMap())).thenReturn(Map.of("id", 1));
         mvc.perform(post("/api/v1/rbac/roles")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"AUDITOR\"}"))
                 .andExpect(status().isCreated());
@@ -88,11 +88,11 @@ class RbacAuthorizationTest {
     }
 
     @Test
-    void assignPlatformRole_superadmin_isAllowed() throws Exception {
+    void assignPlatformRole_operatorSuperadmin_isAllowed() throws Exception {
         when(commands.assignPlatformRole(anyLong(), anyMap())).thenReturn(Map.of("id", 20));
         mvc.perform(post("/api/v1/rbac/users/9/roles/platform")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"role\":\"AUDITOR\"}"))
                 .andExpect(status().isOk());
@@ -113,10 +113,10 @@ class RbacAuthorizationTest {
     }
 
     @Test
-    void revokeAssignment_superadmin_isAllowed() throws Exception {
+    void revokeAssignment_operatorSuperadmin_isAllowed() throws Exception {
         mvc.perform(delete("/api/v1/rbac/users/9/roles/5")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isOk());
         verify(commands).revokeAssignment(eq(9L), eq(5L), anyMap());
     }
@@ -135,11 +135,11 @@ class RbacAuthorizationTest {
     }
 
     @Test
-    void userRoleAssignments_superadmin_isAllowed() throws Exception {
+    void userRoleAssignments_operatorSuperadmin_isAllowed() throws Exception {
         when(reads.userAssignments(any(), any(), anyInt())).thenReturn(List.of());
         mvc.perform(get("/api/v1/rbac/user-role-assignments")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isOk());
         verify(reads).userAssignments(any(), any(), anyInt());
     }
@@ -158,11 +158,11 @@ class RbacAuthorizationTest {
     }
 
     @Test
-    void userRoles_superadmin_isAllowed() throws Exception {
+    void userRoles_operatorSuperadmin_isAllowed() throws Exception {
         when(reads.userAssignments(any(), any(), anyInt())).thenReturn(List.of());
         mvc.perform(get("/api/v1/rbac/users/42/roles")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isOk());
         verify(reads).userAssignments(any(), any(), anyInt());
     }
@@ -181,11 +181,11 @@ class RbacAuthorizationTest {
     }
 
     @Test
-    void audit_superadmin_isAllowed() throws Exception {
+    void audit_operatorSuperadmin_isAllowed() throws Exception {
         when(reads.audit(any(), any(), anyInt())).thenReturn(List.of());
         mvc.perform(get("/api/v1/rbac/audit")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isOk());
         verify(reads).audit(any(), any(), anyInt());
     }
@@ -206,11 +206,11 @@ class RbacAuthorizationTest {
     }
 
     @Test
-    void syncOperatorSchools_superadmin_isAllowed() throws Exception {
+    void syncOperatorSchools_operatorSuperadmin_isAllowed() throws Exception {
         when(commands.syncOperatorSchools(anyLong(), any(), any())).thenReturn(Map.of("userId", 9L, "schoolIds", List.of(1L, 2L)));
         mvc.perform(post("/api/v1/rbac/users/9/operator-schools")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"schoolIds\":[1,2]}"))
                 .andExpect(status().isOk());
@@ -231,13 +231,13 @@ class RbacAuthorizationTest {
     }
 
     @Test
-    void operatorSchools_superadmin_isAllowed() throws Exception {
+    void operatorSchools_operatorSuperadmin_isAllowed() throws Exception {
         when(reads.operatorSchoolIds(9L)).thenReturn(List.of(1L, 2L));
         when(schoolClient.school(1L)).thenReturn(new TenantSchoolClient.TenantSchoolRef(1L, "School One"));
         when(schoolClient.school(2L)).thenReturn(new TenantSchoolClient.TenantSchoolRef(2L, "School Two"));
         mvc.perform(get("/api/v1/rbac/users/9/operator-schools")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].schoolId").value(1))
                 .andExpect(jsonPath("$[0].schoolName").value("School One"))

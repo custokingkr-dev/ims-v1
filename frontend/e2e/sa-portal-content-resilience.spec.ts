@@ -25,8 +25,8 @@ const schools = Array.from({ length: 6 }, (_, i) => ({
 }));
 
 async function portal(page: Page) {
-  await signInAs(page, { role: 'SUPERADMIN', fullName: 'Super Admin',
-    permissions: ['platform:admin', 'order:create', 'order:read', 'order:update', 'catalog:manage', 'school:read', 'order:approve', 'catalog:quote'],
+  await signInAs(page, { role: 'OPERATOR_SUPERADMIN', fullName: 'Super Admin',
+    permissions: ['platform:admin', 'workflow:setup', 'notebook-tracker:read', 'invoice:read', 'invoice:create', 'report:read', 'student:photo-import', 'student:export', 'firefighting:read', 'order:create', 'order:read', 'order:update', 'catalog:manage', 'school:read', 'order:approve', 'catalog:quote'],
     modules: ['ORDERS', 'SUPPLY_OS', 'ERP'] });
   const json = (b: unknown) => (r: any) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
   await page.route('**/api/v1/catalog/orders/page*', json({ content: orders, page: 0, size: 200, totalElements: orders.length, totalPages: 1 }));

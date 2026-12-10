@@ -60,11 +60,12 @@ class FirefightingTenantScopingTest {
     }
 
     @Test
-    void requests_superadmin_canTargetAnySchool() throws Exception {
+    void requests_operatorSuperadmin_canTargetAnySchool() throws Exception {
         when(repo.requests(eq(99L), any(), anyInt())).thenReturn(List.of());
         mvc.perform(get("/api/v1/ff/requests?schoolId=99")
                         .header("X-Firefighting-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "firefighting:read,firefighting:create,firefighting:update,firefighting:approve,firefighting:fulfill,workflow:read,workflow:act,order:fulfill"))
                 .andExpect(status().isOk());
         verify(repo).requests(eq(99L), any(), anyInt());
     }
@@ -85,11 +86,12 @@ class FirefightingTenantScopingTest {
     }
 
     @Test
-    void create_superadmin_canCreateForAnySchool() throws Exception {
+    void create_operatorSuperadmin_canCreateForAnySchool() throws Exception {
         when(repo.createRequest(anyMap())).thenReturn(Map.of("code", "FF-001", "status", "DRAFT"));
         mvc.perform(post("/api/v1/ff/requests")
                         .header("X-Firefighting-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "firefighting:read,firefighting:create,firefighting:update,firefighting:approve,firefighting:fulfill,workflow:read,workflow:act,order:fulfill")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"idempotencyKey\":\"tenant-scope-key\",\"title\":\"Test\",\"schoolId\":99}"))
                 .andExpect(status().isOk());
@@ -169,11 +171,12 @@ class FirefightingTenantScopingTest {
     }
 
     @Test
-    void approveCustoking_superadmin_isAllowed() throws Exception {
+    void approveCustoking_operatorSuperadmin_isAllowed() throws Exception {
         when(repo.approveCustoking("FF-001")).thenReturn(Map.of("code", "FF-001", "status", "CUSTOKING_APPROVED"));
         mvc.perform(post("/api/v1/ff/requests/FF-001/approve-custoking")
                         .header("X-Firefighting-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "firefighting:read,firefighting:create,firefighting:update,firefighting:approve,firefighting:fulfill,workflow:read,workflow:act,order:fulfill"))
                 .andExpect(status().isOk());
         verify(repo).approveCustoking("FF-001");
     }

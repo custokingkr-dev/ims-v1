@@ -12,8 +12,9 @@ import java.util.regex.Pattern;
  * one print sheet per 8 notebooks plus 13 for wastage; Jumbo Long and FA one per 4 plus 25. A size with no notebooks needs
  * no sheets. The client's sample order (8,600 King, 4,000 Long, 3,000 Jumbo Long, no FA) gives 1,088 / 513 / 775 / 0.
  *
- * <p>Lines are matched to a size by the text of their selections, exactly as the retired screen did
- * ({@code titleCardQuantities} in the notebook tracker's steps.ts): the codes and labels of every selection, upper-cased.
+ * <p>The explicit SIZE selection determines a line's size. Known size codes take precedence over incidental label text;
+ * ruling and other groups cannot reclassify that size. Legacy lines without a SIZE group retain the text fallback over
+ * their selections.
  * A line that matches no title-card size (a drawing book, say) is listed as "Not on a title card" with its count.
  */
 public final class TitleCardQuantities {
@@ -75,14 +76,38 @@ public final class TitleCardQuantities {
     }
 
     private static String text(Map<String, Object> selections) {
+        if (selections != null && selections.containsKey("SIZE")) {
+            Object size = selections.get("SIZE");
+            Object code = size instanceof Map<?, ?> snapshot ? snapshot.get("code") : size;
+            String known = knownSize(code);
+            return known == null ? selectionText(size) : known;
+        }
         List<String> parts = new ArrayList<>();
         if (selections != null) {
             for (Object value : selections.values()) {
-                if (value instanceof Map<?, ?> snapshot) parts.add(String.valueOf(snapshot.get("code")) + " " + snapshot.get("label"));
-                else if (value != null) parts.add(String.valueOf(value));
+                parts.add(selectionText(value));
             }
         }
-        return String.join(" ", parts).toUpperCase(Locale.ROOT);
+        return String.join(" ", parts);
+    }
+
+    private static String knownSize(Object value) {
+        String code = value == null ? "" : value.toString().trim().toUpperCase(Locale.ROOT).replace(' ', '_').replace('-', '_');
+        return switch (code) {
+            case "KING" -> "KING";
+            case "LONG" -> "LONG";
+            case "JUMBO_KING" -> "JUMBO KING";
+            case "JUMBO_LONG" -> "JUMBO LONG";
+            case "FA", "FA_A4" -> "FA";
+            default -> null;
+        };
+    }
+
+    private static String selectionText(Object value) {
+        if (value instanceof Map<?, ?> snapshot) {
+            return (String.valueOf(snapshot.get("code")) + " " + snapshot.get("label")).toUpperCase(Locale.ROOT);
+        }
+        return value == null ? "" : String.valueOf(value).toUpperCase(Locale.ROOT);
     }
 
     private static String label(Line line) {

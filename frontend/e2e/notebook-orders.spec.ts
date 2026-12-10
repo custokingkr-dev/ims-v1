@@ -49,13 +49,13 @@ function savedOrder(form: FormDefinition, input: FormInput): FormOrderDetail {
     assets: [], formVersion: 2, pricingStatus: 'PENDING_PRICING', version: 0, quantityRuleResults: [],
   };
 }
-async function setup(page: Page, role: 'ADMIN' | 'SUPERADMIN' = 'ADMIN', placed = false) {
+async function setup(page: Page, role: 'ADMIN' | 'SUPERADMIN' | 'OPERATOR_SUPERADMIN' = 'ADMIN', placed = false) {
   const state = { form: structuredClone(definition), detail: null as FormOrderDetail | null, creates: 0, placements: 0, quotes: 0, patches: [] as Record<string, unknown>[] };
   if (placed) {
     state.detail = savedOrder(state.form, { orderSelections: { CUSTOMIZATION: 'NON_CUSTOMIZED' }, lines: [{ selections: { SIZE: 'LONG', RULING: 'SINGLE_RULE' }, bookCount: 100, pageCount: 198 }] });
     state.detail.order.status = 'PROCESSING';
   }
-  const user = { accessToken: 'notebook-test-token', userId: 42, fullName: 'Asha Admin', email: 'asha@example.test', role, branchId: 7, branchName: 'Green Valley School', permissions: role === 'SUPERADMIN' ? [...permissions, 'platform:admin', 'catalog:manage', 'catalog:quote', 'order:approve'] : permissions };
+  const user = { accessToken: 'notebook-test-token', userId: 42, fullName: 'Asha Admin', email: 'asha@example.test', role, branchId: 7, branchName: 'Green Valley School', permissions: role !== 'ADMIN' ? [...permissions, 'platform:admin', 'catalog:manage', 'catalog:quote', 'order:approve'] : permissions };
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
     const method = route.request().method();
@@ -178,8 +178,8 @@ test(`superadmin quotes persisted quantities before final approval at ${viewport
 });
 }
 
-test('superadmin changes the combined quantity rule through guided controls', async ({ page }) => {
-  const state = await setup(page, 'SUPERADMIN');
+test('Operator Superadmin changes the combined quantity rule through guided controls', async ({ page }) => {
+  const state = await setup(page, 'OPERATOR_SUPERADMIN');
   await page.locator('button.ck-nav-item[aria-label="Catalog mgmt"]').first().click();
   await page.getByRole('tab', { name: 'Conditions', exact: true }).click();
   await page.getByRole('button', { name: 'Edit Require exactly 1000 books across all sizes', exact: true }).click();

@@ -51,7 +51,7 @@ export function TitleCardQuantitiesBlock({ block }: { block: BlockSpec }) {
           <table className="ck-table ck-wf-table">
             <thead><tr><th scope="col">Type</th><th scope="col">Size</th><th scope="col" className="ck-num">Notebooks in order</th><th scope="col" className="ck-num">Cards / sheets needed</th></tr></thead>
             <tbody>
-              {cards.rows.map((row) => (
+              {cards.rows.filter((row) => row.notebooks > 0).map((row) => (
                 <tr key={row.type}>
                   <td>{row.label}</td><td>{row.size}</td><td className="ck-num">{count(row.notebooks)}</td><td className="ck-num ck-wf-strong">{count(row.sheets)}</td>
                 </tr>
@@ -82,7 +82,7 @@ export function SavedTitleCardsBlock({ block }: { block: BlockSpec }) {
           <table className="ck-table ck-wf-table">
             <thead><tr><th scope="col">Type</th><th scope="col">Size</th><th scope="col" className="ck-num">Quantity</th></tr></thead>
             <tbody>
-              {cards.rows.map((row) => <tr key={row.type}><td>{row.label}</td><td>{row.size}</td><td className="ck-num">{count(row.sheets)}</td></tr>)}
+              {cards.rows.filter((row) => row.notebooks > 0).map((row) => <tr key={row.type}><td>{row.label}</td><td>{row.size}</td><td className="ck-num">{count(row.sheets)}</td></tr>)}
             </tbody>
           </table>
         </div>
@@ -95,10 +95,24 @@ export function SavedTitleCardsBlock({ block }: { block: BlockSpec }) {
 export function ItemQuantitiesBlock({ block }: { block: BlockSpec }) {
   const { summary, view } = useWorkflow();
   const quantities = summary?.quantities;
+  const notebook = view.itemCode === 'NB' || view.categoryCode === 'NOTEBOOKS';
+  const lines = summary?.lines ?? [];
+  const selectionText = (value: (typeof lines)[number]['selections'][string]) => typeof value === 'string' ? value : [value.label || value.code, value.specText || value.spec].filter(Boolean).join(' · ');
   return (
     <BlockCard title={blockTitle(block, `${capitalise(view.itemNoun || 'item')} quantities`)} badge={<Badge>From the school&apos;s order form</Badge>}>
       <SummaryStatus />
-      {quantities && (
+      {notebook && summary ? (
+        <div className="ck-table-wrap">
+          <table className="ck-table ck-wf-table">
+            <thead><tr><th scope="col">Line</th><th scope="col">Selections</th><th scope="col" className="ck-num">Pages per book</th><th scope="col" className="ck-num">Books</th></tr></thead>
+            <tbody>{lines.map(line => <tr key={line.lineNo}>
+              <td>{line.lineNo}</td><td>{Object.values(line.selections).map(selectionText).join(' · ') || '—'}</td>
+              <td className="ck-num">{count(line.pageCount)}</td><td className="ck-num">{count(line.bookCount)}</td>
+            </tr>)}</tbody>
+            <tfoot><tr><th scope="row" colSpan={3}>Total books</th><td className="ck-num ck-wf-strong">{count(lines.reduce((total, line) => total + line.bookCount, 0))}</td></tr></tfoot>
+          </table>
+        </div>
+      ) : quantities && (
         <div className="ck-table-wrap">
           <table className="ck-table ck-wf-table">
             <thead><tr><th scope="col">Line</th><th scope="col">Details</th><th scope="col" className="ck-num">Quantity</th></tr></thead>

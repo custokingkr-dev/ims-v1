@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { AuthUser } from '../../types/auth';
+import { isPlatformRole } from '../../types/auth';
 import { ORDER_WORKFLOW_URL_KEYS } from '../../features/orders/list/filters';
 import {
   type PanelKey,
   ACCOUNTANT_NAV_SECTIONS, ADMIN_NAV_SECTIONS, OPERATIONS_NAV_SECTIONS,
-  SUPERADMIN_NAV_SECTIONS, TEACHER_NAV_SECTIONS, VIEWER_NAV_SECTIONS,
+  SUPERADMIN_NAV_SECTIONS, OPERATOR_SUPERADMIN_NAV_SECTIONS, TEACHER_NAV_SECTIONS, VIEWER_NAV_SECTIONS,
   ZONE_ADMIN_NAV_SECTIONS, PANEL_TITLES, filterNavSectionsForModules,
 } from './config';
 
@@ -32,18 +33,21 @@ const ITEM_ONLY_PANELS: PanelKey[] = ['nb-work'];
 /** Owns task URLs and UI permission/entitlement policy; server authorization remains authoritative. */
 export function useWorkspaceNavigation({ role, activeModules, can, canAny, itemOnlyOperator = false }: WorkspaceNavigationOptions) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const isPlatformAdmin = role === 'SUPERADMIN' || can('platform:admin');
+  const isPlatformAdmin = isPlatformRole(role);
+  const isOperatorSuperadmin = role === 'OPERATOR_SUPERADMIN';
   const isZoneAdmin = !isPlatformAdmin && (role === 'ZONE_ADMIN' || can('zone:manage'));
   const isOperations = role === 'OPERATIONS';
   const isAccountant = role === 'ACCOUNTANT';
   const isTeacher = role === 'TEACHER';
   const isViewer = role === 'VIEWER';
-  const defaultPanel: PanelKey = isPlatformAdmin
+  const defaultPanel: PanelKey = isOperatorSuperadmin
+    ? 'nb-work'
+    : isPlatformAdmin
     ? 'orders'
     : itemOnlyOperator
       ? 'nb-work'
     : isOperations
-      ? 'photoimport'
+      ? 'nb-work'
     : isZoneAdmin
       ? 'za-overview'
       : 'home';
@@ -67,21 +71,13 @@ export function useWorkspaceNavigation({ role, activeModules, can, canAny, itemO
   const ffEditingCode = panel === 'ff-new' ? searchParams.get('request') : null;
   const openFfDraft = (code: string) => setSearchParams({ panel: 'ff-new', request: code });
 
-  useEffect(() => {
-    if (!isPlatformAdmin) return;
-    const adminOnlyPanels: PanelKey[] = [
-      'home', 'students', 'fees', 'feestructure', 'attendance',
-      'timetable', 'addstudent', 'bulkimport', 'staff', 'catalog', 'planning',
-      'ff-new', 'ff-approvals',
-    ];
-    if (adminOnlyPanels.includes(panel)) setPanel('orders');
-  }, [isPlatformAdmin, panel]);
-
   const currentTitle = isPlatformAdmin && panel === 'orders'
     ? 'Supply order approvals'
     : PANEL_TITLES[panel];
 
-  const rawNavSections = isPlatformAdmin
+  const rawNavSections = isOperatorSuperadmin
+    ? OPERATOR_SUPERADMIN_NAV_SECTIONS
+    : isPlatformAdmin
     ? SUPERADMIN_NAV_SECTIONS
     : isZoneAdmin
       ? ZONE_ADMIN_NAV_SECTIONS
@@ -112,6 +108,14 @@ export function useWorkspaceNavigation({ role, activeModules, can, canAny, itemO
       case 'feestructure': return ['fee_structure:read', 'fee:read'];
       case 'catalog': return ['order:read'];
       case 'orders': return ['order:read'];
+      case 'sa-all-orders': return ['order:read'];
+      case 'sa-nb-admin': return ['workflow:setup'];
+      case 'sa-new-order': return ['order:create'];
+      case 'sa-invoices': return ['invoice:read'];
+      case 'sa-schools': return ['school:read'];
+      case 'sa-erp': return ['report:read'];
+      case 'sa-revenue': return ['report:read'];
+      case 'sa-catalog': return ['catalog:manage'];
       case 'nb-work': return ['notebook-tracker:read'];
       case 'planning': return ['plan:read', 'order:read'];
       case 'ff-dashboard': return ['firefighting:read'];
@@ -122,7 +126,6 @@ export function useWorkspaceNavigation({ role, activeModules, can, canAny, itemO
     }
   };
   const panelAllowedByPermission = (key: PanelKey) => {
-    if (isPlatformAdmin) return true;
     const required = panelPermissionAny(key);
     return !required || canAny(required);
   };
@@ -131,9 +134,7 @@ export function useWorkspaceNavigation({ role, activeModules, can, canAny, itemO
   const moduleFilteredSections = isPlatformAdmin || !entitlementsReady
     ? rawNavSections
     : filterNavSectionsForModules(rawNavSections, resolvedActiveModules);
-  const navSections = isPlatformAdmin
-    ? moduleFilteredSections
-    : moduleFilteredSections
+  const navSections = moduleFilteredSections
         .map(section => ({ ...section, items: section.items.filter(item => panelAllowedByPermission(item.key)
           && (!itemOnlyOperator || ITEM_ONLY_PANELS.includes(item.key))) }))
         .filter(section => section.items.length > 0);
@@ -158,7 +159,7 @@ export function useWorkspaceNavigation({ role, activeModules, can, canAny, itemO
   }, [allowedPanelKeys.join('|'), defaultPanel, panel, panelAllowed, entitlementsReady, requestedPanel]);
 
   return {
-    role, isPlatformAdmin, isZoneAdmin, isOperations, isTeacher,
+    role, isPlatformAdmin, isOperatorSuperadmin, isZoneAdmin, isOperations, isTeacher,
     panel, setPanel, openFfDraft, ffEditingCode, currentTitle,
     navSections, panelAllowed, entitlementsReady, dashboardModuleAccess,
   };

@@ -83,7 +83,7 @@ describe('responses the order workflows panel cannot use', () => {
     vi.stubEnv('TZ', 'America/New_York');
     answer({ '/workflows/item-orders': { items: [listItem], total: 1, counts: { open: 1, overdue: 0, dueToday: 0, unassigned: 0, mine: 0 }, now: NOW } });
     renderPanel();
-    const row = (await screen.findByText('NB-DPS_GUR-26-11-13-0042')).closest('tr') as HTMLElement;
+    const row = (await screen.findByText('NB-DPS_GUR-2611130042')).closest('tr') as HTMLElement;
     // 20:00 UTC on 14 Nov is 1:30 am on 15 Nov in India, and 3:00 pm on 14 Nov in New York.
     expect(within(row).getByText('15 Nov, 1:30 am')).toBeInTheDocument();
     expect(within(row).getByText('Ref CK-1015')).toBeInTheDocument();

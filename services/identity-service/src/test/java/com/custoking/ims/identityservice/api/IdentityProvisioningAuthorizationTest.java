@@ -52,11 +52,11 @@ class IdentityProvisioningAuthorizationTest {
     }
 
     @Test
-    void provisionSchoolUser_superadmin_isAllowed() throws Exception {
+    void provisionSchoolUser_operatorSuperadmin_isAllowed() throws Exception {
         when(users.provisionSchoolUser(eq(4L), eq("ADMIN"), any())).thenReturn(Map.of("id", 1));
         mvc.perform(post("/api/v1/users/provisioning/schools/4/users/ADMIN")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"a@b.c\"}"))
                 .andExpect(status().isCreated());
@@ -79,11 +79,11 @@ class IdentityProvisioningAuthorizationTest {
     }
 
     @Test
-    void provisionZoneAdmin_superadmin_isAllowed() throws Exception {
+    void provisionZoneAdmin_operatorSuperadmin_isAllowed() throws Exception {
         when(users.provisionZoneAdmin(eq(2L), any())).thenReturn(Map.of("id", 10));
         mvc.perform(post("/api/v1/users/provisioning/zones/2/admin")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", "workspace:access,user:read,user:create,user:update,user:disable,user:reset_password,role:read,role:create,role:update,role:assign,role:revoke,permission:read,audit:read,operator:read")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"z@b.c\"}"))
                 .andExpect(status().isCreated());

@@ -23,7 +23,7 @@ class ReportingWorkspaceContractTest {
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(canonical).addFilters(new TenantContextFilter()).build();
     @AfterEach void cleanup() { TenantContext.clear(); }
     @Test void canonicalAndCompatibilityShareTheWholeWorkspaceViewIncludingDefaults() {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "workflow:act", "notification:read", "notification:send")));
         when(repo.workspaceDashboardSummary(10L)).thenReturn(Map.of("students", 12, "feeCollectedPaise", 2500, "feeTargetPaise", 10000));
         Map<String,Object> result = canonical.workspace("tok", 10L);
         assertThat(result).isEqualTo(legacy.workspace("tok", 10L));
@@ -46,7 +46,8 @@ class ReportingWorkspaceContractTest {
             .header("X-Authenticated-Role", "ADMIN").header("X-Authenticated-School-Id", "10"))
             .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/reporting/workspace").header("X-Reporting-Service-Token", "wrong")
-            .header("X-Authenticated-Role", "SUPERADMIN")).andExpect(status().isUnauthorized());
+            .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")).andExpect(status().isUnauthorized());
         verifyNoInteractions(repo);
     }
 }

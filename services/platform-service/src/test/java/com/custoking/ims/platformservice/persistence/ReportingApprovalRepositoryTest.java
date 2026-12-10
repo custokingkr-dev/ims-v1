@@ -107,8 +107,8 @@ class ReportingApprovalRepositoryTest {
         assertThat(approvals.approvals(20)).satisfiesExactly(
                 numbered -> {
                     assertThat(numbered).containsEntry("sourceId", "CK-FE-1");
-                    assertThat(numbered).containsEntry("invoiceNo", "FE-DPS_GUR-26-11-13-0001");
-                    assertThat(numbered).containsEntry("orderNumber", "FE-DPS_GUR-26-11-13-0001");
+                    assertThat(numbered).containsEntry("invoiceNo", "FE-DPS_GUR-2611130001");
+                    assertThat(numbered).containsEntry("orderNumber", "FE-DPS_GUR-2611130001");
                 },
                 unnumbered -> {
                     assertThat(unnumbered).containsEntry("sourceId", "CK-UNI-1");

@@ -125,7 +125,7 @@ class AttendanceAbsenteeControllerTest {
         mvc.perform(post("/api/v1/attendance/absentees/notify")
                         .header("X-Attendance-Service-Token", TOKEN)
                         .header("X-Authenticated-User-Id", "1")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"date\":\"2026-04-06\",\"sectionId\":\"s9\",\"schoolId\":99}"))
                 .andExpect(status().isOk())
@@ -231,7 +231,7 @@ class AttendanceAbsenteeControllerTest {
     void absentees_dateIsMandatory() throws Exception {
         mvc.perform(get("/api/v1/attendance/absentees")
                         .header("X-Attendance-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV))
                 .andExpect(status().isBadRequest());
     }
 

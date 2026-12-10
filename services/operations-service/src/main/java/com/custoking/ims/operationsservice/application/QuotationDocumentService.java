@@ -59,7 +59,7 @@ public class QuotationDocumentService {
         catch (ResponseStatusException ex) { reason = ex.getReason(); }
         var result = new LinkedHashMap<String, Object>();
         result.put("available", reason == null);
-        result.put("canUpload", reason == null && (TenantContext.get().isSuperAdmin() || TenantContext.get().hasPermission("firefighting:update")));
+        result.put("canUpload", reason == null && TenantContext.get().hasPermission("firefighting:update"));
         result.put("maxBytes", QuotationDocumentStorage.MAX_BYTES);
         result.put("allowedContentTypes", QuotationDocumentStorage.CONTENT_TYPES);
         result.put("unavailableReason", reason);

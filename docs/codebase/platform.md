@@ -1,6 +1,10 @@
 # Platform service
 
+Current platform-role behavior is described in [Operator Superadmin and notebook corrections](operator-superadmin.md). It supersedes the older unrestricted Superadmin authority described in the original survey below; consult its verification/deployment status before treating source registration as a hosted result.
+
 At `f687339f`, Platform owns reporting projections and dashboards, notification inboxes and broadcast dispatch, sender settings and audit telemetry. Its PostgreSQL schemas are `reporting`, `notification` and `audit`. The HTTP index lists service registrations. Deployment settings and downstream state determine which features can produce a result. This guide follows source, migrations, deployment inputs and test code. The [deployment readback](deployment-evidence.md) records serving revisions, broadcast modes, push acknowledgements and drain responses. Owner writes and queue state have separate local database checks. [Application](../../services/platform-service/src/main/java/com/custoking/ims/platformservice/PlatformServiceApplication.java) · [Defaults](../../services/platform-service/src/main/resources/application.yml) · [Cloud Run template](../../deploy/cloudrun/platform-service.yaml)
+
+Current approval reads for bounded Superadmin require `order:read` and return catalog orders only. Catalog decisions require the matching current order action grant; generic procurement, reporting and notification administration are unavailable to that role. Operator Superadmin uses explicit workflow/reporting/notification grants. The negotiated dispatch still preserves the verified actor and expected procurement stage. See [the role trace](operator-superadmin.md#from-sign-in-to-an-authorized-owner-call).
 
 ## Request context and routing
 

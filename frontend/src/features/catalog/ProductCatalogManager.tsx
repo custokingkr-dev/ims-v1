@@ -47,7 +47,7 @@ function SelectField({ label, value, onChange, options }: { label: string; value
 export function ProductCatalogManager() {
   const { can: hasPermission } = usePermissions();
   const { user } = useAuth();
-  const can = (permission: string) => user?.role === 'SUPERADMIN' && hasPermission(permission);
+  const can = (permission: string) => user?.role === 'OPERATOR_SUPERADMIN' && hasPermission(permission);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [selected, setSelected] = useState('NOTEBOOKS');
   const [definition, setDefinition] = useState<FormDefinition | null>(null);
@@ -122,7 +122,7 @@ export function ProductCatalogManager() {
       <fieldset className="ck-product-fieldset" disabled={busy || !can('catalog:manage')}><div className="ck-product-fields">
         {(category || group || option) && <><TextField label="Code" value={(editor.value as ProductCategory).code} disabled={editor.original !== undefined} onChange={(code) => change({ code: code.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })} /><TextField label="Label" value={(editor.value as ProductCategory).label} onChange={(label) => change({ label })} /></>}
         {category && <><TextField label="Description" value={category.description} onChange={(description) => change({ description })} /><SelectField label="Order type" value={category.orderType} onChange={(orderType) => change({ orderType })} options={['Recurring', 'One-time', 'Service'].map((value) => [value, value])} /><TextField label="Sort order" type="number" value={category.sortOrder} onChange={(value) => change({ sortOrder: Number(value) })} /><label className="ck-product-check"><input type="checkbox" checked={category.formEnabled} onChange={(event) => change({ formEnabled: event.target.checked })} />Form enabled</label>
-          <TextField label="Order code" value={category.orderCode} error={codeErrors.orderCode} hint="Starts each order number, like NB in NB-DPS_GUR-26-11-13-0042. Blank: no order numbers."
+          <TextField label="Order code" value={category.orderCode} error={codeErrors.orderCode} hint="Starts each order number, like NB in NB-DPS_GUR-2611130042. Blank: no order numbers."
             onChange={(orderCode) => { change({ orderCode: orderCode.toUpperCase() }); setCodeErrors((current) => ({ ...current, orderCode: undefined })); }} />
           <TextField label="Item noun" value={category.itemNoun} error={codeErrors.itemNoun} hint="Used in the introduction message, like “bill book”."
             onChange={(itemNoun) => { change({ itemNoun }); setCodeErrors((current) => ({ ...current, itemNoun: undefined })); }} />

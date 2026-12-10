@@ -40,7 +40,7 @@ public class IdentityPublicCompatibilityController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_CREATE);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> stamped = new HashMap<>(body == null ? Map.of() : body);
         stamped.put("assignedBy", TenantContext.get().userId());
         return run(() -> users.provisionSchoolUser(schoolId, "ADMIN", stamped));
@@ -54,7 +54,7 @@ public class IdentityPublicCompatibilityController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_CREATE);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> stamped = new HashMap<>(body == null ? Map.of() : body);
         stamped.put("assignedBy", TenantContext.get().userId());
         return run(() -> users.provisionSchoolUser(schoolId, "OPERATIONS", stamped));
@@ -68,7 +68,7 @@ public class IdentityPublicCompatibilityController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_CREATE);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> stamped = new HashMap<>(body == null ? Map.of() : body);
         stamped.put("assignedBy", TenantContext.get().userId());
         return run(() -> users.provisionZoneAdmin(zoneId, stamped));

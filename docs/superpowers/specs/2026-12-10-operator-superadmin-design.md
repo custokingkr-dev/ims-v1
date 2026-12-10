@@ -1,6 +1,6 @@
 # Operator Superadmin and notebook workflow corrections
 
-Status: proposed; awaiting user approval before product implementation.
+Status: approved by the user on 2026-12-10 ("proceed"); implementation in progress.
 
 Reviewed source: `007d81a858d0f60818bab346e2033057439d4c2d` on `dev`. The unrelated pre-existing `.vscode/settings.json` edit remains local. Orientation: [codebase index](../../codebase/INDEX.md).
 
@@ -37,7 +37,7 @@ This is a cross-service authorization change plus notebook corrections, implemen
 
 The three retained Superadmin screens must not provide alternate entry points into removed capabilities. For example, All orders must hide/block New order request and invoice creation/editing when the caller lacks those capabilities. Existing order-specific read information may remain visible when necessary to understand an order. Approval retry stage preconditions remain enforced.
 
-Operator Superadmin owns the former platform administration panels and also has the three order panels, making it able to oversee the operator journey end to end. This transfer of all former platform panels follows the user's entire-workspace restriction and is proposed for approval here.
+Operator Superadmin owns the former platform administration panels and also has the three order panels, making it able to oversee the operator journey end to end. This transfer of all former platform panels follows the user's entire-workspace restriction and was approved with the design.
 
 ## Identity, access and data scope
 
@@ -55,7 +55,7 @@ Enforce the Superadmin feature boundary even where permission codes are shared. 
 
 Provide audited provisioning for a platform `OPERATOR_SUPERADMIN` account, with unique normalized email, existing password validation/hash handling, no school/zone binding, matching primary role and active platform assignment. Existing operator management must not allow an ordinary operator to promote itself or assign platform roles through a school-scoped endpoint.
 
-Do not silently convert existing Superadmins, assign the new role to everyone or embed a password in a migration. Initial activation needs one explicitly designated account. Prepare a bounded operator bootstrap command with a dry-run that identifies exactly the proposed account/assignment changes, validates current role/state and records the actor/reason. The operator executes it only for the named account before the restricted role policy is activated. Account selection is a release prerequisite, not a blocker to implementing and testing with synthetic identities.
+Do not silently convert existing Superadmins, assign the new role to everyone or embed a password in a migration. Initial activation needs one explicitly designated account. Prepare a bounded operator bootstrap command with a dry-run that identifies exactly the proposed account/assignment changes, validates current role/state and records the actor/reason. The operator selects an exact account before rollout, deploys the coordinated migration and owner policies, then applies the guarded activation. The user delegated dev test-account selection on 2026-12-10; account ID 1 and its exact assignment/version were verified and dry-run validation rolled back. Account selection is a release prerequisite, not a blocker to implementing and testing with synthetic identities.
 
 ## Workspace behavior
 
@@ -77,7 +77,7 @@ Proposed compatibility policy:
 - Preserve already-stored immutable historical numbers and audit text. Normalize their public representation and lookups rather than disabling the catalog immutability trigger or rewriting historical orders, workflow snapshots and reports. Free-text notes are not rewritten.
 - Reject malformed numbers and ensure the compact/legacy equivalence is unambiguous. Do not reset or renumber counters.
 
-This policy is an explicit proposed choice for approval. Source: `OrderNumbers.format`, `OrderNumberAllocator.mint`, frontend `parseOrderNumber`, and catalog migration V37's immutability trigger.
+The user approved this compatibility policy with the design. Source: `OrderNumbers.format`, `OrderNumberAllocator.mint`, frontend `parseOrderNumber`, and catalog migration V37's immutability trigger.
 
 ## Notebook display and Production Planning
 
@@ -116,7 +116,7 @@ Use failing-before/passing-after regressions for authorization and quantity/numb
 
 No product code or tests have been changed or run for this design yet. The prior codebase guide's test counts are historical evidence, not verification of this new role.
 
-An independent builder review read this design and checked the current navigation, order actions, workflow access and notebook quantity implementation. It reported no important unanswered planning questions. The access matrix and compatibility policy remain proposals for user approval.
+An independent builder review read this design and checked the current navigation, order actions, workflow access and notebook quantity implementation. It reported no important unanswered planning questions. The user subsequently approved the access matrix and compatibility policy with "proceed".
 
 ## Rollout and boundaries
 

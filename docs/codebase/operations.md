@@ -1,6 +1,10 @@
 # Operations service
 
+Current platform-role behavior is described in [Operator Superadmin and notebook corrections](operator-superadmin.md). It supersedes the older unrestricted Superadmin authority described in the original survey below; consult its verification/deployment status before treating source registration as a hosted result.
+
 At `f687339f`, Operations owns urgent procurement (the `firefighting` schema), generic approval instances and the staff-facing item-order tracker (the `workflow` schema). School-core owns the catalog order and design files. Platform consumes procurement facts for reporting. The handler index below covers Spring routes, including compatibility and machine callers. “Registered” describes source registration. Environment-dependent features are marked below. The [verification record](deployment-evidence.md) includes observed dev tracker creation, production and dev quotation storage settings, and local real-SDK storage checks. [Application](../../services/operations-service/src/main/java/com/custoking/ims/operationsservice/OperationsServiceApplication.java) · [Cloud Run template](../../deploy/cloudrun/operations-service.yaml) · [Platform](platform.md)
+
+Both platform roles can execute existing order workflows with current `notebook-tracker:read/act` grants. Only Operator Superadmin with `workflow:setup` can read raw group/SLA configuration or change setup. Generic procurement belongs to operational roles, and bounded Superadmin is refused even with stale grants. See [the role trace](operator-superadmin.md#from-sign-in-to-an-authorized-owner-call).
 
 ## Request boundary
 

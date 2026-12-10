@@ -676,5 +676,5 @@ class CatalogOrderFormIntegrationTest {
     private static List<Map<String, Object>> detailLines(Map<String, Object> detail) { return (List<Map<String, Object>>) detail.get("lines"); }
     private static <T> T tx(Supplier<T> operation) { return transaction.execute(status -> operation.get()); }
     private static void school(long id) { TenantContext.set(new TenantContext(7L, "school@example.test", "ADMIN", id, null, Set.of(), Set.of("order:create", "order:read", "order:update"))); }
-    private static void superadmin() { TenantContext.set(new TenantContext(99L, "superadmin@example.test", "SUPERADMIN", null, null)); }
+    private static void superadmin() { TenantContext.set(new TenantContext(99L, "superadmin@example.test", "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL)); }
 }

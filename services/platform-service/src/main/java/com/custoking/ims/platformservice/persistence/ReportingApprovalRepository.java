@@ -1,5 +1,6 @@
 package com.custoking.ims.platformservice.persistence;
 
+import com.custoking.ims.platformservice.application.OrderNumberPresentation;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -35,6 +36,11 @@ public class ReportingApprovalRepository {
             return rightAt.compareTo(leftAt);
         });
         return items.stream().limit(boundedLimit).toList();
+    }
+
+    /** The bounded Superadmin queue never reads procurement facts. */
+    public List<Map<String, Object>> catalogOnlyApprovals(int limit) {
+        return catalogApprovals(Math.max(1, Math.min(limit, 500)));
     }
 
     public Map<String, Object> decide(String id, String action, Map<String, Object> request) {
@@ -75,8 +81,8 @@ public class ReportingApprovalRepository {
                         "sourceType", "CATALOG",
                         "sourceId", rs.getString("id"),
                         // People know an order by its number (design D14); an order without one shows its CK id.
-                        "invoiceNo", rs.getString("order_number") == null ? rs.getString("id") : rs.getString("order_number"),
-                        "orderNumber", rs.getString("order_number"),
+                        "invoiceNo", rs.getString("order_number") == null ? rs.getString("id") : OrderNumberPresentation.compact(rs.getString("order_number")),
+                        "orderNumber", OrderNumberPresentation.compact(rs.getString("order_number")),
                         "requestType", "Supply order",
                         "status", "PENDING",
                         "reason", "Supply order approval for " + nullSafe(rs.getString("category")),

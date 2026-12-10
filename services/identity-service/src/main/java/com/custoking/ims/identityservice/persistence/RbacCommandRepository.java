@@ -68,7 +68,29 @@ public class RbacCommandRepository {
 
     @Transactional
     public Map<String, Object> assignPlatformRole(Long userId, Map<String, Object> body) {
-        return assignScopedRole(userId, requiredString(body, "role"), null, null, optionalLong(body.get("assignedBy")));
+        String role = requiredString(body, "role").toUpperCase(Locale.ROOT);
+        Long actor = optionalLong(body.get("assignedBy"));
+        if (com.custoking.ims.identityservice.security.PrimaryRolePolicy.isPlatformRole(role)) {
+            String previous = jdbc.sql("SELECT role FROM identity.app_users WHERE id=:id AND deleted_at IS NULL FOR UPDATE")
+                    .param("id", userId).query(String.class).optional()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "user not found"));
+            boolean known = roleNameExists(role);
+            if (!known) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown role");
+            if (!role.equalsIgnoreCase(previous)) {
+                jdbc.sql("""
+                        UPDATE identity.user_role_assignments SET active=false, revoked_at=now(), revoked_by=:actor
+                        WHERE user_id=:id AND active=true AND role_id IN
+                          (SELECT id FROM identity.roles WHERE UPPER(name) IN ('SUPERADMIN','OPERATOR_SUPERADMIN'))
+                        """).param("id", userId).param("actor", actor).update();
+                jdbc.sql("""
+                        UPDATE identity.app_users SET role=:role, branch_id=NULL, branch_name=NULL, zone_id=NULL,
+                            zone_name=NULL, credential_version=credential_version+1 WHERE id=:id
+                        """).param("id", userId).param("role", role).update();
+                jdbc.sql("DELETE FROM identity.auth_sessions WHERE user_id=:id").param("id", userId).update();
+                logAudit("PRIMARY_ROLE_CHANGED", actor, userId, null, role, null, null, "previousRole=" + previous);
+            }
+        }
+        return assignScopedRole(userId, role, null, null, actor);
     }
 
     @Transactional
@@ -98,6 +120,16 @@ public class RbacCommandRepository {
         if (assignment == null || !userId.equals(((Number) assignment.get("userId")).longValue())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "assignment not found");
         }
+        String assignedRole = assignment.get("role").toString();
+        if (com.custoking.ims.identityservice.security.PrimaryRolePolicy.isPlatformRole(assignedRole)
+                && Boolean.TRUE.equals(assignment.get("active"))) {
+            String primary = jdbc.sql("SELECT role FROM identity.app_users WHERE id=:id FOR UPDATE")
+                    .param("id", userId).query(String.class).single();
+            if (assignedRole.equalsIgnoreCase(primary)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "change the primary platform role or disable the account before revoking its assignment");
+            }
+        }
         jdbc.sql("""
                         UPDATE identity.user_role_assignments
                         SET active = false, revoked_at = now(), revoked_by = :actorId
@@ -118,6 +150,10 @@ public class RbacCommandRepository {
 
     private Map<String, Object> assignScopedRole(Long userId, String roleCode, Long schoolId, Long zoneId,
                                                  Long assignedBy, String catalogCategory) {
+        if ((schoolId != null || zoneId != null || catalogCategory != null)
+                && com.custoking.ims.identityservice.security.PrimaryRolePolicy.isPlatformRole(roleCode)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "platform roles require platform scope");
+        }
         if (!userExists(userId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "user not found");
         }

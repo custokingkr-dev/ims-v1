@@ -48,7 +48,7 @@ public class OperatorDirectoryRepository {
                           AND EXISTS (
                               SELECT 1
                               FROM identity.user_role_assignments ura
-                              JOIN identity.roles r ON r.id = ura.role_id AND UPPER(r.name) IN ('OPERATIONS', 'SUPERADMIN')
+                              JOIN identity.roles r ON r.id = ura.role_id AND UPPER(r.name) IN ('OPERATIONS', 'SUPERADMIN', 'OPERATOR_SUPERADMIN')
                               WHERE ura.user_id = u.id
                                 AND ura.active = true
                                 AND ura.revoked_at IS NULL

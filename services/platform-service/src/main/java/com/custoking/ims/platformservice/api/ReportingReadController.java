@@ -155,7 +155,7 @@ public class ReportingReadController {
         requireToken(token, "reporting:read");
         TenantScope.requirePermissionIfAuthenticated("report:read");
         Long scope = TenantScope.resolveSchoolId(schoolId); // superadmin returns requested unchanged
-        boolean effectivePlatform = platform && TenantContext.get().isSuperAdmin();
+        boolean effectivePlatform = platform && TenantContext.get().isOperatorSuperAdmin();
         return reporting.commandCenterSummary(scope, effectivePlatform);
     }
 
@@ -166,7 +166,7 @@ public class ReportingReadController {
             @Valid @RequestBody(required = false) CommandCenterActionRequest body) {
         requireToken(token, "reporting:write");
         TenantScope.requirePermissionIfAuthenticated("workflow:act");
-        boolean superAdmin = TenantContext.get().isSuperAdmin();
+        boolean superAdmin = TenantContext.get().isOperatorSuperAdmin();
         Long resolvedSchoolId = TenantScope.resolveSchoolId(body == null ? null : body.schoolId());
         return command(() -> commands.acceptAction(id, TenantContext.get().userId(), resolvedSchoolId, superAdmin));
     }
@@ -178,7 +178,7 @@ public class ReportingReadController {
             @Valid @RequestBody(required = false) CommandCenterActionRequest body) {
         requireToken(token, "reporting:write");
         TenantScope.requirePermissionIfAuthenticated("workflow:act");
-        boolean superAdmin = TenantContext.get().isSuperAdmin();
+        boolean superAdmin = TenantContext.get().isOperatorSuperAdmin();
         Long resolvedSchoolId = TenantScope.resolveSchoolId(body == null ? null : body.schoolId());
         return command(() -> commands.dismissAction(
                 id,

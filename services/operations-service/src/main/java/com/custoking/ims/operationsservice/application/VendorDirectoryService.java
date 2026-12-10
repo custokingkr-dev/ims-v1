@@ -125,18 +125,19 @@ public class VendorDirectoryService {
     // ---- vendors ---------------------------------------------------------------------------------------------------
 
     /**
-     * Vendors by name. Operators always get the active vendors only; superadmin gets inactive ones too when asked.
+     * Vendors by name. Active order choices require the tracker read grant; inactive records require setup authority.
      *
      * @param category only vendors in this category (null for every category)
      * @param query    a case-insensitive substring of the name, contact person, phone or city (blank for none)
      */
     public List<VendorView> vendors(String category, String query, boolean includeInactive) {
-        boolean superadmin = requireReader();
+        requireReader();
+        if (includeInactive) OrderWorkflowAccess.requireSetup();
         String cleanCategory = category == null || category.isBlank() ? null : category.strip();
         if (cleanCategory != null && !CATEGORY_CODE.matcher(cleanCategory).matches()) throw bad("Unknown vendor category " + cleanCategory);
         String cleanQuery = query == null || query.isBlank() ? null : query.strip();
         if (cleanQuery != null && cleanQuery.length() > QUERY_MAX) throw bad("A search is limited to " + QUERY_MAX + " characters");
-        return repo.vendors(cleanCategory, cleanQuery, superadmin && includeInactive).stream().map(VendorView::of).toList();
+        return repo.vendors(cleanCategory, cleanQuery, includeInactive).stream().map(VendorView::of).toList();
     }
 
     /**
@@ -247,18 +248,14 @@ public class VendorDirectoryService {
 
     /** Superadmin, or an operator holding the order workflow's read permission; answers whether the caller is superadmin. */
     private static boolean requireReader() {
-        TenantContext ctx = TenantContext.get();
-        if (ctx.userId() == null) throw forbidden("Authenticated user required");
-        if (ctx.isSuperAdmin()) return true;
-        if (!ctx.isOperations()) throw forbidden("The vendor directory is for superadmin and operators only");
-        if (!ctx.hasPermission("notebook-tracker:read")) throw forbidden("permission required: notebook-tracker:read");
-        return false;
+        OrderWorkflowAccess.role(false, "The vendor directory is for superadmin and operators only");
+        return TenantContext.get().isPlatformOrderAdmin();
     }
 
     private static long requireSuperadmin() {
         TenantContext ctx = TenantContext.get();
         if (ctx.userId() == null) throw forbidden("Authenticated user required");
-        if (!ctx.isSuperAdmin()) throw new WorkflowRuleViolation(WorkflowRuleViolation.SUPERADMIN_ONLY, SUPERADMIN_ONLY);
+        OrderWorkflowAccess.requireSetup();
         return ctx.userId();
     }
 

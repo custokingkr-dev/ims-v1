@@ -124,7 +124,8 @@ class StudentPhotoImportCanonicalContractTest {
     @Test void missingPermissionWrongRoleAndAbsentPrincipalRejectEveryOperationBeforeRepositories() throws Exception {
         var owner = owner();
         for (var operation : operations()) {
-            owner.mvc().perform(actor(operation.request(), "OPERATIONS", "student:read")).andExpect(status().isForbidden());
+            owner.mvc().perform(actor(operation.request(), "OPERATOR_SUPERADMIN", "student:read")).andExpect(status().isForbidden());
+            owner.mvc().perform(actor(operation.request(), "OPERATIONS", "student:photo-import")).andExpect(status().isForbidden());
             owner.mvc().perform(actor(operation.request(), "ADMIN", "student:photo-import")).andExpect(status().isForbidden());
             owner.mvc().perform(operation.request().header("X-Student-Service-Token", "tok")).andExpect(status().isForbidden());
         }
@@ -137,13 +138,13 @@ class StudentPhotoImportCanonicalContractTest {
                 post(ROOT).contentType(MediaType.APPLICATION_JSON).content("{\"schoolId\":9,\"academicYearId\":\"ay\"}"))) {
             owner.mvc().perform(actor(request, "OPERATIONS", "student:photo-import")).andExpect(status().isForbidden());
         }
-        verify(owner.repo(), times(11)).batchSchoolId(ID); verifyNoMoreInteractions(ignoreStubs(owner.repo()));
+        verifyNoInteractions(owner.repo());
         verifyNoInteractions(owner.drive(), owner.parser(), owner.storage(), owner.provisioning());
     }
     @Test void disabledModuleRejectsBatchActionsAndProvisioningWithoutExternalWrites() throws Exception {
         var owner = owner(); when(owner.repo().batchSchoolId(ID)).thenReturn(7L);
-        for (var operation : operations().subList(4, 15)) owner.mvc().perform(actor(operation.request(), "OPERATIONS", "student:photo-import")).andExpect(status().isForbidden());
-        owner.mvc().perform(actor(post(ROOT + "/folders/7/provision"), "OPERATIONS", "student:photo-import")).andExpect(status().isForbidden());
+        for (var operation : operations().subList(4, 15)) owner.mvc().perform(actor(operation.request(), "OPERATOR_SUPERADMIN", "student:photo-import")).andExpect(status().isForbidden());
+        owner.mvc().perform(actor(post(ROOT + "/folders/7/provision"), "OPERATOR_SUPERADMIN", "student:photo-import")).andExpect(status().isForbidden());
         verify(owner.repo(), times(12)).studentsModuleEnabled(7L);
         verifyNoInteractions(owner.drive(), owner.parser(), owner.storage(), owner.provisioning());
     }

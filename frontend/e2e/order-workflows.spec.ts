@@ -83,11 +83,11 @@ async function serveWorkflows(page: Page) {
   });
 }
 
-async function open(page: Page, search: string) {
+async function open(page: Page, search: string, role = 'SUPERADMIN') {
   await signInAs(page, {
-    role: 'SUPERADMIN',
+    role,
     fullName: 'Super Admin',
-    permissions: ['platform:admin', 'order:create', 'order:read', 'order:update', 'catalog:manage', 'school:read', 'notebook-tracker:read'],
+    permissions: ['platform:admin', 'order:create', 'order:read', 'order:update', 'catalog:manage', 'school:read', 'notebook-tracker:read', 'workflow:setup'],
     modules: ['ORDERS', 'SUPPLY_OS', 'ERP'],
   });
   await serveWorkflows(page);
@@ -141,7 +141,7 @@ async function expectReflows(page: Page, label: string) {
 
 test('the order list shows numbers, stages and due states, with readable contrast and no sideways scroll', async ({ page }) => {
   await open(page, '?panel=nb-work');
-  const row = page.getByRole('row', { name: /NB-DPS_GUR-26-11-13-0042/ });
+  const row = page.getByRole('row', { name: /NB-DPS_GUR-2611130042/ });
   await expect(row).toContainText('Ref CK-1015');
   await expect(row).toContainText('5 · Production Planning');
   await expect(page.getByRole('row', { name: /CK-1016/ })).toContainText('Unassigned');
@@ -156,7 +156,7 @@ test('an order opens on its current stage, rendered from the shipped template, r
   test.setTimeout(60_000); // axe on four tabs and a reflow sweep at four widths, twice
   await open(page, '?panel=nb-work&order=CK-1015');
   await expect(page.getByRole('heading', { level: 3, name: 'Step 5: Production Planning' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'NB-DPS_GUR-26-11-13-0042' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'NB-DPS_GUR-2611130042' })).toBeVisible();
   await expect(page.locator('[aria-current="step"]')).toHaveCount(1);
   // Every stage of the template is on the stepper.
   for (const step of NB.steps) await expect(stepperOf(page)).toContainText(step.title);
@@ -211,7 +211,7 @@ test('the order lays out as section 4.3 asks with the navigation pinned, as it i
 
 test('Workflow set-up lists vendors by category, readable and reflowing at every width', async ({ page }) => {
   test.setTimeout(60_000); // two reflow sweeps at four widths
-  await open(page, '?panel=sa-nb-admin');
+  await open(page, '?panel=sa-nb-admin', 'OPERATOR_SUPERADMIN');
   await expect(page.getByRole('heading', { name: 'Workflow set-up' })).toBeVisible();
   await expect(page.getByText('Perfect Bindery').first()).toBeVisible();
   expect(await contrastViolations(page)).toEqual([]);

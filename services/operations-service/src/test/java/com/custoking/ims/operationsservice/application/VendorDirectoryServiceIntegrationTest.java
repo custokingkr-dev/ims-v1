@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.operator;
 import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.schoolAdmin;
-import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.superadmin;
+import static com.custoking.ims.operationsservice.application.WorkflowExtrasDatabase.operatorSuperadmin;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -57,7 +57,7 @@ class VendorDirectoryServiceIntegrationTest {
     // ---- superadmin maintains vendors ------------------------------------------------------------------------------
 
     @Test void superadminAddsAVendorWithEveryFieldCleaned() {
-        superadmin();
+        operatorSuperadmin();
         String name = unique("Sharma Flex House");
         VendorView created = directory.create(new VendorInput("  " + name + "  ", List.of("OFFSET_PRINTERS", "FLEX_PRINTERS", "FLEX_PRINTERS"),
                 " Ravi Sharma ", " +91 98765 43210 ", "011-2345678", "ravi@sharmaflex.in", " Gurugram ",
@@ -82,7 +82,7 @@ class VendorDirectoryServiceIntegrationTest {
     }
 
     @Test void onlySuperadminMaintainsTheDirectory() {
-        superadmin();
+        operatorSuperadmin();
         VendorView vendor = directory.create(input(unique("Guarded Binders"), List.of("BINDERS"), "9876543210"));
 
         for (Runnable caller : List.<Runnable>of(() -> operator(10, 10L), () -> schoolAdmin(10))) {
@@ -99,12 +99,12 @@ class VendorDirectoryServiceIntegrationTest {
         TenantContext.clear();
         assertEquals(403, assertThrows(ResponseStatusException.class,
                 () -> directory.create(input(unique("Anonymous"), List.of("BINDERS"), "9876543210"))).getStatusCode().value());
-        superadmin();
+        operatorSuperadmin();
         assertEquals(vendor.name(), directory.vendors(null, vendor.name(), false).get(0).name(), "nothing was changed");
     }
 
     @Test void updateReplacesEveryFieldAndKeepsTheActiveStateWhenNotSent() {
-        superadmin();
+        operatorSuperadmin();
         VendorView vendor = directory.create(new VendorInput(unique("Metro Laminates"), List.of("LAMINATION_VENDORS", "BINDERS"),
                 "Asha", "9876543210", null, "asha@metro.in", "Delhi", INVITE, "old notes", null));
         directory.update(vendor.id(), new VendorInput(vendor.name(), vendor.categories(), null, vendor.phone(), null, null, null,
@@ -126,14 +126,14 @@ class VendorDirectoryServiceIntegrationTest {
     }
 
     @Test void anUnknownVendorIsNotFound() {
-        superadmin();
+        operatorSuperadmin();
         ResponseStatusException missing = assertThrows(ResponseStatusException.class,
                 () -> directory.update(987_654_321L, input("Nobody", List.of("BINDERS"), "9876543210")));
         assertEquals(404, missing.getStatusCode().value());
     }
 
     @Test void theSameNameAndPhoneTwiceIsRefusedButBranchesWithTheirOwnPhonesAreNot() {
-        superadmin();
+        operatorSuperadmin();
         String name = unique("Precision Print");
         VendorView first = directory.create(input(name, List.of("OFFSET_PRINTERS"), "9876500001"));
 
@@ -156,7 +156,7 @@ class VendorDirectoryServiceIntegrationTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             List<CompletableFuture<String>> results = List.of(1, 2).stream().map(i -> CompletableFuture.supplyAsync(() -> {
-                superadmin();
+                operatorSuperadmin();
                 try {
                     together.await(10, TimeUnit.SECONDS);
                     directory.create(input(name, List.of("BOARD_SUPPLIERS"), "9876512345"));
@@ -181,7 +181,7 @@ class VendorDirectoryServiceIntegrationTest {
     // ---- validation ------------------------------------------------------------------------------------------------
 
     @Test void everyVendorFieldIsValidatedWithAMessageForTheForm() {
-        superadmin();
+        operatorSuperadmin();
         String name = unique("Valid");
         assertBad("Enter the vendor's name", () -> directory.create(input("   ", List.of("BINDERS"), "9876543210")));
         assertBad("Enter the vendor's name (at most 200 characters)", () -> directory.create(input("x".repeat(201), List.of("BINDERS"), "9876543210")));
@@ -209,7 +209,7 @@ class VendorDirectoryServiceIntegrationTest {
     }
 
     @Test void onlyAWhatsAppGroupInviteIsAcceptedAsTheVendorsGroup() {
-        superadmin();
+        operatorSuperadmin();
         for (String invite : List.of("https://example.com/AbCdEf1234567890", "http://chat.whatsapp.com/AbCdEf1234567890",
                 "https://chat.whatsapp.com/short", "https://chat.whatsapp.com/short?mode=ems_copy_t",
                 "https://chat.whatsapp.com:443/AbCdEf1234567890",
@@ -225,7 +225,7 @@ class VendorDirectoryServiceIntegrationTest {
     // ---- sample vendors -------------------------------------------------------------------------------------------------
 
     @Test void aSampleVendorStaysSampleWithoutAPhoneAndBecomesRealWithOne() {
-        superadmin();
+        operatorSuperadmin();
         long sampleId = db.owner.sql("INSERT INTO workflow.workflow_vendors (name, sample, legacy_key) VALUES (:n, true, :k) RETURNING id")
                 .param("n", unique("Sample Board Co")).param("k", "test_" + UUID.randomUUID().toString().substring(0, 8))
                 .query(Long.class).single();
@@ -252,7 +252,7 @@ class VendorDirectoryServiceIntegrationTest {
     // ---- reading -----------------------------------------------------------------------------------------------------
 
     @Test void operatorsReadActiveVendorsOnlyAndSuperadminMayAskForInactiveOnes() {
-        superadmin();
+        operatorSuperadmin();
         String tag = unique("Readers");
         VendorView active = directory.create(input(tag + " Active Diaries", List.of("DIARIES"), "9876543210"));
         VendorView inactive = directory.create(new VendorInput(tag + " Closed Diaries", List.of("DIARIES"), null, "9876543211",
@@ -262,14 +262,15 @@ class VendorDirectoryServiceIntegrationTest {
         assertEquals(List.of(active.id()), ids(directory.vendors("DIARIES", tag, false)));
 
         operator(10, 10L);
-        assertEquals(List.of(active.id()), ids(directory.vendors("DIARIES", tag, true)), "operators never see inactive vendors");
+        assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, assertThrows(WorkflowRuleViolation.class, () -> directory.vendors("DIARIES", tag, true)).code());
+        assertEquals(List.of(active.id()), ids(directory.vendors("DIARIES", tag, false)), "active choices remain readable");
         operator(11, Set.of(), Set.of("20:FLIERS"), WorkflowExtrasDatabase.READ_ONLY_PERMISSIONS);
         assertEquals(List.of(active.id()), ids(directory.vendors(null, tag, false)), "an item-scoped operator reads them too");
         assertFalse(directory.categories().isEmpty());
     }
 
     @Test void searchMatchesNameContactPhoneAndCityWithoutWildcards() {
-        superadmin();
+        operatorSuperadmin();
         String tag = UUID.randomUUID().toString().substring(0, 8);
         VendorView vendor = directory.create(new VendorInput("Flaps " + tag + " 100% Cotton_Works", List.of("FLAPS"), "Meera " + tag,
                 "98111" + "22334", null, null, "Kota" + tag, null, null, null));
@@ -297,7 +298,7 @@ class VendorDirectoryServiceIntegrationTest {
     // ---- categories ----------------------------------------------------------------------------------------------------
 
     @Test void theEighteenSopCategoriesAreListedInOrderWithTheirActiveVendorCounts() {
-        superadmin();
+        operatorSuperadmin();
         String tag = unique("Sashes");
         directory.create(input(tag + " A", List.of("SASHES"), "9876543210"));
         directory.create(new VendorInput(tag + " B", List.of("SASHES"), null, "9876543211", null, null, null, null, null, false));
@@ -318,7 +319,7 @@ class VendorDirectoryServiceIntegrationTest {
     }
 
     @Test void superadminRenamesReordersAndDeactivatesACategoryWhoseCodeStaysTheSame() {
-        superadmin();
+        operatorSuperadmin();
         VendorCategoryView before = directory.categories().stream().filter(c -> c.code().equals("BATCH_MAKERS")).findFirst().orElseThrow();
         try {
             VendorCategoryView renamed = directory.updateCategory("BATCH_MAKERS", new CategoryChange("  Badge Makers ", null, null));
@@ -351,7 +352,7 @@ class VendorDirectoryServiceIntegrationTest {
     // ---- the lookup the order workflow uses ------------------------------------------------------------------------------
 
     @Test void theLookupSeesInactiveVendorsAndLeavesUnknownIdsOut() {
-        superadmin();
+        operatorSuperadmin();
         String tag = unique("Lookup");
         VendorView offset = directory.create(new VendorInput(tag + " Offset", List.of("OFFSET_PRINTERS", "DIGITAL_PRINTERS"), "Kiran",
                 "9876543210", null, null, "Pune", INVITE, null, false));

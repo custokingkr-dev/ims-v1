@@ -35,7 +35,7 @@ class ReportingApprovalsCompatibilityControllerTest {
 
     @Test
     void approvalsRejectsInvalidTokenBeforeDelegating() {
-        TenantContext.set(new TenantContext(1L, "super@custoking.com", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "super@custoking.com", "SUPERADMIN", null, null, java.util.Set.of("order:read", "order:approve", "order:reject")));
 
         assertThatThrownBy(() -> controller.approvals("wrong-token", 100))
                 .isInstanceOf(ResponseStatusException.class)
@@ -59,12 +59,12 @@ class ReportingApprovalsCompatibilityControllerTest {
 
     @Test
     void approvalsDelegatesLimit() {
-        TenantContext.set(new TenantContext(1L, "super@custoking.com", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "super@custoking.com", "SUPERADMIN", null, null, java.util.Set.of("order:read", "order:approve", "order:reject")));
         List<Map<String, Object>> rows = List.of(Map.of("id", "catalog:CK-1"));
-        when(approvals.approvals(25)).thenReturn(rows);
+        when(approvals.catalogOnlyApprovals(25)).thenReturn(rows);
 
         assertThat(controller.approvals("reporting-token", 25)).isSameAs(rows);
-        verify(approvals).approvals(25);
+        verify(approvals).catalogOnlyApprovals(25);
     }
 
     @Test
@@ -81,7 +81,7 @@ class ReportingApprovalsCompatibilityControllerTest {
 
     @Test
     void decideDelegatesTypedApprovalIdAndAction() {
-        TenantContext.set(new TenantContext(1L, "super@custoking.com", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "super@custoking.com", "SUPERADMIN", null, null, java.util.Set.of("order:read", "order:approve", "order:reject")));
         Map<String, Object> request = Map.of("decisionNote", "Reviewed");
         Map<String, Object> result = Map.of("command", "CATALOG_APPROVE");
         when(approvals.decide("catalog:CK-1", "approve", request)).thenReturn(result);
@@ -96,11 +96,11 @@ class ReportingApprovalsCompatibilityControllerTest {
         String path = "/api/v1/approvals/catalog:CK-1/approve";
         when(approvals.decide("catalog:CK-1", "approve", Map.of())).thenReturn(Map.of("command", "CATALOG_APPROVE"));
 
-        mvc.perform(post(path).header("X-Authenticated-Role", "SUPERADMIN")
+        mvc.perform(post(path).header("X-Authenticated-Role", "SUPERADMIN").header("X-Authenticated-Permissions", "order:read,order:approve,order:reject")
                         .header("X-Reporting-Service-Token", "reporting-token"))
                 .andExpect(status().is4xxClientError());
         verify(approvals, never()).decide("catalog:CK-1", "approve", Map.of());
-        mvc.perform(post(path).header("X-Authenticated-Role", "SUPERADMIN")
+        mvc.perform(post(path).header("X-Authenticated-Role", "SUPERADMIN").header("X-Authenticated-Permissions", "order:read,order:approve,order:reject")
                         .header("X-Authenticated-Approval-Dispatch", "v1")
                         .header("X-Reporting-Service-Token", "reporting-token"))
                 .andExpect(status().isAccepted())
@@ -118,10 +118,12 @@ class ReportingApprovalsCompatibilityControllerTest {
                 .thenReturn(Map.of("command", "BURSAR_APPROVE", "note", ""));
         for (String suffix : List.of("", "/resolve-stage")) {
             String path = "/api/v1/approvals/firefighting:FF-1/approve" + suffix;
-            mvc.perform(post(path).header("X-Authenticated-Role", "SUPERADMIN")
+            mvc.perform(post(path).header("X-Authenticated-Role", "OPERATOR_SUPERADMIN"
+                            ).header("X-Authenticated-Permissions", "workflow:act")
                             .header("X-Authenticated-Approval-Dispatch", "v1").header("X-Reporting-Service-Token", "reporting-token"))
                     .andExpect(status().is(428));
-            mvc.perform(post(path).header("X-Authenticated-Role", "SUPERADMIN")
+            mvc.perform(post(path).header("X-Authenticated-Role", "OPERATOR_SUPERADMIN"
+                            ).header("X-Authenticated-Permissions", "workflow:act")
                             .header("X-Authenticated-Approval-Dispatch", "v1").header("X-Reporting-Service-Token", "reporting-token")
                             .contentType("application/json").content("{\"expectedStatus\":\"AWAITING_BURSAR\"}"))
                     .andExpect(status().isAccepted()).andExpect(jsonPath("$.command").value("BURSAR_APPROVE"));
@@ -130,7 +132,7 @@ class ReportingApprovalsCompatibilityControllerTest {
 
     @Test
     void decideMapsMissingApprovalToNotFound() {
-        TenantContext.set(new TenantContext(1L, "super@custoking.com", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "super@custoking.com", "SUPERADMIN", null, null, java.util.Set.of("order:read", "order:approve", "order:reject")));
         when(approvals.decide("catalog:missing", "approve", Map.of()))
                 .thenThrow(new IllegalArgumentException("Approval not found"));
 

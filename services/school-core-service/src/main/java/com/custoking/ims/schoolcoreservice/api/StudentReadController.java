@@ -419,7 +419,7 @@ public class StudentReadController {
             @PathVariable String jobId) {
         requireToken(token, "student:read");
         TenantScope.requirePermissionIfAuthenticated("student:import");
-        Long scope = TenantContext.get().isSuperAdmin() ? null : TenantContext.get().schoolId();
+        Long scope = TenantContext.get().isOperatorSuperAdmin() ? null : TenantContext.get().schoolId();
         requireStudentModule(scope);
         return execute(() -> students.importStatus(jobId, scope));
     }
@@ -685,7 +685,7 @@ public class StudentReadController {
             @RequestParam(defaultValue = "100") int limit) {
         requireToken(token, "student:read");
         TenantScope.requirePermissionIfAuthenticated("student:import");
-        Long scope = TenantContext.get().isSuperAdmin() ? null : TenantContext.get().schoolId();
+        Long scope = TenantContext.get().isOperatorSuperAdmin() ? null : TenantContext.get().schoolId();
         requireStudentModule(scope);
         return students.importBatches(scope, limit);
     }
@@ -698,7 +698,7 @@ public class StudentReadController {
             @RequestParam(defaultValue = "100") int limit) {
         requireToken(token, "student:read");
         TenantScope.requirePermissionIfAuthenticated("student:import");
-        Long scope = TenantContext.get().isSuperAdmin() ? null : TenantContext.get().schoolId();
+        Long scope = TenantContext.get().isOperatorSuperAdmin() ? null : TenantContext.get().schoolId();
         requireStudentModule(scope);
         return students.importRows(scope, batchId, status, limit);
     }
@@ -710,7 +710,7 @@ public class StudentReadController {
             @RequestParam(defaultValue = "5000") int limit) {
         requireToken(token, "student:read");
         TenantScope.requirePermissionIfAuthenticated("student:import");
-        Long scope = TenantContext.get().isSuperAdmin() ? null : TenantContext.get().schoolId();
+        Long scope = TenantContext.get().isOperatorSuperAdmin() ? null : TenantContext.get().schoolId();
         requireStudentModule(scope);
         return students.importUsageDaily(scope, days, limit);
     }

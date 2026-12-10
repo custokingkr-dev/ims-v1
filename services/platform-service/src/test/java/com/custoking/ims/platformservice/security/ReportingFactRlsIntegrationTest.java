@@ -150,6 +150,8 @@ class ReportingFactRlsIntegrationTest {
     void fact_attendance_daily_superadmin_seesAll() throws Exception {
         TenantContext.set(new TenantContext(3L, "s@x", "SUPERADMIN", null, null));
         assertEquals(3, count("fact_attendance_daily", "att-"));
+        TenantContext.set(new TenantContext(4L, "ops@x", "OPERATOR_SUPERADMIN", null, null));
+        assertEquals(3, count("fact_attendance_daily", "att-"), "operational platform scope needs no school assignment");
     }
 
     @Test

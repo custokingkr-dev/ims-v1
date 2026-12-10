@@ -89,7 +89,7 @@ public class CatalogPublicCompatibilityController {
             @RequestParam(defaultValue = "100") int limit) {
         requireToken(token, "catalog:read");
         TenantScope.requirePermissionIfAuthenticated("order:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         return catalog.pendingApprovalOrders(limit);
     }
 
@@ -136,7 +136,7 @@ public class CatalogPublicCompatibilityController {
         requireToken(token, "catalog:read");
         // Direct status writes bypass the legacy order's approval steps, so only superadmin may make them;
         // schools move orders through /place, and structured orders through their own guarded transitions.
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         TenantScope.requirePermissionIfAuthenticated("order:update");
         requireOrderModule(TenantContext.get().schoolId());
         return command(() -> catalog.updateOrderStatus(id, String.valueOf(request.getOrDefault("status", ""))));
@@ -158,7 +158,7 @@ public class CatalogPublicCompatibilityController {
             @PathVariable String id) {
         requireToken(token, "catalog:read");
         TenantScope.requirePermissionIfAuthenticated("order:approve");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         return command(() -> catalog.approveBySuperadmin(id));
     }
 
@@ -169,7 +169,7 @@ public class CatalogPublicCompatibilityController {
             @RequestBody(required = false) Map<String, Object> request) {
         requireToken(token, "catalog:read");
         TenantScope.requireAnyPermissionIfAuthenticated("order:reject", "order:approve");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         String reason = request == null ? null : String.valueOf(request.getOrDefault("reason", ""));
         return command(() -> catalog.returnBySuperadmin(id, reason));
     }
@@ -182,7 +182,7 @@ public class CatalogPublicCompatibilityController {
         TenantScope.requireAnyPermissionIfAuthenticated("order:fulfill", "order:update");
         TenantContext ctx = TenantContext.get();
         requireOrderModule(ctx.schoolId());
-        if (!(ctx.isSuperAdmin() || ctx.isOperations())) {
+        if (!(ctx.isPlatformOrderAdmin() || ctx.isOperations())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only superadmin or operations can mark orders delivered");
         }
         if (ctx.isOperations()) {

@@ -151,6 +151,18 @@ class CatalogRlsIntegrationTest {
     }
 
     @Test
+    void operatorSuperadminReadsAllOrdersAndAssetsWithoutOperatorAssignmentsAndDoesNotLeakScope() throws Exception {
+        TenantContext.set(new TenantContext(13L, "operator-admin@x", "OPERATOR_SUPERADMIN", null, null,
+                java.util.Set.of(), java.util.Set.of("order:read")));
+        assertTrue(TenantContext.get().operatorSchools().isEmpty());
+        assertEquals(4, countRows());
+        assertEquals(4, countFormRows("catalog_order_lines"));
+        assertEquals(4, countFormRows("catalog_order_assets"));
+        TenantContext.clear();
+        assertEquals(0, countRows());
+    }
+
+    @Test
     void noContext_seesNothing() throws Exception {
         TenantContext.clear();
         assertEquals(0, countRows());

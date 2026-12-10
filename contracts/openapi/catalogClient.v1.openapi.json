@@ -1035,7 +1035,7 @@
               "string",
               "null"
             ],
-            "description": "SOP order number (<Item>-<School>-<YY-MM-DD>-<NNNN>); null for drafts and categories without an order code. Show it as the headline with \"Ref <id>\" beneath."
+            "description": "SOP order number (<Item>-<School>-<YYMMDD><NNNN>); legacy hyphenated numbers remain lookup aliases. Null for drafts and categories without an order code. Show it as the headline with \"Ref <id>\" beneath."
           },
           "workflowStep": {
             "oneOf": [

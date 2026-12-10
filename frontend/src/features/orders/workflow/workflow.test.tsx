@@ -16,7 +16,7 @@ const NB = load('NOTEBOOK_ORDER_TRACKER');
 const FE = load('FLIER_ORDER_WORKFLOW');
 const TEMPLATES: Record<string, WorkflowTemplate> = { NOTEBOOK_ORDER_TRACKER: NB, FLIER_ORDER_WORKFLOW: FE };
 
-const auth = vi.hoisted(() => ({ user: { role: 'OPERATIONS', userId: 42, fullName: 'Asha Operator' } as { role: string; userId: number; fullName: string } | null }));
+const auth = vi.hoisted(() => ({ user: { role: 'OPERATIONS', userId: 42, fullName: 'Asha Operator' } as { role: string; userId: number; fullName: string; permissions?: string[] } | null }));
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }));
 // The School & vendor tab mounts the real call log; only its transport is replaced.
 vi.mock('../calls/api', () => ({ callsApi: { list: vi.fn(), log: vi.fn() } }));
@@ -92,7 +92,7 @@ describe('the notebook workflow page', () => {
   it('shows the order number, school, quantities, progress and every stage of the template', async () => {
     renderPage(nb({ active: 5 }));
     expect(await heading('Step 5: Production Planning')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'NB-DPS_GUR-26-11-13-0042' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'NB-DPS_GUR-2611130042' })).toBeInTheDocument();
     expect(screen.getByText('Ref CK-1015')).toBeInTheDocument();
     expect(await screen.findByText('Gurugram')).toBeInTheDocument();
     expect(screen.getByText('King size').nextSibling).toHaveTextContent('8,600');
@@ -104,7 +104,7 @@ describe('the notebook workflow page', () => {
     expect(within(list).getByRole('button', { name: /Delivery & Invoicing/ })).toHaveTextContent('Pending');
     expect(within(list).getByRole('button', { name: /Order Details/ })).toHaveTextContent(/Completed · /);
     // The title card table is the server's calculation, not the prototype's zeros.
-    const table = await screen.findByRole('table');
+    const table = within(screen.getByRole('region', { name: 'Notebook title card quantities' })).getByRole('table');
     expect(within(table).getByRole('row', { name: /Long 72\*112 4,000 513/ })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Production planning checklist' })).toHaveTextContent('0/3 complete');
   });
@@ -209,8 +209,8 @@ describe('the notebook workflow page', () => {
     expect(within(screen.getByRole('group', { name: 'Printing & Lamination Checklist' })).getByText('2/8 complete')).toBeInTheDocument();
   });
 
-  it('leaves the bulk-printing release to the reviewer sign-off and records it after saving typed evidence', async () => {
-    auth.user = { role: 'SUPERADMIN', userId: 1, fullName: 'Super Admin' };
+  it.each(['SUPERADMIN', 'OPERATOR_SUPERADMIN'])('%s records the bulk-printing reviewer sign-off after saving typed evidence', async role => {
+    auth.user = { role, userId: 1, fullName: 'Super Admin' };
     const afterSave = nb({ active: 7, superadmin: true, steps: { 7: { version: 9, data: { checks: [0, 1], qcComments: 'Spelling fixed' } } } });
     api.saveStepData.mockResolvedValue(afterSave);
     api.signOff.mockResolvedValue(nb({ active: 7, superadmin: true, steps: { 7: { signOff: { by: 1, byName: 'Super Admin', at: '2026-11-13T06:00:00Z' } } } }));
@@ -311,8 +311,17 @@ describe("the school group and the item's own group (D34)", () => {
   const NO_GROUPS = { school: { url: null, source: 'NONE' as const }, internalApproval: { url: null, source: 'NONE' as const }, vendors: [] };
   const ITEM_GROUP = { ...NO_GROUPS, school: { url: 'https://chat.whatsapp.com/ItemGroup123456', source: 'ITEM' as const } };
 
-  it('lets superadmin save the item group right on the order when the school has none', async () => {
-    auth.user = { role: 'SUPERADMIN', userId: 1, fullName: 'Super Admin' };
+  it.each(['SUPERADMIN', 'OPERATIONS'])('does not expose setup mutations to %s despite stale workflow capability', async role => {
+    auth.user = { role, userId: 1, fullName: 'Order staff', permissions: ['workflow:setup'] };
+    renderPage(nb({ active: 2, superadmin: true, view: { groups: ITEM_GROUP } }));
+    await heading('Step 2: Designing Activity');
+    expect(screen.getByRole('link', { name: /Open Delhi Public School Group Chat/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Change item's group" })).not.toBeInTheDocument();
+    expect(api.setSchoolGroup).not.toHaveBeenCalled();
+  });
+
+  it('lets Operator Superadmin save the item group right on the order when the school has none', async () => {
+    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 1, fullName: 'Operator Superadmin', permissions: ['workflow:setup'] };
     const view = nb({ active: 1, superadmin: true, view: { groups: NO_GROUPS } });
     api.setSchoolGroup.mockResolvedValue(ITEM_GROUP);
     api.view.mockResolvedValue(nb({ active: 1, superadmin: true, view: { groups: ITEM_GROUP } }));
@@ -326,7 +335,8 @@ describe("the school group and the item's own group (D34)", () => {
     expect(await screen.findByText(/This is the item's own group at this school/)).toBeInTheDocument();
   });
 
-  it("lets the stage's assignee change or remove the item's own group", async () => {
+  it("lets Operator Superadmin change or remove the item's own group", async () => {
+    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 1, fullName: 'Operator Superadmin', permissions: ['workflow:setup'] };
     api.setSchoolGroup.mockResolvedValue(NO_GROUPS);
     api.view.mockResolvedValue(nb({ active: 2, view: { groups: NO_GROUPS } }));
     renderPage(nb({ active: 2, view: { groups: ITEM_GROUP } }));
@@ -346,6 +356,7 @@ describe("the school group and the item's own group (D34)", () => {
   });
 
   it("says so, and keeps the keyboard there, when removing the item's group brings back the school's", async () => {
+    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 1, fullName: 'Operator Superadmin', permissions: ['workflow:setup'] };
     const SCHOOL = { ...NO_GROUPS, school: { url: 'https://chat.whatsapp.com/SchoolGroup1234', source: 'SCHOOL' as const } };
     api.setSchoolGroup.mockResolvedValue(SCHOOL);
     api.view.mockResolvedValue(nb({ active: 2, view: { groups: SCHOOL } }));
@@ -593,7 +604,7 @@ describe('the flier workflow', () => {
     await heading('Step 5: Production Planning');
     expect(within(stepper()).getAllByRole('listitem')).toHaveLength(9);
     expect(within(stepper()).getByRole('button', { name: /Step 8: Final Approval/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'FE-DPS_GUR-26-11-13-0007' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'FE-DPS_GUR-2611130007' })).toBeInTheDocument();
     expect(await screen.findByText('Total fliers')).toBeInTheDocument();
     const quantities = screen.getByRole('region', { name: 'Flier quantities' });
     expect(within(quantities).getByRole('row', { name: 'A4 flier 130 GSM gloss 5,000' })).toBeInTheDocument();

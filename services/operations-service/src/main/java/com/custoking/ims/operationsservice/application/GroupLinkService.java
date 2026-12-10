@@ -4,7 +4,6 @@ import com.custoking.ims.operationsservice.application.orderworkflow.AccessibleO
 import com.custoking.ims.operationsservice.application.orderworkflow.GroupLinkResolver;
 import com.custoking.ims.operationsservice.application.orderworkflow.OrderAccess;
 import com.custoking.ims.operationsservice.application.orderworkflow.VendorLookup;
-import com.custoking.ims.operationsservice.application.orderworkflow.rules.Role;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowRuleViolation;
 import com.custoking.ims.operationsservice.persistence.GroupLinkChangeRepository;
 import com.custoking.ims.operationsservice.persistence.GroupLinkChangeRepository.Target;
@@ -136,14 +135,15 @@ public class GroupLinkService implements GroupLinkResolver {
 
     /**
      * Saves, or with a blank link removes, the school's group for the order's item; the school-wide group then shows
-     * again. Superadmin, or the operator assigned the order's current stage (operators create the item groups). The
+     * again. Operator Superadmin with workflow:setup maintains this shared configuration. The
      * change is recorded in the order's history as {@code GROUP_LINK_SET} and in the group link change log, with the
      * order's CK id; saving the link already saved changes nothing.
      *
      * @throws WorkflowRuleViolation {@code INVALID_INVITE} (400) for anything but a WhatsApp group invite, and
-     *         {@code NOT_ASSIGNEE} (403) for an operator who is not assigned the current stage
+     *         {@code SUPERADMIN_ONLY} (403) without the setup role and grant
      */
     public ResolvedGroups setOrderSchoolGroup(String orderId, String inviteUrl) {
+        OrderWorkflowAccess.requireSetup();
         String clean = canonicalInvite(inviteUrl);
         return tx.execute(status -> {
             scope.applyOperatorScope();
@@ -214,13 +214,11 @@ public class GroupLinkService implements GroupLinkResolver {
         }
     }
 
-    /** The school's item groups by item code: superadmin, or an operator assigned to the whole school (as its school-wide groups). */
+    /** Raw item-group configuration for Operator Superadmin with the setup grant. */
     public List<ItemGroupLinkView> schoolItemGroupLinks(long schoolId) {
+        OrderWorkflowAccess.requireSetup();
         return tx.execute(status -> {
-            OrderWorkflowAccess.role(false, STAFF_ONLY);
             requirePositiveSchool(schoolId);
-            TenantContext ctx = TenantContext.get();
-            if (!ctx.isSuperAdmin() && !ctx.operatorSchools().contains(schoolId)) throw forbidden("No access to this school");
             scope.applyOperatorScope();
             return settings.itemGroupLinks(schoolId).stream().map(ItemGroupLinkView::of).toList();
         });
@@ -431,9 +429,7 @@ public class GroupLinkService implements GroupLinkResolver {
     }
 
     private static void requireSuperadmin(String message) {
-        if (OrderWorkflowAccess.role(true, STAFF_ONLY) != Role.SUPERADMIN) {
-            throw new WorkflowRuleViolation(WorkflowRuleViolation.SUPERADMIN_ONLY, message);
-        }
+        OrderWorkflowAccess.requireSetup();
     }
 
     private static void requirePositiveSchool(long schoolId) {

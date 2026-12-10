@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { OrderWorkflowList } from '../../../features/orders/list';
-import { asOrderNumber } from '../../../features/orders/shared/orderLabel';
+import { asOrderNumber, compactOrderNumber } from '../../../features/orders/shared/orderLabel';
 import { OrderDetailEntry } from '../../../features/orders/workflow';
 import { isNotFound, workflowApi, workflowError } from '../../../features/orders/workflow/api';
 
@@ -21,11 +21,11 @@ function OrderNumberLink({ orderNumber, onFound, onBack }: { orderNumber: string
     let active = true;
     setError('');
     workflowApi.orderIdByNumber(orderNumber).then((orderId) => { if (active) report.current(orderId); }, (e: unknown) => {
-      if (active) setError(isNotFound(e) ? `No order has the number ${orderNumber}.` : workflowError(e, 'The order could not be found.'));
+      if (active) setError(isNotFound(e) ? `No order has the number ${compactOrderNumber(orderNumber)}.` : workflowError(e, 'The order could not be found.'));
     });
     return () => { active = false; };
   }, [orderNumber]);
-  if (!error) return <p className="ck-wf-muted" role="status">Finding order {orderNumber}…</p>;
+  if (!error) return <p className="ck-wf-muted" role="status">Finding order {compactOrderNumber(orderNumber)}…</p>;
   return (
     <div className="ck-wf">
       <div><button type="button" className="ck-btn ck-btn-ghost" onClick={onBack}><ArrowLeft size={15} aria-hidden="true" /> Order workflows</button></div>

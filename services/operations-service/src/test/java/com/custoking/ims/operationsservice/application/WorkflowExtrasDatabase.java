@@ -117,7 +117,7 @@ final class WorkflowExtrasDatabase {
 
     WorkflowRequestScope scope() { return new WorkflowRequestScope(runtime); }
 
-    OrderAccess access() { return new TestOrderAccess(runtime); }
+    OrderAccess access() { return new OrderWorkflowAccess(new com.custoking.ims.operationsservice.persistence.OrderWorkflowRepository(runtime, JsonMapper.builder().build(), SCHEMA)); }
 
     StaffNames names() { return new StaffNames(ids -> { var found = new java.util.HashMap<Long, String>(); ids.forEach(id -> { if (staff.containsKey(id)) found.put(id, staff.get(id)); }); return found; }, clock); }
 
@@ -144,8 +144,8 @@ final class WorkflowExtrasDatabase {
 
     // ---- who is calling ------------------------------------------------------------------------------------------------
 
-    static void superadmin() {
-        TenantContext.set(new TenantContext(SUPER, "super@custoking.test", "SUPERADMIN", null, null, Set.of()));
+    static void operatorSuperadmin() {
+        TenantContext.set(new TenantContext(SUPER, "super@custoking.test", "OPERATOR_SUPERADMIN", null, null, Set.of("notebook-tracker:read", "notebook-tracker:act", "workflow:setup")));
     }
 
     /** An operator with school-wide assignments at {@code schools} and item scopes such as {@code 20:FLIERS}. */
@@ -238,46 +238,4 @@ final class WorkflowExtrasDatabase {
                 .param("name", name).param("phone", phone).query(Long.class).single();
     }
 
-    // ---- OrderAccess ---------------------------------------------------------------------------------------------------
-
-    /**
-     * The read and act rules of design §3.5 and D42 as the {@link OrderAccess} seam documents them, in SQL against the
-     * tracker tables: superadmin sees every order; an operator reads with {@code notebook-tracker:read} and acts with
-     * {@code notebook-tracker:act}, only on orders whose (school, category) their assignments cover (404 otherwise, as for
-     * an order with no workflow); everyone else is refused (403). The tracker row is read under row-level security with
-     * the scope the caller applied, as the order workflow's own implementation reads it.
-     */
-    static final class TestOrderAccess implements OrderAccess {
-        private final JdbcClient jdbc;
-
-        TestOrderAccess(JdbcClient jdbc) { this.jdbc = jdbc; }
-
-        @Override
-        public AccessibleOrder require(String orderId, boolean write) {
-            TenantContext ctx = TenantContext.get();
-            if (ctx.userId() == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Authenticated user required");
-            Role role;
-            if (ctx.isSuperAdmin()) {
-                role = Role.SUPERADMIN;
-            } else if (ctx.isOperations()) {
-                TenantScope.requirePermission(write ? "notebook-tracker:act" : "notebook-tracker:read");
-                role = Role.OPERATOR;
-            } else {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Order workflows are for superadmin and operators only");
-            }
-            AccessibleOrder order = jdbc.sql("SELECT t.instance_id, t.school_id, t.order_id, t.category_code, t.definition_id, "
-                            + "(SELECT min(s.step_order) FROM workflow.workflow_instance_steps s WHERE s.instance_id = t.instance_id "
-                            + "AND s.status = 'ACTIVE') AS active FROM workflow.workflow_notebook_trackers t WHERE t.order_id = :order")
-                    .param("order", orderId)
-                    .query((rs, n) -> new AccessibleOrder(rs.getLong("instance_id"), rs.getLong("school_id"), rs.getString("order_id"),
-                            rs.getString("category_code"), rs.getString("definition_id"), rs.getObject("active", Integer.class), role,
-                            ctx.userId()))
-                    .optional()
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order workflow not found"));
-            if (role == Role.OPERATOR && !ctx.operatorMayWork(order.schoolId(), order.categoryCode())) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order workflow not found");
-            }
-            return order;
-        }
-    }
 }

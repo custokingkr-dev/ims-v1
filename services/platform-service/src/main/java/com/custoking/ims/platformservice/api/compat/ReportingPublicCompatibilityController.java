@@ -133,7 +133,7 @@ public class ReportingPublicCompatibilityController {
             @RequestParam(defaultValue = "false") boolean platform) {
         requireToken(token, "reporting:read");
         Long scope = TenantScope.resolveSchoolId(schoolId); // superadmin returns requested unchanged
-        boolean effectivePlatform = platform && TenantContext.get().isSuperAdmin();
+        boolean effectivePlatform = platform && TenantContext.get().isOperatorSuperAdmin();
         return reporting.commandCenterSummary(scope, effectivePlatform);
     }
 
@@ -154,7 +154,7 @@ public class ReportingPublicCompatibilityController {
             @RequestBody(required = false) Map<String, Object> body) {
         requireToken(token, "reporting:write");
         TenantScope.requirePermissionIfAuthenticated("workflow:act");
-        boolean superAdmin = TenantContext.get().isSuperAdmin();
+        boolean superAdmin = TenantContext.get().isOperatorSuperAdmin();
         Long resolvedSchoolId = TenantScope.resolveSchoolId(actorSchoolId(body));
         return command(() -> commands.acceptAction(id, TenantContext.get().userId(), resolvedSchoolId, superAdmin));
     }
@@ -166,7 +166,7 @@ public class ReportingPublicCompatibilityController {
             @RequestBody(required = false) Map<String, Object> body) {
         requireToken(token, "reporting:write");
         TenantScope.requirePermissionIfAuthenticated("workflow:act");
-        boolean superAdmin = TenantContext.get().isSuperAdmin();
+        boolean superAdmin = TenantContext.get().isOperatorSuperAdmin();
         Long resolvedSchoolId = TenantScope.resolveSchoolId(actorSchoolId(body));
         return command(() -> commands.dismissAction(id, TenantContext.get().userId(), reason(body), resolvedSchoolId, superAdmin));
     }

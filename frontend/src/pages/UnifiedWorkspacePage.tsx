@@ -30,7 +30,7 @@ function WorkspaceContent() {
   const [activeModules, setActiveModules] = useState<Set<string> | null>(null);
 
   const {
-    role, isPlatformAdmin, isZoneAdmin, isOperations, isTeacher,
+    role, isPlatformAdmin, isOperatorSuperadmin, isZoneAdmin, isOperations, isTeacher,
     panel, setPanel, openFfDraft, ffEditingCode, currentTitle,
     navSections, panelAllowed, entitlementsReady, dashboardModuleAccess,
   } = useWorkspaceNavigation({ role: user?.role, activeModules, can, canAny, itemOnlyOperator: isItemOnlyOperator(user) });
@@ -201,9 +201,9 @@ function WorkspaceContent() {
               <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--g)', background: 'var(--g1)', padding: '4px 10px', borderRadius: 8 }}>
                 Custoking Platform
               </span>
-              <button className="ck-btn ck-btn-ghost" onClick={() => { if (confirmExit()) navigate('/schools'); }}>
+              {isOperatorSuperadmin && can('school:read') && <button className="ck-btn ck-btn-ghost" onClick={() => { if (confirmExit()) navigate('/schools'); }}>
                 🏫 Manage schools
-              </button>
+              </button>}
             </div>
           )}
         </div>
@@ -233,7 +233,7 @@ function WorkspaceContent() {
             orders={supplyOrders}
           />
           <PlatformWorkspacePanels
-            panel={panel} isPlatformAdmin={isPlatformAdmin} setPanel={setPanel} setSaInvBadge={setSaInvBadge}
+            panel={panel} panelAllowed={panelAllowed} isPlatformAdmin={isPlatformAdmin} setPanel={setPanel} setSaInvBadge={setSaInvBadge}
           />
           <FirefightingWorkspacePanels
             panel={panel} panelAllowed={panelAllowed} isPlatformAdmin={isPlatformAdmin}

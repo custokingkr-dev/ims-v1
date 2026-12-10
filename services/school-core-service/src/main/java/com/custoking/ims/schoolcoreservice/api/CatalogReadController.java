@@ -128,7 +128,7 @@ public class CatalogReadController {
             @RequestParam(defaultValue = "100") int limit) {
         requireToken(token, "catalog:read");
         TenantScope.requirePermissionIfAuthenticated("order:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         return catalog.pendingApprovalOrders(limit);
     }
 
@@ -189,7 +189,7 @@ public class CatalogReadController {
             @PathVariable String id,
             @RequestBody Map<String, Object> request) {
         requireToken(token, "catalog:write");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         TenantScope.requirePermissionIfAuthenticated("order:update");
         requireOrderModule(TenantContext.get().schoolId());
         return runCommand(() -> catalog.updateOrderStatus(id, String.valueOf(request.getOrDefault("status", ""))));
@@ -211,7 +211,7 @@ public class CatalogReadController {
             @PathVariable String id) {
         requireToken(token, "catalog:write");
         TenantScope.requirePermissionIfAuthenticated("order:approve");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         return runCommand(() -> catalog.approveBySuperadmin(id));
     }
 
@@ -222,7 +222,7 @@ public class CatalogReadController {
             @RequestBody(required = false) Map<String, Object> request) {
         requireToken(token, "catalog:write");
         TenantScope.requireAnyPermissionIfAuthenticated("order:reject", "order:approve");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOrderAdministrator();
         String reason = request == null ? null : String.valueOf(request.getOrDefault("reason", ""));
         return runCommand(() -> catalog.returnBySuperadmin(id, reason));
     }
@@ -250,7 +250,7 @@ public class CatalogReadController {
         TenantScope.requireAnyPermissionIfAuthenticated("order:fulfill", "order:update");
         TenantContext ctx = TenantContext.get();
         requireOrderModule(ctx.schoolId());
-        if (!(ctx.isSuperAdmin() || ctx.isOperations())) {
+        if (!(ctx.isPlatformOrderAdmin() || ctx.isOperations())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only superadmin or operations can mark orders delivered");
         }
         if (ctx.isOperations()) {

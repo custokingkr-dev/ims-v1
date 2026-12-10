@@ -24,7 +24,7 @@ import static org.mockito.Mockito.when;
 
 class WorkflowReadControllerTest {
     @org.junit.jupiter.api.BeforeEach
-    void authenticatedActor() { TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null)); }
+    void authenticatedActor() { TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workflow:read", "workflow:act", "workflow:setup", "notebook-tracker:read", "notebook-tracker:act"))); }
 
     private final WorkflowReadRepository workflows = mock(WorkflowReadRepository.class);
     private final WorkflowReadController controller = new WorkflowReadController(workflows, "workflow-token");
@@ -44,7 +44,7 @@ class WorkflowReadControllerTest {
 
     @Test
     void instancesDelegatesFiltersWithValidToken() {
-        TenantContext.set(new TenantContext(null, null, "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(null, null, "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workflow:read", "workflow:act", "workflow:setup", "notebook-tracker:read", "notebook-tracker:act")));
         when(workflows.instances(4L, "PENDING", "ORDER", 25)).thenReturn(List.of());
 
         Object response = controller.instances("workflow-token", 4L, "PENDING", "ORDER", 25);
@@ -68,7 +68,7 @@ class WorkflowReadControllerTest {
 
     @Test
     void createOrGetInstanceMapsValidationToBadRequest() {
-        TenantContext.set(new TenantContext(null, null, "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(null, null, "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workflow:read", "workflow:act", "workflow:setup", "notebook-tracker:read", "notebook-tracker:act")));
         // Simulate repo rejecting a partial create (definitionId missing on new entity)
         CreateInstanceRequest req = new CreateInstanceRequest("ORDER", "order-99", null, null, null);
         when(workflows.createOrGetInstance(any())).thenThrow(new IllegalArgumentException("definitionId is required"));
@@ -101,7 +101,7 @@ class WorkflowReadControllerTest {
     void approveLegacyDelegatesToCanonicalApproveRoute() {
         // Client-supplied actorId=9 must be ignored — toActionMap stamps the trusted
         // authenticated actor (TenantContext) instead.
-        TenantContext.set(new TenantContext(5L, "trusted@school.com", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(5L, "trusted@school.com", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workflow:read", "workflow:act", "workflow:setup", "notebook-tracker:read", "notebook-tracker:act")));
         WorkflowActionRequest req = new WorkflowActionRequest(9L, null, "approved");
         Map<String, Object> expectedActionMap = Map.of("actorId", 5L, "actorEmail", "trusted@school.com", "notes", "approved");
         Map<String, Object> result = Map.of("id", 1001L, "status", "APPROVED");

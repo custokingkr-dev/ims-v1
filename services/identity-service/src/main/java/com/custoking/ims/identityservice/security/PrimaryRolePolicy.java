@@ -1,0 +1,25 @@
+package com.custoking.ims.identityservice.security;
+
+import java.util.Set;
+
+/** A primary platform role cannot regain retired capabilities through another assignment. */
+public final class PrimaryRolePolicy {
+    public static final Set<String> SUPERADMIN_PERMISSIONS = Set.of(
+            "workspace:access", "school:read", "operator:read", "order:read", "order:update",
+            "order:approve", "order:fulfill", "order:reject", "catalog:quote",
+            "notebook-tracker:read", "notebook-tracker:act");
+
+    private PrimaryRolePolicy() { }
+
+    public static boolean isPlatformRole(String role) {
+        return "SUPERADMIN".equalsIgnoreCase(role) || "OPERATOR_SUPERADMIN".equalsIgnoreCase(role);
+    }
+
+    public static boolean allows(String role, String permission) {
+        if ("SUPERADMIN".equalsIgnoreCase(role)) return SUPERADMIN_PERMISSIONS.contains(permission);
+        if ("OPERATIONS".equalsIgnoreCase(role)) {
+            return !Set.of("student:photo-import", "student:export", "workflow:setup").contains(permission);
+        }
+        return true;
+    }
+}

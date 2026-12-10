@@ -56,7 +56,7 @@ class CatalogOrderFormControllerTest {
 
     /** The order screen (ProductOrderDetail, the tracker's entry) reads order.trackerManaged from the form payload. */
     @Test void theFormPayloadSaysWhetherTheTrackerManagesTheOrder() throws Exception {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
         when(forms.detail("CK-1")).thenReturn(new java.util.LinkedHashMap<>(java.util.Map.of("formVersion", 2)));
         when(orders.order("CK-1")).thenReturn(java.util.Optional.of(new CatalogReadRepository.CatalogOrderRow("CK-1", "NOTEBOOKS", "{}",
                 0L, 0L, 0L, "ORDER_DETAILS", null, null, null, null, null, null, null, null, "NOT_REQUIRED", "NOT_SUBMITTED",
@@ -68,7 +68,7 @@ class CatalogOrderFormControllerTest {
 
     /** The order screen headlines the order number and shows the workflow step (design D5, D14); the retired flag is gone. */
     @Test void theFormPayloadCarriesTheOrderNumberAndTheWorkflowStep() throws Exception {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
         var row = new CatalogReadRepository.CatalogOrderRow("CK-2", "FLEX", "{}",
                 0L, 0L, 0L, "CDR_CONVERSION", null, null, null, null, null, null, null, null, "NOT_REQUIRED", "NOT_SUBMITTED",
                 null, null, 7L, null, null, null, 4L, 1L, null, null, null, null, null, "School A", 2, "PENDING_PRICING", true,
@@ -78,7 +78,7 @@ class CatalogOrderFormControllerTest {
         mvc.perform(get("/api/v1/supply/orders/CK-2/form").header("X-Catalog-Service-Token", "test-token"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.order.productionWorkflowAvailable").doesNotExist())
                 .andExpect(jsonPath("$.order.id").value("CK-2")).andExpect(jsonPath("$.order.schoolId").value(4))
-                .andExpect(jsonPath("$.order.orderNumber").value("FX-SA_IN-26-11-13-0001"))
+                .andExpect(jsonPath("$.order.orderNumber").value("FX-SA_IN-2611130001"))
                 .andExpect(jsonPath("$.order.itemCode").value("FX"))
                 .andExpect(jsonPath("$.order.workflowStep.order").value(3))
                 .andExpect(jsonPath("$.order.workflowStep.title").value("CDR Conversion"))
@@ -88,11 +88,11 @@ class CatalogOrderFormControllerTest {
     }
 
     @Test void anOrderNumberResolvesToItsId() throws Exception {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
-        when(forms.orderByNumber("nb-sa_in-26-11-13-0042")).thenReturn(java.util.Map.of("id", "CK-9", "orderNumber", "NB-SA_IN-26-11-13-0042"));
+        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
+        when(forms.orderByNumber("nb-sa_in-26-11-13-0042")).thenReturn(java.util.Map.of("id", "CK-9", "orderNumber", "NB-SA_IN-2611130042"));
         mvc.perform(get("/api/v1/catalog/orders/by-number/nb-sa_in-26-11-13-0042").header("X-Catalog-Service-Token", "test-token"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value("CK-9"))
-                .andExpect(jsonPath("$.orderNumber").value("NB-SA_IN-26-11-13-0042"));
+                .andExpect(jsonPath("$.orderNumber").value("NB-SA_IN-2611130042"));
         mvc.perform(get("/api/v1/catalog/orders/by-number/NB-1")).andExpect(status().isUnauthorized());
     }
 

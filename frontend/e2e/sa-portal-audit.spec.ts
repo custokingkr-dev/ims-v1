@@ -30,9 +30,9 @@ const PANELS = [
 
 async function openPortal(page: Page) {
   await signInAs(page, {
-    role: 'SUPERADMIN',
+    role: 'OPERATOR_SUPERADMIN',
     fullName: 'Super Admin',
-    permissions: ['platform:admin', 'order:create', 'order:read', 'order:update', 'catalog:manage', 'school:read'],
+    permissions: ['platform:admin', 'workflow:setup', 'notebook-tracker:read', 'invoice:read', 'invoice:create', 'report:read', 'student:photo-import', 'student:export', 'firefighting:read', 'order:create', 'order:read', 'order:update', 'catalog:manage', 'school:read'],
     modules: ['ORDERS', 'SUPPLY_OS', 'ERP'],
   });
   await page.goto('/dashboard');

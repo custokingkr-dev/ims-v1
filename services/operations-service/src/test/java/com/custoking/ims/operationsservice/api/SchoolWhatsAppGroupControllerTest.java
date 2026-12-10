@@ -118,9 +118,9 @@ class SchoolWhatsAppGroupControllerTest {
     }
 
     @Test void aRefusalCarriesItsReasonAsAMessage() throws Exception {
-        when(service.schoolWhatsAppGroupLinks(12L)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "No access to this school"));
+        when(service.schoolWhatsAppGroupLinks(12L)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Operator Superadmin with workflow:setup required"));
         mvc.perform(get("/api/v1/workflows/school-whatsapp-groups/12").header(TOKEN, "workflow-token"))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("No access to this school"));
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Operator Superadmin with workflow:setup required"));
         when(groups.setSchoolGroupLink(12L, "SCHOOL_GROUP", "http://chat.whatsapp.com/AbCdEf1234567890"))
                 .thenThrow(new WorkflowRuleViolation(WorkflowRuleViolation.INVALID_INVITE, "Paste a WhatsApp group invite link"));
         mvc.perform(put("/api/v1/workflows/school-whatsapp-groups/12/SCHOOL_GROUP").header(TOKEN, "workflow-token")
@@ -176,37 +176,38 @@ class SchoolWhatsAppGroupControllerTest {
             gateway.perform(get("/api/v1/workflows/school-whatsapp-groups/41").header(TOKEN, "workflow-token")
                             .header("X-Authenticated-User-Id", "12").header("X-Authenticated-Role", "OPERATIONS")
                             .header("X-Authenticated-Permissions", itemOnlyCodes).header("X-Authenticated-Operator-Scopes", scope))
-                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("No access to this school"));
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Operator Superadmin with workflow:setup required"));
         }
         // School-wide at another school and item-scoped here is still no school-wide assignment here.
         gateway.perform(get("/api/v1/workflows/school-whatsapp-groups/41").header(TOKEN, "workflow-token")
                         .header("X-Authenticated-User-Id", "12").header("X-Authenticated-Role", "OPERATIONS")
                         .header("X-Authenticated-School-Id", "42").header("X-Authenticated-Permissions", operationsCodes)
                         .header("X-Authenticated-Operator-Schools", "42").header("X-Authenticated-Operator-Scopes", "41:NOTEBOOKS"))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("No access to this school"));
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Operator Superadmin with workflow:setup required"));
         verify(repo, never()).whatsappGroupLinks(anyLong());
 
         gateway.perform(get("/api/v1/workflows/school-whatsapp-groups/41").header(TOKEN, "workflow-token")
                         .header("X-Authenticated-User-Id", "10").header("X-Authenticated-Role", "OPERATIONS")
                         .header("X-Authenticated-School-Id", "41").header("X-Authenticated-Permissions", operationsCodes)
                         .header("X-Authenticated-Operator-Schools", "41"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.INTERNAL_APPROVAL").value(LINK))
-                .andExpect(jsonPath("$.PRODUCT_VENDOR").doesNotExist()).andExpect(jsonPath("$.board_shree").doesNotExist());
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SUPERADMIN_ONLY"));
         gateway.perform(put("/api/v1/workflows/school-whatsapp-groups/41/INTERNAL_APPROVAL").header(TOKEN, "workflow-token")
                         .header("X-Authenticated-User-Id", "10").header("X-Authenticated-Role", "OPERATIONS")
                         .header("X-Authenticated-School-Id", "41").header("X-Authenticated-Permissions", operationsCodes)
                         .header("X-Authenticated-Operator-Schools", "41")
                         .contentType("application/json").content("{\"url\":\"" + LINK + "\"}"))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SUPERADMIN_ONLY"))
-                .andExpect(jsonPath("$.message").value("Only superadmin can maintain WhatsApp group links"));
+                .andExpect(jsonPath("$.message").value("Operator Superadmin with workflow:setup required"));
         verify(settingsRepo, never()).upsertSchoolGroupLink(anyLong(), anyString(), anyString(), anyLong());
         verifyNoInteractions(changeRepo);
 
         gateway.perform(get("/api/v1/workflows/school-whatsapp-groups/41").header(TOKEN, "workflow-token")
-                        .header("X-Authenticated-User-Id", "1").header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-User-Id", "1").header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "workflow:read,workflow:act,workflow:setup,notebook-tracker:read,notebook-tracker:act"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.INTERNAL_APPROVAL").value(LINK));
         gateway.perform(put("/api/v1/workflows/school-whatsapp-groups/41/INTERNAL_APPROVAL").header(TOKEN, "workflow-token")
-                        .header("X-Authenticated-User-Id", "1").header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-User-Id", "1").header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "workflow:read,workflow:act,workflow:setup,notebook-tracker:read,notebook-tracker:act")
                         .contentType("application/json").content("{\"url\":\" HTTPS://CHAT.WHATSAPP.COM:/AbCdEf1234567890 \"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.INTERNAL_APPROVAL").value(LINK));
         verify(settingsRepo).upsertSchoolGroupLink(41L, "INTERNAL_APPROVAL", LINK, 1L);
@@ -214,11 +215,13 @@ class SchoolWhatsAppGroupControllerTest {
 
         // Only the school's own two groups are kept here; vendor groups live on the vendor records now (D34).
         gateway.perform(put("/api/v1/workflows/school-whatsapp-groups/41/PRODUCT_VENDOR").header(TOKEN, "workflow-token")
-                        .header("X-Authenticated-User-Id", "1").header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-User-Id", "1").header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "workflow:read,workflow:act,workflow:setup,notebook-tracker:read,notebook-tracker:act")
                         .contentType("application/json").content("{\"url\":\"" + LINK + "\"}"))
                 .andExpect(status().isBadRequest());
         gateway.perform(put("/api/v1/workflows/school-whatsapp-groups/41/SCHOOL_GROUP").header(TOKEN, "workflow-token")
-                        .header("X-Authenticated-User-Id", "1").header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-User-Id", "1").header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "workflow:read,workflow:act,workflow:setup,notebook-tracker:read,notebook-tracker:act")
                         .contentType("application/json").content("{\"url\":\"https://example.com/AbCdEf1234567890\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INVITE"));
         verify(settingsRepo, never()).upsertSchoolGroupLink(anyLong(), org.mockito.ArgumentMatchers.eq("PRODUCT_VENDOR"), anyString(), anyLong());
@@ -267,7 +270,7 @@ class SchoolWhatsAppGroupControllerTest {
      * path, and a real instance id still reaches the workflow actions.
      */
     @Test void schoolPathsAndWorkflowInstancePathsDoNotCollide() throws Exception {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workflow:read", "workflow:act", "workflow:setup", "notebook-tracker:read", "notebook-tracker:act")));
         when(service.schoolWhatsAppGroupLinks(anyLong())).thenReturn(Map.of());
         when(workflows.actions(12L)).thenReturn(List.of());
 

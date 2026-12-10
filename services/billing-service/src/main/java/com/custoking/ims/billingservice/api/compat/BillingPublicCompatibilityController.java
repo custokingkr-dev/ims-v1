@@ -43,14 +43,14 @@ public class BillingPublicCompatibilityController {
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "100") int limit) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:read");
         return invoices.list(schoolId, status, limit);
     }
 
     @GetMapping("/api/v1/sa/invoices/stats")
     public Object stats(@RequestHeader(value = "X-Billing-Service-Token", required = false) String token) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:read");
         return invoices.stats();
     }
 
@@ -59,7 +59,7 @@ public class BillingPublicCompatibilityController {
             @RequestHeader(value = "X-Billing-Service-Token", required = false) String token,
             @PathVariable String orderRef) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:read");
         Object invoice = invoices.byOrderRef(orderRef);
         if (invoice == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "invoice not found");
         return invoice;
@@ -70,7 +70,7 @@ public class BillingPublicCompatibilityController {
             @RequestHeader(value = "X-Billing-Service-Token", required = false) String token,
             @PathVariable String id) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:read");
         Object invoice = invoices.byId(id);
         if (invoice == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "invoice not found");
         return invoice;
@@ -82,7 +82,7 @@ public class BillingPublicCompatibilityController {
             @RequestHeader(value = "X-Billing-Service-Token", required = false) String token,
             @Valid @RequestBody CreateInvoiceRequest request) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:create");
         return invoices.create(request.toMap());
     }
 
@@ -92,7 +92,7 @@ public class BillingPublicCompatibilityController {
             @PathVariable String id,
             @Valid @RequestBody UpdateInvoiceRequest request) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:create");
         Object invoice = invoices.update(id, request.toMap());
         if (invoice == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "invoice not found");
         return invoice;
@@ -102,7 +102,7 @@ public class BillingPublicCompatibilityController {
     @GetMapping("/api/v1/customers")
     public Object customers(@RequestHeader(value = "X-Billing-Service-Token", required = false) String token) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("customer:read");
         return invoices.customers();
     }
 
@@ -112,7 +112,7 @@ public class BillingPublicCompatibilityController {
             @RequestHeader(value = "X-Billing-Service-Token", required = false) String token,
             @Valid @RequestBody CreateBillingCustomerRequest request) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("customer:create");
         return run(() -> invoices.createCustomer(request.toMap()));
     }
 
@@ -123,7 +123,7 @@ public class BillingPublicCompatibilityController {
     @GetMapping("/api/v1/invoices")
     public Object schoolInvoices(@RequestHeader(value = "X-Billing-Service-Token", required = false) String token) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:read");
         return invoices.schoolInvoices();
     }
 
@@ -133,7 +133,7 @@ public class BillingPublicCompatibilityController {
             @RequestHeader(value = "X-Billing-Service-Token", required = false) String token,
             @Valid @RequestBody CreateSchoolInvoiceRequest request) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:create");
         return run(() -> invoices.createSchoolInvoice(request.toMap()));
     }
 
@@ -142,7 +142,7 @@ public class BillingPublicCompatibilityController {
             @RequestHeader(value = "X-Billing-Service-Token", required = false) String token,
             @PathVariable Long id) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:read");
         try {
             return ResponseEntity.ok()
                     .contentType(MediaType.APPLICATION_PDF)
@@ -156,7 +156,7 @@ public class BillingPublicCompatibilityController {
     @GetMapping("/api/v1/billing-payments")
     public Object billingPayments(@RequestHeader(value = "X-Billing-Service-Token", required = false) String token) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("payment:read");
         return invoices.billingPayments();
     }
 
@@ -166,7 +166,7 @@ public class BillingPublicCompatibilityController {
             @RequestHeader(value = "X-Billing-Service-Token", required = false) String token,
             @Valid @RequestBody CreateBillingPaymentRequest request) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("payment:create");
         return run(() -> invoices.createBillingPayment(request));
     }
 

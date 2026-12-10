@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAuth } from '../../../../contexts/AuthContext';
+import { usePermissions } from '../../../../hooks/usePermissions';
 import { Copy, ExternalLink, House } from 'lucide-react';
 import { Field } from '../../../../pages/workspace/ui';
 import { INVALID_INVITE_MESSAGE, fillIntroMessage, hasUnfilledPlaceholders, normaliseInvite, safeInviteHref } from '../../shared/invite';
@@ -44,6 +46,8 @@ export function OpenSchoolGroup({ primary = true }: { primary?: boolean }) {
  */
 function SchoolGroupLinkEditor() {
   const { view, user, run } = useWorkflow();
+  const { user: principal } = useAuth();
+  const { can } = usePermissions();
   const [text, setText] = useState('');
   const [touched, setTouched] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -61,7 +65,7 @@ function SchoolGroupLinkEditor() {
   }, [focusNext]);
   const resolved = safeInviteHref(view.groups.school.url);
   const itemOwn = resolved !== null && view.groups.school.source === 'ITEM';
-  const canSet = view.can.canSetSchoolGroup;
+  const canSet = principal?.role === 'OPERATOR_SUPERADMIN' && can('workflow:setup') && view.can.canSetSchoolGroup;
   if (resolved && !itemOwn) {
     return removed
       ? <p ref={noteRef} tabIndex={-1} className="ck-wf-muted">The item&apos;s own group was removed; this order uses the school&apos;s group again.</p>

@@ -128,9 +128,9 @@ class StudentExportRepositoryIntegrationTest {
     }
 
     @Test
-    void superadminCanSelectAnyActiveSchoolForExport() {
-        TenantContext.set(new TenantContext(1L, "superadmin@example.com", "SUPERADMIN", null, null,
-                Set.of(), Set.of()));
+    void operatorSuperadminCanSelectAnyActiveSchoolForExport() {
+        TenantContext.set(new TenantContext(1L, "operator-superadmin@example.com", "OPERATOR_SUPERADMIN", null, null,
+                Set.of(), Set.of("student:export")));
 
         assertThat(repository.allowedSchools())
                 .extracting(StudentExportRepository.SchoolOption::id)

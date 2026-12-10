@@ -30,12 +30,12 @@ function QuantityTiles() {
     const total = counts.king + counts.long + counts.jumboKing + counts.jumboLong + counts.fa + counts.other;
     return (
       <>
-        <Tile label={`Total ${pluralise(noun)}`} value={count(summary?.quantities?.total ?? total)} sub="All notebook types" />
-        <Tile label="King size" value={count(counts.king)} sub="Notebooks" />
-        <Tile label="Long size" value={count(counts.long)} sub="Notebooks" />
-        <Tile label="Jumbo King" value={count(counts.jumboKing)} sub="Notebooks" />
-        <Tile label="Jumbo Long" value={count(counts.jumboLong)} sub="Notebooks" />
-        <Tile label="FA notebooks" value={count(counts.fa)} sub="Notebooks" />
+        <Tile label={`Total ${pluralise(noun)}`} value={count(summary?.lines.length ? summary.lines.reduce((sum, line) => sum + line.bookCount, 0) : summary?.quantities?.total ?? total)} sub="All notebook types" />
+        {counts.king > 0 && <Tile label="King size" value={count(counts.king)} sub="Notebooks" />}
+        {counts.long > 0 && <Tile label="Long size" value={count(counts.long)} sub="Notebooks" />}
+        {counts.jumboKing > 0 && <Tile label="Jumbo King" value={count(counts.jumboKing)} sub="Notebooks" />}
+        {counts.jumboLong > 0 && <Tile label="Jumbo Long" value={count(counts.jumboLong)} sub="Notebooks" />}
+        {counts.fa > 0 && <Tile label="FA notebooks" value={count(counts.fa)} sub="Notebooks" />}
         {counts.other > 0 && <Tile label="Other sizes" value={count(counts.other)} sub="Notebooks" />}
       </>
     );

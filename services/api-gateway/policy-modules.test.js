@@ -9,6 +9,21 @@ const { Readable } = require('node:stream');
 const quotaConfig = { MAX_BEARER_TOKEN_BYTES: 128, RATE_LIMIT_RPS: 1, RATE_LIMIT_BURST: 1, RATE_LIMIT_MAX_KEYS: 2, TRUSTED_PROXY_HOPS: 0 };
 const req = () => ({ headers: { authorization: 'Bearer fixture-token' }, socket: { remoteAddress: '127.0.0.1' }, method: 'GET', url: '/api/v1/students?schoolId=7' });
 
+test('diagnostic aliases and forged role headers cannot escape the authenticated Superadmin ceiling', async () => {
+  let calls = 0;
+  const denied = [];
+  const transport = createProxyTransport({ upstreams: { student: new URL('https://school.example') },
+    tokenHeaders: {}, serviceTokens: {}, activeSpanContext: () => null,
+    sendJson(_response, status) { denied.push(status); }, fetchFn: async () => { calls++; return new Response(null, { status: 204 }); } });
+  await transport.proxy({ method: 'POST', url: '/student-api/v1/student-photo-imports',
+    headers: { 'x-authenticated-role': 'OPERATOR_SUPERADMIN' } }, {},
+    { service: 'student', rewrite: () => '/api/v1/student-photo-imports' },
+    { pathname: '/student-api/v1/student-photo-imports', search: '' }, 'role-ceiling',
+    { role: 'SUPERADMIN', permissions: ['platform:admin', 'student:photo-import'] });
+  assert.deepEqual(denied, [403]);
+  assert.equal(calls, 0);
+});
+
 test('quota instances own independent bounded state and associations do not authenticate', () => {
   const first = createQuotaControls(quotaConfig);
   const second = createQuotaControls(quotaConfig);
@@ -112,7 +127,7 @@ test('unified approval uses the gateway principal and the selected owner audienc
     assert.equal(resolver.url.pathname.endsWith('/resolve-stage'), source === 'firefighting');
     assert.equal(owner.url.href, 'https://' + service + '.example' + path);
     assert.equal(owner.headers.get('x-ims-principal-carrier-token'), 'Bearer fixture-' + service + '.example');
-    assert.equal(owner.headers.get('x-authenticated-role'), 'SUPERADMIN');
+    assert.equal(owner.headers.get('x-authenticated-role'), source === 'catalog' ? 'SUPERADMIN' : 'OPERATOR_SUPERADMIN');
     assert.equal(owner.headers.get('x-authenticated-user-id'), '7');
     assert.equal(owner.headers.get('x-authenticated-email'), 'operator@example.test');
     assert.equal(owner.headers.get('x-authenticated-school-id'), '19');
@@ -159,8 +174,14 @@ test('stage-bound procurement calls do not fall back to the old resolver', async
   assert.ok(result.calls[0].url.pathname.endsWith('/resolve-stage'));
 });
 
+test('the restricted Superadmin cannot dispatch procurement even with a valid stage', async () => {
+  const result = await approvalRequest({ source: 'firefighting', role: 'SUPERADMIN', command: 'BURSAR_APPROVE' });
+  assert.equal(result.status, 403);
+  assert.equal(result.calls.length, 0);
+});
+
 async function approvalRequest({ source = 'catalog', action = 'approve', command = 'CATALOG_APPROVE',
-  role = 'SUPERADMIN', ownerStatus = 200, sourceId = 'CK-22', legacyCompletion = false, oldReporting = false } = {}) {
+  role = source === 'firefighting' ? 'OPERATOR_SUPERADMIN' : 'SUPERADMIN', ownerStatus = 200, sourceId = 'CK-22', legacyCompletion = false, oldReporting = false } = {}) {
   const calls = [];
   const upstreams = {}, tokenHeaders = {}, serviceTokens = {};
   for (const peer of ['reporting', 'catalog', 'firefighting']) {

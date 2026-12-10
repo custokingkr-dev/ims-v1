@@ -1,6 +1,6 @@
 /**
  * The codes superadmin sets up for order numbers (design D8, D11, D12). An order number reads
- * `<ItemCode>-<SchoolOrderCode>-<YY-MM-DD>-<NNNN>`, for example NB-DPS_GUR-26-11-13-0042.
+ * `<ItemCode>-<SchoolOrderCode>-<YYMMDD><NNNN>`, for example NB-DPS_GUR-2611130042.
  *
  * The server validates and owns every code: it derives a school's code when none is given, adds a 2–9 suffix on a
  * collision, and refuses a duplicate. These helpers only prefill a suggestion and stop the screen from sending a code
@@ -15,7 +15,7 @@ const SCHOOL_ORDER_CODE = /^[A-Z0-9]{2,8}_[A-Z0-9]{2,6}$/;
 const ITEM_CODE = /^[A-Z]{2,4}$/;
 
 export const SCHOOL_ORDER_CODE_HINT = 'Use initials, an underscore and a location, like DPS_GUR: 2 to 8 then 2 to 6 capital letters or digits.';
-export const SCHOOL_ORDER_CODE_HELPER = 'Used in order numbers like NB-DPS_GUR-26-11-13-0001. Changing it affects only new orders.';
+export const SCHOOL_ORDER_CODE_HELPER = 'Used in order numbers like NB-DPS_GUR-2611130001. Changing it affects only new orders.';
 export const ITEM_CODE_HINT = 'Use 2 to 4 capital letters, like NB or BBK. Leave it blank for no order numbers.';
 
 const STOP_WORDS = new Set(['OF', 'THE', 'AND', 'FOR']);

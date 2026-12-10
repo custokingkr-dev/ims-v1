@@ -7,7 +7,7 @@
 export interface OrderIdentity {
   /** The CK id: the key in every path, never replaced. */
   orderId: string;
-  /** The SOP order number, e.g. NB-DPS_GUR-26-11-13-0042, or null/absent before one is minted. */
+  /** The SOP order number, e.g. NB-DPS_GUR-2611130042; historical separated dates are also accepted. */
   orderNumber?: string | null;
 }
 
@@ -17,12 +17,20 @@ export interface OrderLabel {
   reference: string | null;
 }
 
-/** `<ItemCode>-<Initials>_<Location>-<YY>-<MM>-<DD>-<serial>`; the serial widens past 9999 (D11). */
+/** The serial widens past 9999. Both immutable historical and compact numbers remain valid lookup keys. */
 const ORDER_NUMBER = /^([A-Z]{2,4})-([A-Z0-9]{2,8}_[A-Z0-9]{2,6})-(\d{2})-(\d{2})-(\d{2})-(\d{4,})$/;
+const COMPACT_ORDER_NUMBER = /^([A-Z]{2,4})-([A-Z0-9]{2,8}_[A-Z0-9]{2,6})-(\d{2})(\d{2})(\d{2})(\d{4,})$/;
+
+export function compactOrderNumber(text: string): string {
+  const candidate = text.trim();
+  if (!parseOrderNumber(candidate)) return candidate;
+  const legacy = ORDER_NUMBER.exec(candidate);
+  return legacy ? `${legacy[1]}-${legacy[2]}-${legacy[3]}${legacy[4]}${legacy[5]}${legacy[6]}` : candidate;
+}
 
 function numberOf(order: OrderIdentity): string | null {
   const number = order.orderNumber?.trim();
-  return number ? number : null;
+  return number ? compactOrderNumber(number) : null;
 }
 
 export function orderHeadline(order: OrderIdentity): string {
@@ -53,15 +61,17 @@ export interface ParsedOrderNumber {
 
 /** The parts of an order number, or null when the text is not one (upper case, as minted). */
 export function parseOrderNumber(text: string): ParsedOrderNumber | null {
-  const match = ORDER_NUMBER.exec(text);
+  const match = ORDER_NUMBER.exec(text) ?? COMPACT_ORDER_NUMBER.exec(text);
   if (!match) return null;
   const [, itemCode, schoolCode, yy, mm, dd, serial] = match;
   const year = 2000 + Number(yy);
   const month = Number(mm);
   const day = Number(dd);
+  const counter = Number(serial);
+  if (!Number.isSafeInteger(counter) || counter < 1) return null;
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
-  return { itemCode, schoolCode, placedOn: `${year}-${mm}-${dd}`, serial: Number(serial) };
+  return { itemCode, schoolCode, placedOn: `${year}-${mm}-${dd}`, serial: counter };
 }
 
 /**

@@ -62,7 +62,7 @@ class StudentTenantScopingTest {
         when(repo.workspaceStudents(eq(99L), any(), any(), any(), anyInt(), anyInt())).thenReturn(Map.of());
         mvc.perform(get("/api/v1/students?schoolId=99")
                         .header("X-Student-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV))
                 .andExpect(status().isOk());
         verify(repo).workspaceStudents(eq(99L), any(), any(), any(), anyInt(), anyInt());
     }
@@ -71,7 +71,7 @@ class StudentTenantScopingTest {
     void malformedSchoolId_inRequestBody_returns400() throws Exception {
         mvc.perform(post("/api/v1/students")
                         .header("X-Student-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"schoolId\":\"abc\"}"))
                 .andExpect(status().isBadRequest());

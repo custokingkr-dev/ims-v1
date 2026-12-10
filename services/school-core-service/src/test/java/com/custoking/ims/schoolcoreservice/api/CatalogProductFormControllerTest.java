@@ -26,7 +26,7 @@ class CatalogProductFormControllerTest {
         repository = mock(ProductCatalogRepository.class);
         mvc = MockMvcBuilders.standaloneSetup(new CatalogProductFormController(repository, null, new ObjectMapper(), "catalog-token"))
                 .setControllerAdvice(new CatalogProductFormExceptionHandler(), new ValidationExceptionHandler()).build();
-        TenantContext.set(new TenantContext(1L, "admin@example.test", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "admin@example.test", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
     }
     @AfterEach void cleanup() { TenantContext.clear(); }
 

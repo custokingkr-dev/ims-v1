@@ -100,10 +100,12 @@ export function SchoolWorkspacePanels({ panel, panelAllowed, workspace, setPanel
   </>;
 }
 
-export function PlatformWorkspacePanels({ panel, isPlatformAdmin, setPanel, setSaInvBadge }: PanelSelection & {
+export function PlatformWorkspacePanels({ panel, panelAllowed, isPlatformAdmin, setPanel, setSaInvBadge }: PanelSelection & {
+  panelAllowed: boolean;
   isPlatformAdmin: boolean;
   setSaInvBadge: (value: number) => void;
 }) {
+  if (!panelAllowed || !isPlatformAdmin) return null;
   return <>
     {panel === 'sa-all-orders' && isPlatformAdmin && (
       <SaAllOrdersPanel onNewOrder={() => setPanel('sa-new-order')} />

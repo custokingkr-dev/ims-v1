@@ -42,7 +42,8 @@ it('renders a persisted HTTPS client design link safely in order details', async
   expect(link).toHaveAttribute('target', '_blank');
   expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 });
-it('quotes persisted lines in paise, refreshes computed totals, and gates approval on the quote', async () => {
+it.each(['SUPERADMIN', 'OPERATOR_SUPERADMIN'])('%s quotes persisted lines in paise, refreshes computed totals, and gates approval on the quote', async role => {
+  auth.role = role;
   let detail = legacy('PROCESSING', false);
   vi.mocked(api.get).mockImplementation(async () => ({ data: detail }));
   vi.mocked(api.put).mockImplementation(async () => {
@@ -181,7 +182,7 @@ const STEP = { order: 5, title: 'Production Planning', total: 9, completed: 4 };
 it('heads an order with its number and keeps the CK id beneath it as a reference', async () => {
   vi.mocked(api.get).mockResolvedValue({ data: flierOrder('PRODUCTION_PLANNING', { workflowStep: STEP }) });
   render(<ProductOrderDetail orderId="CK-1015" onBack={vi.fn()} />);
-  expect(await screen.findByRole('heading', { level: 1, name: 'FE-DPS_GUR-26-11-13-0042' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { level: 1, name: 'FE-DPS_GUR-2611130042' })).toBeInTheDocument();
   expect(screen.getByText('Ref CK-1015')).toBeInTheDocument();
 });
 

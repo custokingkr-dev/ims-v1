@@ -48,7 +48,7 @@ class SchoolStructureControllerTest {
         when(structure.updateStructure(7L, 5, 2)).thenReturn(Map.of("id", 7L));
         mvc.perform(put("/api/v1/schools/7/structure")
                         .header("X-Tenant-School-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"classCount\":5,\"sectionCount\":2}"))
                 .andExpect(status().isOk());
@@ -88,7 +88,7 @@ class SchoolStructureControllerTest {
         when(structure.updateStructure(7L, 15, 2)).thenReturn(Map.of("id", 7L));
         mvc.perform(put("/api/v1/schools/7/structure")
                         .header("X-Tenant-School-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"classCount\":15,\"sectionCount\":2}"))
                 .andExpect(status().isOk());
@@ -124,7 +124,7 @@ class SchoolStructureControllerTest {
     void classCountOutOfRange_returns400() throws Exception {
         mvc.perform(put("/api/v1/schools/7/structure")
                         .header("X-Tenant-School-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"classCount\":16,\"sectionCount\":2}"))
                 .andExpect(status().isBadRequest());
@@ -137,7 +137,7 @@ class SchoolStructureControllerTest {
                 .thenThrow(new StructureInUseException("Cannot reduce classes to 2: class '8' has 3 student(s)"));
         mvc.perform(put("/api/v1/schools/7/structure")
                         .header("X-Tenant-School-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"classCount\":2,\"sectionCount\":2}"))
                 .andExpect(status().isConflict());
@@ -149,7 +149,7 @@ class SchoolStructureControllerTest {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .get("/api/v1/sections?schoolId=99")
                         .header("X-Tenant-School-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV))
                 .andExpect(status().isOk());
         verify(structure).sections(99L, null, Boolean.TRUE);
     }
@@ -160,7 +160,7 @@ class SchoolStructureControllerTest {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .get("/api/v1/sections?schoolId=99&active=false")
                         .header("X-Tenant-School-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV))
                 .andExpect(status().isOk());
         verify(structure).sections(99L, null, Boolean.FALSE);
     }

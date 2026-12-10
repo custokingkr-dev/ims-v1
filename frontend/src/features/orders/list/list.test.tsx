@@ -72,7 +72,7 @@ describe('the order workflows list', () => {
     const table = await screen.findByRole('table', { name: 'Orders in production' });
     expect(api.list).toHaveBeenCalledWith({ sort: 'due', limit: 50, offset: 0 });
     const first = within(table).getAllByRole('row')[1];
-    expect(first).toHaveTextContent('NB-DPS_GUR-26-11-13-0015');
+    expect(first).toHaveTextContent('NB-DPS_GUR-2611130015');
     expect(first).toHaveTextContent('Ref CK-1015');
     expect(first).toHaveTextContent('5 · Production Planning');
     expect(first).toHaveTextContent('4 of 12');
@@ -82,7 +82,7 @@ describe('the order workflows list', () => {
     expect(second).not.toHaveTextContent('Ref ');
     expect(within(second).getByText('Overdue 2d 5h')).toHaveClass('is-danger');
     expect(within(second).getByText('Unassigned')).toBeInTheDocument();
-    fireEvent.click(within(first).getByRole('button', { name: 'Open Order NB-DPS_GUR-26-11-13-0015, reference CK-1015' }));
+    fireEvent.click(within(first).getByRole('button', { name: 'Open Order NB-DPS_GUR-2611130015, reference CK-1015' }));
     expect(onOpen).toHaveBeenCalledWith('CK-1015');
     fireEvent.click(second);
     expect(onOpen).toHaveBeenLastCalledWith('CK-1016');
@@ -242,7 +242,7 @@ describe('the order workflows panel', () => {
 
   it('opens an order as a history entry, so going back returns to the list', async () => {
     renderPanel('/dashboard?panel=nb-work&sla=OVERDUE');
-    fireEvent.click(await screen.findByRole('button', { name: /Open Order NB-DPS_GUR-26-11-13-0015/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Open Order NB-DPS_GUR-2611130015/ }));
     expect(await screen.findByText('workflow of CK-1015')).toBeInTheDocument();
     expect(url().get('order')).toBe('CK-1015');
     expect(url().get('sla')).toBe('OVERDUE');
@@ -276,7 +276,7 @@ describe('the order workflows panel', () => {
   it('says when no order has the number in a link, and goes back to the list', async () => {
     api.orderIdByNumber.mockRejectedValue({ response: { status: 404, data: { message: 'Not found' } } });
     renderPanel('/dashboard?panel=nb-work&order=NB-DPS_GUR-26-11-13-0099');
-    expect(await screen.findByRole('alert')).toHaveTextContent('No order has the number NB-DPS_GUR-26-11-13-0099.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No order has the number NB-DPS_GUR-2611130099.');
     fireEvent.click(screen.getByRole('button', { name: /Order workflows/ }));
     expect(await screen.findByRole('table')).toBeInTheDocument();
     expect(url().get('order')).toBeNull();

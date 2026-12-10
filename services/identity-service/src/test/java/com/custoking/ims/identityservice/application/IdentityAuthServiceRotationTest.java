@@ -204,6 +204,72 @@ class IdentityAuthServiceRotationTest {
     }
 
     @Test
+    void introspectionCapsSuperadminEvenWithExtraAssignmentsAndStaleGrants() {
+        stubAccessToken();
+        AppUserEntity user = mockUser();
+        when(user.getRole()).thenReturn("SUPERADMIN");
+        when(user.getBranchId()).thenReturn(19L);
+        when(user.getZoneId()).thenReturn(null);
+        when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(user));
+        var activeSession = sessionFixture(AuthSessionEntity.ACTIVE, OffsetDateTime.now(ZoneOffset.UTC).plusHours(1));
+        when(sessions.findByAccessTokenHash(anyString())).thenReturn(Optional.of(activeSession));
+        when(rbac.roleNames(7L)).thenReturn(List.of("SUPERADMIN", "OPERATOR_SUPERADMIN", "ADMIN"));
+        when(rbacRead.effectivePermissions(7L, 19L, null)).thenReturn(List.of(
+                "workspace:access", "order:read", "order:approve", "catalog:quote", "notebook-tracker:act",
+                "workflow:setup", "student:export", "student:photo-import", "invoice:create", "order:create", "report:read"));
+        when(rbacRead.operatorSchoolIds(7L)).thenReturn(List.of(19L));
+        when(rbacRead.permissionCodesForRole("OPERATIONS")).thenReturn(List.of("student:export", "order:create"));
+
+        var principal = service.introspect("access-token").principal();
+
+        assertThat(principal.permissions()).containsExactlyInAnyOrder(
+                "workspace:access", "order:read", "order:approve", "catalog:quote", "notebook-tracker:act");
+        assertThat(principal.roles()).containsExactly("SUPERADMIN");
+        assertThat(principal.branchId()).isNull();
+        assertThat(principal.operatorSchools()).isEmpty();
+    }
+
+    @Test
+    void operatorSuperadminLoginAndRefreshRetainDistinctRoleWithoutSchoolContext() {
+        AppUserEntity user = mockUser();
+        when(user.getRole()).thenReturn("OPERATOR_SUPERADMIN");
+        when(user.getBranchId()).thenReturn(19L);
+        when(user.getZoneId()).thenReturn(null);
+        when(user.getPasswordHash()).thenReturn("hashed-password");
+        when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("secret", "hashed-password")).thenReturn(true);
+        stubJwtTokenGeneration();
+        when(rbac.roleNames(7L)).thenReturn(List.of("OPERATOR_SUPERADMIN"));
+        when(rbacRead.effectivePermissions(7L, 19L, null)).thenReturn(List.of("workflow:setup", "order:read"));
+        when(rbacRead.operatorSchoolIds(7L)).thenReturn(List.of(19L));
+        var login = service.login(new IdentityAuthService.LoginRequest(EMAIL, "secret"));
+        assertThat(login.authResponse().role()).isEqualTo("OPERATOR_SUPERADMIN");
+        assertThat(login.authResponse().permissions()).contains("workflow:setup", "order:read");
+        assertThat(login.authResponse().branchId()).isNull();
+        assertThat(login.authResponse().operatorSchools()).isEmpty();
+        stubJwtPrologue();
+        var activeSession = sessionFixture(AuthSessionEntity.ACTIVE, OffsetDateTime.now(ZoneOffset.UTC).plusHours(1));
+        when(sessions.findByRefreshTokenHashForUpdate(any())).thenReturn(Optional.of(activeSession));
+        assertThat(service.refresh(RAW_TOKEN).authResponse().branchId()).isNull();
+    }
+
+    @Test
+    void ordinaryOperationsCannotRetainOperationalImportExportThroughExtraAssignments() {
+        AppUserEntity user = mockUser();
+        when(user.getRole()).thenReturn("OPERATIONS");
+        when(user.getBranchId()).thenReturn(19L);
+        when(user.getZoneId()).thenReturn(null);
+        when(user.getPasswordHash()).thenReturn("hashed-password");
+        when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("secret", "hashed-password")).thenReturn(true);
+        stubJwtTokenGeneration();
+        when(rbacRead.effectivePermissions(7L, 19L, null)).thenReturn(List.of(
+                "order:read", "student:create", "student:photo-import", "student:export", "workflow:setup"));
+        assertThat(service.login(new IdentityAuthService.LoginRequest(EMAIL, "secret")).authResponse().permissions())
+                .containsExactlyInAnyOrder("order:read", "student:create");
+    }
+
+    @Test
     void introspectRequiresAnExistingUnrevokedUnexpiredSession() {
         stubAccessToken();
         assertThat(service.introspect("access-token").active()).isFalse();

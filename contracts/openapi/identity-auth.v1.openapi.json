@@ -261,6 +261,7 @@
             "type": "string",
             "enum": [
               "SUPERADMIN",
+              "OPERATOR_SUPERADMIN",
               "ZONE_ADMIN",
               "ADMIN",
               "SCHOOL_ADMIN",

@@ -251,7 +251,7 @@ function OrderBoard({ items, now, cities, partial, onOpen }: {
  */
 export function OrderWorkflowList({ onOpen }: { onOpen: (orderId: string) => void }) {
   const { user } = useAuth();
-  const superadmin = user?.role === 'SUPERADMIN';
+  const superadmin = user?.role === 'SUPERADMIN' || user?.role === 'OPERATOR_SUPERADMIN';
   const [params, setParams] = useSearchParams();
   const filters = useMemo(() => readFilters(params), [params]);
   const narrow = useMediaQuery(NARROW);

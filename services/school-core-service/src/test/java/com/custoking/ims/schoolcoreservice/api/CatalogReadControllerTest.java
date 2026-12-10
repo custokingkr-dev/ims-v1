@@ -47,7 +47,7 @@ class CatalogReadControllerTest {
 
     @Test
     void orderReturnsNotFoundForMissingOrder() {
-        TenantContext.set(new TenantContext(1L, "sa@school.test", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@school.test", "SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
         when(catalog.order("CK-404")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> controller.order("catalog-token", "CK-404"))
@@ -59,7 +59,7 @@ class CatalogReadControllerTest {
     @Test
     void createOrderMapsMissingSchoolToNotFound() {
         // Set SUPERADMIN context so resolveSchoolId(999L) passes through to the repo call
-        TenantContext.set(new TenantContext(null, null, "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(null, null, "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
 
         CreateCatalogOrderRequest dto = new CreateCatalogOrderRequest(
                 "STATIONERY", 999L, null, null, null, null, null, null, null, null, null, null, null, null);
@@ -77,7 +77,7 @@ class CatalogReadControllerTest {
     @Test
     void markVendorPaidMapsCrossSchoolAccessToForbidden() {
         // Set SUPERADMIN context so resolveSchoolId(5L) passes through to the repo call
-        TenantContext.set(new TenantContext(null, null, "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(null, null, "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
 
         // actorId is now sourced from TenantContext (null here), never from the client body.
         Map<String, Object> request = new HashMap<>(Map.of("schoolId", 5L, "actorId", 9L, "notes", "paid offline"));
@@ -133,13 +133,13 @@ class CatalogReadControllerTest {
     }
 
     private static MockHttpServletRequestBuilder superadmin(MockHttpServletRequestBuilder request) {
-        return request.header("X-Catalog-Service-Token", "catalog-token").header("X-Authenticated-Role", "SUPERADMIN")
+        return request.header("X-Catalog-Service-Token", "catalog-token").header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                 .header("X-Authenticated-User-Id", "1");
     }
 
     @Test
     void confirmationCannotReportSuccessWithoutPersistence() {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         assertThatThrownBy(() -> controller.confirmAnnualPlan("catalog-token", 10L, Map.of("fingerprint", "reviewed")))
             .isInstanceOf(ResponseStatusException.class)
             .extracting(error -> ((ResponseStatusException) error).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);

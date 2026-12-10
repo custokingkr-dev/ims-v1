@@ -33,7 +33,7 @@ public class TenantAwareDataSource extends DelegatingDataSource {
     private Connection applyTenantGucs(Connection connection) throws SQLException {
         TenantContext ctx = TenantContext.get();
         String schoolId = ctx.schoolId() == null ? "" : ctx.schoolId().toString();
-        String bypass = ctx.isSuperAdmin() ? "on" : "off";
+        String bypass = ctx.isPlatformOrderAdmin() ? "on" : "off";
         String zoneId = "ZONE_ADMIN".equalsIgnoreCase(ctx.role()) && ctx.hasPermission("zone:read")
                 && ctx.zoneId() != null ? ctx.zoneId().toString() : "";
         // Reset app.operator_schools to empty (fail-closed) on every checkout so a stale operator

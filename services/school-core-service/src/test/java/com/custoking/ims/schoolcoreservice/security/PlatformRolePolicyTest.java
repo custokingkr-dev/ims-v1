@@ -1,0 +1,82 @@
+package com.custoking.ims.schoolcoreservice.security;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import static org.assertj.core.api.Assertions.*;
+
+class PlatformRolePolicyTest {
+    @AfterEach void clear() { TenantContext.clear(); }
+
+    @Test void removedAdministrationIsDeniedBeforeTheControllerDespiteStalePermissions() throws Exception {
+        for (String path : new String[]{"/api/v1/student-photo-imports", "/api/v1/students/export/context",
+                "/api/v1/sa/schools/12", "/api/v1/supply/product-catalog/admin/categories", "/api/v1/schools"}) {
+            var request = new MockHttpServletRequest("GET", path);
+            request.addHeader("X-Authenticated-Role", "SUPERADMIN");
+            request.addHeader("X-Authenticated-User-Id", "7");
+            request.addHeader("X-Authenticated-Permissions", "platform:admin,school:read,student:photo-import,student:export,catalog:manage");
+            var response = new MockHttpServletResponse();
+            var called = new AtomicBoolean();
+            new TenantContextFilter().doFilter(request, response, (req, res) -> called.set(true));
+            assertThat(response.getStatus()).as(path).isEqualTo(403);
+            assertThat(called).isFalse();
+        }
+    }
+
+    @Test void theRetainedOrderActionsAreAvailableButCreatingANewOrderIsNot() throws Exception {
+        for (String[] action : new String[][]{{"GET", "/api/v1/catalog/orders/page"},
+                {"GET", "/api/v1/supply/orders/CK-3/tracker-summary"},
+                {"POST", "/api/v1/catalog/orders/CK-3/superadmin-approve"},
+                {"PUT", "/api/v1/supply/orders/CK-3/quote"},
+                {"PATCH", "/api/v1/sa/orders/CK-7/status"}}) {
+            var request = new MockHttpServletRequest(action[0], action[1]);
+            request.addHeader("X-Authenticated-Role", "SUPERADMIN");
+            request.addHeader("X-Authenticated-Permissions", SuperadminOrderTestPermissions.CSV);
+            var called = new AtomicBoolean();
+            new TenantContextFilter().doFilter(request, new MockHttpServletResponse(), (req, res) -> called.set(true));
+            assertThat(called).as(action[1]).isTrue();
+        }
+        var request = new MockHttpServletRequest("POST", "/api/v1/catalog/orders");
+        request.addHeader("X-Authenticated-Role", "SUPERADMIN");
+        var response = new MockHttpServletResponse();
+        new TenantContextFilter().doFilter(request, response, (req, res) -> fail("creation reached controller"));
+        assertThat(response.getStatus()).isEqualTo(403);
+    }
+
+    @Test void operatorSuperadminHasPlatformScopeWithoutBecomingASuperadminOrPermissionBypass() {
+        TenantContext.set(new TenantContext(9L, "ops@example.test", "OPERATOR_SUPERADMIN", null, null,
+                Set.of(), Set.of("order:read", "student:export")));
+        assertThat(TenantContext.get().isSuperAdmin()).isFalse();
+        assertThat(TenantScope.resolvePlatformReadScope(12L)).isEqualTo(12L);
+        assertThatCode(() -> TenantScope.requireOperationsOrSuperAdmin()).doesNotThrowAnyException();
+        assertThatThrownBy(() -> TenantScope.requirePermission("student:delete"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test void staleSuperadminStudentPermissionsCannotPassAnInternalPermissionCheck() {
+        TenantContext.set(new TenantContext(7L, "sa@example.test", "SUPERADMIN", null, null,
+                Set.of(), Set.of("student:export")));
+        assertThatThrownBy(() -> TenantScope.requirePermission("student:export"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test void bothPlatformRolesRequireCurrentGrantsWithinTheSuperadminOrderCeiling() {
+        for (String role : new String[]{"SUPERADMIN", "OPERATOR_SUPERADMIN"}) {
+            TenantContext.set(new TenantContext(7L, "reader@example.test", role, null, null,
+                    Set.of(), Set.of("order:read")));
+            assertThatCode(() -> TenantScope.requirePermission("order:read")).doesNotThrowAnyException();
+            for (String permission : new String[]{"order:approve", "catalog:quote", "notebook-tracker:act"}) {
+                assertThatThrownBy(() -> TenantScope.requirePermission(permission)).as(role + " " + permission)
+                        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+                assertThatThrownBy(() -> TenantScope.requireAnyPermission(permission)).as(role + " any " + permission)
+                        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+            }
+            TenantContext.set(new TenantContext(7L, "ungranted@example.test", role, null, null));
+            assertThatThrownBy(() -> TenantScope.requirePermission("order:read")).as(role + " missing read grant")
+                    .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        }
+    }
+}

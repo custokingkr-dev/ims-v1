@@ -48,7 +48,7 @@ public class NotificationBroadcastCommandController {
             @Valid @RequestBody CreateBroadcastRequest req) {
         requireToken(token, "notification:write");
         TenantScope.requirePermissionIfAuthenticated("notification:send");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Map<String, Object> body = new HashMap<>();
         body.put("title", req.title());
         body.put("message", req.message());
@@ -70,7 +70,7 @@ public class NotificationBroadcastCommandController {
             @RequestParam(required = false) Long schoolId) {
         requireToken(token, "notification:read");
         TenantScope.requirePermissionIfAuthenticated("notification:read");
-        boolean canManage = TenantContext.get().isSuperAdmin();
+        boolean canManage = TenantContext.get().isOperatorSuperAdmin() && TenantContext.get().hasPermission("notification:send");
         return schoolId == null ? dispatch.capabilities(canManage) : dispatch.capabilities(canManage, TenantScope.resolveSchoolId(schoolId));
     }
 
@@ -94,7 +94,7 @@ public class NotificationBroadcastCommandController {
             @Valid @RequestBody(required = false) BroadcastActionRequest req) {
         requireToken(token, "notification:write");
         TenantScope.requirePermissionIfAuthenticated("notification:send");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Long actorId = TenantContext.get().userId();
         return command(() -> {
             dispatch.approve(id, actorId, req == null ? null : req.previewFingerprint());
@@ -112,7 +112,7 @@ public class NotificationBroadcastCommandController {
             @Valid @RequestBody(required = false) BroadcastActionRequest req) {
         requireToken(token, "notification:write");
         TenantScope.requirePermissionIfAuthenticated("notification:send");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         Long actorId = TenantContext.get().userId();
         return command(() -> req == null || req.mode() == null ? dispatch.queue(id, actorId)
                 : dispatch.queue(id, actorId, req.mode(), req.previewFingerprint()));
@@ -124,7 +124,7 @@ public class NotificationBroadcastCommandController {
             @PathVariable UUID id) {
         requireToken(token, "notification:read");
         TenantScope.requirePermissionIfAuthenticated("notification:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return command(() -> dispatch.outcomes(id));
     }
 
@@ -133,7 +133,7 @@ public class NotificationBroadcastCommandController {
             @PathVariable UUID id) {
         requireToken(token, "notification:read");
         TenantScope.requirePermissionIfAuthenticated("notification:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return command(() -> dispatch.preview(id));
     }
 
@@ -142,7 +142,7 @@ public class NotificationBroadcastCommandController {
             @PathVariable UUID id) {
         requireToken(token, "notification:write");
         TenantScope.requirePermissionIfAuthenticated("notification:send");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return command(() -> dispatch.retry(id));
     }
 

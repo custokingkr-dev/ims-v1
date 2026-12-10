@@ -33,22 +33,16 @@ class StudentExportControllerTest {
     }
 
     @Test
-    void contextReturnsOnlyRepositoryFilteredAssignedSchools() {
+    void ordinaryOperatorCannotExportEvenWithAStaleDedicatedGrant() {
         TenantContext.set(new TenantContext(22L, "ops@example.com", "OPERATIONS", null, null,
                 Set.of(7L), Set.of("student:export")));
-        when(exports.allowedSchools()).thenReturn(List.of(
-                new SchoolOption(7L, "Green Valley School", "GVS", 1000, 980)));
-
-        Map<String, Object> response = controller.context("student-token");
-
-        assertThat(response.get("schools")).asList().hasSize(1);
-        verify(exports).allowedSchools();
+        assertThatThrownBy(() -> controller.context("student-token")).isInstanceOf(ResponseStatusException.class);
+        verify(exports, never()).allowedSchools();
     }
 
     @Test
     void contextAllowsSuperadminToUseThePlatformWideSchoolList() {
-        TenantContext.set(new TenantContext(1L, "superadmin@example.com", "SUPERADMIN", null, null,
-                Set.of(), Set.of()));
+        TenantContext.set(new TenantContext(1L, "superadmin@example.com", "OPERATOR_SUPERADMIN", null, null, Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         when(exports.allowedSchools()).thenReturn(List.of(
                 new SchoolOption(7L, "Green Valley School", "GVS", 1000, 980),
                 new SchoolOption(8L, "Lake View School", "LVS", 500, 500)));
@@ -74,7 +68,7 @@ class StudentExportControllerTest {
 
     @Test
     void exportRequiresDedicatedPermissionEvenWhenStudentReadExists() {
-        TenantContext.set(new TenantContext(22L, "ops@example.com", "OPERATIONS", null, null,
+        TenantContext.set(new TenantContext(22L, "ops@example.com", "OPERATOR_SUPERADMIN", null, null,
                 Set.of(7L), Set.of("student:read")));
 
         assertThatThrownBy(() -> controller.context("student-token"))
@@ -87,13 +81,14 @@ class StudentExportControllerTest {
     }
 
     @Test
-    void progressIsScopedToTheOperatorsAssignedSchool() {
+    void operatorAdministratorProgressStillChecksTheExportOwnerSchool() {
         UUID exportId = UUID.randomUUID();
-        TenantContext.set(new TenantContext(22L, "ops@example.com", "OPERATIONS", null, null,
+        TenantContext.set(new TenantContext(22L, "ops@example.com", "OPERATOR_SUPERADMIN", null, null,
                 Set.of(7L), Set.of("student:export")));
         ExportProgress expected = new ExportProgress(
                 exportId, "STARTED", 45, "PHOTOS", 50, 100, 48, 2, null);
         when(exports.progress(exportId, 7L)).thenReturn(expected);
+        when(exports.progress(exportId, 8L)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         assertThat(controller.progress("student-token", exportId, 7L)).isEqualTo(expected);
         verify(exports).progress(exportId, 7L);
@@ -101,7 +96,7 @@ class StudentExportControllerTest {
         assertThatThrownBy(() -> controller.progress("student-token", exportId, 8L))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
-                        .isEqualTo(HttpStatus.FORBIDDEN));
-        verify(exports, never()).progress(exportId, 8L);
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+        verify(exports).progress(exportId, 8L);
     }
 }

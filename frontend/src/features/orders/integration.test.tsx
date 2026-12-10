@@ -19,7 +19,7 @@ import type { OrderWorkflowView } from './workflow/types';
 vi.mock('../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
 const auth = vi.hoisted(() => ({ user: { role: 'OPERATIONS', userId: 42, fullName: 'Asha Operator' } as Record<string, unknown> }));
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }));
-vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => auth.user.role === 'SUPERADMIN' }) }));
+vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => auth.user.role === 'SUPERADMIN' || auth.user.role === 'OPERATOR_SUPERADMIN' }) }));
 
 const { readFileSync } = await vi.importActual<{ readFileSync: (path: string, encoding: string) => string }>('node:fs');
 const { cwd } = await vi.importActual<{ cwd: () => string }>('node:process');
@@ -120,10 +120,10 @@ describe('order workflows, list to order and back, against the served endpoints'
   it('opens an order from the list, logs a call from the School & vendor tab, reads its activity and returns to the list', async () => {
     const order = serveOrder(makeView(NB, { active: 2 }));
     renderWorkflows();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Order NB-DPS_GUR-26-11-13-0042, reference CK-1015' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Order NB-DPS_GUR-2611130042, reference CK-1015' }));
 
     expect(await screen.findByRole('heading', { level: 3, name: 'Step 2: Designing Activity' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'NB-DPS_GUR-26-11-13-0042' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'NB-DPS_GUR-2611130042' })).toBeInTheDocument();
     const list = sent.find((request) => request.url === '/workflows/item-orders');
     expect(list?.params).toMatchObject({ sort: 'due', limit: 50, offset: 0 });
 
@@ -163,7 +163,7 @@ describe('order workflows, list to order and back, against the served endpoints'
 
     fireEvent.click(screen.getAllByRole('button', { name: /Order workflows/ })[0]);
     expect(await screen.findByRole('heading', { name: 'Order workflows' })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Open Order NB-DPS_GUR-26-11-13-0042, reference CK-1015' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Open Order NB-DPS_GUR-2611130042, reference CK-1015' })).toBeInTheDocument();
   }, 20000);
 
   it('saves a stage field as a partial save with the step version, then completes the stage with the version the save returned', async () => {
@@ -213,19 +213,19 @@ describe('All orders opens a workflow order on its workflow', () => {
     on('GET', '/rbac/operators', []);
     on('GET', '/sa/schools', [{ id: 7, name: 'Delhi Public School' }]);
     render(<MemoryRouter><SaAllOrdersPanel onNewOrder={vi.fn()} /></MemoryRouter>);
-    const row = await screen.findByRole('row', { name: /NB-DPS_GUR-26-11-13-0042/ });
+    const row = await screen.findByRole('row', { name: /NB-DPS_GUR-2611130042/ });
     expect(within(row).getByText('Ref CK-1015')).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'View' }));
     expect(await screen.findByRole('heading', { level: 3, name: 'Step 2: Designing Activity' })).toBeInTheDocument();
     expect(sent.some((request) => request.url === '/workflows/item-orders/CK-1015')).toBe(true);
     fireEvent.click(screen.getAllByRole('button', { name: /Back to orders/ })[0]);
-    expect(await screen.findByRole('row', { name: /NB-DPS_GUR-26-11-13-0042/ })).toBeInTheDocument();
+    expect(await screen.findByRole('row', { name: /NB-DPS_GUR-2611130042/ })).toBeInTheDocument();
   }, 15000);
 });
 
 describe('Workflow set-up against the served endpoints', () => {
   it('loads every tab from endpoints the services implement', async () => {
-    auth.user = { role: 'SUPERADMIN', userId: 1, fullName: 'Super Admin' };
+    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 1, fullName: 'Operator Superadmin' };
     on('GET', '/sa/schools', [{ id: 7, name: 'Delhi Public School', city: 'Gurugram' }]);
     on('GET', '/workflows/vendor-categories', [{ code: 'BINDERS', name: 'Binders', sortOrder: 3, active: true, vendorCount: 1, updatedAt: null, updatedBy: null }]);
     on('GET', '/workflows/vendors', [{ id: 3, name: 'Perfect Bindery', categories: ['BINDERS'], contactPerson: 'Mohan', phone: '+91 90000 00003', altPhone: null,

@@ -39,8 +39,8 @@ class TenantScopeTest {
     }
 
     @Test
-    void superadmin_widensToRequested_orAll() {
-        TenantContext.set(new TenantContext(3L, "s@x", "SUPERADMIN", null, null));
+    void operatorSuperadmin_widensToRequested_orAll() {
+        TenantContext.set(new TenantContext(3L, "s@x", "OPERATOR_SUPERADMIN", null, null));
         assertEquals(77L, TenantScope.resolveSchoolId(77L));
         assertNull(TenantScope.resolveSchoolId(null));
     }
@@ -66,9 +66,9 @@ class TenantScopeTest {
     }
 
     @Test
-    void requirePermission_allowsSuperadminRegardless() {
-        TenantContext.set(new TenantContext(1L, "s@x", "SUPERADMIN", null, null, java.util.Set.of()));
-        assertDoesNotThrow(() -> TenantScope.requirePermission("firefighting:approve"));
+    void requirePermission_deniesSuperadminEvenWithStaleGrant() {
+        TenantContext.set(new TenantContext(1L, "s@x", "SUPERADMIN", null, null, java.util.Set.of("firefighting:approve")));
+        assertThrows(ResponseStatusException.class, () -> TenantScope.requirePermission("firefighting:approve"));
     }
 
     @Test

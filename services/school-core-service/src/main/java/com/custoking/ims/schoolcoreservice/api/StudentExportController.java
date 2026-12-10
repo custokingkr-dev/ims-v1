@@ -95,7 +95,7 @@ public class StudentExportController {
         if (!StringUtils.hasText(studentToken) || !studentToken.equals(token)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid student service token");
         }
-        TenantScope.requireOperationsOrSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         TenantScope.requirePermission("student:export");
     }
 

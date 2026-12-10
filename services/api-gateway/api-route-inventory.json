@@ -12,8 +12,8 @@
   "summary": {
     "services": 5,
     "controllers": 61,
-    "endpoints": 505,
-    "canonicalEndpoints": 393,
+    "endpoints": 506,
+    "canonicalEndpoints": 394,
     "compatibilityEndpoints": 91,
     "internalEndpoints": 21,
     "diagnosticAliases": 12,
@@ -1047,7 +1047,7 @@
       "basePaths": [
         "/api/v1/users/provisioning"
       ],
-      "endpointCount": 2,
+      "endpointCount": 3,
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/IdentityProvisioningController.java"
     },
     {
@@ -2116,6 +2116,15 @@
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/UserDirectoryController.java",
       "line": 96
+    },
+    {
+      "service": "identity-service",
+      "controller": "IdentityProvisioningController",
+      "method": "POST",
+      "path": "/api/v1/users/provisioning/platform/operator-superadmin",
+      "classification": "canonical",
+      "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/IdentityProvisioningController.java",
+      "line": 66
     },
     {
       "service": "identity-service",
@@ -6075,7 +6084,7 @@
       "path": "/api/v1/zones",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 390
+      "line": 395
     },
     {
       "service": "school-core-service",
@@ -6084,7 +6093,7 @@
       "path": "/api/v1/zones",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 398
+      "line": 403
     },
     {
       "service": "school-core-service",
@@ -6093,7 +6102,7 @@
       "path": "/api/v1/zones/{id}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 408
+      "line": 413
     },
     {
       "service": "school-core-service",
@@ -6102,7 +6111,7 @@
       "path": "/api/v1/zones/{id}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 419
+      "line": 424
     },
     {
       "service": "school-core-service",
@@ -6111,7 +6120,7 @@
       "path": "/api/v1/zones/{id}/admins",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 471
+      "line": 476
     },
     {
       "service": "school-core-service",
@@ -6120,7 +6129,7 @@
       "path": "/api/v1/zones/{id}/admins",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 482
+      "line": 487
     },
     {
       "service": "school-core-service",
@@ -6129,7 +6138,7 @@
       "path": "/api/v1/zones/{id}/admins/retire",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 496
+      "line": 501
     },
     {
       "service": "school-core-service",
@@ -6138,7 +6147,7 @@
       "path": "/api/v1/zones/{id}/schools",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 459
+      "line": 464
     },
     {
       "service": "school-core-service",
@@ -6147,7 +6156,7 @@
       "path": "/api/v1/zones/{id}/schools/{schoolId}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 445
+      "line": 450
     },
     {
       "service": "school-core-service",
@@ -6156,7 +6165,7 @@
       "path": "/api/v1/zones/{id}/schools/{schoolId}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 430
+      "line": 435
     }
   ]
 }
