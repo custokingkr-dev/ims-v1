@@ -8,6 +8,24 @@ On 2026-12-09 the dev reconciliation applied the targets and pipelines at `0bdf9
 
 ## Application release in dev
 
+### December 10 follow-up
+
+The reviewed application commit is **`ab6ad026005723847ae62340b5601a0b944c3c69`**. [Dev release 48520300035](https://github.com/custokingkr-dev/ims-v1/actions/runs/48520300035) completed successfully. Its four service test jobs, exact-digest security gates, migrations, rollout checks, smoke tests and image signing passed. Platform applied reporting migration V37; School Core validated its existing schema versions without a new migration. Production was not promoted.
+
+| Service | Dev revision receiving 100% | Release result |
+| --- | --- | --- |
+| Gateway | `custoking-api-gateway-dev-00058-v2z` | New revision |
+| School Core | `custoking-school-core-service-dev-00100-bj5` | New revision |
+| Platform | `custoking-platform-service-dev-00054-rws` | New revision |
+| Frontend | `custoking-frontend-dev-mxg7n41x` | Rebuilt and tested; resulting runtime digest was already serving, so deployment was skipped |
+| Identity | `custoking-identity-service-dev-mxg7knxy` | Unchanged |
+| Operations | `custoking-operations-service-dev-mxg7sw0n` | Unchanged |
+| Billing | `custoking-billing-service-dev-mxg7ugcy` | Unchanged |
+
+At 10:16:05 UTC, `services-smoke.json` recorded all four selected services ready at 100% traffic and the frontend returning HTTP 200. Their image references matched `images.json`. Gateway health returned `UP` at 10:16:09 UTC. Image approvals were recorded at 10:17:33 UTC. The other three services retained their December 9 revisions in a separate Cloud Run readback. [Release evidence artifact](https://github.com/custokingkr-dev/ims-v1/actions/runs/48520300035/artifacts/16394055436)
+
+### December 9 baseline
+
 On 2026-12-09, development received the application changes at `77cf89ea23c4d9802251d11327e61f2d208c6b7f`. A Cloud Run readback in `custoking-dev/asia-south2` returned one revision with 100% of traffic for each service below. [Application PR](https://github.com/custokingkr-dev/ims-v1/pull/407) · [Dev release](https://github.com/custokingkr-dev/ims-v1/actions/runs/48317674694)
 
 | Service | Dev revision receiving 100% |
@@ -26,6 +44,18 @@ The School Core revision had `CATALOG_PRODUCT_FORM_ENABLED=true`. Platform had `
 
 ## Synthetic acceptance on 2026-12-10
 
+The application follow-up merged to `dev` as `ab6ad026005723847ae62340b5601a0b944c3c69` in [PR #409](https://github.com/custokingkr-dev/ims-v1/pull/409). Its [PR CI](https://github.com/custokingkr-dev/ims-v1/actions/runs/48519118415) and [CodeQL analysis](https://github.com/custokingkr-dev/ims-v1/actions/runs/48519118254) completed successfully for source commit `6104342491b91a7234c533b33ca30b20e958b8f6`.
+
+| PR check | Observed result |
+| --- | --- |
+| School Core `mvn -B test --no-transfer-progress` | 1,269 tests, zero failures/errors/skips. |
+| Platform `mvn -B test --no-transfer-progress` | 547 tests, zero failures/errors/skips. |
+| Gateway `npm test` | 125 passed, zero failed/skipped. |
+| Frontend `npm run test:coverage`, `npm run build`, `npm run test:e2e` | 842 unit tests and 118 browser tests passed; production build succeeded. |
+| Frontend `npm audit --audit-level=high` | Zero vulnerabilities reported. |
+| Four affected Docker builds and image scans | Gateway, frontend, Platform and School Core passed the configured HIGH/CRITICAL vulnerability gates. |
+| Static architecture, reporting dispositions, acceptance guards, privacy, secrets, runtime roles and deployment configuration | All selected checks passed. The Maven-wrapper matrix was skipped because wrapper inputs did not change. |
+
 The authorized scope is shared-dev synthetic fixtures, dry-run messaging and an isolated synthetic restore. Production promotion, a copy of shared-dev data, and a live provider receipt are outside that scope. The working branch starts at `5bdc94b0c05a33729372281a756f72eefbd2e0ad`; the checks below initially used the seven December 9 serving revisions above. Their results do not establish every school's configuration.
 
 The [feature runner](../../scripts/verify-dev-feature-flows.mjs) uses the fixed dev gateway, verifies active school 1 is `Local Demo School`, and records mutation intents before sending. Run `node scripts/verify-dev-feature-flows.mjs feature-20261210-a1` from the repository root to resume the existing local journal at `artifacts/feature-acceptance/feature-20261210-a1.json`. A new run ID creates new synthetic business records. Credentials stay in memory, uncertain creates require exact ownership reconciliation, and sessions are logged out in `finally`. Retain the journal when retrying. Synthetic orders and settlement evidence remain for audit.
@@ -36,11 +66,14 @@ The [feature runner](../../scripts/verify-dev-feature-flows.mjs) uses the fixed 
 | Notebook placement and callback | `CK-1025`, number `NB-LDS_BEN-26-12-10-0013`, resolved to `NOTEBOOK_ORDER_TRACKER`. Completing the synthetic first checklist advanced to `PRODUCTION_PLANNING` with one completed step. The owner status/progress matched Operations and `trackerPending=false`. The synthetic checklist did not send a message. |
 | Certificate placement | `CK-1026`, number `CF-LDS_BEN-26-12-10-0001`, resolved to `GENERAL_ITEM_ORDER_WORKFLOW` at `ORDER_DETAILS`. The owner, number lookup and tracker summary agreed with `trackerPending=false`. |
 | Broadcast dry run, repeat and withdrawal | Run `product-20261210-a1` used owned synthetic student `9911153`. Broadcast `0610f814-e3c7-4856-8c8b-31840167e38f` reached `DRY_RUN_COMPLETE` with exactly one synthetic attempt, five suppressed recipients and zero delivered. Queue replay kept that same one attempt. After consent withdrawal, broadcast `55b4688a-1ce0-4319-8bd5-b602394527ec` suppressed all six recipients; the synthetic reason was `SCHOOL_COMMUNICATIONS_NOT_GRANTED`. Cleanup confirmed withdrawn consent and denied policy, and logout succeeded. The synthetic guardian and audit history remain. |
-| Procurement settlement investigation | `FF-017` reached owner state `FULFILLED` with a 63-rupee winner. All seven `operations:38` through `operations:44` snapshots were published and processed. A tenant-scoped read showed event 44 was processed before event 41, which replaced the fact with `AWAITING_PRINCIPAL` and no winner. Consequently the 6,300-paise due did not appear. The local fix below is verified; hosted recheck remains pending deployment. |
+| Procurement settlement | Before the fix, `FF-017` reached owner state `FULFILLED` with a 63-rupee winner, but event 41 overwrote the fact after event 44 and removed the winner. After V37 and the new Platform revision, the guarded replay of only `operations:44` committed at 10:19:06 UTC. The resumed runner observed a 6,300-paise due, persisted vendor payment, and observed the due disappear after projection. |
+| Approval retries | Separate fixture `FF-018` returned 428 without `expectedStatus`. A valid bursar approval succeeded once; repeating that stage returned 409 immediately and again after the projection advanced. The owner remained `AWAITING_PRINCIPAL`. The runner then rejected its fixture and confirmed `REJECTED`. |
 
 The ordering regression now checks producer outbox sequence before replacing a procurement fact. Operations emits `operations:<outbox id>` while holding the request lock. Reporting migration V37 adds `source_event_sequence`; legacy facts use occurrence time until a sequenced event is accepted. A sequenced fact rejects older and unsequenced snapshots. A database trigger also rejects an old projector's update that omits or fails to advance the stored sequence; raising SQLSTATE 40001 keeps the inbox event available for a compatible consumer's retry. A rollback must retain a sequence-aware projector. No historical inbox is automatically replayed. The PostgreSQL test first failed on the observed stage regression, then `FirefightingFactProjectionIntegrationTest,ReportingFactRlsIntegrationTest,ReportingEventInboxProcessorRetryTest` passed **28 tests with zero skips** after the ordering and mixed-revision regressions first failed. [Emitter](../../services/operations-service/src/main/java/com/custoking/ims/operationsservice/outbox/OutboxRelay.java) · [Projector](../../services/platform-service/src/main/java/com/custoking/ims/platformservice/application/projection/FirefightingFactProjector.java) · [Guard](../../services/platform-service/src/main/java/com/custoking/ims/platformservice/persistence/FirefightingFactReadRepository.java) · [Migration](../../services/platform-service/src/main/resources/db/migration/reporting/V37__firefighting_projection_sequence.sql) · [Regression](../../services/platform-service/src/test/java/com/custoking/ims/platformservice/application/FirefightingFactProjectionIntegrationTest.java)
 
-The acceptance helper's logout now includes the dev browser Origin required by the gateway. `node --test scripts/run-dev-workflow-acceptance.test.mjs` passed **14 tests**, including session revocation headers and journal replay guards. `node --test scripts/tests/verify-dev-feature-flows.test.mjs` passed **2 fixture tests** proving a completed run performs no further mutation and a lost final rejection response resumes without another approval or duplicate fixture. The runner also checks missing-stage HTTP 428, repeated approval HTTP 409 before/after projection, and rejects its separate approval fixture when finished; these hosted results await the new release.
+The acceptance helper's logout now includes the dev browser Origin required by the gateway. `node --test scripts/run-dev-workflow-acceptance.test.mjs` passed **14 tests**, including session revocation headers and journal replay guards. `node --test scripts/tests/verify-dev-feature-flows.test.mjs` passed **2 fixture tests** proving a completed run performs no further mutation and a lost final rejection response resumes without another approval or duplicate fixture. The hosted `node scripts/verify-dev-feature-flows.mjs feature-20261210-a1` run exited 0 with `completed=true` and `logoutConfirmed=true`, recording all the results above in its durable journal.
+
+The one-event replay required the dev database, successful reporting migration V37, exact school/title/status/winner ownership for `FF-017`, no owner event newer than 44, and the matching already-processed inbox payload. A failed guard would abort the transaction. It reset only that inbox row for the normal consumer, preserving its event ID and payload. Temporary Cloud Run execution `ims-feature-read-20261210-jpflr` exited 0 and logged COMMIT. No other historical event was replayed. The temporary diagnostic/replay job was deleted after acceptance.
 
 The broadcast command was `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/run-dev-broadcast-acceptance.ps1 -StudentId 9911153 -RunId product-20261210-a1 -PolicyEvidenceSource PublicManifest -Apply`. It made 36 bounded HTTP requests and nine cloud reads. Natural Scheduler ticks and Platform drain requests both returned 200 at 09:37 and 09:38 UTC on `custoking-platform-service-dev-mxg7xfwf`; the runner did not invoke a drain. Its journal is `artifacts/product-dev-release-2026-09-26/product-20261210-a1-broadcast-journal.json` (the directory retains its historical name). The PowerShell policy/logout fixture suite passed **20 checks** after a failing-before/passing-after logout-Origin regression. [Broadcast runner](../../scripts/run-dev-broadcast-acceptance.ps1) · [Offline guard checks](../../scripts/tests/dev-broadcast-public-policy-test.ps1)
 
