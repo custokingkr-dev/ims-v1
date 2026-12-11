@@ -104,3 +104,5 @@ node frontend/scripts/verify-local-zone-flow.mjs --with-audit
 ```
 
 **Observed on 2026-12-09.** Both `POST /api/v1/audit/events` and `POST /audit-api/v1/audit/events` returned 201 with `ACCEPTED` and distinct event IDs. The corresponding GETs, filtered by school, actor and action, returned 200 with the same two records. An independent read of `audit.audit_events` matched both IDs, authenticated actor ID/email, school ID, action, entity identifier, `CLIENT_TELEMETRY` provenance and `UNVERIFIED` outcome. Both diagnostic responses linked to the direct route. The zone and tenant checks also passed in this run. [Audit entity](../../services/platform-service/src/main/java/com/custoking/ims/platformservice/persistence/AuditEvent.java) · [Platform guide](platform.md)
+
+The [2026-12-11 consolidated batch](dependency-batch-2026-12-11.md) records subsequent locked frontend/container versions, the archive-harness correction, fresh-install tests and full browser/build checks. [CI/release evidence](cicd-efficiency.md#verification-and-refresh) distinguishes those local checks from deployed adoption.
