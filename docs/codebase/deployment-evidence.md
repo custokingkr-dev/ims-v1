@@ -2,6 +2,29 @@
 
 The baseline below was observed on 2026-12-09 before the dev release, using read-only Cloud Run, Cloud SQL, Storage, Pub/Sub, Scheduler, Logging and Monitoring queries in `custoking-dev` and `custoking-prod`. Each listed Cloud Run service sent 100% of traffic to one revision in `asia-south2`. The [index](INDEX.md#verification) records local checks. The [runtime map](system.md#feature-switches-and-access-gates) describes application defaults, manifests and tenant-specific gates.
 
+## Workflow review controls and categories in dev
+
+[PR #429](https://github.com/custokingkr-dev/ims-v1/pull/429) merged reviewed head `cfde64509fa668481cfcbac2a89a71a8d88bf439` as **`a2879b9c5110ca797ad469c31408bbc169e8bf4b`**. The merged tree equals the reviewed tree. [Feature trace](workflow-review-controls.md) ? [Check ledger](../superpowers/plans/2026-12-11-workflow-review-controls.md).
+
+[CI 48807032815](https://github.com/custokingkr-dev/ims-v1/actions/runs/48807032815) passed all selected checks: frontend 931, browser 132, Identity 249 (one optional benchmark skip), Operations 605 and gateway 133, plus both CodeQL languages and security/static/migration-role checks. Validation artifact **16533824471**, SHA-256 `4965b13d06a4716691438eb6223a6c9d37ffe9d27ea8f701c4a976dba47b5fa0`, binds that head. The source-only superseded run 48806942644 was cancelled before service/CodeQL jobs executed; it is not passing evidence.
+
+[Dev CD 48808240807](https://github.com/custokingkr-dev/ims-v1/actions/runs/48808240807) **succeeded**, reusing the exact-tree CI proof and skipping duplicate validation. It built four images, passed exact-digest Trivy gates, ran the two owner migration jobs, deployed/verified four changed services, passed gateway health, and signed/approved four immutable image references. Signature identity is the dev `build-release.yml` workflow and issuer `https://token.actions.githubusercontent.com`. These registry approval tags do not promote application code to production.
+
+Release artifact **16535881615**, SHA-256 `5b1f695cbbfe33f724923c66926bcae8c9f2eb46b6c79da396af529cf0d43b91`, was downloaded and checksum-verified. Independent checks bound its source/environment, signatures/approvals and four runtime references to the serving inventory. Its migration receipts show Identity **V15** (one applied), workflow **V24** (one applied), firefighting V14 (zero applied), all successful for this cut.
+
+| Updated dev service | Ready revision, 100% traffic | Serving runtime SHA-256 |
+| --- | --- | --- |
+| api-gateway | `custoking-api-gateway-dev-00064-jnl` | `5800422dbf9821a5b337bf56e195654ef4202e7a07243c95247e2c31e8c03ea3` |
+| frontend | `custoking-frontend-dev-00081-ql2` | `ddaa01d83a4683ad519b90def12368b0eb11e733e07b8bad18fadaf40cc95cdc` |
+| identity-service | `custoking-identity-service-dev-00049-nvb` | `f1a67f8d978089d012a550ab10a5cddf39894c2d7ee36a6c5d5c8cd49b484f9d` |
+| operations-service | `custoking-operations-service-dev-00051-594` | `95692155a9bf8fa0234cbf61cb85437382919e736b806235ed6178db0b05f19e` |
+
+Independent inventory at **2026-12-11 20:40 IST** covered 15 serving digests: seven dev and eight production. Each dev service was ready with 100% serving traffic. Billing, Platform and School Core retained their preceding ready revisions/digests. All eight production digests matched the earlier inventory; no production application deployment was performed.
+
+A fresh Superadmin session at 20:38 IST observed `vendor-category:manage` without `workflow:setup`, all 31 supplied labels/order, 36 total categories including the five archived original seeds, invalid category-create 400 and design-decision 403. It made zero business-data changes and the helper logged out. Live category creation and three-role workflow mutations were not performed; positive CRUD, request/decision, stale/unauthorized writes, automatic QC tick/invalidation and historical selection preservation are established by the database-backed service and browser tests above.
+
+Private ignored evidence: `artifacts/workflow-review-controls/release-evidence/`, `release-binding-check.json`, `hosted-category-check.json`, and `serving-after-release/inventory.json`. The inventory-only command used the existing `scripts/ci/scan_deployed_images.py --inventory-only`; it performed no vulnerability scans or environment mutations.
+
 ## Dependency and CI release in dev
 
 [Dependency PR #418](https://github.com/custokingkr-dev/ims-v1/pull/418) passed CI `48779235201` and merged as `831ab847`. Its first release built six images but was blocked before deployment by the clean-table adapter error. [Correction #423](https://github.com/custokingkr-dev/ims-v1/pull/423) supplied the deployed application cut **`2f602f8a12dad5f6b71aaa23332c4de5c243e6bd`**. [Full recovery 48783500679](https://github.com/custokingkr-dev/ims-v1/actions/runs/48783500679) passed all validation, reused all seven source images with zero Docker builds, scanned seven exact digests and completed all Cloud Deploy rollout groups, serving verification and gateway smoke. Flyway owner jobs completed; no new application migration was introduced by this dependency batch. That workflow then failed on an external Rekor HTTP 500 during signing; its overall result remains failed.

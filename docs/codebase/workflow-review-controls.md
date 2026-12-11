@@ -4,7 +4,7 @@
 
 Confirmed on 2026-12-11: **Superadmin records final notebook QC sign-off**; both platform roles create/edit vendor categories. Separate credentials and Superadmin-only Operator Superadmin creation remain. [Design](../superpowers/specs/2026-12-11-workflow-review-controls-design.md) · [Execution/check ledger](../superpowers/plans/2026-12-11-workflow-review-controls.md).
 
-Reviewed baseline `80e589608c9bf8bfce361d022bcb504c7efe8365`, implementation source `0f9d3d692e2a8f9156eb473da6c4245ddf87c675` on `feat/workflow-review-controls`. Original `.vscode/settings.json` excluded. Local checks do not establish deployment.
+Reviewed baseline `80e589608c9bf8bfce361d022bcb504c7efe8365`, implementation source `0f9d3d692e2a8f9156eb473da6c4245ddf87c675` on `feat/workflow-review-controls`. Original `.vscode/settings.json` excluded. Dev release `a2879b9c5110ca797ad469c31408bbc169e8bf4b` is verified in the [release record](deployment-evidence.md#workflow-review-controls-and-categories-in-dev).
 
 ## Authority
 
@@ -48,3 +48,10 @@ Creation accepts name length 1–100 and position 1–9999. [VendorRepository](.
 ## Targeted checks
 
 Start with [workflow owner tests](../../services/operations-service/src/test/java/com/custoking/ims/operationsservice/application/OrderWorkflowServiceIntegrationTest.java), [vendor owner tests](../../services/operations-service/src/test/java/com/custoking/ims/operationsservice/application/VendorDirectoryServiceIntegrationTest.java), [populated migration test](../../services/operations-service/src/test/java/com/custoking/ims/operationsservice/persistence/VendorCategoryMigrationTest.java), [workflow UI tests](../../frontend/src/features/orders/workflow/workflow.test.tsx), [category UI tests](../../frontend/src/features/orders/vendors/VendorCategoriesPanel.test.tsx), [browser journey](../../frontend/e2e/workflow-review-controls.spec.ts), gateway policy tests and generated contract checks. Exact observed results are in the execution ledger. Hosted adoption needs release/revision evidence.
+
+
+## Observed dev adoption
+
+[CI 48807032815](https://github.com/custokingkr-dev/ims-v1/actions/runs/48807032815) passed 931 frontend tests, 132 browser cases, 249 Identity tests (one optional skip), 605 Operations tests and 133 gateway tests plus security/static gates. [CD 48808240807](https://github.com/custokingkr-dev/ims-v1/actions/runs/48808240807) reused that proof, built/deployed the four affected services, applied V15/V24, passed digest-bound scans/runtime/health verification, and signed/approved those four images.
+
+At 20:40 IST on 2026-12-11 independent inventory found all seven dev services ready at 100% traffic; the four runtime digests matched the release manifest. All eight production serving digests matched the preceding inventory. A fresh Superadmin session verified the 31 labels/order, five archived seeds, new category permission without workflow setup, invalid category create 400 and design-decision denial 403; its helper logged out. This check made no business-data changes. Positive category CRUD and role-separated review/selection/QC transitions were exercised by the database-backed service and browser tests, not by live business mutations in this release check. Exact artifact identifiers/digests are in the release record.
