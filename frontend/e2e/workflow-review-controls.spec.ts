@@ -54,14 +54,21 @@ for (const role of ['SUPERADMIN', 'OPERATOR_SUPERADMIN'] as const) {
   });
 }
 
-async function workflowSession(page: Page, role: string, step: number) {
+async function workflowSession(page: Page, role: string, step: number, headApproved = false) {
   await signInAs(page, { role, branchId: role === 'OPERATIONS' ? 7 : null, permissions: grants, modules: ['SUPPLY_OS'] });
   let view = makeView(template, { active: step, superadmin: role !== 'OPERATIONS', steps: { 3: { data: { cdrLink: 'https://drive.google.com/file/d/sample/view' } } } });
   const active = view.steps.find(s => s.step === step)!;
-  active.can.canSignOff = role === 'SUPERADMIN' && step === 7;
+  active.can.canSignOff = role === 'OPERATOR_SUPERADMIN' && step === 7;
   active.can.canRequestReview = role === 'OPERATIONS';
   view.can.canApproveDesign = role === 'OPERATOR_SUPERADMIN' && step === 4;
+  if (headApproved) {
+    active.can.canComplete = true;
+    active.can.canEdit = false;
+    view.design = { state: 'APPROVED', comment: 'Ready to print', decidedAt: view.now, decidedBy: 2, decidedByName: 'Operator Superadmin',
+      approvedCdrLink: 'https://drive.google.com/file/d/sample/view' };
+  }
   const requests: unknown[] = [];
+  const completions: unknown[] = [];
   await page.route('**/api/v1/**', async route => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
     if (path === `/workflows/item-orders/CK-1015/steps/${step}/request-review`) {
@@ -71,6 +78,11 @@ async function workflowSession(page: Page, role: string, step: number) {
       current.reviewRequest = { by: 42, byName: 'Asha Operator', at: view.now };
       current.version++;
       current.can.canRequestReview = false;
+      return route.fulfill({ json: view });
+    }
+    if (headApproved && path === '/workflows/item-orders/CK-1015/steps/4/complete') {
+      completions.push(route.request().postDataJSON());
+      view = makeView(template, { active: 5 });
       return route.fulfill({ json: view });
     }
     const replies: Record<string, unknown> = {
@@ -85,10 +97,19 @@ async function workflowSession(page: Page, role: string, step: number) {
     return route.fulfill({ json: replies[path] });
   });
   await page.goto('/dashboard?panel=nb-work&order=CK-1015');
-  return { requests, version: active.version };
+  return { requests, completions, version: active.version };
 }
 
-for (const [step, label, reviewer] of [[4, 'Request design approval', 'Operator Superadmin'], [7, 'Request QC sign-off', 'Superadmin']] as const) {
+test('an assigned Operator continues after Head Approval using the server completion grant', async ({ page }) => {
+  const { completions, version } = await workflowSession(page, 'OPERATIONS', 4, true);
+  await expect(page.getByText(/Approved by Operator Superadmin/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Approve design|Request changes)$/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Complete stage & continue', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Step 5: Production Planning', exact: true })).toBeVisible();
+  expect(completions).toEqual([{ expectedVersion: version }]);
+});
+
+for (const [step, label, reviewer] of [[4, 'Request design approval', 'Operator Superadmin'], [7, 'Request QC sign-off', 'Operator Superadmin']] as const) {
   test(`Operator requests ${reviewer} review at notebook stage ${step}`, async ({ page }) => {
     const { requests, version } = await workflowSession(page, 'OPERATIONS', step);
     await page.getByRole('button', { name: label, exact: true }).click();
@@ -99,14 +120,14 @@ for (const [step, label, reviewer] of [[4, 'Request design approval', 'Operator 
   });
 }
 
-for (const role of ['SUPERADMIN', 'OPERATOR_SUPERADMIN'] as const) {
+for (const role of ['SUPERADMIN', 'OPERATOR_SUPERADMIN', 'OPERATIONS'] as const) {
   test(`${role} sees its distinct final QC authority`, async ({ page }) => {
     await workflowSession(page, role, 7);
     const button = page.getByRole('button', { name: 'Record reviewer sign-off', exact: true });
-    if (role === 'SUPERADMIN') await expect(button).toBeVisible();
+    if (role === 'OPERATOR_SUPERADMIN') await expect(button).toBeVisible();
     else {
       await expect(button).toHaveCount(0);
-      await expect(page.getByText('Only a Superadmin records this notebook QC sign-off.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Only an Operator Superadmin records this notebook QC sign-off.', { exact: true })).toBeVisible();
     }
   });
 }

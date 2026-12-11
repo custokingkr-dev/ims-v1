@@ -1,5 +1,5 @@
 import type {
-  BlockSpec, ChecklistSpec, FieldSpec, GateSpec, OrderWorkflowSummary, OrderWorkflowView, StepSpec, StepView, WorkflowTemplate,
+  BlockSpec, ChecklistSpec, FieldSpec, GateSpec, OrderWorkflowSummary, OrderWorkflowView, SignOffSpec, StepSpec, StepView, WorkflowTemplate,
 } from './types';
 
 /**
@@ -51,7 +51,7 @@ export function normaliseTemplate(json: unknown): WorkflowTemplate {
       fields: Object.fromEntries(Object.entries(record(step.fields)).map(([key, value]) => [key, field(record(value))])),
       checklists: Object.fromEntries(Object.entries(record(step.checklists)).map(([key, value]) => [key, checklist(record(value))])),
       gates: ((step.gates as Raw[]) ?? []).map(gate),
-      signOff: step.signOff ? { label: String(record(step.signOff).label), role: 'SUPERADMIN', banner: orNull(record(step.signOff).banner) } : null,
+      signOff: step.signOff ? { label: String(record(step.signOff).label), role: (record(step.signOff).role ?? 'SUPERADMIN') as SignOffSpec['role'], banner: orNull(record(step.signOff).banner) } : null,
       superadminCompletes: step.superadminCompletes === true,
     })),
   };
@@ -100,8 +100,8 @@ export function makeView(template: WorkflowTemplate, options: ViewOptions = {}):
         canEdit: status === 'ACTIVE' ? canAct : status === 'COMPLETED' && superadmin,
         canComplete: status === 'ACTIVE' && canAct && (!spec.superadminCompletes || superadmin),
         canReopen: superadmin && status !== 'LOCKED',
-        canSignOff: superadmin && status === 'ACTIVE' && !!spec.signOff
-          && !(operatorSuperadmin && template.definitionId === 'NOTEBOOK_ORDER_TRACKER' && spec.code === 'PRE_PRINT_QUALITY_GATE'),
+        canSignOff: status === 'ACTIVE' && !!spec.signOff
+          && (template.definitionId === 'NOTEBOOK_ORDER_TRACKER' && spec.code === 'PRE_PRINT_QUALITY_GATE' ? operatorSuperadmin : superadmin),
         // WorkflowProgress.canAddNote: a stage not reached yet takes no notes.
         canAddNote: status !== 'LOCKED',
         canRequestReview: status === 'ACTIVE' && canAct && (spec.code === 'HEAD_APPROVAL'
@@ -145,6 +145,7 @@ export function makeSummary(over: Partial<OrderWorkflowSummary> = {}): OrderWork
       { lineNo: 3, selections: { SIZE: { code: 'JUMBO_LONG', label: 'Jumbo Long' }, RULING: { code: 'SINGLE_RULE', label: 'Single rule' } }, bookCount: 3000, pageCount: 112 },
     ], trackerPending: false,
     quantities: { total: 15600, lines: [{ lineNo: 1, label: 'King', details: 'Single rule · 196 pages', quantity: 8600 }] },
+    billBookDetails: null,
     titleCards: {
       counts: { king: 8600, long: 4000, jumboKing: 0, jumboLong: 3000, fa: 0, other: 0 },
       rows: [
@@ -157,4 +158,19 @@ export function makeSummary(over: Partial<OrderWorkflowSummary> = {}): OrderWork
     },
     ...over,
   };
+}
+
+export function makeBillBookSummary(over: Partial<OrderWorkflowSummary> = {}): OrderWorkflowSummary {
+  return makeSummary({
+    orderId: 'CK-3482', orderNumber: 'BB-RIVER-2612120008', category: 'BILLBOOKS', itemCode: 'BB', itemLabel: 'Bill Books',
+    schoolId: 81, schoolName: 'River School', schoolCity: 'Pune', requiredByDate: '2027-01-10', titleCards: null, orderedCount: 24,
+    lines: [{ lineNo: 1, selections: { SIZE: { code: 'A5', label: 'A5' }, PAGES: { code: 'P75', label: '75' } }, bookCount: 24, pageCount: 0 }],
+    quantities: { total: 24, lines: [{ lineNo: 1, label: 'Bill books', details: 'Legacy flattened description', quantity: 24 }] },
+    billBookDetails: { designFileLink: 'https://design.example.test/bill-book', lines: [{
+      lineNo: 1, size: 'A5', pagesPerBook: 75, pageCopies: 3, paperColorFirstPage: 'White', paperColorFirstCopy: 'Pink',
+      paperColorSecondCopy: 'Yellow', slipsPerPage: 2, printColorFirstPage: 'Blue', printColorFirstCopy: 'Black', printColorSecondCopy: 'Black',
+      bookCount: 24, numberingRequired: true, numberingStart: 501, numberingBasedOn: 'Slips',
+    }] },
+    ...over,
+  });
 }

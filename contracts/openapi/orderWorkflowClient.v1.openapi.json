@@ -761,7 +761,7 @@
     "/api/v1/workflows/item-orders/{orderId}/steps/{step}/sign-off": {
       "post": {
         "operationId": "signOffStep",
-        "summary": "Record the stage sign-off; final notebook QC requires the Superadmin primary role",
+        "summary": "Record the stage sign-off; final notebook QC requires the Operator Superadmin primary role",
         "parameters": [
           {
             "name": "orderId",
@@ -3498,7 +3498,8 @@
             "type": "string",
             "enum": [
               "SUPERADMIN"
-            ]
+            ],
+            "description": "Normalized engine category for platform administrators, not primary-role authority. Use current canSignOff and owner checks; final notebook QC requires Operator Superadmin."
           },
           "banner": {
             "type": [
@@ -3874,7 +3875,7 @@
           },
           "superadminCompletes": {
             "type": "boolean",
-            "description": "Only superadmin may complete this step (Head Approval)"
+            "description": "Legacy platform edit/completion flag; assigned Operators may complete Head Approval only with current approved design, while other restricted steps retain their policy"
           }
         },
         "x-ims-java-record": {
@@ -4088,7 +4089,7 @@
           },
           "canSignOff": {
             "type": "boolean",
-            "description": "May sign off this stage; final notebook QC requires the Superadmin primary role"
+            "description": "May sign off this stage; final notebook QC requires the Operator Superadmin primary role"
           },
           "canAddNote": {
             "type": "boolean"

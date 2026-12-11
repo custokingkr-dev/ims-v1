@@ -7,7 +7,7 @@ import { orderLabel } from '../shared/orderLabel';
 import { workflowApi } from './api';
 import { useWorkflow } from './context';
 import { capitalise, estimatedCompletion, pluralise } from './model';
-import type { OperatorChoice } from './types';
+import type { BillBookLine, OperatorChoice } from './types';
 
 const count = (value: number) => value.toLocaleString('en-IN');
 
@@ -24,6 +24,21 @@ function Tile({ label, value, sub, wide }: { label: string; value: string; sub: 
 /** The quantity tiles (section 4.3): notebook sizes for notebooks, otherwise the total and up to four order lines. */
 function QuantityTiles() {
   const { view, summary } = useWorkflow();
+  if (view.categoryCode === 'BILLBOOKS' || view.definitionId === 'BILL_BOOK_ORDER_WORKFLOW') {
+    const lines = summary?.billBookDetails?.lines ?? [];
+    const common = (field: 'size' | 'pagesPerBook' | 'pageCopies' | 'slipsPerPage') => {
+      const values = new Set(lines.map((line: BillBookLine) => line[field]));
+      if (values.size > 1) return 'Varies by line';
+      const value = lines[0]?.[field];
+      return value == null || value === '' ? 'Not provided' : typeof value === 'number' ? count(value) : value;
+    };
+    return <>
+      <Tile label="Size of bill book" value={common('size')} sub="Saved order form" />
+      <Tile label="Pages per book" value={common('pagesPerBook')} sub="Saved order form" />
+      <Tile label="Page copies" value={common('pageCopies')} sub="Saved order form" />
+      <Tile label="Slips per page" value={common('slipsPerPage')} sub="Saved order form" />
+    </>;
+  }
   const noun = view.itemNoun || 'item';
   const counts = summary?.titleCards?.counts;
   if (counts) {

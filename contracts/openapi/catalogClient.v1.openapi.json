@@ -1704,6 +1704,103 @@
           }
         }
       },
+      "BillBookLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One persisted bill-book line, using frozen option labels and typed form values. Missing historical specifications remain null.",
+        "required": [
+          "lineNo",
+          "size",
+          "pagesPerBook",
+          "pageCopies",
+          "paperColorFirstPage",
+          "paperColorFirstCopy",
+          "paperColorSecondCopy",
+          "slipsPerPage",
+          "printColorFirstPage",
+          "printColorFirstCopy",
+          "printColorSecondCopy",
+          "bookCount",
+          "numberingRequired",
+          "numberingStart",
+          "numberingBasedOn"
+        ],
+        "properties": {
+          "lineNo": {
+            "type": "integer"
+          },
+          "size": {
+            "type": ["string", "null"]
+          },
+          "pagesPerBook": {
+            "type": ["integer", "null"],
+            "description": "The numeric frozen PAGES option label; independent of the generic page count."
+          },
+          "pageCopies": {
+            "type": ["integer", "null"]
+          },
+          "paperColorFirstPage": {
+            "type": ["string", "null"]
+          },
+          "paperColorFirstCopy": {
+            "type": ["string", "null"]
+          },
+          "paperColorSecondCopy": {
+            "type": ["string", "null"]
+          },
+          "slipsPerPage": {
+            "type": ["integer", "null"]
+          },
+          "printColorFirstPage": {
+            "type": ["string", "null"]
+          },
+          "printColorFirstCopy": {
+            "type": ["string", "null"]
+          },
+          "printColorSecondCopy": {
+            "type": ["string", "null"]
+          },
+          "bookCount": {
+            "type": "integer"
+          },
+          "numberingRequired": {
+            "type": ["boolean", "null"]
+          },
+          "numberingStart": {
+            "type": ["integer", "null"]
+          },
+          "numberingBasedOn": {
+            "type": ["string", "null"]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/catalog/domain/BillBookDetails.java",
+          "name": "BillBookLine",
+          "requireAll": true
+        }
+      },
+      "BillBookDetails": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["designFileLink", "lines"],
+        "properties": {
+          "designFileLink": {
+            "type": ["string", "null"]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillBookLine"
+            },
+            "description": "Saved lines in line order; differing specifications remain separate."
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/catalog/domain/BillBookDetails.java",
+          "name": "BillBookDetails",
+          "requireAll": true
+        }
+      },
       "OrderWorkflowSummary": {
         "type": "object",
         "additionalProperties": false,
@@ -1728,6 +1825,7 @@
           "lines",
           "quantities",
           "titleCards",
+          "billBookDetails",
           "trackerPending"
         ],
         "properties": {
@@ -1882,6 +1980,17 @@
               }
             ],
             "description": "Notebook orders only; null for other items"
+          },
+          "billBookDetails": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BillBookDetails"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whitelisted saved bill-book specifications; null for other categories."
           },
           "trackerPending": {
             "type": "boolean",

@@ -94,6 +94,17 @@ class TemplateLoaderTest {
     }
 
     @Test
+    void notebookDeliveryShowsSelectedBinderContactsAlongsideTheSchoolGroup() {
+        StepSpec delivery = new ClasspathWorkflowTemplates().get(WorkflowTemplates.NOTEBOOK)
+                .stepByCode("DELIVERY_INVOICING").orElseThrow();
+        assertTrue(delivery.hasBlock(BlockType.SCHOOL_GROUP));
+        assertTrue(delivery.blocks().stream().anyMatch(block -> block.type() == BlockType.VENDOR_GROUPS
+                && List.of("BINDERS").equals(block.categories())), "delivery must show only selected binder contacts");
+        assertTrue(delivery.hasBlock(BlockType.FIELDS));
+        assertTrue(delivery.hasBlock(BlockType.SIGN_OFF));
+    }
+
+    @Test
     void theLoaderRejectsAGateThatReferencesAnUndeclaredField() {
         assertProblem("MINIMAL_WORKFLOW.json: $.steps[0].gates[0].fields: names undeclared field missingLink",
                 minimalWith("{\"type\": \"FIELDS_PRESENT\", \"fields\": [\"link\"]}", "{\"type\": \"FIELDS_PRESENT\", \"fields\": [\"missingLink\"]}"));

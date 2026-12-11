@@ -212,7 +212,7 @@ describe('order workflows, list to order and back, against the served endpoints'
     await screen.findByRole('heading', { level: 3, name: 'Step 7: Pre-Print Quality Check' });
     fireEvent.change(screen.getByLabelText('QC reviewer comments'), { target: { value: 'Physical sample verified' } });
     fireEvent.click(screen.getByRole('button', { name: 'Request QC sign-off' }));
-    expect(await screen.findByText('Awaiting Superadmin review.')).toBeInTheDocument();
+    expect(await screen.findByText('Awaiting Operator Superadmin review.')).toBeInTheDocument();
     expect(sent.filter((request) => request.method === 'PUT' || request.method === 'POST')).toEqual([
       { method: 'PUT', url: '/workflows/item-orders/CK-1015/steps/7/data', params: undefined,
         body: { data: { qcComments: 'Physical sample verified' }, expectedVersion: 3 } },

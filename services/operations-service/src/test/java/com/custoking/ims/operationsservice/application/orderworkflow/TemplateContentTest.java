@@ -120,7 +120,8 @@ class TemplateContentTest {
             assertEquals(List.of("introText"), card.get("fields"), id);
             assertEquals("introChecks", card.get("checklist"), id);
             assertEquals(Map.of("kind", "TEXT", "max", 1000), kindAndMax(field(id, 1, "introText")), id);
-            assertEquals(List.of("FIELDS_PRESENT:orderPdfLink", "ALL_CHECKED:introChecks"), gates(id).getFirst(), id);
+            assertEquals(id.equals(BBK) ? List.of("ALL_CHECKED:introChecks")
+                    : List.of("FIELDS_PRESENT:orderPdfLink", "ALL_CHECKED:introChecks"), gates(id).getFirst(), id);
         }
     }
 
@@ -131,7 +132,7 @@ class TemplateContentTest {
         assertEquals("Placed notebook specifications", blocks(step(NB, 5), "ITEM_QUANTITIES").getFirst().get("title"));
         assertEquals("Flier quantities", blocks(step(FE, 5), "ITEM_QUANTITIES").getFirst().get("title"));
         assertEquals("Flex quantities", blocks(step(FX, 5), "ITEM_QUANTITIES").getFirst().get("title"));
-        assertEquals("Bill book quantities", blocks(step(BBK, 5), "ITEM_QUANTITIES").getFirst().get("title"));
+        assertEquals("Bill book order details", blocks(step(BBK, 5), "ITEM_QUANTITIES").getFirst().get("title"));
         // The general template serves several items, so the card takes the order's noun on screen instead of a fixed title.
         assertNull(blocks(step(GENERAL, 5), "ITEM_QUANTITIES").getFirst().get("title"));
     }
@@ -259,8 +260,11 @@ class TemplateContentTest {
         assertEquals(List.of("Flier artwork and print specifications checked and approved"), items(FE, 6, "qcChecks"));
         assertEquals(List.of("Checked the size of the flex", "Verified the quantity of the flex", "Verified the design file"),
                 items(FX, 6, "qcChecks"));
-        assertEquals(List.of("Verified the bill book size", "Verified number of books and copies", "Verified the design file"),
-                items(BBK, 6, "qcChecks"));
+        assertEquals(List.of("Verified the size of bill books", "Verified the number of copies of bill books",
+                "Verified the color of first page and copy pages",
+                "Verified the print color on bill books first page and copy pages",
+                "Verified the numbering on bill books", "Verified the slips required in each page",
+                "Verified the perforation", "Verified the design file"), items(BBK, 6, "billBookQcChecks"));
         assertEquals(List.of("Verified the item size and specifications", "Verified the quantity", "Verified the design file"),
                 items(GENERAL, 6, "qcChecks"));
         for (String id : NINE_STEP) {
@@ -290,7 +294,7 @@ class TemplateContentTest {
         }
         expected.put(FE + "/6/qcChecks", "prototype");
         expected.put(FX + "/6/qcChecks", "note");
-        expected.put(BBK + "/6/qcChecks", "note");
+        expected.put(BBK + "/6/billBookQcChecks", "prototype");
         expected.put(GENERAL + "/6/qcChecks", "ours");
 
         Map<String, String> actual = new LinkedHashMap<>();
@@ -348,12 +352,13 @@ class TemplateContentTest {
     void nineStepGatesAreTheDecidedOnes() {
         for (String id : NINE_STEP) {
             assertEquals(List.of(
-                    List.of("FIELDS_PRESENT:orderPdfLink", "ALL_CHECKED:introChecks"),
+                    id.equals(BBK) ? List.of("ALL_CHECKED:introChecks")
+                            : List.of("FIELDS_PRESENT:orderPdfLink", "ALL_CHECKED:introChecks"),
                     List.of("DESIGN_FILES_PRESENT"),
                     List.of("FIELDS_PRESENT:cdrLink", "ALL_CHECKED:cdrChecks"),
                     List.of("HEAD_APPROVED"),
                     List.of("VENDORS_SELECTED:any"),
-                    List.of("ALL_CHECKED:qcChecks"),
+                    List.of(id.equals(BBK) ? "ALL_CHECKED:billBookQcChecks" : "ALL_CHECKED:qcChecks"),
                     List.of("ALL_CHECKED:followUpChecks"),
                     List.of("ALL_CHECKED:finalChecks", "FIELDS_PRESENT:finalValidationNotes", "SIGNED_OFF"),
                     List.of("FIELDS_PRESENT:transporter,dispatchDate,proofLink", "CHOICE_IN:deliveryStatus=DELIVERED", "SIGNED_OFF")),
@@ -406,7 +411,8 @@ class TemplateContentTest {
             assertEquals("URL", field(NB, Integer.parseInt(parts[0]), parts[1]).get("kind"), entry);
         }
         for (String id : NINE_STEP) {
-            for (String entry : List.of("1/orderPdfLink", "3/cdrLink", "9/proofLink")) {
+            for (String entry : id.equals(BBK) ? List.of("3/cdrLink", "9/proofLink")
+                    : List.of("1/orderPdfLink", "3/cdrLink", "9/proofLink")) {
                 String[] parts = entry.split("/");
                 assertEquals("URL", field(id, Integer.parseInt(parts[0]), parts[1]).get("kind"), id + " " + entry);
             }

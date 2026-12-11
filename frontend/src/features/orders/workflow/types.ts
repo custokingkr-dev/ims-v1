@@ -9,7 +9,7 @@ import type {
   StepCapabilities, StepSpec, StepView, Tab, UpcomingAction, VendorSummary, WorkflowDefinitionId, WorkflowTemplate,
 } from '../../../generated/orderWorkflowClient';
 import type { VendorCategoryView, VendorView } from '../../../generated/vendorDirectoryClient';
-import type { OrderAsset, OrderWorkflowSummary, ProductCategory, TitleCardRow, TitleCards } from '../../../generated/catalogClient';
+import type { BillBookDetails, BillBookLine, OrderAsset, OrderWorkflowSummary, ProductCategory, TitleCardRow, TitleCards } from '../../../generated/catalogClient';
 import type { OrderWorkflowClient } from '../../../generated/orderWorkflowClient';
 
 export type {
@@ -17,7 +17,7 @@ export type {
   FieldSpec, GateFailure, GateSpec, GroupLink, NoteEntry, OrderCapabilities, OrderContacts, OrderContactsRequest, OrderWorkflowCounts,
   OrderWorkflowListItem, OrderWorkflowPage, OrderWorkflowView, Phase, ResolvedGroups, SignOffSpec, SlaState, StepCapabilities, StepSpec,
   StepView, Tab, UpcomingAction, VendorSummary, WorkflowTemplate, VendorCategoryView, VendorView, OrderWorkflowSummary, ProductCategory,
-  TitleCardRow, TitleCards,
+  TitleCardRow, TitleCards, BillBookDetails, BillBookLine,
 };
 
 export type DefinitionId = WorkflowDefinitionId;

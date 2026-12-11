@@ -2,7 +2,7 @@
 
 [Feature index](INDEX.md) · [Proposal comparison](workflow-proposals-2026-12-11.md) · [Operations](operations.md) · [Separate accounts](separate-platform-accounts.md)
 
-Confirmed on 2026-12-11: **Superadmin records final notebook QC sign-off**; both platform roles create/edit vendor categories. Separate credentials and Superadmin-only Operator Superadmin creation remain. [Design](../superpowers/specs/2026-12-11-workflow-review-controls-design.md) · [Execution/check ledger](../superpowers/plans/2026-12-11-workflow-review-controls.md).
+The 11 December release used Superadmin-only final notebook QC. The user-confirmed [12 December change](bill-book-workflows.md) supersedes that policy: **Operator Superadmin alone records final notebook QC sign-off**; both platform roles create/edit vendor categories. Separate credentials and Superadmin-only Operator Superadmin creation remain. [Design](../superpowers/specs/2026-12-11-workflow-review-controls-design.md) · [Execution/check ledger](../superpowers/plans/2026-12-11-workflow-review-controls.md).
 
 Reviewed baseline `80e589608c9bf8bfce361d022bcb504c7efe8365`, implementation source `0f9d3d692e2a8f9156eb473da6c4245ddf87c675` on `feat/workflow-review-controls`. Original `.vscode/settings.json` excluded. Dev release `a2879b9c5110ca797ad469c31408bbc169e8bf4b` is verified in the [release record](deployment-evidence.md#workflow-review-controls-and-categories-in-dev).
 
@@ -15,7 +15,7 @@ All workflow writes retain current action permission, exact order scope, stage/v
 | Request active Head Approval or notebook QC review | Active assigned worker | Current worker/platform access | Current worker/platform access |
 | Approve design / request design changes | No | Yes | No |
 | Select notebook vendors | No | Yes | No |
-| Final notebook `PRE_PRINT_QUALITY_GATE` sign-off | No | No | Yes |
+| Final notebook `PRE_PRINT_QUALITY_GATE` sign-off (12 December) | No | Yes | No |
 | Create/rename/reorder/activate/archive categories | No, even with stale grant | `vendor-category:manage` | `vendor-category:manage` |
 | Maintain vendors / workflow setup | No | Existing `workflow:setup` | No |
 
@@ -26,7 +26,7 @@ Other item selection and other sign-off policies remain. The shared internal wor
 1. [ReviewRequestControls](../../frontend/src/features/orders/workflow/blocks/ReviewRequestControls.tsx) is mounted in Head Approval and notebook QC. Server `canRequestReview` gates it. Stage `flush()` saves dirty evidence before sending its saved version through [workflowApi.requestReview](../../frontend/src/features/orders/workflow/api.ts).
 2. Generated `requestOrderWorkflowReview` posts `{expectedVersion}` to **/api/v1/workflows/item-orders/{orderId}/steps/{step}/request-review**. [OrderWorkflowController.requestReview](../../services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java) validates token/identifiers/version. The owner uses its scoped, locked mutation flow, requires active worker/reviewable stage/current version and refuses already reviewed/requested evidence.
 3. The owner stores protected `reviewRequest` and records `REVIEW_REQUESTED` in existing activity history. [OrderWorkflowView](../../services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/OrderWorkflowView.java) exposes `StepView.reviewRequest={by,byName,at}`; staff-name lookup includes the requester. The browser shows requester/time and the pending reviewer.
-4. Operator Superadmin decisions retain required comments, CDR binding, stale rejection and send-back. Superadmin QC sign-off records actor/time and automatically ticks the protected quality-release item. Administrators can decide without a preceding request for existing-order compatibility. Requests do not complete stages or bypass gates.
+4. Operator Superadmin decisions retain required comments, CDR binding, stale rejection and send-back. Operator Superadmin QC sign-off records actor/time and automatically ticks the protected quality-release item. Administrators can decide without a preceding request for existing-order compatibility. Requests do not complete stages or bypass gates.
 5. [StepDataRules](../../services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/rules/StepDataRules.java), `merge`, `requestReview`, `clearReviewRequest`, `applySignOff` and `clearSignOff`, prevent ordinary data writes forging metadata. Evidence edits, decisions and reopening clear pending requests; CDR-stage edits also clear/bump Head Approval's request. Unchanged saves preserve it.
 
 Unauthorized writes return 403; unsupported/already-requested/already-reviewed or stale requests conflict. Existing browser mutations refresh after conflicts and do not automatically replay uncertain writes. This is an in-app handoff; **no external notification delivery is introduced**.

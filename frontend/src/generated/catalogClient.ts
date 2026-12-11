@@ -40,7 +40,11 @@ export type UnmatchedTitleCardLine = { "lineNo": number; "label": string; "noteb
 
 export type TitleCards = { "counts": TitleCardCounts; "rows": Array<TitleCardRow>; "unmatched": Array<UnmatchedTitleCardLine>; };
 
-export type OrderWorkflowSummary = { "orderId": string; "orderNumber": string | null; "category": string; "itemCode": string | null; "itemLabel": string; "schoolId": number; "schoolName": string | null; "schoolCity": string | null; "schoolContactEmail": string | null; "schoolContactPhone": string | null; "status": string; "customised": boolean; "requiredByDate": string | null; "placedAt": string | null; "schoolNotes": string | null; "orderedCount": number; "lines": Array<{ "lineNo": number; "selections": { [key: string]: (string | { "code": string; "label": string; "spec"?: string; "specText"?: string; [key: string]: unknown; }); }; "bookCount": number; "pageCount": number; }>; "quantities": OrderQuantities; "titleCards": (TitleCards | null); "trackerPending": boolean; };
+export type BillBookLine = { "lineNo": number; "size": string | null; "pagesPerBook": number | null; "pageCopies": number | null; "paperColorFirstPage": string | null; "paperColorFirstCopy": string | null; "paperColorSecondCopy": string | null; "slipsPerPage": number | null; "printColorFirstPage": string | null; "printColorFirstCopy": string | null; "printColorSecondCopy": string | null; "bookCount": number; "numberingRequired": boolean | null; "numberingStart": number | null; "numberingBasedOn": string | null; };
+
+export type BillBookDetails = { "designFileLink": string | null; "lines": Array<BillBookLine>; };
+
+export type OrderWorkflowSummary = { "orderId": string; "orderNumber": string | null; "category": string; "itemCode": string | null; "itemLabel": string; "schoolId": number; "schoolName": string | null; "schoolCity": string | null; "schoolContactEmail": string | null; "schoolContactPhone": string | null; "status": string; "customised": boolean; "requiredByDate": string | null; "placedAt": string | null; "schoolNotes": string | null; "orderedCount": number; "lines": Array<{ "lineNo": number; "selections": { [key: string]: (string | { "code": string; "label": string; "spec"?: string; "specText"?: string; [key: string]: unknown; }); }; "bookCount": number; "pageCount": number; }>; "quantities": OrderQuantities; "titleCards": (TitleCards | null); "billBookDetails": (BillBookDetails | null); "trackerPending": boolean; };
 
 export type OrderWorkflowEnsureResult = { "trackerPending": boolean; };
 

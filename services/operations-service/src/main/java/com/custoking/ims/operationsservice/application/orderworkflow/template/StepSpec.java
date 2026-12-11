@@ -26,7 +26,8 @@ import java.util.Optional;
  * @param checklists          checklists by key, in display order
  * @param gates               what {@code Complete} requires, in the order unmet requirements are listed
  * @param signOff             the stage's sign-off, or null
- * @param superadminCompletes only superadmin may complete the stage (Head Approval)
+ * @param superadminCompletes restricts stage editing/completion to platform administrators; approved Head Approval has
+ *                            an operator completion-only exception
  */
 public record StepSpec(int order, String code, String title, String description, Phase phase, Sla defaultSla,
                        boolean customisedOnly, String icon, List<Tab> tabs, List<BlockSpec> blocks, Map<String, FieldSpec> fields,

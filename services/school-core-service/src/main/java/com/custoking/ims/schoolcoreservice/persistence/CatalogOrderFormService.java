@@ -1,5 +1,6 @@
 package com.custoking.ims.schoolcoreservice.persistence;
 
+import com.custoking.ims.schoolcoreservice.catalog.domain.BillBookDetails;
 import com.custoking.ims.schoolcoreservice.catalog.domain.DesignDraftRules;
 import com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRuleEngine;
 import com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRuleEngine.NormalisationResult;
@@ -646,6 +647,8 @@ public class CatalogOrderFormService {
         }).toList());
         summary.put("quantities", quantities(map(order.get("form_snapshot")), orderLines));
         summary.put("titleCards", isNotebook(order) ? titleCards(orderLines) : null);
+        summary.put("billBookDetails", "BILLBOOKS".equals(category)
+                ? BillBookDetails.from(map(order.get("order_selections")), orderLines) : null);
         summary.put("trackerPending", Boolean.TRUE.equals(map(order.get("attributes")).get("trackerPending")));
         return summary;
     }

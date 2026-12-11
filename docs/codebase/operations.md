@@ -1,5 +1,7 @@
 # Operations service
 
+The [12 December bill-book and workflow trace](bill-book-workflows.md) supersedes final notebook QC authority: **Operator Superadmin only**. It also traces assigned Operator completion after current Head Approval, delivery binder links, saved bill-book fields, PDF removal and the eight-check migration.
+
 The later [workflow review controls and vendor category trace](workflow-review-controls.md) supersedes shared design/QC authority and adds narrowly scoped category creation/editing for both platform roles.
 
 Current platform-role behavior is described in [Operator Superadmin and notebook corrections](operator-superadmin.md). It supersedes the older unrestricted Superadmin authority described in the original survey below; consult its verification/deployment status before treating source registration as a hosted result.
