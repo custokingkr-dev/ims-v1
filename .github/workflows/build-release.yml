@@ -36,6 +36,10 @@ on:
         required: false
         default: false
         type: boolean
+      finalize_run_id:
+        description: Dev only. Finish signing/approval after a prior run passed scans, rollout and smoke but failed signing.
+        required: false
+        type: string
 
 permissions:
   actions: read
@@ -44,7 +48,7 @@ permissions:
 
 concurrency:
   group: cd-environment-${{ inputs.target_environment || (github.ref_name == 'main' && 'prod') || 'dev' }}
-  cancel-in-progress: ${{ github.ref_name == 'dev' || inputs.target_environment == 'dev' }}
+  cancel-in-progress: ${{ inputs.finalize_run_id == '' && (github.ref_name == 'dev' || inputs.target_environment == 'dev') }}
 
 env:
   # No fallback. This used to default to 'custoking', which named the pre-split project: a missing
@@ -73,6 +77,7 @@ env:
 
 jobs:
   resolve-target:
+    if: ${{ inputs.finalize_run_id == '' }}
     runs-on: ubuntu-latest
     outputs:
       target_env: ${{ steps.resolve.outputs.target_env }}
@@ -1056,56 +1061,16 @@ jobs:
       - name: Sign dev-tested image digests
         if: ${{ needs.resolve-target.outputs.target_env == 'dev' }}
         shell: pwsh
-        run: |
-          # Keyless signing: the certificate binds the signature to this workflow file on refs/heads/dev
-          # via GitHub's OIDC identity, which is what production verifies before promoting. Signing the
-          # digest rather than a tag is what makes repointing a tag insufficient.
-          $ErrorActionPreference = "Stop"
-          $images = Get-Content -Raw release-evidence/images.json | ConvertFrom-Json
-          foreach ($service in @($images.services)) {
-            $digestRef = "$($images.registry)/$($service.image)@$($service.digest)"
-            & cosign sign --yes $digestRef
-            if ($LASTEXITCODE -ne 0) {
-              throw "Could not sign $digestRef. Production promotion verifies this signature, so an unsigned digest must fail the dev release."
-            }
-          }
+        env:
+          RELEASE_COMMIT_SHA: ${{ needs.resolve-target.outputs.commit_sha }}
+        run: ./scripts/ci/finalize_dev_images.ps1 -Stage Sign -CommitSha $env:RELEASE_COMMIT_SHA
 
       - name: Approve dev-tested image digests for production
         if: ${{ needs.resolve-target.outputs.target_env == 'dev' }}
         shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $images = Get-Content -Raw release-evidence/images.json | ConvertFrom-Json
-          $approvals = @()
-          foreach ($service in @($images.services)) {
-            $approvalRef = "$($images.registry)/$($service.image):dev-approved-$($service.sourceTag)"
-            $existingOutput = & gcloud artifacts docker images describe $approvalRef --format="value(image_summary.digest)" 2>$null
-            $describeExitCode = $LASTEXITCODE
-            $global:LASTEXITCODE = 0
-            $existingDigest = if ($null -eq $existingOutput) { "" } else { ([string]$existingOutput).Trim() }
-            if ($describeExitCode -eq 0) {
-              if ($existingDigest -ne [string]$service.digest) {
-                throw "Approval tag conflict for $($service.service): expected $($service.digest) but found $existingDigest."
-              }
-              Write-Host "Approval tag for $($service.service) already points to $existingDigest."
-            } else {
-              gcloud artifacts docker tags add $service.immutableRef $approvalRef --quiet
-              if ($LASTEXITCODE -ne 0) {
-                throw "Could not approve $($service.service) digest $($service.immutableRef)."
-              }
-            }
-            $approvals += [ordered]@{
-              service = [string]$service.service
-              sourceId = [string]$service.sourceId
-              image = [string]$service.immutableRef
-              approvalTag = $approvalRef
-            }
-          }
-          [ordered]@{
-            commit = "${{ needs.resolve-target.outputs.commit_sha }}"
-            approvedAtUtc = (Get-Date).ToUniversalTime().ToString("o")
-            services = $approvals
-          } | ConvertTo-Json -Depth 10 | Set-Content release-evidence/dev-approvals.json
+        env:
+          RELEASE_COMMIT_SHA: ${{ needs.resolve-target.outputs.commit_sha }}
+        run: ./scripts/ci/finalize_dev_images.ps1 -Stage Approve -CommitSha $env:RELEASE_COMMIT_SHA
 
       - name: Write release summary
         if: always()
@@ -1154,6 +1119,72 @@ jobs:
           name: release-evidence-${{ needs.resolve-target.outputs.target_env }}-${{ needs.resolve-target.outputs.commit_sha }}
           path: release-evidence
           if-no-files-found: error
+
+  finalize-dev:
+    name: Resume verified dev signing and approval
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.finalize_run_id != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'asia-south2' }}
+      WORKLOAD_IDENTITY_PROVIDER: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+      RELEASE_BUILDER_SERVICE_ACCOUNT: ${{ vars.RELEASE_BUILDER_SERVICE_ACCOUNT || vars.DEPLOY_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate prior run and exact successful deployment evidence
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR_RUN_ID: ${{ inputs.finalize_run_id }}
+          INPUT_TARGET_ENV: ${{ inputs.target_environment }}
+          INPUT_COMMIT_SHA: ${{ inputs.commit_sha }}
+          INPUT_FORCE_FULL_DEPLOY: ${{ inputs.force_full_deploy }}
+        run: |
+          test "$GCP_PROJECT_ID" = custoking-dev
+          test "$GCP_REGION" = asia-south2
+          python3 scripts/ci/recover_dev_signing.py --run-id "$PRIOR_RUN_ID"
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.RELEASE_BUILDER_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: v3.1.4
+      - name: Authenticate dev image registry
+        run: gcloud auth configure-docker asia-south2-docker.pkg.dev --quiet
+      - name: Reverify exact prior serving revisions without changing traffic
+        shell: pwsh
+        run: |
+          ./scripts/ci/verify_signing_prerequisites.ps1 -ImagesJson release-evidence/images.json -SourceEvidence release-evidence/signing-recovery-source.json -OutputPath release-evidence/recovery-services-smoke.json
+          if ($LASTEXITCODE -ne 0) { throw 'Current serving verification failed.' }
+          ./scripts/smoke-gateway-health.ps1 -Environment dev -ProjectId custoking-dev -Region asia-south2 -OutputPath release-evidence/recovery-gateway-smoke.json
+      - name: Sign verified dev image digests with bounded retries
+        shell: pwsh
+        env:
+          RELEASE_COMMIT_SHA: ${{ steps.evidence.outputs.commit_sha }}
+        run: ./scripts/ci/finalize_dev_images.ps1 -Stage Sign -CommitSha $env:RELEASE_COMMIT_SHA
+      - name: Approve only digests with the exact dev-workflow signature
+        shell: pwsh
+        env:
+          RELEASE_COMMIT_SHA: ${{ steps.evidence.outputs.commit_sha }}
+        run: ./scripts/ci/finalize_dev_images.ps1 -Stage Approve -CommitSha $env:RELEASE_COMMIT_SHA
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: dev-signing-recovery-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release-evidence/
+          if-no-files-found: warn
+          retention-days: 14
 
   no-deployment:
     needs: [resolve-target, detect]
