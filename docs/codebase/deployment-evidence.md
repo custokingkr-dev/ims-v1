@@ -2,6 +2,26 @@
 
 The baseline below was observed on 2026-12-09 before the dev release, using read-only Cloud Run, Cloud SQL, Storage, Pub/Sub, Scheduler, Logging and Monitoring queries in `custoking-dev` and `custoking-prod`. Each listed Cloud Run service sent 100% of traffic to one revision in `asia-south2`. The [index](INDEX.md#verification) records local checks. The [runtime map](system.md#feature-switches-and-access-gates) describes application defaults, manifests and tenant-specific gates.
 
+## Dependency and CI release in dev
+
+[Dependency PR #418](https://github.com/custokingkr-dev/ims-v1/pull/418) passed CI `48779235201` and merged as `831ab847`. Its first release built six images but was blocked before deployment by the clean-table adapter error. [Correction #423](https://github.com/custokingkr-dev/ims-v1/pull/423) supplied the deployed application cut **`2f602f8a12dad5f6b71aaa23332c4de5c243e6bd`**. [Full recovery 48783500679](https://github.com/custokingkr-dev/ims-v1/actions/runs/48783500679) passed all validation, reused all seven source images with zero Docker builds, scanned seven exact digests and completed all Cloud Deploy rollout groups, serving verification and gateway smoke. Flyway owner jobs completed; no new application migration was introduced by this dependency batch. That workflow then failed on an external Rekor HTTP 500 during signing; its overall result remains failed.
+
+[Signing-only recovery 48794208278](https://github.com/custokingkr-dev/ims-v1/actions/runs/48794208278), using reviewed automation `d3f49401`, **passed**. It validated the prior artifact and rechecked exactly the same seven ready revisions with a read-only adapter, then verified seven exact dev-workflow signatures (one reused) and approved all seven immutable digests. Tests, builds, scans, migrations and deployments were skipped. Bounded signing retries recovered external failures without another rollout. Artifact **16527860594** has SHA256 `54f63b0006198436bc86eaade0b6fc13bfc62e7cae398ccf5ac2d1d1144ed324`; the successful pre-sign source artifact **16524546622** has SHA256 `64d5a0d8b281acacd3acb791f109101a1b74542210489190f51523ac568aa954`. Both downloaded archive hashes and all manifest/signature/approval bindings were independently checked. [Recovery protocol and limits](cicd-efficiency.md#signing-only-finalization).
+
+The independent read-only inventory at `2026-12-11T13:03:48Z` matched every ready runtime digest to `images.json.runtimeRef`; the later signing-only live check matched the same exact revisions. Six dev image digests changed; gateway's digest stayed unchanged while its full rollout created a new revision. All eight production services retained their previous revisions and images. Workflow-only main updates generated no production deployment.
+
+| Service | Serving revision | Runtime digest | Traffic/readiness |
+| --- | --- | --- | --- |
+| api-gateway | `custoking-api-gateway-dev-mxizcxj3` | `sha256:54bd39820ff76d6b909a5e855a8edbdea2311ab6d90b5c3cf6a7c05261060de2` | 100% / ready |
+| billing-service | `custoking-billing-service-dev-mxizoidl` | `sha256:b7ef0cf615c5aa8c1a74a906804868fcca473570aab4a430e8e965ddb4009cab` | 100% / ready |
+| frontend | `custoking-frontend-dev-mxizho7e` | `sha256:3b3b639b0c3c453dad2b8a384eef220e37875c29e8dbab5f46bd6e102ad923d7` | 100% / ready |
+| identity-service | `custoking-identity-service-dev-mxizfi6h` | `sha256:fdad34827d4b3f7e7464f8fa2cfaece15985aeebda92f955bb64e1b25b48501d` | 100% / ready |
+| operations-service | `custoking-operations-service-dev-mxizna8z` | `sha256:28ea08f3494b8a35fb8cf0cb380fc09ded489d541415bcf77e0f3110f37cc222` | 100% / ready |
+| platform-service | `custoking-platform-service-dev-mxizrqll` | `sha256:6744d6ac4f6534ae91d3d38287e78c6e8ff4d933df8a35bb9fbf91ba9441ab6b` | 100% / ready |
+| school-core-service | `custoking-school-core-service-dev-mxizk59c` | `sha256:bc904cb512ef0e00384d7b33b9dffea9ffba352a8a4c44d8bbacd560ff00c2cb` | 100% / ready |
+
+The application source and images were not promoted to main/prod. [Daily hosted scan](cicd-efficiency.md#verification-and-refresh) separately found zero HIGH/CRITICAL findings in dev's seven prior serving images and 147 occurrences / 36 distinct vulnerability IDs in production. The release scan validated the new selected digests before rollout. This is dated scanner evidence, not a claim that future vulnerability databases remain unchanged.
+
 ## Separate platform accounts in dev
 
 PR [#414](https://github.com/custokingkr-dev/ims-v1/pull/414) merged as **`82d6efe953f33a152643a9e33c84e41f2443d513`**. [CI 48756751481](https://github.com/custokingkr-dev/ims-v1/actions/runs/48756751481) and [both CodeQL analyses 48756751455](https://github.com/custokingkr-dev/ims-v1/actions/runs/48756751455) passed on reviewed head `17789480fcc6c386f64c2e90be28ddfc66d9eae5`. Linux CI passed all 126 browser cases. [Execution trace](separate-platform-accounts.md).

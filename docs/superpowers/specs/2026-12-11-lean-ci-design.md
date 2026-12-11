@@ -17,10 +17,19 @@ Baseline: dev `2020708e06bcc83163fe8f77b885ef0d573c506c`; main `88fbf4ad1537ddb9
 ## Open PR disposition
 
 - Already in dev: #371 (Cloud BOM 26.90.0), #366 (Google Auth 1.54.0), #365 (GCP OTel auth 1.61.0-alpha).
+- Removed dependency: #373 proposes WebAuthn, which was intentionally removed in `b082e088`; close it without reintroducing the library.
 - Incompatible with explicit SDK 2.x policy: #390 proposes OTel API 1.10.0/auto-instrumentations 0.83.1. Close with the policy and observed failed checks as evidence; do not relax the SDK guard.
 - Fold #386's pinned action updates into the automation change, verifying action versions and audit expectations.
-- Consolidate #405 (nginx), #399 (axios), #398 (Vite), #372 (Playwright), #369 (Lucide), #389 (Cloud BOM), #388 (GCP OTel auth), #387 (Google Auth) and #373 (WebAuthn). Test these as a single dependency change before dev release. Main receives no dependency/application promotion.
+- Consolidate #405 (nginx), #399 (axios), #398 (Vite), #372 (Playwright), #369 (Lucide), #389 (Cloud BOM), #388 (GCP OTel auth), #387 (Google Auth). Test these as a single dependency change before dev release. Main receives no dependency/application promotion.
 
 ## Verification and delivery
 
 Use counterexamples for routing and evidence reuse (docs, mixed edits, migrations, unknown files, changed merge tree, wrong producer, missing/failed jobs, stale/oversized artifacts). Validate YAML/action references and relevant existing workflow admission tests. Compare hosted run job minutes after adoption, distinguishing observations from projections. Save source/PR dispositions and commands in a codebase note linked from INDEX. Review independently before release.
+
+## Observed signing-service failure and recovery boundary
+
+Release `48783500679` passed all seven scans, Cloud Deploy groups, serving readbacks and gateway smoke, then failed on Rekor HTTP 500 during signing. Earlier release `48757620473` showed the same failure class. The recovery design therefore preserves the already verified deployment and separates finalization from application work.
+
+Normal dev signing and the optional manual `finalize_run_id` route share `scripts/ci/finalize_dev_images.ps1`: exact production-consumer identity/issuer verification, reuse of existing valid signatures, at most three signing attempts and verification before any approval tag. Recovery validates a completed same-repository dev build-release run whose only failed step is signing; it requires fresh scan proof and a checksummed bounded artifact, reads only fixed JSON documents and checks source ancestry/age. Cached-source recovery is explicitly rejected. The current source verifier is wrapped by a strict read-only adapter that requires the exact prior ready revisions and current traffic, rejecting rollbacks or new configuration revisions without repairing traffic. Neither artifact code nor arbitrary commands execute. Recovery stays in the existing build-release workflow to retain its OIDC trust identity, queues behind a deployment, and cannot select prod or override the commit/full-deploy inputs.
+
+The normal release keeps all scan, migration, readiness, signing and approval controls. Recovery runs only evidence validation, current serving/health reads, signing and approval tagging; it does not repeat tests, builds, scans, migrations or deployment.
