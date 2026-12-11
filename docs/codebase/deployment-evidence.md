@@ -2,9 +2,29 @@
 
 The baseline below was observed on 2026-12-09 before the dev release, using read-only Cloud Run, Cloud SQL, Storage, Pub/Sub, Scheduler, Logging and Monitoring queries in `custoking-dev` and `custoking-prod`. Each listed Cloud Run service sent 100% of traffic to one revision in `asia-south2`. The [index](INDEX.md#verification) records local checks. The [runtime map](system.md#feature-switches-and-access-gates) describes application defaults, manifests and tenant-specific gates.
 
-## Operator Superadmin release preparation
+## Operator Superadmin release in dev
 
-The [role trace](operator-superadmin.md) records the new primary role, bounded Superadmin order APIs, compact-number compatibility and notebook source quantities. Local full suites/builds and the independently reviewed runner passed as recorded there. Hosted bootstrap dry run `ims-role-bootstrap-20261210-rtkjg` validated dev account ID 1 / assignment ID 1 / credential version 0 and logged ROLLBACK. The user delegated test-account selection; no activation was committed. Coordinated dev rollout, exact-account apply, API acceptance and serving-revision evidence remain pending. This is distinct from the earlier application release below.
+The reviewed application commit is **`00814e481a51bd87dd09c35a7b091767d3905ecf`**. [Role PR #411](https://github.com/custokingkr-dev/ims-v1/pull/411) and [packaging correction #412](https://github.com/custokingkr-dev/ims-v1/pull/412) passed required CI and both CodeQL analyses. The corrected [all-service dev release 48557742445](https://github.com/custokingkr-dev/ims-v1/actions/runs/48557742445) completed successfully on its second attempt. Its seven service test jobs, exact-digest gates, owner migrations, serving-image checks, gateway smoke, image signing and dev-approval tags passed. Identity applied V13; no account was promoted by that migration. [Role execution trace](operator-superadmin.md)
+
+The successful release artifact is **16413571657**, created at `2026-12-10T14:01:15Z`, with archive digest `sha256:15dafd3588982c5b750f6314e556cefdf3393335cbf54ee4013a9c8c6f359722`. Select this artifact when downloading evidence: the same workflow run also retains the failed first-attempt artifact with the same name. Its service smoke was recorded at `2026-12-10T13:58:56.2627663Z`. Each recorded runtime image equals the corresponding `images.json` runtime reference; a fresh traffic read also found all seven latest revisions ready, at 100%, without older tagged routes.
+
+| Service | Serving revision | Runtime digest | Traffic/readiness |
+| --- | --- | --- | --- |
+| `api-gateway` | `custoking-api-gateway-dev-00061-5mv` | `sha256:cbf734b89ac48ce75b90856364063ef59b2b71a408874e6348f372c06a3e5790` | 100% / ready |
+| `billing-service` | `custoking-billing-service-dev-00042-gcq` | `sha256:8c5a615eac29c1b1ba29b04e5e94b689489b1a9608b7bea28cd476271deab0c6` | 100% / ready |
+| `frontend` | `custoking-frontend-dev-00078-kv5` | `sha256:15caa41d8b892fad8102ca64b4324272e1f47b363551bdfdac3b64007e03346f` | 100% / ready |
+| `identity-service` | `custoking-identity-service-dev-00046-hfs` | `sha256:4bfa8c0e1b2071569ccc4a838fc3e3e675b792502cbc62ce1070d257799c9a8d` | 100% / ready |
+| `operations-service` | `custoking-operations-service-dev-00049-nsw` | `sha256:7e939c28b7961aff0d60f2d279e9a7e68632d2efe5f2b58ae1e74c1a2319ffd9` | 100% / ready |
+| `platform-service` | `custoking-platform-service-dev-00055-lqf` | `sha256:6925fa0e23d9f689257d08b616fe2b6172cb9eca0dda2fd8f050924fd80589cb` | 100% / ready |
+| `school-core-service` | `custoking-school-core-service-dev-00101-7tt` | `sha256:8ffe7bc3f1cb65918c932d9c54947f79bc8bdf6f5d4122d64a5dc2665ddb96f3` | 100% / ready |
+
+The first application release stopped before owner migrations because the gateway image omitted `platform-role-policy.js`. The new real-server image smoke reproduced that failure and passed after the copy correction. The corrected recovery release then refused its preflight because that failed revision remained latest-created. A gateway-only deployment of the corrected, security-verified digest restored ready LATEST100; rerunning the failed release job completed the coordinated rollout. No release guard was loosened. The recovery's first attempt scanned one new digest and reused six recent digest-bound verdicts; the successful rerun validated all seven cached verdicts.
+
+After successful rollout, guarded bootstrap execution `ims-role-bootstrap-20261210-sc4cf` changed only the explicitly selected dev test principal ID 1 from SUPERADMIN to OPERATOR_SUPERADMIN, revoked assignment 1 and 20 sessions, advanced credential version 0 to 1 and committed the audit. The user had delegated test-account selection. Independent read `ims-role-bootstrap-20261210-pmgp4` confirmed active, unscoped primary role OPERATOR_SUPERADMIN, version 1 and one matching global assignment ID 191. The original normalized email remains only in ignored activation evidence. The temporary bootstrap/readback job was deleted and its absence verified.
+
+`node scripts/verify-dev-operator-superadmin.mjs role-20261210-a1` completed against the real dev gateway. Six operational reads succeeded; synthetic principal 183 was provisioned, bounded to SUPERADMIN and verified with three retained reads and twelve removed API requests returning 403. Its school lookup contained only ID/name/city. The fixture was disabled and read back; both fixture/root logout checks proved the former bearers returned 401. Notebook CK-1025 resolved through both compact and historical numbers and matched its independent persisted form selections/books/pages to the tracker (one line, one book), including title-card totals. A separate authenticated read confirmed the Production Planning template serves “Placed notebook specifications” and then confirmed logout.
+
+Raw evidence remains ignored under `artifacts/operator-superadmin/`; no credentials were saved in the runner journal or published. Local regression suites cover the 80-book SIZE/ruling classification bug and zero-size presentation; the hosted fixture above establishes its own lineage and deployed API behavior. The 124 browser cases use API transport fixtures. Live provider delivery and production promotion were outside this release scope.
 
 ## Dev configuration reconciliation
 
