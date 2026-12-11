@@ -82,6 +82,11 @@ def scan_manifest(manifest, cached, output, cache, run=run_command, workers=2):
                         ("sarif", "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL", sarif)):
                     completed = run(["trivy", "convert", *common, "--ignorefile", str(ignore), "--severity", severities,
                         "--exit-code", "0", "--format", format_name, "--output", str(destination), str(report_path)])
+                    if (completed.returncode == 0 and format_name == "table" and count == 0
+                            and destination.is_file() and destination.stat().st_size == 0):
+                        # Trivy emits an empty filtered table for a clean scan. Keep explicit,
+                        # digest-bound evidence; missing files and nonzero findings still fail.
+                        destination.write_text(f"No HIGH/CRITICAL findings in {image}\n", encoding="utf-8")
                     if completed.returncode or not destination.is_file() or destination.stat().st_size == 0:
                         raise ScanError(f"Trivy {format_name} conversion failed (exit {completed.returncode})")
                 converted = read_json(sarif)

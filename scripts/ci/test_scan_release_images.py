@@ -74,6 +74,39 @@ class ReleaseScannerTest(unittest.TestCase):
         self.assertEqual("success", result["outputs"]["identity_gate"])
         self.assertEqual("success", result["outputs"]["identity_sarif"])
 
+    def table_fixture(self, severity, *, missing=False):
+        fixture = TrivyFixture(severity)
+        def run(args):
+            result = fixture(args)
+            if args[1] == "convert" and args[args.index("--format") + 1] == "table":
+                destination = Path(args[args.index("--output") + 1])
+                if missing:
+                    destination.unlink()
+                else:
+                    # Trivy 0.70.0 creates an empty table when the severity filter matches nothing.
+                    destination.write_text("")
+            return result
+        return run
+
+    def test_successful_empty_filtered_table_records_explicit_zero_findings(self):
+        result = self.execute(self.table_fixture("LOW"))
+        self.assertEqual("passed", result["status"])
+        self.assertEqual("success", result["outputs"]["identity_gate"])
+        self.assertEqual("success", result["outputs"]["identity_sarif"])
+        table = next(self.output.glob("*.table.txt")).read_text()
+        self.assertIn("No HIGH/CRITICAL findings", table)
+        self.assertIn(IMAGE, table)
+
+    def test_empty_table_cannot_hide_high_findings(self):
+        result = self.execute(self.table_fixture("HIGH"))
+        self.assertEqual("scanner_error", result["status"])
+        self.assertEqual("failure", result["outputs"]["identity_gate"])
+
+    def test_missing_table_is_an_error_even_for_zero_high_findings(self):
+        result = self.execute(self.table_fixture("LOW", missing=True))
+        self.assertEqual("scanner_error", result["status"])
+        self.assertEqual("failure", result["outputs"]["identity_gate"])
+
     def test_same_immutable_reference_is_scanned_once_for_multiple_services(self):
         self.manifest["services"].append({"service": "frontend", "image": "custoking-identity-service",
             "digest": DIGEST, "immutableRef": IMAGE})
