@@ -50,7 +50,7 @@ Files: bounded dev verifier/helpers and tests as necessary; codebase Identity/fr
 - [x] Keep operational acceptance credentials separate from the Superadmin bootstrap credentials. New hosted proof must create a separate owned synthetic Operator Superadmin through Superadmin's API, verify distinct sessions/permissions, then disable the fixture and confirm logout.
 - [x] Regenerate/check the route inventory and targeted documentation links; record reviewed commit and observed checks.
 - [x] Obtain independent branch review and address material findings.
-- [ ] Publish, pass required checks and release only to dev. Verify serving digests, account repair, creation and cleanup before claiming completion.
+- [x] Publish, pass required checks and release only to dev. Verify serving digests, account repair, creation and cleanup before claiming completion.
 
 ## Execution ledger
 
@@ -67,3 +67,9 @@ Files: bounded dev verifier/helpers and tests as necessary; codebase Identity/fr
 - 2026-12-11: Desktop/mobile creation screenshots inspected after a focused browser run; the submit action is in the mobile viewport and password state is empty on reopening. Local-link validation checked 595 targets with none missing. Public broadcast policy checks passed 20 offline cases.
 
 - 2026-12-11: Fresh independent whole-branch reviewer found no Critical/Important findings after tracing implementation, callers and tests. Reviewer ran 17 targeted Node checks and `git diff --check`, all passed. Release to dev remains authorized; main/production are excluded.
+
+- 2026-12-11: PR #414 merged to dev as `82d6efe953f33a152643a9e33c84e41f2443d513` after CI 48756751481 and both CodeQL analyses 48756751455 passed at reviewed head `17789480fcc6c386f64c2e90be28ddfc66d9eae5`. Full Linux browser suite passed 126 cases. CI initially classified plan prose as a generic API key; reworded only that prose, preserving scanner policy. Dev release 48757620473 is in progress.
+
+- 2026-12-11: Release attempt 1 passed migration V14, serving digest/readiness verification and smoke on all three changed services, then failed a Rekor signing POST. Retried only the failed job without changing guards. Live readback confirmed all seven dev services latest/ready/100%, with four unchanged. Hosted `role-20261211-a1` passed: root1 created OP fixture184 with independent credentials; six operational reads, three retained root reads, twelve root denials, peer-creation and reserved-role denials; fixture disabled and fresh login 401; root session still 200 after child cleanup; root logout and fresh same-password Superadmin login confirmed. Signing retry and final evidence publication remain.
+
+- 2026-12-11: Release attempt 2 completed successfully, including keyless signing and dev-approval tags. Artifact 16511215876 (created 10:04:42 UTC) archive SHA-256 `cd6a410887cbd688997aa2d4b49e9e977812d349c87c72525424da0fce648e8b` matched after download; all three runtime refs match the hosted-test revisions. First-attempt artifact 16511285172 retains the applied V14 migration proof. Final guide publication is documentation only and will not change application source.
