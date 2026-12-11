@@ -8,6 +8,7 @@ import subprocess
 CHECKS = ('static', 'roles', 'privacy', 'recovery', 'windows', 'terraform', 'wrapper', 'java', 'javascript')
 AUTOMATION = ('.github/workflows/', 'scripts/ci/')
 AUTOMATION_FILES = {'.github/dependabot.yml', 'scripts/audit-security-governance-controls.ps1',
+                    'scripts/audit-microservice-build-catalog.ps1', 'scripts/audit-microservice-test-catalog.ps1',
                     'scripts/tests/test_openapi_ci_gate.py'}
 DEPLOYMENT_CONTROLS = {'infra/terraform/cicd/migration_jobs.tf', 'deploy/skaffold.yaml',
                        'scripts/render-clouddeploy-targets.ps1', 'scripts/render-clouddeploy-pipelines.ps1'}
