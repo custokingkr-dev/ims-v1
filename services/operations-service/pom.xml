@@ -32,7 +32,7 @@
             <dependency>
                 <groupId>com.google.guava</groupId>
                 <artifactId>guava</artifactId>
-                <version>33.7.2-jre</version>
+                <version>33.8.0-jre</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -108,14 +108,14 @@
         <dependency>
             <groupId>com.github.librepdf</groupId>
             <artifactId>openpdf</artifactId>
-            <version>1.4.2</version>
+            <version>1.4.3</version>
         </dependency>
         <!-- OpenPDF's crypto parser support is optional upstream; include it so
              encrypted input is rejected cleanly instead of a linkage error. -->
         <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcpkix-jdk18on</artifactId>
-            <version>1.86</version>
+            <version>1.87</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
