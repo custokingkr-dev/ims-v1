@@ -3,6 +3,22 @@ name: CD / Deploy branch environment
 on:
   push:
     branches: [dev, main]
+    paths:
+      - 'services/**'
+      - 'frontend/**'
+      - 'pom.xml'
+      - 'deploy/**'
+      - 'contracts/**'
+      - 'infra/terraform/cicd/**'
+      - 'scripts/invoke-*.ps1'
+      - 'scripts/resolve-*.ps1'
+      - 'scripts/render-clouddeploy-*.ps1'
+      - 'scripts/verify-*.ps1'
+      - 'scripts/microservice-*.ps1'
+      - 'docker-compose.yml'
+      - 'Tiltfile'
+      - '!services/*/README.md'
+      - '!frontend/README.md'
   workflow_dispatch:
     inputs:
       target_environment:
@@ -24,6 +40,7 @@ on:
 permissions:
   actions: read
   contents: read
+  pull-requests: read
 
 concurrency:
   group: cd-environment-${{ inputs.target_environment || (github.ref_name == 'main' && 'prod') || 'dev' }}
@@ -117,6 +134,7 @@ jobs:
   release-static-gate:
     name: release-static-gate
     needs: [resolve-target, detect]
+    if: needs.detect.outputs.check_static == 'true' && needs.detect.outputs.ci_verified != 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -159,7 +177,7 @@ jobs:
   release-service-test:
     name: release-service-test (${{ matrix.name }})
     needs: [resolve-target, detect]
-    if: ${{ needs.detect.outputs.has_service_changes == 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true' }}
+    if: ${{ needs.detect.outputs.has_service_changes == 'true' && needs.detect.outputs.ci_verified != 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -221,9 +239,54 @@ jobs:
           PLAYWRIGHT_USE_PREBUILT: "1"
         run: npm run test:e2e
 
+  release-codeql-java:
+    name: release-codeql (java-kotlin)
+    needs: [resolve-target, detect]
+    if: needs.detect.outputs.ci_verified != 'true' && needs.detect.outputs.check_java == 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true'
+    permissions:
+      contents: read
+      security-events: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.resolve-target.outputs.commit_sha }}
+      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        with:
+          languages: java-kotlin
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        with:
+          category: /language:java-kotlin
+
+  release-codeql-javascript:
+    name: release-codeql (javascript-typescript)
+    needs: [resolve-target, detect]
+    if: needs.detect.outputs.ci_verified != 'true' && needs.detect.outputs.check_javascript == 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true'
+    permissions:
+      contents: read
+      security-events: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.resolve-target.outputs.commit_sha }}
+      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        with:
+          category: /language:javascript-typescript
+
   release-secret-scan:
     name: release-secret-scan
-    needs: resolve-target
+    needs: [resolve-target, detect]
+    if: (needs.detect.outputs.has_service_changes == 'true' || needs.detect.outputs.check_static == 'true') && needs.detect.outputs.ci_verified != 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -235,8 +298,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-images:
-    needs: [resolve-target, detect, release-static-gate, release-service-test, release-secret-scan]
-    if: ${{ always() && needs.resolve-target.outputs.target_env == 'dev' && needs.detect.outputs.has_service_changes == 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true' && needs.release-static-gate.result == 'success' && needs.release-service-test.result == 'success' && needs.release-secret-scan.result == 'success' }}
+    needs: [resolve-target, detect, release-static-gate, release-service-test, release-secret-scan, release-codeql-java, release-codeql-javascript]
+    if: ${{ always() && needs.resolve-target.outputs.target_env == 'dev' && needs.detect.outputs.has_deploy_changes == 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true' && (needs.detect.outputs.ci_verified == 'true' || (needs.release-static-gate.result == 'success' && (needs.release-service-test.result == 'success' || needs.detect.outputs.has_service_changes != 'true') && needs.release-secret-scan.result == 'success' && (needs.detect.outputs.check_java != 'true' || needs.release-codeql-java.result == 'success') && (needs.detect.outputs.check_javascript != 'true' || needs.release-codeql-javascript.result == 'success'))) }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -381,8 +444,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:
-    needs: [resolve-target, detect, release-static-gate, release-service-test, release-secret-scan, build-images]
-    if: ${{ always() && needs.detect.outputs.has_service_changes == 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true' && needs.release-static-gate.result == 'success' && needs.release-service-test.result == 'success' && needs.release-secret-scan.result == 'success' && (needs.build-images.result == 'success' || needs.build-images.result == 'skipped') }}
+    needs: [resolve-target, detect, release-static-gate, release-service-test, release-secret-scan, release-codeql-java, release-codeql-javascript, build-images]
+    if: ${{ always() && needs.detect.outputs.has_deploy_changes == 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true' && (needs.detect.outputs.ci_verified == 'true' || (needs.release-static-gate.result == 'success' && (needs.release-service-test.result == 'success' || needs.detect.outputs.has_service_changes != 'true') && needs.release-secret-scan.result == 'success' && (needs.detect.outputs.check_java != 'true' || needs.release-codeql-java.result == 'success') && (needs.detect.outputs.check_javascript != 'true' || needs.release-codeql-javascript.result == 'success'))) && (needs.build-images.result == 'success' || needs.build-images.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -510,8 +573,8 @@ jobs:
             -MaxConcurrency 3
 
       # Scanning an image pulls it from Artifact Registry to this runner, which sits outside GCP and
-      # is therefore billed internet egress. A release resolves all seven services whether or not they
-      # were rebuilt, so unchanged digests were being re-pulled on every run. Reuse a stored verdict
+      # is therefore billed internet egress. A release can resolve unchanged digests, which would
+      # otherwise be re-pulled on each run. Reuse a stored verdict
       # when the same immutable digest was already scanned by the same scanner inside the TTL. Any
       # failure here is a cache miss, never a build failure: the gate still fails closed.
       - name: Restore cached Trivy verdicts
@@ -519,7 +582,7 @@ jobs:
         if: always()
         shell: pwsh
         env:
-          TRIVY_ACTION_SHA: ed142fd0673e97e23eac54620cfb913e5ce36c25
+          TRIVY_ACTION_SHA: setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2
         run: |
           $ErrorActionPreference = "Continue"
           $PSNativeCommandUseErrorActionPreference = $false
@@ -537,10 +600,15 @@ jobs:
           $cached = [ordered]@{}
           foreach ($value in $scanKeys.Values) { $cached[$value] = $false }
           $restored = @()
+          $resolvedCount = 0
 
           $bucket = [string]$env:SCAN_EVIDENCE_BUCKET
           $ttlHours = [double]$env:SCAN_EVIDENCE_TTL_HOURS
           $actionSha = [string]$env:TRIVY_ACTION_SHA
+          if (Test-Path -LiteralPath "release-evidence/images.json" -PathType Leaf) {
+            $manifest = Get-Content -LiteralPath release-evidence/images.json -Raw | ConvertFrom-Json
+            $resolvedCount = @($manifest.services).Count
+          }
 
           if ([string]::IsNullOrWhiteSpace($bucket)) {
             Write-Host "No scan evidence bucket configured. Every resolved image will be scanned."
@@ -548,7 +616,6 @@ jobs:
             Write-Host "No images.json present. Every resolved image will be scanned."
           } else {
             New-Item -ItemType Directory -Force -Path release-evidence/trivy | Out-Null
-            $manifest = Get-Content -LiteralPath release-evidence/images.json -Raw | ConvertFrom-Json
             foreach ($entry in @($manifest.services)) {
               $service = [string]$entry.service
               if (-not $scanKeys.Contains($service)) { continue }
@@ -570,7 +637,8 @@ jobs:
                 }
 
                 $verdict = $raw | ConvertFrom-Json
-                if ([string]$verdict.digestKey -ne $digestKey) {
+                if ([string]$verdict.digestKey -ne $digestKey -or [string]$verdict.service -ne $service -or
+                    [string]$verdict.immutableImage -ne [string]$entry.immutableRef) {
                   Write-Host "miss $service - stored verdict is for a different digest"
                   continue
                 }
@@ -636,7 +704,8 @@ jobs:
             $value = if ($cached[$key]) { "true" } else { "false" }
             "${key}_cached=$value" >> $env:GITHUB_OUTPUT
           }
-          Write-Host "Reused $($restored.Count) of $($cached.Count) verdicts."
+          "needs_scan=$(if ($resolvedCount -gt $restored.Count) { 'true' } else { 'false' })" >> $env:GITHUB_OUTPUT
+          Write-Host "Reused $($restored.Count) of $resolvedCount verdicts."
           $global:LASTEXITCODE = 0
 
       # Every scan and the aggregate gate below are additionally conditioned on the images step having
@@ -644,187 +713,37 @@ jobs:
       # service leaves three refs set; `always()` alone then scanned those three (a registry pull each,
       # billed egress) and the gate reported them as failures - on a job that had already failed with
       # the real reason. Nothing valid exists to scan or enforce once resolution fails.
-      - name: Trivy exact-digest HIGH/CRITICAL gate (identity-service)
-        id: trivy_gate_identity
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.identity_ref != '' && steps.scan_cache.outputs.identity_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      - name: Install Trivy once for uncached release digests
+        id: install_trivy
+        if: ${{ always() && steps.images.outcome == 'success' && steps.scan_cache.outputs.needs_scan == 'true' }}
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
         with:
-          image-ref: ${{ steps.images.outputs.identity_ref }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "1"
-          format: table
-          output: release-evidence/trivy/identity-service-${{ steps.images.outputs.identity_digest_key }}.table.txt
+          version: v0.70.0
+          cache: true
 
-      - name: Trivy exact-digest SARIF evidence (identity-service)
-        id: trivy_sarif_identity
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.identity_ref != '' && steps.scan_cache.outputs.identity_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      - name: Restore one shared Trivy database cache
+        if: ${{ always() && steps.images.outcome == 'success' && steps.scan_cache.outputs.needs_scan == 'true' }}
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
-          image-ref: ${{ steps.images.outputs.identity_ref }}
-          severity: LOW,MEDIUM,HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "0"
-          format: sarif
-          output: release-evidence/trivy/identity-service-${{ steps.images.outputs.identity_digest_key }}.sarif
+          path: |
+            .cache/trivy/db
+            .cache/trivy/java-db
+          key: trivy-v0.70.0-db-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: trivy-v0.70.0-db-${{ runner.os }}-
 
-      - name: Trivy exact-digest HIGH/CRITICAL gate (school-core-service)
-        id: trivy_gate_school_core
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.school_core_ref != '' && steps.scan_cache.outputs.school_core_cached != 'true' }}
+      - name: Scan uncached release digests once and derive gate/table/SARIF
+        id: trivy_scan
+        if: ${{ always() && steps.images.outcome == 'success' && (steps.scan_cache.outputs.needs_scan != 'true' || steps.install_trivy.outcome == 'success') }}
         continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.school_core_ref }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "1"
-          format: table
-          output: release-evidence/trivy/school-core-service-${{ steps.images.outputs.school_core_digest_key }}.table.txt
-
-      - name: Trivy exact-digest SARIF evidence (school-core-service)
-        id: trivy_sarif_school_core
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.school_core_ref != '' && steps.scan_cache.outputs.school_core_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.school_core_ref }}
-          severity: LOW,MEDIUM,HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "0"
-          format: sarif
-          output: release-evidence/trivy/school-core-service-${{ steps.images.outputs.school_core_digest_key }}.sarif
-
-      - name: Trivy exact-digest HIGH/CRITICAL gate (operations-service)
-        id: trivy_gate_operations
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.operations_ref != '' && steps.scan_cache.outputs.operations_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.operations_ref }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "1"
-          format: table
-          output: release-evidence/trivy/operations-service-${{ steps.images.outputs.operations_digest_key }}.table.txt
-
-      - name: Trivy exact-digest SARIF evidence (operations-service)
-        id: trivy_sarif_operations
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.operations_ref != '' && steps.scan_cache.outputs.operations_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.operations_ref }}
-          severity: LOW,MEDIUM,HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "0"
-          format: sarif
-          output: release-evidence/trivy/operations-service-${{ steps.images.outputs.operations_digest_key }}.sarif
-
-      - name: Trivy exact-digest HIGH/CRITICAL gate (platform-service)
-        id: trivy_gate_platform
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.platform_ref != '' && steps.scan_cache.outputs.platform_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.platform_ref }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "1"
-          format: table
-          output: release-evidence/trivy/platform-service-${{ steps.images.outputs.platform_digest_key }}.table.txt
-
-      - name: Trivy exact-digest SARIF evidence (platform-service)
-        id: trivy_sarif_platform
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.platform_ref != '' && steps.scan_cache.outputs.platform_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.platform_ref }}
-          severity: LOW,MEDIUM,HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "0"
-          format: sarif
-          output: release-evidence/trivy/platform-service-${{ steps.images.outputs.platform_digest_key }}.sarif
-
-      - name: Trivy exact-digest HIGH/CRITICAL gate (billing-service)
-        id: trivy_gate_billing
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.billing_ref != '' && steps.scan_cache.outputs.billing_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.billing_ref }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "1"
-          format: table
-          output: release-evidence/trivy/billing-service-${{ steps.images.outputs.billing_digest_key }}.table.txt
-
-      - name: Trivy exact-digest SARIF evidence (billing-service)
-        id: trivy_sarif_billing
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.billing_ref != '' && steps.scan_cache.outputs.billing_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.billing_ref }}
-          severity: LOW,MEDIUM,HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "0"
-          format: sarif
-          output: release-evidence/trivy/billing-service-${{ steps.images.outputs.billing_digest_key }}.sarif
-
-      - name: Trivy exact-digest HIGH/CRITICAL gate (frontend)
-        id: trivy_gate_frontend
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.frontend_ref != '' && steps.scan_cache.outputs.frontend_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.frontend_ref }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "1"
-          format: table
-          output: release-evidence/trivy/frontend-${{ steps.images.outputs.frontend_digest_key }}.table.txt
-
-      - name: Trivy exact-digest SARIF evidence (frontend)
-        id: trivy_sarif_frontend
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.frontend_ref != '' && steps.scan_cache.outputs.frontend_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.frontend_ref }}
-          severity: LOW,MEDIUM,HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "0"
-          format: sarif
-          output: release-evidence/trivy/frontend-${{ steps.images.outputs.frontend_digest_key }}.sarif
-
-      - name: Trivy exact-digest HIGH/CRITICAL gate (api-gateway)
-        id: trivy_gate_api_gateway
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.api_gateway_ref != '' && steps.scan_cache.outputs.api_gateway_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.api_gateway_ref }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "1"
-          format: table
-          output: release-evidence/trivy/api-gateway-${{ steps.images.outputs.api_gateway_digest_key }}.table.txt
-
-      - name: Trivy exact-digest SARIF evidence (api-gateway)
-        id: trivy_sarif_api_gateway
-        if: ${{ always() && steps.images.outcome == 'success' && steps.images.outputs.api_gateway_ref != '' && steps.scan_cache.outputs.api_gateway_cached != 'true' }}
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ steps.images.outputs.api_gateway_ref }}
-          severity: LOW,MEDIUM,HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "0"
-          format: sarif
-          output: release-evidence/trivy/api-gateway-${{ steps.images.outputs.api_gateway_digest_key }}.sarif
+        env:
+          IDENTITY_CACHED: ${{ steps.scan_cache.outputs.identity_cached }}
+          SCHOOL_CORE_CACHED: ${{ steps.scan_cache.outputs.school_core_cached }}
+          OPERATIONS_CACHED: ${{ steps.scan_cache.outputs.operations_cached }}
+          PLATFORM_CACHED: ${{ steps.scan_cache.outputs.platform_cached }}
+          BILLING_CACHED: ${{ steps.scan_cache.outputs.billing_cached }}
+          FRONTEND_CACHED: ${{ steps.scan_cache.outputs.frontend_cached }}
+          API_GATEWAY_CACHED: ${{ steps.scan_cache.outputs.api_gateway_cached }}
+        run: python3 scripts/ci/scan_release_images.py
 
       # Publish verdicts for digests scanned in this run so later runs, including the prod promotion
       # of an already-scanned dev image, can skip the registry pull. Only passes are stored: a failing
@@ -833,28 +752,28 @@ jobs:
         if: always()
         shell: pwsh
         env:
-          TRIVY_ACTION_SHA: ed142fd0673e97e23eac54620cfb913e5ce36c25
+          TRIVY_ACTION_SHA: setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2
           IDENTITY_CACHED: ${{ steps.scan_cache.outputs.identity_cached }}
-          IDENTITY_GATE: ${{ steps.trivy_gate_identity.outcome }}
-          IDENTITY_SARIF: ${{ steps.trivy_sarif_identity.outcome }}
+          IDENTITY_GATE: ${{ steps.trivy_scan.outputs.identity_gate }}
+          IDENTITY_SARIF: ${{ steps.trivy_scan.outputs.identity_sarif }}
           SCHOOL_CORE_CACHED: ${{ steps.scan_cache.outputs.school_core_cached }}
-          SCHOOL_CORE_GATE: ${{ steps.trivy_gate_school_core.outcome }}
-          SCHOOL_CORE_SARIF: ${{ steps.trivy_sarif_school_core.outcome }}
+          SCHOOL_CORE_GATE: ${{ steps.trivy_scan.outputs.school_core_gate }}
+          SCHOOL_CORE_SARIF: ${{ steps.trivy_scan.outputs.school_core_sarif }}
           OPERATIONS_CACHED: ${{ steps.scan_cache.outputs.operations_cached }}
-          OPERATIONS_GATE: ${{ steps.trivy_gate_operations.outcome }}
-          OPERATIONS_SARIF: ${{ steps.trivy_sarif_operations.outcome }}
+          OPERATIONS_GATE: ${{ steps.trivy_scan.outputs.operations_gate }}
+          OPERATIONS_SARIF: ${{ steps.trivy_scan.outputs.operations_sarif }}
           PLATFORM_CACHED: ${{ steps.scan_cache.outputs.platform_cached }}
-          PLATFORM_GATE: ${{ steps.trivy_gate_platform.outcome }}
-          PLATFORM_SARIF: ${{ steps.trivy_sarif_platform.outcome }}
+          PLATFORM_GATE: ${{ steps.trivy_scan.outputs.platform_gate }}
+          PLATFORM_SARIF: ${{ steps.trivy_scan.outputs.platform_sarif }}
           BILLING_CACHED: ${{ steps.scan_cache.outputs.billing_cached }}
-          BILLING_GATE: ${{ steps.trivy_gate_billing.outcome }}
-          BILLING_SARIF: ${{ steps.trivy_sarif_billing.outcome }}
+          BILLING_GATE: ${{ steps.trivy_scan.outputs.billing_gate }}
+          BILLING_SARIF: ${{ steps.trivy_scan.outputs.billing_sarif }}
           FRONTEND_CACHED: ${{ steps.scan_cache.outputs.frontend_cached }}
-          FRONTEND_GATE: ${{ steps.trivy_gate_frontend.outcome }}
-          FRONTEND_SARIF: ${{ steps.trivy_sarif_frontend.outcome }}
+          FRONTEND_GATE: ${{ steps.trivy_scan.outputs.frontend_gate }}
+          FRONTEND_SARIF: ${{ steps.trivy_scan.outputs.frontend_sarif }}
           API_GATEWAY_CACHED: ${{ steps.scan_cache.outputs.api_gateway_cached }}
-          API_GATEWAY_GATE: ${{ steps.trivy_gate_api_gateway.outcome }}
-          API_GATEWAY_SARIF: ${{ steps.trivy_sarif_api_gateway.outcome }}
+          API_GATEWAY_GATE: ${{ steps.trivy_scan.outputs.api_gateway_gate }}
+          API_GATEWAY_SARIF: ${{ steps.trivy_scan.outputs.api_gateway_sarif }}
         run: |
           $ErrorActionPreference = "Continue"
           $PSNativeCommandUseErrorActionPreference = $false
@@ -899,8 +818,14 @@ jobs:
             $digestKey = $digest.Replace(":", "-")
 
             if ((Get-EnvValue "${prefix}_CACHED") -eq "true") { continue }
-            if ((Get-EnvValue "${prefix}_GATE") -ne "success") { continue }
-            if ((Get-EnvValue "${prefix}_SARIF") -ne "success") { continue }
+            $base = "gs://$bucket/trivy/v1/$service/$digestKey"
+            if ((Get-EnvValue "${prefix}_GATE") -ne "success" -or
+                (Get-EnvValue "${prefix}_SARIF") -ne "success") {
+              # A fresh failed gate/scanner result must invalidate any older pass.
+              & gcloud storage rm "$base/verdict.json" --quiet 2>$null | Out-Null
+              $global:LASTEXITCODE = 0
+              continue
+            }
 
             $tablePath = "release-evidence/trivy/$service-$digestKey.table.txt"
             $sarifPath = "release-evidence/trivy/$service-$digestKey.sarif"
@@ -958,38 +883,38 @@ jobs:
         env:
           IDENTITY_REF: ${{ steps.images.outputs.identity_ref }}
           IDENTITY_DIGEST_KEY: ${{ steps.images.outputs.identity_digest_key }}
-          IDENTITY_GATE: ${{ steps.trivy_gate_identity.outcome }}
-          IDENTITY_SARIF: ${{ steps.trivy_sarif_identity.outcome }}
+          IDENTITY_GATE: ${{ steps.trivy_scan.outputs.identity_gate }}
+          IDENTITY_SARIF: ${{ steps.trivy_scan.outputs.identity_sarif }}
           IDENTITY_CACHED: ${{ steps.scan_cache.outputs.identity_cached }}
           SCHOOL_CORE_REF: ${{ steps.images.outputs.school_core_ref }}
           SCHOOL_CORE_DIGEST_KEY: ${{ steps.images.outputs.school_core_digest_key }}
-          SCHOOL_CORE_GATE: ${{ steps.trivy_gate_school_core.outcome }}
-          SCHOOL_CORE_SARIF: ${{ steps.trivy_sarif_school_core.outcome }}
+          SCHOOL_CORE_GATE: ${{ steps.trivy_scan.outputs.school_core_gate }}
+          SCHOOL_CORE_SARIF: ${{ steps.trivy_scan.outputs.school_core_sarif }}
           SCHOOL_CORE_CACHED: ${{ steps.scan_cache.outputs.school_core_cached }}
           OPERATIONS_REF: ${{ steps.images.outputs.operations_ref }}
           OPERATIONS_DIGEST_KEY: ${{ steps.images.outputs.operations_digest_key }}
-          OPERATIONS_GATE: ${{ steps.trivy_gate_operations.outcome }}
-          OPERATIONS_SARIF: ${{ steps.trivy_sarif_operations.outcome }}
+          OPERATIONS_GATE: ${{ steps.trivy_scan.outputs.operations_gate }}
+          OPERATIONS_SARIF: ${{ steps.trivy_scan.outputs.operations_sarif }}
           OPERATIONS_CACHED: ${{ steps.scan_cache.outputs.operations_cached }}
           PLATFORM_REF: ${{ steps.images.outputs.platform_ref }}
           PLATFORM_DIGEST_KEY: ${{ steps.images.outputs.platform_digest_key }}
-          PLATFORM_GATE: ${{ steps.trivy_gate_platform.outcome }}
-          PLATFORM_SARIF: ${{ steps.trivy_sarif_platform.outcome }}
+          PLATFORM_GATE: ${{ steps.trivy_scan.outputs.platform_gate }}
+          PLATFORM_SARIF: ${{ steps.trivy_scan.outputs.platform_sarif }}
           PLATFORM_CACHED: ${{ steps.scan_cache.outputs.platform_cached }}
           BILLING_REF: ${{ steps.images.outputs.billing_ref }}
           BILLING_DIGEST_KEY: ${{ steps.images.outputs.billing_digest_key }}
-          BILLING_GATE: ${{ steps.trivy_gate_billing.outcome }}
-          BILLING_SARIF: ${{ steps.trivy_sarif_billing.outcome }}
+          BILLING_GATE: ${{ steps.trivy_scan.outputs.billing_gate }}
+          BILLING_SARIF: ${{ steps.trivy_scan.outputs.billing_sarif }}
           BILLING_CACHED: ${{ steps.scan_cache.outputs.billing_cached }}
           FRONTEND_REF: ${{ steps.images.outputs.frontend_ref }}
           FRONTEND_DIGEST_KEY: ${{ steps.images.outputs.frontend_digest_key }}
-          FRONTEND_GATE: ${{ steps.trivy_gate_frontend.outcome }}
-          FRONTEND_SARIF: ${{ steps.trivy_sarif_frontend.outcome }}
+          FRONTEND_GATE: ${{ steps.trivy_scan.outputs.frontend_gate }}
+          FRONTEND_SARIF: ${{ steps.trivy_scan.outputs.frontend_sarif }}
           FRONTEND_CACHED: ${{ steps.scan_cache.outputs.frontend_cached }}
           API_GATEWAY_REF: ${{ steps.images.outputs.api_gateway_ref }}
           API_GATEWAY_DIGEST_KEY: ${{ steps.images.outputs.api_gateway_digest_key }}
-          API_GATEWAY_GATE: ${{ steps.trivy_gate_api_gateway.outcome }}
-          API_GATEWAY_SARIF: ${{ steps.trivy_sarif_api_gateway.outcome }}
+          API_GATEWAY_GATE: ${{ steps.trivy_scan.outputs.api_gateway_gate }}
+          API_GATEWAY_SARIF: ${{ steps.trivy_scan.outputs.api_gateway_sarif }}
           API_GATEWAY_CACHED: ${{ steps.scan_cache.outputs.api_gateway_cached }}
         run: |
           $ErrorActionPreference = "Stop"
@@ -1040,7 +965,7 @@ jobs:
           [ordered]@{
             commit = "${{ needs.resolve-target.outputs.commit_sha }}"
             environment = "${{ needs.resolve-target.outputs.target_env }}"
-            scanner = "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"
+            scanner = "setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2"
             scannedAtUtc = (Get-Date).ToUniversalTime().ToString("o")
             verdictCacheTtlHours = [double]$env:SCAN_EVIDENCE_TTL_HOURS
             scannedCount = @($results | Where-Object { $_.source -eq "scanned" }).Count
@@ -1213,7 +1138,7 @@ jobs:
             -State stop `
             -Wait
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: release-evidence-${{ needs.resolve-target.outputs.target_env }}-${{ needs.resolve-target.outputs.commit_sha }}
@@ -1222,7 +1147,7 @@ jobs:
 
   no-deployment:
     needs: [resolve-target, detect]
-    if: ${{ needs.detect.outputs.has_service_changes != 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true' }}
+    if: ${{ needs.detect.outputs.has_deploy_changes != 'true' && needs.detect.outputs.deployment_reconciliation_required != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Explain no-op

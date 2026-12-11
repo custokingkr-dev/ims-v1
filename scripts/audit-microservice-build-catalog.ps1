@@ -17,7 +17,7 @@ $resolver = Get-Content -Raw -Path $resolverPath
 $verify = Get-Content -Raw -Path $verifyPath
 $violations = New-Object System.Collections.Generic.List[string]
 
-foreach ($required in @("_detect-changes.yml", "service_matrix", "docker_matrix", "fromJSON(needs.detect.outputs.service_matrix)", "fromJSON(needs.detect.outputs.docker_matrix)", "matrix.context", "matrix.dockerfile", "matrix.image")) {
+foreach ($required in @("_detect-changes.yml", "service_matrix", "fromJSON(needs.detect.outputs.service_matrix)")) {
     if ($ci -notmatch [regex]::Escape($required)) {
         $violations.Add("CI workflow missing dynamic catalog contract: $required")
     }
@@ -46,14 +46,17 @@ foreach ($service in $catalog) {
     }
 }
 
-foreach ($required in @("needs.detect.outputs.docker_matrix", "cache-from: type=gha", "cache-to: type=gha", "resolve-image-source-id.ps1", "matrix.context", "matrix.dockerfile", "matrix.source_paths", "matrix.image")) {
+foreach ($required in @("needs.detect.outputs.docker_matrix", "fromJSON(needs.detect.outputs.docker_matrix)", "cache-from: type=gha", "cache-to: type=gha", "resolve-image-source-id.ps1", "matrix.context", "matrix.dockerfile", "matrix.source_paths", "matrix.image")) {
     if ($deploy -notmatch [regex]::Escape($required)) {
         $violations.Add("Deployment workflow missing affected-image build contract: $required")
     }
 }
 
-if ($ci -notmatch "fail-fast:\s+false") {
-    $violations.Add("CI docker-build matrix should keep fail-fast disabled so all service image failures are visible.")
+if ($deploy -notmatch "fail-fast:\s+false") {
+    $violations.Add("Trusted CD image builds must keep fail-fast disabled so all service image failures are visible.")
+}
+if ($ci -match '(?m)^  docker-build:') {
+    $violations.Add("PR CI must not duplicate the trusted CD image builds.")
 }
 
 if ($violations.Count -gt 0) {

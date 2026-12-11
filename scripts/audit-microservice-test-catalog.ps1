@@ -54,16 +54,26 @@ if ($ci -notmatch "service-test:") {
 
 foreach ($required in @(
         "maven-wrapper-validation:",
-        "contains(needs.detect.outputs.changed_files, 'mvnw')",
+        "needs.detect.outputs.check_wrapper == 'true'",
         "MAVEN_USER_HOME:",
         "Expected Maven Wrapper 3.3.4",
         "Expected Apache Maven 3.9.16",
-        "Run representative reactor tests through the wrapper",
-        "needs.maven-wrapper-validation.result"
+        "Run representative reactor tests through the wrapper"
     )) {
     if ($ci -notmatch [regex]::Escape($required)) {
         $violations.Add("CI Maven Wrapper validation contract is missing: $required")
     }
+}
+
+# Both legacy main's explicit summary and the exact-tree producer must enforce wrapper results.
+$directWrapperResult = $ci.Contains('needs.maven-wrapper-validation.result')
+$proofPath = Join-Path $repoRoot 'scripts/ci/evidence.py'
+$proofEnforced = $ci.Contains('toJSON(needs)') -and $ci.Contains('scripts/ci/evidence.py record') -and
+    (Test-Path -LiteralPath $proofPath) -and
+    (Get-Content -Raw -LiteralPath $proofPath).Contains("'maven-wrapper-validation': 'wrapper'") -and
+    (Get-Content -Raw -LiteralPath $proofPath).Contains('check_results(scope, services, results)')
+if (-not $directWrapperResult -and -not $proofEnforced) {
+    $violations.Add('CI summary must enforce the required Maven Wrapper result.')
 }
 
 if ($violations.Count -gt 0) {

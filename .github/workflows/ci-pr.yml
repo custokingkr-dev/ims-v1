@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   security-events: write
   pull-requests: read
@@ -20,27 +21,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Require dev as the source of main promotions
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          if [[ "$EVENT_NAME" == "pull_request" && "$BASE_REF" == "main" && "$HEAD_REF" != "dev" ]]; then
-            echo "Pull requests to main must be promoted from dev; received source '$HEAD_REF'." >&2
-            exit 1
-          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Enforce application promotion and automation-only exception
+        run: python3 scripts/ci/promotion.py
 
   detect:
     uses: ./.github/workflows/_detect-changes.yml
     with:
       base_ref: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
+      force_all: ${{ github.event_name == 'workflow_dispatch' }}
 
-  # Cheap, no credentials, no GCP. Runs on every PR regardless of what changed, because the failure it
-  # catches is precisely a change that touched one service and forgot the others.
+  # Source changes retain cross-service drift checks; documentation does not launch them.
   duplicate-class-drift:
     name: duplicate-class-drift
+    needs: detect
+    if: needs.detect.outputs.check_static == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -48,11 +45,12 @@ jobs:
       - name: Check guarded classes have not diverged
         run: python3 scripts/check-duplicate-class-drift.py
 
-  # Offline architectural invariants are cheap enough to run on every PR. Keeping them
-  # independent from the affected-service matrix catches cross-service contract drift even
-  # when a PR changes only deployment configuration, smoke coverage, or an audit baseline.
+  # Contract and tooling scopes remain independent of the application-service matrix,
+  # covering cross-service drift and control-plane changes without an image build.
   static-architecture-audits:
     name: static-architecture-audits
+    needs: detect
+    if: needs.detect.outputs.check_static == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -62,6 +60,8 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: "24"
+      - name: Test CI scopes, promotion policy, evidence and scanners
+        run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
       - name: Verify API route inventory is current
         run: node scripts/generate-api-route-inventory.js --check
       - name: Verify generated OpenAPI clients are current
@@ -125,6 +125,7 @@ jobs:
           scripts.tests.dashboard_state_adoption_test
           scripts.tests.dev_erasure_journal_test
       - name: Verify guarded dev journal acceptance and PostgreSQL rehearsal under optimization
+        if: needs.detect.outputs.check_recovery == 'true'
         run: >-
           python3 -O -m unittest
           scripts.tests.dev_precommit_journal_acceptance_test
@@ -132,8 +133,10 @@ jobs:
           scripts.tests.dev_photo_erasure_acceptance_test
           scripts.tests.dev_photo_erasure_acceptance_postgres_test
       - name: Install isolated restore-verifier test dependency
+        if: needs.detect.outputs.check_recovery == 'true'
         run: python3 -m pip install 'psycopg[binary]==3.3.4'
       - name: Verify restore-target rejection, historical coverage and real PostgreSQL TLS under optimization
+        if: needs.detect.outputs.check_recovery == 'true'
         run: >-
           python3 -O -m unittest
           scripts.tests.dev_restore_target_verifier_test
@@ -147,6 +150,8 @@ jobs:
 
   privacy-technical-controls:
     name: privacy-technical-controls
+    needs: detect
+    if: needs.detect.outputs.check_privacy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -171,6 +176,8 @@ jobs:
 
   dev-edge-terraform-validation:
     name: dev-edge-terraform-validation
+    needs: detect
+    if: needs.detect.outputs.check_terraform == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -205,6 +212,8 @@ jobs:
 
   windows-security-helper-validation:
     name: windows-security-helper-validation
+    needs: detect
+    if: needs.detect.outputs.check_windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
@@ -221,11 +230,7 @@ jobs:
   maven-wrapper-validation:
     name: maven-wrapper-validation (${{ matrix.os }})
     needs: detect
-    if: >-
-      ${{
-        contains(needs.detect.outputs.changed_files, 'mvnw') ||
-        contains(needs.detect.outputs.changed_files, '.mvn/wrapper/')
-      }}
+    if: needs.detect.outputs.check_wrapper == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -344,46 +349,59 @@ jobs:
           PLAYWRIGHT_USE_PREBUILT: "1"
         run: npm run test:e2e
 
-  docker-build:
-    name: docker-build (${{ matrix.name }})
+  codeql-java:
+    name: analyze (java-kotlin)
     needs: detect
-    if: ${{ needs.detect.outputs.has_service_changes == 'true' }}
+    if: needs.detect.result == 'success'
+    permissions:
+      contents: read
+      security-events: write
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.detect.outputs.docker_matrix) }}
+    timeout-minutes: 15
     steps:
+      # Required contexts remain successful for unaffected languages without an analysis.
+      - name: No relevant language changes
+        if: needs.detect.outputs.check_java != 'true'
+        run: echo "No relevant source or dependency changes; analysis is not required."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4
-      - name: Set image reference
-        run: echo "IMAGE_REF=ci/${{ matrix.image }}:${{ github.sha }}" >> "$GITHUB_ENV"
-      # The security-patch layer in each Dockerfile is keyed on this value. Without it the layer is
-      # served from the build cache and newly published fixes are never installed; see the comment
-      # in frontend/Dockerfile. Dating it by the day keeps every other layer cached.
-      - name: Resolve the security patch epoch
-        run: echo "SECURITY_PATCH_EPOCH=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+        if: needs.detect.outputs.check_java == 'true'
+      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        if: needs.detect.outputs.check_java == 'true'
+        with:
+          languages: java-kotlin
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        if: needs.detect.outputs.check_java == 'true'
+        with:
+          category: /language:java-kotlin
 
-      - name: Build image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+  codeql-javascript:
+    name: analyze (javascript-typescript)
+    needs: detect
+    if: needs.detect.result == 'success'
+    permissions:
+      contents: read
+      security-events: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Required contexts remain successful for unaffected languages without an analysis.
+      - name: No relevant language changes
+        if: needs.detect.outputs.check_javascript != 'true'
+        run: echo "No relevant source or dependency changes; analysis is not required."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.detect.outputs.check_javascript == 'true'
+      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        if: needs.detect.outputs.check_javascript == 'true'
         with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
-          load: true
-          tags: ${{ env.IMAGE_REF }}
-          build-args: |
-            ${{ matrix.build_args }}
-            SECURITY_PATCH_EPOCH=${{ env.SECURITY_PATCH_EPOCH }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
-          provenance: false
-      - name: Trivy HIGH/CRITICAL gate
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+          languages: javascript-typescript
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        if: needs.detect.outputs.check_javascript == 'true'
         with:
-          image-ref: ${{ env.IMAGE_REF }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "1"
-          format: table
+          category: /language:javascript-typescript
 
   secret-scan:
     runs-on: ubuntu-latest
@@ -396,7 +414,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   summary:
-    needs: [promotion-source-policy, detect, duplicate-class-drift, static-architecture-audits, dev-edge-terraform-validation, windows-security-helper-validation, privacy-technical-controls, maven-wrapper-validation, service-test, docker-build, secret-scan]
+    needs: [promotion-source-policy, detect, duplicate-class-drift, static-architecture-audits, dev-edge-terraform-validation, windows-security-helper-validation, privacy-technical-controls, maven-wrapper-validation, service-test, codeql-java, codeql-javascript, secret-scan]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -408,7 +426,8 @@ jobs:
             echo "- Promotion source policy: ${{ needs.promotion-source-policy.result }}"
             echo "- Service changes: ${{ needs.detect.outputs.has_service_changes }}"
             echo "- Service tests: ${{ needs.service-test.result }}"
-            echo "- Docker builds: ${{ needs.docker-build.result }}"
+            echo "- Java CodeQL: ${{ needs.codeql-java.result }}"
+            echo "- JavaScript CodeQL: ${{ needs.codeql-javascript.result }}"
             echo "- Duplicate class drift: ${{ needs.duplicate-class-drift.result }}"
             echo "- Static architecture audits: ${{ needs.static-architecture-audits.result }}"
             echo "- Windows security helpers: ${{ needs.windows-security-helper-validation.result }}"
@@ -431,12 +450,17 @@ jobs:
             "${{ needs.privacy-technical-controls.result }}" \
             "${{ needs.maven-wrapper-validation.result }}" \
             "${{ needs.service-test.result }}" \
-            "${{ needs.docker-build.result }}" \
+            "${{ needs.codeql-java.result }}" \
+            "${{ needs.codeql-javascript.result }}" \
             "${{ needs.secret-scan.result }}"; do
             if [[ "$result" != "success" && "$result" != "skipped" ]]; then
               failed=1
             fi
           done
+          # Both required CodeQL contexts run successfully even when their language is unaffected.
+          if [[ "${{ needs.codeql-java.result }}" != "success" || "${{ needs.codeql-javascript.result }}" != "success" ]]; then
+            failed=1
+          fi
           if [[ "$failed" -ne 0 ]]; then
             echo "One or more required CI jobs failed or were cancelled." >&2
             exit 1
