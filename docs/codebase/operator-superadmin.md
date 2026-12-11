@@ -1,5 +1,7 @@
 # Operator Superadmin, bounded Superadmin and notebook corrections
 
+The later [workflow review controls and vendor category trace](workflow-review-controls.md) supersedes shared design/QC authority and adds narrowly scoped category creation/editing for both platform roles.
+
 [Feature index](INDEX.md) · [Identity](identity.md) · [Workspace](frontend.md) · [Orders](frontend-orders.md)
 
 The user approved this [design](../superpowers/specs/2026-12-10-operator-superadmin-design.md) on 2026-12-10 and clarified that the Superadmin restriction applies to its **entire workspace**. Implementation starts from `007d81a858d0f60818bab346e2033057439d4c2d`. [Execution and observed checks](../superpowers/plans/2026-12-10-operator-superadmin.md) record progress. PR #411 merged as `a59f91d8c038a667123e54e642f544d7caa5b60e`. Dev release `00814e481a51bd87dd09c35a7b091767d3905ecf` and hosted acceptance completed as recorded below; source registration does not establish adoption by a serving revision.

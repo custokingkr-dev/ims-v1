@@ -1,5 +1,7 @@
 # Supply orders, urgent procurement and workflow tracking
 
+The later [workflow review controls and vendor category trace](workflow-review-controls.md) supersedes shared design/QC authority and adds narrowly scoped category creation/editing for both platform roles.
+
 Current platform-role behavior is described in [Operator Superadmin and notebook corrections](operator-superadmin.md). It supersedes the older unrestricted Superadmin authority described in the original survey below; consult its verification/deployment status before treating source registration as a hosted result.
 
 The dashboard has three related paths. Schools place catalog orders or arrange annual requirements. Staff operate eligible placed orders through an item workflow. Urgent procurement has its own request, quotation and approval lifecycle. Panel keys below are query values under `/dashboard?panel=`. For business state and persistence, cross-read [school core](school-core.md), [operations](operations.md), [identity](identity.md) and [billing](billing.md). [Workspace navigation](frontend.md) explains role menus.
