@@ -17,7 +17,7 @@ it('expands and excludes filenames through both archive utilities used by ExcelJ
   }
 });
 
-it('streams an ExcelJS workbook through its ZIP writer and reader', async () => {
+it('preserves workbook strings and numbers through the ZIP writer, unzipper and document reader', async () => {
   const stream = new PassThrough();
   const writer = new ExcelJS.stream.xlsx.WorkbookWriter({ stream, useSharedStrings: true });
   const sheet = writer.addWorksheet('Students');
@@ -26,12 +26,29 @@ it('streams an ExcelJS workbook through its ZIP writer and reader', async () => 
   sheet.commit();
   await writer.commit();
 
-  const reader = new ExcelJS.stream.xlsx.WorkbookReader(stream, { sharedStrings: 'cache' });
-  const rows = [];
-  for await (const worksheet of reader) {
-    for await (const row of worksheet) {
-      rows.push([row.getCell(1).value, row.getCell(2).value]);
-    }
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  const exceljs = createRequire(import.meta.url).resolve('exceljs');
+  const unzipper = createRequire(exceljs)('unzipper');
+  const { files } = await unzipper.Open.buffer(bytes);
+  const sharedStrings = files.find((file) => file.path === 'xl/sharedStrings.xml');
+  const worksheet = files.find((file) => file.path === 'xl/worksheets/sheet1.xml');
+  expect(sharedStrings).toBeDefined();
+  expect(worksheet).toBeDefined();
+  const stringsXml = (await sharedStrings.buffer()).toString();
+  for (const value of ['AdmissionNo', 'Class', 'A-14']) {
+    expect(stringsXml).toContain(`<t>${value}</t>`);
   }
+  const worksheetXml = (await worksheet.buffer()).toString();
+  expect(worksheetXml).toContain('<c r="A2" t="s"><v>2</v></c>');
+  expect(worksheetXml).toContain('<c r="B2"><v>7</v></c>');
+
+  // BulkImportPanel uses this document API. ExcelJS 4's Node-only streaming
+  // reader can miss trailing shared strings after unzipper's early end event.
+  const reader = new ExcelJS.Workbook();
+  await reader.xlsx.load(bytes);
+  const rows = [];
+  reader.worksheets[0].eachRow((row) => rows.push([row.getCell(1).value, row.getCell(2).value]));
   expect(rows).toEqual([['AdmissionNo', 'Class'], ['A-14', 7]]);
 });

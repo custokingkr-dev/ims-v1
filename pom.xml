@@ -28,7 +28,7 @@
     <properties>
         <java.version>25</java.version>
         <maven.minimum.version>3.9.0</maven.minimum.version>
-        <google-cloud-libraries-bom.version>26.90.0</google-cloud-libraries-bom.version>
+        <google-cloud-libraries-bom.version>26.93.0</google-cloud-libraries-bom.version>
         <grpc.version>1.85.1</grpc.version>
         <postgresql.version>42.7.12</postgresql.version>
         <jackson-2-bom.version>2.22.3</jackson-2-bom.version>
@@ -38,8 +38,8 @@
              and CVE-2026-68525. Drop this once the managed version reaches 11.0.25. -->
         <tomcat.version>11.0.25</tomcat.version>
         <logstash-logback-encoder.version>8.1</logstash-logback-encoder.version>
-        <opentelemetry-gcp-auth-extension.version>1.61.0-alpha</opentelemetry-gcp-auth-extension.version>
-        <google-auth-library.version>1.54.0</google-auth-library.version>
+        <opentelemetry-gcp-auth-extension.version>1.62.1-alpha</opentelemetry-gcp-auth-extension.version>
+        <google-auth-library.version>1.57.0</google-auth-library.version>
         <maven-enforcer-plugin.version>3.6.3</maven-enforcer-plugin.version>
     </properties>
 

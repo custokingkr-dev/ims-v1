@@ -29,10 +29,12 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!-- Keep the runtime on the patched release for CVE-2026-118042,
+                 aligned with the other services despite the older BOM default. -->
             <dependency>
                 <groupId>com.google.guava</groupId>
                 <artifactId>guava</artifactId>
-                <version>33.7.2-jre</version>
+                <version>33.8.0-jre</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
