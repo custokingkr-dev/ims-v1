@@ -2,6 +2,26 @@
 
 The baseline below was observed on 2026-12-09 before the dev release, using read-only Cloud Run, Cloud SQL, Storage, Pub/Sub, Scheduler, Logging and Monitoring queries in `custoking-dev` and `custoking-prod`. Each listed Cloud Run service sent 100% of traffic to one revision in `asia-south2`. The [index](INDEX.md#verification) records local checks. The [runtime map](system.md#feature-switches-and-access-gates) describes application defaults, manifests and tenant-specific gates.
 
+## Bill-book and workflow changes in dev
+
+[PR #431](https://github.com/custokingkr-dev/ims-v1/pull/431) merged reviewed source `e15745c09f43e1f12b1d75f05b6ed025bbe2ac95` as **`d730c286ca89954dfd876f37587dd41bc853957a`** with an identical tree. [Feature trace](bill-book-workflows.md) ? [Execution ledger](../superpowers/plans/2026-12-12-bill-book-workflows.md).
+
+[CI 48875838354](https://github.com/custokingkr-dev/ims-v1/actions/runs/48875838354) passed full Linux Operations **614**, School Core **1284**, frontend **949** and browser **138**, with zero failures/skips, plus static/security gates. School Core initially stopped before tests on Maven Central HTTP 429; only failed/dependent jobs were retried. Evidence artifact `16568984486` has ZIP SHA-256 `beab148c3e88b0b99bfbaa20ee806f85c1bd4d800b7828bf8a8ba6560ba8e6ee`; its tested tree matches the merge.
+
+[CD 48878157483](https://github.com/custokingkr-dev/ims-v1/actions/runs/48878157483) succeeded using that CI proof, building only Frontend, Operations and School Core. All three fresh exact-digest Trivy scans passed. Operations applied **workflow V25** (one migration; firefighting remains V14); School Core migration verified existing schemas with zero new migrations. The release verified service readiness, 100% traffic and gateway `UP`, then signed and approved all three immutable images. Signature issuer is `https://token.actions.githubusercontent.com`, workflow identity `https://github.com/custokingkr-dev/ims-v1/.github/workflows/build-release.yml@refs/heads/dev`. Approval tags identify tested dev images; they do not constitute a production deployment.
+
+Release artifact **`16570727852`**, ZIP SHA-256 **`c7c13f5653997cdb1dbf20ef7092fcbba6a584ddfc8bf2e8406b0fa089ddf7f1`**. Downloaded checksum, commit/environment, image set, signatures, approvals, migration records and health bindings were checked. Artifact-registry manifest references and Cloud Run runtime child digests differ; serving comparisons use `runtimeRef`.
+
+| Changed service | Ready dev revision | Runtime image digest |
+| --- | --- | --- |
+| frontend | `custoking-frontend-dev-00082-2v4` | `sha256:103b378ea22a1a3f46a85e4c44f924f90c699599a9e8506d6942748dc5c5427c` |
+| operations-service | `custoking-operations-service-dev-00052-6vz` | `sha256:044e5af9c4470d3b08ef1f56e2c5f97d47de76fb24d5b131951bc07df65bcb03` |
+| school-core-service | `custoking-school-core-service-dev-00103-qjz` | `sha256:693cff73861845271c4b0fa675a8bc552eb7b380c99cb72a66f65a45064b5d39` |
+
+At **02:59:46 IST on 12 December 2026**, a fresh Superadmin session read the served bill-book Order Details/Planning blocks, absent PDF/folder requirements, exact eight-check gate and notebook delivery binder block. It also verified a live one-line bill-book summary's required whitelisted fields. The helper made **zero business-data writes** and confirmed logout. Positive role-separated QC/Head Approval mutations and migrated historical checklist state were exercised in real-database integration and browser tests, not live shared orders.
+
+At **03:02 IST on 12 December 2026**, independent Cloud Run inventory verified all **seven dev services ready at 100% traffic**, exactly the three changed runtime digests matching the release manifest, and all **eight production serving image/revision/traffic tuples unchanged** from the before-release inventory. No production application promotion occurred. Private local evidence is retained under `artifacts/bill-book-workflows/`; this section records the durable artifact identifiers/checksums and scope.
+
 ## Workflow review controls and categories in dev
 
 [PR #429](https://github.com/custokingkr-dev/ims-v1/pull/429) merged reviewed head `cfde64509fa668481cfcbac2a89a71a8d88bf439` as **`a2879b9c5110ca797ad469c31408bbc169e8bf4b`**. The merged tree equals the reviewed tree. [Feature trace](workflow-review-controls.md) ? [Check ledger](../superpowers/plans/2026-12-11-workflow-review-controls.md).
