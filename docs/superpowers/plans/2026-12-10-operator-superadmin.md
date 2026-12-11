@@ -80,7 +80,7 @@
 - [x] Integrate the service/frontend work; verify contract generators and meaningful affected suites/builds. Review actual test output and fix regressions.
 - [x] Obtain independent whole-branch review; resolve material findings with regression tests.
 - [x] Update codebase notes, activation/deployment runbook and this ledger. Commit only intended files; preserve `.vscode/settings.json`.
-- [ ] Prepare release/PR. Before deployment obtain the designated bootstrap account if none was supplied, then perform only authorized dev activation/acceptance. No production promotion.
+- [x] Prepare release/PR. Before deployment obtain the designated bootstrap account if none was supplied, then perform only authorized dev activation/acceptance. No production promotion.
 
 ## Execution ledger
 
@@ -101,3 +101,9 @@
 - 2026-12-10: Reviewed head `c7a79256ef5acd2422d02d5606b0ee4f8a03cec1` passed PR CI 48551307410 and both CodeQL analyses 48551307448. Linux School Core passed 1282 with zero skips; frontend passed 900 unit and 124 browser cases. PR #411 merged to dev as `a59f91d8c038a667123e54e642f544d7caa5b60e`; automatic dev release 48552873172 is running.
 
 - 2026-12-10: Initial release 48552873172 passed all service/security gates but stopped before owner migrations on gateway startup. Cloud Run logs and a real Docker-build regression showed missing `platform-role-policy.js` from the explicit COPY. The corrected Docker image passed a production-dependency/server-health smoke as USER node; gateway 131 tests passed. Independent packaging review found no material issue. A corrected all-seven-service release is required; account activation remains pending.
+
+- 2026-12-10: Packaging PR #412 passed CI 48556727464 and CodeQL 48556727215, merged as `00814e481a51bd87dd09c35a7b091767d3905ecf`. Explicit all-service recovery run 48557742445 superseded the automatic gateway-only run. Its first attempt passed all seven tests/security gates (one fresh image scan, six cached verdicts) but correctly refused an unhealthy latest-created gateway revision. Deployed only its verified gateway digest to restore ready LATEST100 revision `custoking-api-gateway-dev-00060-snj`, then reran the failed release job. No guard was relaxed; owner migrations and activation remain pending.
+
+- 2026-12-10: Recovery release 48557742445 attempt 2 completed: seven service tests/security verdicts, Identity V13, coordinated owner rollout, serving-image verification, gateway smoke, signing and dev approvals passed. Source `00814e481a51bd87dd09c35a7b091767d3905ecf`; successful artifact 16413571657. All seven current revisions were ready at 100% with no old tagged traffic.
+- 2026-12-10: Exact-account apply `ims-role-bootstrap-20261210-sc4cf` committed user ID 1 to OPERATOR_SUPERADMIN, version 1, revoking 20 sessions; independent read `ims-role-bootstrap-20261210-pmgp4` confirmed one unscoped global assignment ID 191. Hosted role run passed (six operational reads, three retained reads, twelve denials, number/form lineage); fixture 183 disabled and both sessions revoked. Live planning block confirmed. Temporary job deleted and absence verified. Production untouched. The final guide records this evidence.
+- 2026-12-11: Final documentation refresh preserves application baseline `00814e481a51bd87dd09c35a7b091767d3905ecf` and publishes the serving digests, activation/readback, hosted acceptance and cleanup results. The service-local activation Markdown is documentation only; the affected-service detector nevertheless selects Identity, so its redundant automatic deployment will be cancelled after merging this documentation refresh.
