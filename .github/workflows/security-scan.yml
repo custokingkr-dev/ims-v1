@@ -1,139 +1,96 @@
 name: Security / Container scan
 
 on:
-  # Weekly let CVEs sit for days before the next scan caught them. On 2026-09-09 alone,
-  # Tomcat, browserslist, util-linux, and libexpat all landed mid-week and blocked PRs --
-  # libexpat blocked a production release. Daily keeps the gap to at most one day.
+  # Scan what is serving, including unchanged images, against today's CVE database.
   schedule:
     - cron: "30 20 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
-  security-events: write
+
+concurrency:
+  group: daily-deployed-image-scan
+  cancel-in-progress: false
 
 jobs:
   scan:
+    name: Scan serving dev and prod image digests
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: identity-service, context: ., dockerfile: services/identity-service/Dockerfile, image: custoking-identity-service }
-          - { name: school-core-service, context: ., dockerfile: services/school-core-service/Dockerfile, image: custoking-school-core-service }
-          - { name: operations-service, context: ., dockerfile: services/operations-service/Dockerfile, image: custoking-operations-service }
-          - { name: platform-service, context: ., dockerfile: services/platform-service/Dockerfile, image: custoking-platform-service }
-          - { name: billing-service, context: ., dockerfile: services/billing-service/Dockerfile, image: custoking-billing-service }
-          - { name: frontend, context: frontend, dockerfile: frontend/Dockerfile, image: custoking-frontend }
-          - { name: api-gateway, context: services/api-gateway, dockerfile: services/api-gateway/Dockerfile, image: custoking-api-gateway }
-          # The dashboard is not under services/ and is not built by build-release.yml, so it was
-          # absent from every scan in this repo -- and it is the ONLY service reachable from the
-          # internet. On 2026-08-21 it was found running with 138 vulnerabilities, 5 CRITICAL and
-          # 47 HIGH, all of them fixable. Nothing had failed; nothing had ever looked.
-          #
-          # tools/live-dashboard/release.sh gates a manual release, but only when somebody releases.
-          # This entry is what notices a base image that goes stale while nobody is rebuilding, which
-          # is exactly how it got to 138 in the first place.
-          - { name: dashboard, context: tools/live-dashboard, dockerfile: tools/live-dashboard/Dockerfile, image: custoking-dashboard }
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4
-      - name: Build local image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
-          load: true
-          tags: security/${{ matrix.image }}:${{ github.sha }}
-          # Refresh the OS patch RUN on every scan and retry while retaining build caches.
-          build-args: |
-            SECURITY_PATCH_EPOCH=${{ github.run_id }}-${{ github.run_attempt }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
-          provenance: false
-      - name: Trivy HIGH/CRITICAL gate
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: security/${{ matrix.image }}:${{ github.sha }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "1"
-          format: table
-      - name: Trivy SARIF
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        if: always()
-        with:
-          image-ref: security/${{ matrix.image }}:${{ github.sha }}
-          severity: LOW,MEDIUM,HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: "0"
-          format: sarif
-          output: trivy-${{ matrix.name }}.sarif
-      - uses: github/codeql-action/upload-sarif@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4
-        if: always()
-        with:
-          sarif_file: trivy-${{ matrix.name }}.sarif
-          category: ${{ matrix.name }}
-
-  cleanup-legacy-analyses:
-    name: Remove superseded Trivy analysis categories
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: scan
-    runs-on: ubuntu-latest
-    steps:
-      - name: Verify current analyses and delete only legacy categories
+          persist-credentials: false
+      - name: Verify dedicated read-only scanner identity
         env:
-          GH_TOKEN: ${{ github.token }}
+          SECURITY_SCANNER_SERVICE_ACCOUNT: ${{ vars.SECURITY_SCANNER_SERVICE_ACCOUNT }}
         shell: bash
         run: |
           set -euo pipefail
-
-          analyses="$(gh api --paginate --slurp \
-            "repos/${GITHUB_REPOSITORY}/code-scanning/analyses?ref=refs/heads/main&tool_name=Trivy&per_page=100")"
-
-          stable_count="$(jq --arg sha "${GITHUB_SHA}" '[
-            .[][]
-            | select(.commit_sha == $sha)
-            | select(
-                .category == "identity-service"
-                or .category == "school-core-service"
-                or .category == "operations-service"
-                or .category == "platform-service"
-                or .category == "billing-service"
-                or .category == "frontend"
-                or .category == "api-gateway"
-              )
-          ] | unique_by(.category) | length' <<<"${analyses}")"
-
-          if [[ "${stable_count}" != "7" ]]; then
-            echo "Expected seven current stable-category analyses at ${GITHUB_SHA}; found ${stable_count}." >&2
+          if [[ "$SECURITY_SCANNER_SERVICE_ACCOUNT" != "github-security-scanner@custoking-dev.iam.gserviceaccount.com" ]]; then
+            echo "Configure SECURITY_SCANNER_SERVICE_ACCOUNT with the dedicated read-only scanner identity." >&2
             exit 1
           fi
-
-          legacy="$(jq '[
-            .[][]
-            | select(.ref == "refs/heads/main")
-            | select(.category | startswith(".github/workflows/security-scan.yml:"))
-          ]' <<<"${analyses}")"
-          legacy_count="$(jq 'length' <<<"${legacy}")"
-          echo "Superseded analysis count: ${legacy_count}"
-
-          while IFS= read -r analysis; do
-            analysis_id="$(jq -r '.id' <<<"${analysis}")"
-            category="$(jq -r '.category' <<<"${analysis}")"
-            deletable="$(jq -r '.deletable' <<<"${analysis}")"
-
-            if [[ ! "${analysis_id}" =~ ^[0-9]+$ || "${deletable}" != "true" ]]; then
-              echo "Refusing unsafe analysis deletion: id=${analysis_id} deletable=${deletable}." >&2
-              exit 1
-            fi
-            if [[ "${category}" != .github/workflows/security-scan.yml:* ]]; then
-              echo "Refusing non-legacy category deletion: ${category}." >&2
-              exit 1
-            fi
-
-            gh api --method DELETE \
-              "repos/${GITHUB_REPOSITORY}/code-scanning/analyses/${analysis_id}?confirm_delete=true" \
-              >/dev/null
-            echo "Deleted superseded Trivy analysis ${analysis_id}."
-          done < <(jq -c '.[]' <<<"${legacy}")
+      # This identity needs Run Viewer in both projects and repository Reader in both
+      # allowlisted registries. Never substitute a release/prod deployment account.
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: projects/1087017280590/locations/global/workloadIdentityPools/github-pool/providers/github-provider
+          service_account: ${{ vars.SECURITY_SCANNER_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+      - name: Authenticate only the allowlisted image registry host
+        run: gcloud auth configure-docker asia-south2-docker.pkg.dev --quiet
+      - name: Install Trivy once
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        with:
+          version: v0.70.0
+          cache: true
+      - name: Identify daily database cache
+        id: database_key
+        shell: bash
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Restore vulnerability databases
+        id: database_cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            .cache/trivy/db
+            .cache/trivy/java-db
+          key: trivy-v0.70.0-db-${{ runner.os }}-${{ steps.database_key.outputs.day }}
+          restore-keys: trivy-v0.70.0-db-${{ runner.os }}-
+      - name: Inventory serving revisions and scan each unique digest once
+        id: scan
+        run: python3 scripts/ci/scan_deployed_images.py --workers 2
+      # Vulnerability and secret scans produce all severities once. Secret matches
+      # and image environment values are redacted before JSON/SARIF publication.
+      # SARIF is converted locally even when
+      # HIGH/CRITICAL findings fail the gate. Incomplete scans retain artifacts but
+      # cannot overwrite a complete code-scanning analysis with a partial inventory.
+      - name: Upload complete deployed-image SARIF
+        if: always() && steps.scan.outputs.sarif_complete == 'true'
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        with:
+          sarif_file: deployed-image-scan/deployed-images.sarif
+          category: deployed-images
+      - name: Preserve vulnerability databases even when the CVE gate fails
+        if: always() && steps.scan.outputs.databases_ready == 'true' && steps.database_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            .cache/trivy/db
+            .cache/trivy/java-db
+          key: trivy-v0.70.0-db-${{ runner.os }}-${{ steps.database_key.outputs.day }}
+      - name: Retain inventory, redacted finding JSON, SARIF and scan verdict
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: deployed-image-scan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: deployed-image-scan/
+          if-no-files-found: warn
+          retention-days: 14
