@@ -541,6 +541,7 @@ class ProductOrderWorkflowIntegrationTest {
                 .containsEntry("itemCode", "FE").containsEntry("status", "ORDER_DETAILS").containsEntry("customised", true)
                 .containsEntry("schoolName", "School A").containsEntry("orderedCount", 3000).containsEntry("trackerPending", true);
         assertThat(summary.get("titleCards")).as("only a notebook order has title cards").isNull();
+        assertThat(summary).containsEntry("billBookDetails", null);
         assertThat(String.valueOf(summary.get("itemLabel"))).isNotBlank();
         var quantities = (Map<String, Object>) summary.get("quantities");
         assertThat(quantities).containsEntry("total", 3000);
@@ -556,6 +557,77 @@ class ProductOrderWorkflowIntegrationTest {
         String ties = placed("TIES");
         mvc.perform(as(get("/api/v1/catalog/orders/" + ties + "/tracker-summary"), SUPERADMIN)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("order workflow")));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void theBillBookSummaryReadsEachPersistedLineWithFrozenChoicesAndTypedValues() throws Exception {
+        var data = ProductOrderFixtures.orderData("BILLBOOKS");
+        var first = ((List<Map<String, Object>>) data.get("lines")).getFirst();
+        var secondSelections = new LinkedHashMap<>((Map<String, Object>) first.get("selections"));
+        secondSelections.putAll(Map.of("SIZE", "A4", "PAGES", "P50", "SLIPS_PER_PAGE", "S4", "PAGE_COPIES", "3",
+                "NUMBERING_REQUIRED", "NO", "COLOR_FIRST_PAGE", "Ivory", "PRINT_COLOR_FIRST_PAGE", "Black"));
+        secondSelections.remove("NUMBERING_START");
+        secondSelections.remove("NUMBERING_BASED_ON");
+        TenantContext.set(context(SCHOOL_ADMIN));
+        String id;
+        try {
+            id = orders.createOrder(Map.of("category", "BILLBOOKS", "requiredByDate", "2026-12-29", "orderData",
+                    Map.of("orderSelections", data.get("orderSelections"), "lines", List.of(first,
+                            Map.of("selections", secondSelections, "bookCount", 75, "pageCount", 1))))).id();
+            orders.placeOrder(id, SCHOOL_ADMIN.userId());
+        } finally { TenantContext.clear(); }
+        owner.sql("UPDATE catalog.catalog_orders SET attributes = attributes || '{\"internalSecret\":\"private\"}'::jsonb WHERE id=:id")
+                .param("id", id).update();
+        owner.sql("UPDATE catalog.catalog_order_lines SET attributes = attributes || '{\"internalSecret\":\"private\"}'::jsonb WHERE order_id=:id")
+                .param("id", id).update();
+        owner.sql("UPDATE catalog.product_options SET label='changed after order' WHERE group_id IN (SELECT id FROM catalog.product_option_groups WHERE category_code='BILLBOOKS') AND code IN ('A5','P100','SLIPS')").update();
+        try {
+            var summary = read(mvc.perform(as(get("/api/v1/catalog/orders/" + id + "/tracker-summary"), OPERATOR_SUPERADMIN))
+                    .andExpect(status().isOk()));
+            assertThat(summary).containsEntry("orderId", id).containsEntry("schoolName", "School A")
+                    .containsEntry("requiredByDate", "2026-12-29").containsEntry("orderedCount", 125);
+            var details = (Map<String, Object>) summary.get("billBookDetails");
+            assertThat(details).isNotNull().containsOnlyKeys("designFileLink", "lines")
+                    .containsEntry("designFileLink", "https://drive.google.com/file/d/bill-books");
+            var lines = (List<Map<String, Object>>) details.get("lines");
+            assertThat(lines).hasSize(2);
+            assertThat(lines.getFirst()).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
+                    Map.entry("lineNo", 1), Map.entry("size", "A5"), Map.entry("pagesPerBook", 100), Map.entry("pageCopies", 2),
+                    Map.entry("paperColorFirstPage", "White"), Map.entry("paperColorFirstCopy", "Pink"),
+                    Map.entry("paperColorSecondCopy", "Yellow"), Map.entry("slipsPerPage", 2),
+                    Map.entry("printColorFirstPage", "Blue"), Map.entry("printColorFirstCopy", "Blue"),
+                    Map.entry("printColorSecondCopy", "Blue"), Map.entry("bookCount", 50),
+                    Map.entry("numberingRequired", true), Map.entry("numberingStart", 1001), Map.entry("numberingBasedOn", "Slips")));
+            assertThat(lines.get(1)).containsEntry("lineNo", 2).containsEntry("size", "A4").containsEntry("pagesPerBook", 50)
+                    .containsEntry("slipsPerPage", 4).containsEntry("bookCount", 75).containsEntry("pageCopies", 3)
+                    .containsEntry("paperColorFirstPage", "Ivory").containsEntry("printColorFirstPage", "Black")
+                    .containsEntry("numberingRequired", false).containsEntry("numberingStart", null).containsEntry("numberingBasedOn", null);
+            assertThat(JSON.writeValueAsString(details)).doesNotContain("internalSecret", "PERFORATION", "SEQUENCE", "changed after order");
+            mvc.perform(as(get("/api/v1/catalog/orders/" + id + "/tracker-summary"), OPERATOR)).andExpect(status().isOk());
+            mvc.perform(as(get("/api/v1/catalog/orders/" + id + "/tracker-summary"), FLEX_OPERATOR)).andExpect(status().isNotFound());
+            mvc.perform(as(get("/api/v1/catalog/orders/" + id + "/tracker-summary"), OTHER_SCHOOL_ADMIN)).andExpect(status().isForbidden());
+        } finally {
+            owner.sql("UPDATE catalog.product_options SET label=CASE code WHEN 'A5' THEN 'A5' WHEN 'P100' THEN '100' WHEN 'SLIPS' THEN 'Slips' END WHERE group_id IN (SELECT id FROM catalog.product_option_groups WHERE category_code='BILLBOOKS') AND code IN ('A5','P100','SLIPS')").update();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void historicalBillBooksKeepMissingSpecificationsNullWithoutGuessingFromGenericCounts() throws Exception {
+        String id = placed("BILLBOOKS");
+        owner.sql("UPDATE catalog.catalog_orders SET order_selections='{}'::jsonb, attributes=attributes || '{\"DESIGN_FILE_LINK\":\"private\"}'::jsonb WHERE id=:id")
+                .param("id", id).update();
+        owner.sql("UPDATE catalog.catalog_order_lines SET attributes='{}'::jsonb, option_selections=option_selections - 'NUMBERING_REQUIRED' - 'NUMBERING_BASED_ON' - 'PAGES' - 'SLIPS_PER_PAGE' WHERE order_id=:id")
+                .param("id", id).update();
+        var summary = read(mvc.perform(as(get("/api/v1/catalog/orders/" + id + "/tracker-summary"), SUPERADMIN))
+                .andExpect(status().isOk()));
+        var details = (Map<String, Object>) summary.get("billBookDetails");
+        assertThat(details).isNotNull().containsEntry("designFileLink", null);
+        var line = ((List<Map<String, Object>>) details.get("lines")).getFirst();
+        assertThat(line).hasSize(15).containsEntry("lineNo", 1).containsEntry("size", "A5").containsEntry("bookCount", 50);
+        assertThat(line.entrySet().stream().filter(entry -> !Set.of("lineNo", "size", "bookCount").contains(entry.getKey()))
+                .map(Map.Entry::getValue).toList()).containsOnlyNulls();
     }
 
     /** Design D5: a nine-step code is shown as the status, and the step report is kept for lists, newest version only. */

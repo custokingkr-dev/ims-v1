@@ -175,7 +175,8 @@ function WorkArea({ stage, previous, next, overdue, dirty }: {
   };
   let reason: ReactNode = null;
   if (active && !canComplete) {
-    if (!stage.view.can.canComplete) reason = stage.spec.superadminCompletes ? 'A superadmin completes this stage.' : 'Only this stage’s assignee or a superadmin can complete it.';
+    if (!stage.view.can.canComplete) reason = stage.spec.superadminCompletes && stage.spec.code !== 'HEAD_APPROVAL'
+      ? 'A superadmin completes this stage.' : 'Only this stage’s assignee or a superadmin can complete it.';
     else if (unmet.length) reason = <>Still needed: {unmet.map((item) => item.message).join(' · ')}</>;
   }
   return (

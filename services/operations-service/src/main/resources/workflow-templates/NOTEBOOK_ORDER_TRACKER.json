@@ -881,6 +881,11 @@
           "save": "Save dispatch & invoice details"
         },
         {
+          "type": "VENDOR_GROUPS",
+          "title": "Selected Binder Contacts",
+          "categories": ["BINDERS"]
+        },
+        {
           "type": "SCHOOL_GROUP",
           "title": "School Group Chat"
         },

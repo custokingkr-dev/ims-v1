@@ -1,6 +1,7 @@
 package com.custoking.ims.operationsservice.application.orderworkflow.rules;
 
 import com.custoking.ims.operationsservice.application.orderworkflow.template.Phase;
+import com.custoking.ims.operationsservice.application.orderworkflow.template.GateType;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.StepSpec;
 import org.junit.jupiter.api.Test;
 
@@ -121,17 +122,36 @@ class WorkflowProgressTest {
     }
 
     @Test
-    void headApprovalIsSuperadminOnlyAndNeedsTheCurrentLinkApproved() {
+    void operatorsCompleteHeadApprovalOnlyWithTheCurrentLinkApproved() {
         WorkflowProgress atFour = completeThrough(WorkflowProgress.start(NOTEBOOK, true), 3);
         assertEquals("HEAD_APPROVAL", atFour.statusCode());
-        assertEquals("SUPERADMIN_ONLY", assertThrows(WorkflowRuleViolation.class, () -> atFour.complete(4, OPERATOR, READY)).code());
-        assertFalse(atFour.canComplete(OPERATOR, 4));
+        assertTrue(atFour.canComplete(OPERATOR, 4));
         assertTrue(atFour.canComplete(SUPERADMIN, 4));
         GateFacts stale = new GateFacts(Map.of(), false, "APPROVED", "https://drive.example.com/old", "https://drive.example.com/new", 1, Map.of(), 0);
-        WorkflowRuleViolation refused = assertThrows(WorkflowRuleViolation.class, () -> atFour.complete(4, SUPERADMIN, stale));
+        WorkflowRuleViolation refused = assertThrows(WorkflowRuleViolation.class, () -> atFour.complete(4, OPERATOR, stale));
         assertEquals("GATE_UNMET", refused.code());
         assertEquals("HEAD_APPROVED", refused.unmet().get(0).code());
-        assertEquals(5, atFour.complete(4, SUPERADMIN, READY).current().orElseThrow().order());
+        assertEquals("GATE_UNMET", assertThrows(WorkflowRuleViolation.class,
+                () -> atFour.complete(4, OPERATOR, GateFacts.ofData(Map.of()))).code());
+        assertEquals(5, atFour.complete(4, OPERATOR, READY).current().orElseThrow().order());
+        assertFalse(atFour.canEdit(OPERATOR, 4), "completion does not grant approval-data editing");
+    }
+
+    @Test
+    void headApprovalCompletionDoesNotOpenOtherRestrictedRuntimeStages() {
+        StepSpec approval = TemplateFixtures.nb(4);
+        for (boolean headCode : List.of(false, true)) {
+            StepSpec restricted = new StepSpec(approval.order(), headCode ? "HEAD_APPROVAL" : "OTHER_RESTRICTED_STAGE",
+                    approval.title(), approval.description(), approval.phase(), approval.defaultSla(), approval.customisedOnly(),
+                    approval.icon(), approval.tabs(), approval.blocks(), approval.fields(), approval.checklists(),
+                    headCode ? approval.gates().stream().filter(gate -> gate.type() != GateType.HEAD_APPROVED).toList() : approval.gates(),
+                    approval.signOff(), true);
+            WorkflowProgress progress = WorkflowProgress.of(List.of(restricted), 0);
+            assertFalse(progress.canComplete(OPERATOR, restricted.order()));
+            assertEquals("SUPERADMIN_ONLY", assertThrows(WorkflowRuleViolation.class,
+                    () -> progress.complete(restricted.order(), OPERATOR, READY)).code());
+            assertTrue(progress.complete(restricted.order(), SUPERADMIN, READY).finished());
+        }
     }
 
     @Test

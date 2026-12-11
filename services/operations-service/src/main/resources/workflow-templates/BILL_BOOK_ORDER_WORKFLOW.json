@@ -19,10 +19,8 @@
       "tabs": ["WORK", "CHECKLIST", "ACTIVITY"],
       "blocks": [
         {
-          "type": "ORDER_PDF_LINK",
-          "title": "School order PDF link",
-          "fields": ["orderPdfLink"],
-          "save": "Save PDF link"
+          "type": "ITEM_QUANTITIES",
+          "title": "Bill book order details"
         },
         {
           "type": "INTRO_MESSAGE",
@@ -32,11 +30,6 @@
         }
       ],
       "fields": {
-        "orderPdfLink": {
-          "kind": "URL",
-          "label": "School order PDF link",
-          "placeholder": "Paste link to the school order PDF"
-        },
         "introText": {
           "kind": "TEXT",
           "label": "Introduction message as sent",
@@ -50,10 +43,6 @@
         }
       },
       "gates": [
-        {
-          "type": "FIELDS_PRESENT",
-          "fields": ["orderPdfLink"]
-        },
         {
           "type": "ALL_CHECKED",
           "checklist": "introChecks"
@@ -206,12 +195,8 @@
       "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
       "blocks": [
         {
-          "type": "ORDER_FOLDER",
-          "title": "School order folder"
-        },
-        {
           "type": "ITEM_QUANTITIES",
-          "title": "Bill book quantities"
+          "title": "Bill book order details"
         },
         {
           "type": "VENDOR_DIRECTORY",
@@ -274,27 +259,36 @@
         {
           "type": "CHECKLIST",
           "title": "Pre-print quality checklist",
-          "checklist": "qcChecks"
+          "checklist": "billBookQcChecks"
         }
       ],
       "fields": {
         "qcNotes": {
           "kind": "TEXT",
           "label": "Quality check notes",
-          "placeholder": "Confirm artwork, size, paper GSM, quantity, bleed and spelling",
+          "placeholder": "Add any size, pages, copy colours, quantity or design observations",
           "max": 1000
         }
       },
       "checklists": {
-        "qcChecks": {
-          "items": ["Verified the bill book size", "Verified number of books and copies", "Verified the design file"],
-          "source": "note"
+        "billBookQcChecks": {
+          "items": [
+            "Verified the size of bill books",
+            "Verified the number of copies of bill books",
+            "Verified the color of first page and copy pages",
+            "Verified the print color on bill books first page and copy pages",
+            "Verified the numbering on bill books",
+            "Verified the slips required in each page",
+            "Verified the perforation",
+            "Verified the design file"
+          ],
+          "source": "prototype"
         }
       },
       "gates": [
         {
           "type": "ALL_CHECKED",
-          "checklist": "qcChecks"
+          "checklist": "billBookQcChecks"
         }
       ]
     },

@@ -1,5 +1,7 @@
 # Browser API callers
 
+The [bill-book summary extension](bill-book-workflows.md#shared-reads-saved-form-to-browser) adds required nullable `OrderWorkflowSummary.billBookDetails` and bound line types to the existing `getOrderWorkflowSummary`; operation and endpoint counts remain unchanged.
+
 The 16 generated TypeScript clients expose **167 operations** after the [workflow review/category extension](workflow-review-controls.md) from `80e58960` (the original 165-operation survey was at `f687339f`). Each table shows the generated method, the HTTP path relative to `/api/v1`, and the source file that references the method. Adapter links lead to a function or object consumed by panels. Where a screen calls Axios directly, uses a different route or has no mounted caller, the table says so. A route can still have service, operator or test consumers. See [ERP journeys](frontend-erp.md), [supply journeys](frontend-orders.md) and [runtime/role gates](frontend.md).
 
 The OpenAPI files are a selected set of browser-facing contracts. The [generator](../../scripts/generate-openapi-typescript-client.js) declares the output per domain. Run `node scripts/generate-openapi-typescript-client.js --check` at repository root to compare the generated files with source contracts. Compare [gateway registration](gateway.md) and the owning service before adding a new browser call.

@@ -1,6 +1,7 @@
 package com.custoking.ims.operationsservice.application.orderworkflow.rules;
 
 import com.custoking.ims.operationsservice.application.orderworkflow.template.BlockType;
+import com.custoking.ims.operationsservice.application.orderworkflow.template.GateType;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.Phase;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.StepSpec;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.WorkflowTemplate;
@@ -120,14 +121,15 @@ public final class WorkflowProgress {
 
     /**
      * Completes the active stage. Refused with {@code STEP_NOT_ACTIVE} for any other stage, {@code SUPERADMIN_ONLY} when
-     * the stage is superadmin's to complete (Head Approval), and {@code GATE_UNMET} listing every unmet requirement.
+     * the stage is superadmin's to complete, and {@code GATE_UNMET} listing every unmet requirement. Head Approval has
+     * a completion-only exception for operators; its current-link approval gate still applies.
      */
     public WorkflowProgress complete(int order, Role actor, GateFacts facts) {
         StepSpec step = step(order);
         if (status(order) != StepStatus.ACTIVE) {
             throw new WorkflowRuleViolation(WorkflowRuleViolation.STEP_NOT_ACTIVE, step.title() + " is not the active stage");
         }
-        if (step.superadminCompletes() && actor != Role.SUPERADMIN) {
+        if (platformCompletionRequired(step) && actor != Role.SUPERADMIN) {
             throw new WorkflowRuleViolation(WorkflowRuleViolation.SUPERADMIN_ONLY, "Only a superadmin can complete " + step.title());
         }
         List<GateFailure> unmet = Gates.unmet(step, facts);
@@ -185,9 +187,15 @@ public final class WorkflowProgress {
         throw new WorkflowRuleViolation(WorkflowRuleViolation.STEP_NOT_EDITABLE, reason);
     }
 
-    /** Whether the role may complete the stage now (gates aside): it is active, and superadmin's when it says so. */
+    /** Whether the role may complete the stage now (gates aside); Head Approval keeps its separate edit restriction. */
     public boolean canComplete(Role actor, int order) {
-        return status(order) == StepStatus.ACTIVE && (!step(order).superadminCompletes() || actor == Role.SUPERADMIN);
+        return status(order) == StepStatus.ACTIVE && (!platformCompletionRequired(step(order)) || actor == Role.SUPERADMIN);
+    }
+
+    /** Saved/custom templates may retain the Head Approval flag, which still controls editing rather than completion. */
+    private static boolean platformCompletionRequired(StepSpec step) {
+        return step.superadminCompletes()
+                && !("HEAD_APPROVAL".equals(step.code()) && step.hasGate(GateType.HEAD_APPROVED));
     }
 
     public boolean canReopen(Role actor, int order) {

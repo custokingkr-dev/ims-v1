@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeSummary } from '../testFixtures';
 import { SummaryRow } from '../SummaryRow';
 import { ItemQuantitiesBlock, SavedTitleCardsBlock, TitleCardQuantitiesBlock } from './QuantityBlocks';
+import type { BillBookLine } from '../types';
 
 const state = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('../context', () => ({ useWorkflow: () => state.current }));
@@ -43,5 +44,102 @@ describe('notebook quantities', () => {
     expect(within(table).getByRole('row', { name: /Long.*Math rule.*140.*400/ })).toBeInTheDocument();
     expect(within(table).getByRole('row', { name: 'Total books 650' })).toBeInTheDocument();
     expect(screen.queryByText('8,600')).not.toBeInTheDocument();
+  });
+});
+
+const billLine: BillBookLine = {
+  lineNo: 1, size: 'A5', pagesPerBook: 75, pageCopies: 3, paperColorFirstPage: 'White', paperColorFirstCopy: 'Pink',
+  paperColorSecondCopy: 'Yellow', slipsPerPage: 2, printColorFirstPage: 'Blue', printColorFirstCopy: 'Black', printColorSecondCopy: 'Black',
+  bookCount: 24, numberingRequired: true, numberingStart: 501, numberingBasedOn: 'Slips',
+};
+function setupBillBook(lines: BillBookLine[] = [billLine], designFileLink: string | null = 'https://design.example.test/bill-book') {
+  setup();
+  state.current.summary = makeSummary({
+    orderId: 'CK-3482', orderNumber: 'BB-RIVER-2612120008', category: 'BILLBOOKS', itemCode: 'BB', itemLabel: 'Bill Books',
+    schoolName: 'River School', requiredByDate: '2027-01-10', titleCards: null,
+    quantities: { total: 24, lines: [{ lineNo: 1, label: 'Flattened bill-book specifications', details: 'Do not parse this description', quantity: 24 }] },
+    billBookDetails: { designFileLink, lines },
+  });
+  state.current.view = { ...state.current.view as object, itemNoun: 'bill book', itemCode: 'BB', categoryCode: 'BILLBOOKS',
+    orderId: 'CK-3482', orderNumber: 'BB-RIVER-2612120008', schoolId: 81, schoolName: 'River School' };
+}
+
+describe('saved bill-book specifications', () => {
+  it('replaces flattened header quantities with compact saved specifications and real identity', () => {
+    setupBillBook();
+    render(<SummaryRow overdue={false} />);
+    for (const [label, value] of [['Size of bill book', 'A5'], ['Pages per book', '75'], ['Page copies', '3'], ['Slips per page', '2']]) {
+      expect(screen.getByText(label).nextSibling).toHaveTextContent(value);
+    }
+    expect(screen.getByRole('heading', { name: 'BB-RIVER-2612120008' })).toBeInTheDocument();
+    expect(screen.getByText('River School')).toBeInTheDocument();
+    expect(screen.getByText('Estimated completion').nextSibling).toHaveTextContent('10 Jan 2027');
+    expect(screen.getByText('0 of 12 steps')).toBeInTheDocument();
+    expect(screen.queryByText('Flattened bill-book specifications')).not.toBeInTheDocument();
+    expect(screen.queryByText('Total bill books')).not.toBeInTheDocument();
+  });
+
+  it('shows every saved field as a labelled value, including zero and false', () => {
+    setupBillBook([{ ...billLine, numberingRequired: false, numberingStart: 0 }]);
+    render(<ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Bill book order details')} />);
+    for (const name of ['Order ID BB-RIVER-2612120008', 'School River School', 'Item Bill Books',
+      'Size of bill book A5', 'Pages per book 75', 'Page copies 3', 'Paper color — first page White', 'Paper color — first copy Pink',
+      'Paper color — second copy Yellow', 'Slips per page 2', 'Print color — first page Blue', 'Print color — first copy Black',
+      'Print color — second copy Black', 'Number of books 24', 'Numbering required No', 'Numbering start 0', 'Numbering based on Slips',
+      'Expected completion 10 Jan 2027']) {
+      expect(screen.getByRole('row', { name })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('link', { name: /Open bill book design file/ })).toHaveAttribute('href', 'https://design.example.test/bill-book');
+    expect(screen.queryByText(/CSV/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Do not parse this description')).not.toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: 'Order ID CK-3482' })).not.toBeInTheDocument();
+  });
+
+  it('keeps mixed line specifications separate and never presents the first line as the common header value', () => {
+    setupBillBook([billLine, { ...billLine, lineNo: 2, size: 'A4', pagesPerBook: 100, bookCount: 6 }]);
+    render(<><SummaryRow overdue={false} /><ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Bill book order details')} /></>);
+    const header = within(screen.getByRole('region', { name: 'BB-RIVER-2612120008' }));
+    expect(header.getByText('Size of bill book').nextSibling).toHaveTextContent('Varies by line');
+    expect(header.getByText('Pages per book').nextSibling).toHaveTextContent('Varies by line');
+    expect(header.getByText('Page copies').nextSibling).toHaveTextContent('3');
+    const first = screen.getByRole('table', { name: 'Bill book line 1' });
+    const second = screen.getByRole('table', { name: 'Bill book line 2' });
+    expect(within(first).getByRole('row', { name: 'Size of bill book A5' })).toBeInTheDocument();
+    expect(within(second).getByRole('row', { name: 'Size of bill book A4' })).toBeInTheDocument();
+    expect(within(second).getByRole('row', { name: 'Number of books 6' })).toBeInTheDocument();
+  });
+
+  it('shows missing structured data clearly without falling back to flattened quantities', () => {
+    setupBillBook();
+    state.current.summary = { ...state.current.summary as object, billBookDetails: null };
+    render(<><SummaryRow overdue={false} /><ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Bill book order details')} /></>);
+    expect(screen.getByText('Size of bill book').nextSibling).toHaveTextContent('Not provided');
+    expect(screen.getByText('Bill book specifications are not available for this saved order.')).toBeInTheDocument();
+    expect(screen.queryByText('Do not parse this description')).not.toBeInTheDocument();
+  });
+
+  it.each(['javascript:alert(1)', 'data:text/html,test', '//example.test/file'])('renders unsafe design link %s as text only', (link) => {
+    setupBillBook([{ ...billLine, size: null, numberingRequired: null, numberingStart: null }], link);
+    render(<ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Bill book order details')} />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByText(link)).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'Size of bill book Not provided' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'Numbering required Not provided' })).toBeInTheDocument();
+  });
+
+  it('opens a saved HTTP design link in an isolated new tab', () => {
+    setupBillBook([billLine], 'http://design.example.test/bill-book');
+    render(<ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Bill book order details')} />);
+    const link = screen.getByRole('link', { name: /Open bill book design file/ });
+    expect(link).toHaveAttribute('href', 'http://design.example.test/bill-book');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('uses the order ID when the saved order has no order number', () => {
+    setupBillBook();
+    state.current.summary = { ...state.current.summary as object, orderNumber: null };
+    render(<ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Bill book order details')} />);
+    expect(screen.getByRole('row', { name: 'Order ID CK-3482' })).toBeInTheDocument();
   });
 });

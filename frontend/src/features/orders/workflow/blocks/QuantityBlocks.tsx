@@ -1,6 +1,7 @@
 import { ExternalLink } from 'lucide-react';
 import { safeEvidenceHref } from '../../shared/invite';
 import { useWorkflow } from '../context';
+import { BillBookDetails } from '../BillBookDetails';
 import { capitalise, stageWithField, valueText } from '../model';
 import type { BlockSpec } from '../types';
 import { Badge, BlockCard, blockTitle, Warning } from './shared';
@@ -94,6 +95,12 @@ export function SavedTitleCardsBlock({ block }: { block: BlockSpec }) {
 /** "<Item> quantities, from the school's order form" (D25): each placed line's quantity, with the total. */
 export function ItemQuantitiesBlock({ block }: { block: BlockSpec }) {
   const { summary, view } = useWorkflow();
+  if (view.categoryCode === 'BILLBOOKS' || view.definitionId === 'BILL_BOOK_ORDER_WORKFLOW') return (
+    <BlockCard title={blockTitle(block, 'Bill book order details')} badge={<Badge>Saved order form</Badge>}>
+      <SummaryStatus />
+      <BillBookDetails />
+    </BlockCard>
+  );
   const quantities = summary?.quantities;
   const notebook = view.itemCode === 'NB' || view.categoryCode === 'NOTEBOOKS';
   const lines = summary?.lines ?? [];

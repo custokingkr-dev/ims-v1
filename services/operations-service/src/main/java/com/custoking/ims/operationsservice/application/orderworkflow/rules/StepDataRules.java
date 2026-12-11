@@ -241,6 +241,9 @@ public final class StepDataRules {
             if (REVIEW_REQUEST_KEY.equals(key)) {
                 throw invalid(key + " is recorded by the request-review action and cannot be saved as data");
             }
+            if ("qcChecks".equals(key) && step.checklists().containsKey("billBookQcChecks")) {
+                throw invalid("The bill-book checklist has changed. Reload this browser page before saving.");
+            }
             FieldSpec field = step.fields().get(key);
             ChecklistSpec checklist = step.checklists().get(key);
             if (field != null) clean.put(key, Optional.ofNullable(cleanField(field, entry.getValue())));

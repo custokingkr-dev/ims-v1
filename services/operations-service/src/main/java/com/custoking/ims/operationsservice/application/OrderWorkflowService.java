@@ -751,7 +751,7 @@ public class OrderWorkflowService {
 
     /**
      * A platform administrator records a stage's sign-off (QC reviewer, internal approval, consignment; D20).
-     * Final notebook QC requires the Superadmin primary role. It carries the stage version the reviewer loaded and ticks
+     * Final notebook QC requires the Operator Superadmin primary role. It carries the stage version the reviewer loaded and ticks
      * the checklist's protected sign-off item.
      */
     public OrderWorkflowView signOff(String orderId, int step, long expectedVersion) {
@@ -762,7 +762,7 @@ public class OrderWorkflowService {
             requireSuperadmin(work.role, "Only superadmin can record a sign-off");
             if (!maySignOff(work.t, spec)) {
                 throw new WorkflowRuleViolation(WorkflowRuleViolation.SUPERADMIN_ONLY,
-                        "Only Superadmin can record final notebook QC sign-off");
+                        "Only Operator Superadmin can record final notebook QC sign-off");
             }
             if (!work.progress.canSignOff(work.role, step)) {
                 work.progress.requireEditable(work.role, step);
@@ -864,7 +864,7 @@ public class OrderWorkflowService {
     }
 
     private static boolean maySignOff(TrackerRow tracker, StepSpec step) {
-        return !notebookQc(tracker, step) || TenantContext.get().isSuperAdmin();
+        return !notebookQc(tracker, step) || TenantContext.get().isOperatorSuperAdmin();
     }
 
     private static boolean reviewStage(TrackerRow tracker, StepSpec step) {

@@ -4,7 +4,7 @@ import { OrderDetailEntry } from './OrderDetailEntry';
 import { OrderWorkflowPage } from './OrderWorkflowPage';
 import { clearWorkflowCaches, workflowApi } from './api';
 import { callsApi } from '../calls/api';
-import { makeSummary, makeView, normaliseTemplate, type ViewOptions } from './testFixtures';
+import { makeBillBookSummary, makeSummary, makeView, normaliseTemplate, type ViewOptions } from './testFixtures';
 import type { DesignFile, OrderWorkflowView, VendorCategoryView, VendorView, WorkflowTemplate } from './types';
 
 // The real template files, as operations-service loads them: the screens must render whatever they declare.
@@ -15,7 +15,8 @@ const load = (id: string) => normaliseTemplate(JSON.parse(readFileSync(`${TEMPLA
 const NB = load('NOTEBOOK_ORDER_TRACKER');
 const FE = load('FLIER_ORDER_WORKFLOW');
 const GENERAL = load('GENERAL_ITEM_ORDER_WORKFLOW');
-const TEMPLATES: Record<string, WorkflowTemplate> = { NOTEBOOK_ORDER_TRACKER: NB, FLIER_ORDER_WORKFLOW: FE, GENERAL_ITEM_ORDER_WORKFLOW: GENERAL };
+const BB = load('BILL_BOOK_ORDER_WORKFLOW');
+const TEMPLATES: Record<string, WorkflowTemplate> = { NOTEBOOK_ORDER_TRACKER: NB, FLIER_ORDER_WORKFLOW: FE, GENERAL_ITEM_ORDER_WORKFLOW: GENERAL, BILL_BOOK_ORDER_WORKFLOW: BB };
 
 const auth = vi.hoisted(() => ({ user: { role: 'OPERATIONS', userId: 42, fullName: 'Asha Operator' } as { role: string; userId: number; fullName: string; permissions?: string[] } | null }));
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }));
@@ -60,6 +61,7 @@ const file = (id: number, name: string, sizeBytes = MIB, over: Partial<DesignFil
 
 const nb = (options: ViewOptions = {}) => makeView(NB, options);
 const fe = (options: ViewOptions = {}) => makeView(FE, { itemCode: 'FE', itemNoun: 'flier', categoryCode: 'FLIERS', orderNumber: 'FE-DPS_GUR-26-11-13-0007', ...options });
+const bb = (options: ViewOptions = {}) => makeView(BB, { orderId: 'CK-3482', itemCode: 'BB', itemNoun: 'bill book', categoryCode: 'BILLBOOKS', orderNumber: 'BB-RIVER-2612120008', ...options });
 
 function renderPage(view: OrderWorkflowView) {
   const onBack = vi.fn();
@@ -143,7 +145,7 @@ describe('the notebook workflow page', () => {
     const left = screen.getByText("What's left to complete").parentElement as HTMLElement;
     expect(within(left).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Save the print sample evidence link', 'Record the reviewer sign-off']);
     expect(screen.getByText('Bulk printing blocked until all checks and reviewer sign-off are complete.')).toBeInTheDocument();
-    expect(screen.getByText('Only a Superadmin records this notebook QC sign-off.')).toBeInTheDocument();
+    expect(screen.getByText('Only an Operator Superadmin records this notebook QC sign-off.')).toBeInTheDocument();
   });
 
   it('completes the stage, moves on to the next one and says so', async () => {
@@ -210,12 +212,12 @@ describe('the notebook workflow page', () => {
     expect(within(screen.getByRole('group', { name: 'Printing & Lamination Checklist' })).getByText('2/8 complete')).toBeInTheDocument();
   });
 
-  it('lets Superadmin record the bulk-printing reviewer sign-off after saving typed evidence', async () => {
-    auth.user = { role: 'SUPERADMIN', userId: 1, fullName: 'Super Admin' };
-    const afterSave = nb({ active: 7, superadmin: true, steps: { 7: { version: 9, data: { checks: [0, 1], qcComments: 'Spelling fixed' } } } });
+  it('lets Operator Superadmin record the bulk-printing reviewer sign-off after saving typed evidence', async () => {
+    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 1, fullName: 'Operator Superadmin' };
+    const afterSave = nb({ active: 7, operatorSuperadmin: true, steps: { 7: { version: 9, data: { checks: [0, 1], qcComments: 'Spelling fixed' } } } });
     api.saveStepData.mockResolvedValue(afterSave);
-    api.signOff.mockResolvedValue(nb({ active: 7, superadmin: true, steps: { 7: { signOff: { by: 1, byName: 'Super Admin', at: '2026-11-13T06:00:00Z' } } } }));
-    renderPage(nb({ active: 7, superadmin: true, steps: { 7: { data: { checks: [0, 1] } } } }));
+    api.signOff.mockResolvedValue(nb({ active: 7, operatorSuperadmin: true, steps: { 7: { signOff: { by: 1, byName: 'Operator Superadmin', at: '2026-11-13T06:00:00Z' } } } }));
+    renderPage(nb({ active: 7, operatorSuperadmin: true, steps: { 7: { data: { checks: [0, 1] } } } }));
     await heading('Step 7: Pre-Print Quality Check');
     const release = screen.getByRole('checkbox', { name: 'Authorised quality reviewer releases bulk printing' });
     expect(release).toBeDisabled();
@@ -224,7 +226,7 @@ describe('the notebook workflow page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Record reviewer sign-off' }));
     await waitFor(() => expect(api.signOff).toHaveBeenCalledWith('CK-1015', 7, 9));
     expect(api.saveStepData).toHaveBeenCalledWith('CK-1015', 7, { qcComments: 'Spelling fixed' }, 3);
-    expect(await screen.findByText(/Signed off by Super Admin · 13 Nov, 11:30 am/)).toBeInTheDocument();
+    expect(await screen.findByText(/Signed off by Operator Superadmin · 13 Nov, 11:30 am/)).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Authorised quality reviewer releases bulk printing' })).toBeChecked();
     expect(screen.getByText('Ticked by reviewer sign-off')).toBeInTheDocument();
   });
@@ -324,7 +326,7 @@ describe('review requests and reviewer capabilities', () => {
     expect(screen.queryByRole('button', { name: 'Approve design' })).not.toBeInTheDocument();
   });
 
-  it('saves typed QC evidence before requesting Superadmin sign-off on the saved version', async () => {
+  it('saves typed QC evidence before requesting Operator Superadmin sign-off on the saved version', async () => {
     const initial = nb({ active: 7 });
     initial.steps[6].can.canRequestReview = true;
     api.saveStepData.mockResolvedValue(nb({ active: 7, steps: { 7: { version: 8, data: { qcComments: 'Sample verified' } } } }));
@@ -335,7 +337,7 @@ describe('review requests and reviewer capabilities', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Request QC sign-off' }));
     await waitFor(() => expect(api.requestReview).toHaveBeenCalledWith('CK-1015', 7, 8));
     expect(api.saveStepData).toHaveBeenCalledWith('CK-1015', 7, { qcComments: 'Sample verified' }, 3);
-    expect(await screen.findByText('Awaiting Superadmin review.')).toBeInTheDocument();
+    expect(await screen.findByText('Awaiting Operator Superadmin review.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Authorised quality reviewer releases bulk printing' })).not.toBeChecked();
   });
 
@@ -377,8 +379,8 @@ describe('review requests and reviewer capabilities', () => {
     expect(screen.getByText('Only an Operator Superadmin approves the design or requests changes.')).toBeInTheDocument();
   });
 
-  it('uses denied QC capability for Operator Superadmin and identifies Superadmin as reviewer', async () => {
-    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 2, fullName: 'Operator Superadmin' };
+  it.each(['SUPERADMIN', 'OPERATIONS', 'OPERATOR_SUPERADMIN'])('uses denied QC capability for %s and identifies Operator Superadmin as reviewer', async (role) => {
+    auth.user = { role, userId: 2, fullName: 'Staff' };
     const initial = nb({ active: 7, superadmin: true });
     initial.steps[6].can.canSignOff = false;
     initial.steps[6].can.canRequestReview = false;
@@ -386,7 +388,7 @@ describe('review requests and reviewer capabilities', () => {
     await heading('Step 7: Pre-Print Quality Check');
     expect(screen.queryByRole('button', { name: 'Record reviewer sign-off' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Request QC sign-off' })).not.toBeInTheDocument();
-    expect(screen.getByText('Only a Superadmin records this notebook QC sign-off.')).toBeInTheDocument();
+    expect(screen.getByText('Only an Operator Superadmin records this notebook QC sign-off.')).toBeInTheDocument();
   });
 
   it('shows a recorded review request in activity', async () => {
@@ -396,6 +398,77 @@ describe('review requests and reviewer capabilities', () => {
     await heading('Step 4: Head Approval');
     fireEvent.click(screen.getByRole('tab', { name: 'Activity history' }));
     expect(await screen.findByText('Requested review')).toBeInTheDocument();
+  });
+});
+
+describe('server-authorized Head Approval completion', () => {
+  const approved = { state: 'APPROVED' as const, comment: 'Ready', decidedAt: '2026-11-13T05:00:00Z', decidedBy: 1,
+    decidedByName: 'Operator Superadmin', approvedCdrLink: 'https://design.example.test/approved' };
+
+  it('lets an assigned operator continue with the granted completion capability, while keeping design decisions unavailable', async () => {
+    const initial = nb({ active: 4, view: { design: approved }, steps: { 3: { data: { cdrLink: approved.approvedCdrLink } } } });
+    initial.steps[3].can = { ...initial.steps[3].can, canComplete: true, canEdit: false };
+    api.complete.mockResolvedValue(nb({ active: 5, view: { design: approved } }));
+    renderPage(initial);
+    await heading('Step 4: Head Approval');
+    expect(screen.queryByRole('button', { name: 'Approve design' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request changes' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Complete stage & continue/ }));
+    await heading('Step 5: Production Planning');
+    expect(api.complete).toHaveBeenCalledWith('CK-1015', 4, 3);
+  });
+
+  it.each(['denied capability', 'unmet current approval'])('keeps completion blocked for %s even when a decision is recorded', async (reason) => {
+    const initial = nb({ active: 4, view: { design: approved } });
+    initial.steps[3].can.canComplete = reason !== 'denied capability';
+    initial.steps[3].unmet = reason === 'unmet current approval' ? [{ code: 'HEAD_APPROVED', message: 'Approve the current CDR link' }] : [];
+    renderPage(initial);
+    await heading('Step 4: Head Approval');
+    const complete = screen.getByRole('button', { name: /Complete stage & continue/ });
+    expect(complete).toBeDisabled();
+    if (reason === 'denied capability') expect(complete).toHaveAccessibleDescription('Only this stage’s assignee or a superadmin can complete it.');
+    fireEvent.click(complete);
+    expect(api.complete).not.toHaveBeenCalled();
+  });
+});
+
+describe('bill-book workflow stages use the saved form', () => {
+  it.each([1, 5])('shows the same rich specifications at stage %s without PDF or folder controls', async (active) => {
+    api.summary.mockResolvedValue(makeBillBookSummary());
+    renderPage(bb({ active, steps: { 1: { data: { orderPdfLink: 'https://obsolete.example.test/school-pdf', introChecks: [0], introText: 'Already sent' } } } }));
+    await heading(active === 1 ? 'Step 1: Order Details' : 'Step 5: Production Planning');
+    const details = await screen.findByRole('table', { name: 'Bill book line 1' });
+    expect(within(details).getByRole('row', { name: 'Pages per book 75' })).toBeInTheDocument();
+    expect(within(details).getByRole('row', { name: 'Paper color — first copy Pink' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open bill book design file/ })).toHaveAttribute('href', 'https://design.example.test/bill-book');
+    expect(screen.queryByLabelText('School order PDF link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save PDF link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /School order folder/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('https://obsolete.example.test/school-pdf')).not.toBeInTheDocument();
+    expect(screen.queryByText('Legacy flattened description')).not.toBeInTheDocument();
+  });
+
+  it('shows eight bill-book QC checks with notes and excludes the unrelated flier check', async () => {
+    api.summary.mockResolvedValue(makeBillBookSummary());
+    renderPage(bb({ active: 6 }));
+    await heading('Step 6: Pre-Print Quality Check');
+    const qc = screen.getByRole('group', { name: /Pre.print quality checklist/i });
+    expect(within(qc).getAllByRole('checkbox')).toHaveLength(8);
+    for (const name of [/size/i, /number of copies/i, /color of first page/i, /print.*colou?r/i, /numbering/i, /slips/i, /perforation/i, /design file/i]) {
+      expect(within(qc).getByRole('checkbox', { name })).toBeInTheDocument();
+    }
+    expect(screen.getByLabelText('Quality check notes')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Flier artwork/i })).not.toBeInTheDocument();
+  });
+
+  it('uses the new bill-book checklist key while keeping legacy design checks from marking paper colors', async () => {
+    api.summary.mockResolvedValue(makeBillBookSummary());
+    renderPage(bb({ active: 6, steps: { 6: { data: { qcChecks: [0, 1, 2], billBookQcChecks: [0, 1, 7] } } } }));
+    await heading('Step 6: Pre-Print Quality Check');
+    const qc = screen.getByRole('group', { name: /Pre.print quality checklist/i });
+    expect(within(qc).getByRole('checkbox', { name: /design file/i })).toBeChecked();
+    expect(within(qc).getByRole('checkbox', { name: /color of first page/i })).not.toBeChecked();
+    expect(within(qc).getAllByRole('checkbox').filter(checkbox => (checkbox as HTMLInputElement).checked)).toHaveLength(3);
   });
 });
 

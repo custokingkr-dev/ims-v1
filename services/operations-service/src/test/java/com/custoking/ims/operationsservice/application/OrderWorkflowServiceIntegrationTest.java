@@ -303,6 +303,8 @@ class OrderWorkflowServiceIntegrationTest {
     static final Map<String, Item> ITEMS = Map.of(
             NB, new Item(NB, "NOTEBOOKS", "NB", "notebook"),
             FE, new Item(FE, "FLIERS", "FE", "flier"),
+            WorkflowTemplates.FLEX, new Item(WorkflowTemplates.FLEX, "FLEX", "FX", "flex"),
+            WorkflowTemplates.BILL_BOOK, new Item(WorkflowTemplates.BILL_BOOK, "BILL_BOOKS", "BB", "bill book"),
             GENERAL, new Item(GENERAL, "CERTIFICATES", "CF", "certificate"));
 
     /** School-core's machine create; it logs everyone out, so call it before logging in, never inside {@link #as}. */
@@ -404,7 +406,12 @@ class OrderWorkflowServiceIntegrationTest {
             try { service.approveDesign(order, "Approved as shown", version(order, n)); }
             finally { TenantContext.set(worker); }
         }
-        if (spec.hasGate(GateType.SIGNED_OFF)) service.signOff(order, n, version(order, n));
+        if (spec.hasGate(GateType.SIGNED_OFF)) {
+            TenantContext worker = TenantContext.get();
+            asSetup();
+            try { service.signOff(order, n, version(order, n)); }
+            finally { TenantContext.set(worker); }
+        }
     }
 
     /** Completes stages as superadmin, meeting each gate, up to and including {@code last}. */
@@ -711,7 +718,7 @@ class OrderWorkflowServiceIntegrationTest {
         save(order, 6, Map.of("boardBillLink", LINK));
         complete(order, 6);
 
-        asSuper();
+        asSetup();
         assertEquals(List.of("ALL_CHECKED", "FIELDS_PRESENT", "CHOICE_IN", "SIGNED_OFF"), unmet(order, 7));
         save(order, 7, Map.of("checks", List.of(0, 1, 2, 3, 4, 5, 6), "sampleLink", LINK, "schoolVerification", "PENDING"));
         assertEquals(List.of("CHOICE_IN", "SIGNED_OFF"), unmet(order, 7));
@@ -929,7 +936,7 @@ class OrderWorkflowServiceIntegrationTest {
         assertNotNull(step(save(order, 7, Map.of("sampleLink", LINK)), 7).reviewRequest());
         assertNull(step(save(order, 7, Map.of("qcComments", "New sample reviewed")), 7).reviewRequest());
         service.requestReview(order, 7, version(order, 7));
-        asSuper();
+        asSetup();
         StepView signed = step(service.signOff(order, 7, version(order, 7)), 7);
         assertNull(signed.reviewRequest());
         assertNotNull(signed.signOff());
@@ -977,15 +984,29 @@ class OrderWorkflowServiceIntegrationTest {
     }
 
     @Test
-    void onlyThePrimarySuperadminSignsNotebookPrePrintQcWhileOtherSignoffsStayShared() {
+    void onlyThePrimaryOperatorSuperadminSignsNotebookPrePrintQcWhileOtherSignoffsStayShared() {
         String order = create(NB, true, 10L, OP_A);
         advance(order, 6);
-        asSetup();
+        asSuper();
         assertFalse(step(service.view(order), 7).can().canSignOff());
         assertEquals(403, http(() -> service.signOff(order, 7, version(order, 7))));
-        asSuper();
+        asOperator(OP_A, 10L);
+        assertFalse(step(service.view(order), 7).can().canSignOff());
+        assertEquals(403, http(() -> service.signOff(order, 7, version(order, 7))));
+        TenantContext.set(new TenantContext(SUPER, "osa@x", "OPERATOR_SUPERADMIN", null, null, Set.of("notebook-tracker:read")));
+        assertFalse(step(service.view(order), 7).can().canSignOff());
+        assertEquals(403, http(() -> service.signOff(order, 7, version(order, 7))));
+        asSetup();
         assertTrue(step(service.view(order), 7).can().canSignOff());
-        assertNotNull(step(service.signOff(order, 7, version(order, 7)), 7).signOff());
+        long seen = version(order, 7);
+        save(order, 7, Map.of("qcComments", "Review the saved evidence"));
+        assertEquals(OrderWorkflowService.VERSION_CONFLICT, codeOf(() -> service.signOff(order, 7, seen)));
+        StepView signed = step(service.signOff(order, 7, version(order, 7)), 7);
+        assertNotNull(signed.signOff());
+        asSuper();
+        assertEquals(signed.signOff(), step(service.view(order), 7).signOff(), "existing signed evidence remains visible");
+        assertEquals(403, http(() -> service.signOff(order, 7, version(order, 7))));
+        assertEquals(signed.signOff(), step(service.view(order), 7).signOff(), "refused signing preserves the saved record");
         TenantContext.clear();
         String flier = create(FE, true, 10L, OP_A);
         advance(flier, 7);
@@ -994,6 +1015,57 @@ class OrderWorkflowServiceIntegrationTest {
         assertFalse(step(service.view(flier), 8).can().canRequestReview());
         assertEquals(409, http(() -> service.requestReview(flier, 8, version(flier, 8))));
         assertNotNull(step(service.signOff(flier, 8, version(flier, 8)), 8).signOff());
+        asSuper();
+        assertTrue(step(service.view(flier), 8).can().canSignOff());
+        assertNotNull(step(service.signOff(flier, 8, version(flier, 8)), 8).signOff());
+    }
+
+    @Test
+    void assignedOperatorsCompleteApprovedHeadApprovalAcrossEveryItemTemplate() {
+        for (String definition : WorkflowTemplates.DEFINITION_IDS) {
+            String order = create(definition, true, 10L, OP_A);
+            advance(order, 3);
+            asOperator(OP_A, 10L);
+            assertTrue(step(service.view(order), 4).can().canComplete(), definition);
+            assertEquals(List.of("HEAD_APPROVED"), unmet(order, 4));
+            assertFalse(step(service.view(order), 4).can().canEdit(), "Head Approval data remains reviewer-only");
+            assertFalse(service.view(order).can().canApproveDesign(), definition);
+            assertEquals(403, http(() -> service.approveDesign(order, "Approved", version(order, 4))), definition);
+            assertEquals(403, http(() -> service.requestDesignChanges(order, "Change design", version(order, 4))), definition);
+            assertEquals(WorkflowRuleViolation.STEP_NOT_EDITABLE, codeOf(() -> save(order, 4, Map.of())));
+            long beforeDecision = version(order, 4);
+            asSetup();
+            service.approveDesign(order, "Approved current CDR", beforeDecision);
+            asOperator(OP_B, 10L);
+            assertFalse(step(service.view(order), 4).can().canComplete(), definition);
+            assertEquals(WorkflowRuleViolation.NOT_ASSIGNEE, codeOf(() -> complete(order, 4)));
+            asOperator(OP_A, 20L);
+            assertEquals(404, http(() -> service.completeStep(order, 4, beforeDecision)), definition);
+            TenantContext.set(new TenantContext(OP_A, "a@x", "OPERATIONS", 10L, null, Set.of("notebook-tracker:read"), Set.of(10L)));
+            assertFalse(step(service.view(order), 4).can().canComplete(), definition);
+            assertEquals(403, http(() -> service.completeStep(order, 4, beforeDecision)), definition);
+            asOperator(OP_A, 10L);
+            assertEquals(OrderWorkflowService.VERSION_CONFLICT, codeOf(() -> service.completeStep(order, 4, beforeDecision)));
+            long approvedVersion = version(order, 4);
+            asSetup();
+            save(order, 3, Map.of("cdrLink", CDR + "/changed"));
+            asOperator(OP_A, 10L);
+            assertEquals(List.of("HEAD_APPROVED"), unmet(order, 4));
+            asSetup();
+            service.approveDesign(order, "Approved changed CDR", version(order, 4));
+            asOperator(OP_A, 10L);
+            assertEquals(OrderWorkflowService.VERSION_CONFLICT, codeOf(() -> service.completeStep(order, 4, approvedVersion)));
+            OrderWorkflowView completed = complete(order, 4);
+            assertEquals(5, completed.progress().currentStep(), definition);
+            assertEquals(OP_A, step(completed, 4).completedBy());
+            assertFalse(step(completed, 4).can().canEdit());
+            assertFalse(step(completed, 4).can().canComplete());
+            asSetup();
+            service.reopenStep(order, 4, "Withdraw approval", version(order, 4));
+            asOperator(OP_A, 10L);
+            assertEquals(List.of("HEAD_APPROVED"), unmet(order, 4));
+            TenantContext.clear();
+        }
     }
 
     @Test
@@ -1088,7 +1160,7 @@ class OrderWorkflowServiceIntegrationTest {
     void aSignOffIsVoidedByAChangeAndAReopenTakesItBack() {
         String order = create(NB, true, 10L, OP_A);
         advance(order, 6);
-        asSuper();
+        asSetup();
         save(order, 7, Map.of("checks", List.of(0, 1, 2, 3, 4, 5, 6), "sampleLink", LINK, "schoolVerification", "VERIFIED"));
         assertNotNull(step(service.signOff(order, 7, version(order, 7)), 7).signOff());
         OrderWorkflowView unchanged = save(order, 7, Map.of("schoolVerification", "VERIFIED"));
@@ -1118,12 +1190,12 @@ class OrderWorkflowServiceIntegrationTest {
         assertFalse(step(seen, 1).can().canEdit(), "another operator of the school may look but not work");
         assertTrue(seen.can().canAddNote(), "but may add notes and log calls (D35, D38)");
         assertTrue(as(() -> asOperator(OP_A, 10L), () -> step(save(order, 1, Map.of("orderPdfLink", LINK)), 1).can().canEdit()));
-        // Head Approval is completed by superadmin only, even by its assignee.
+        // The assigned operator completes Head Approval after the reviewer approves the current CDR.
         advance(order, 3);
         asSetup();
         service.approveDesign(order, "Fine", version(order, 4));
         TenantContext.clear();
-        assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, as(() -> asOperator(OP_A, 10L), () -> codeOf(() -> complete(order, 4))));
+        assertEquals(5, as(() -> asOperator(OP_A, 10L), () -> complete(order, 4)).progress().currentStep());
         // An operator who may only read cannot act.
         Runnable readOnly = () -> TenantContext.set(new TenantContext(OP_A, "a@x", "OPERATIONS", 10L, null,
                 Set.of("notebook-tracker:read"), Set.of(10L)));
