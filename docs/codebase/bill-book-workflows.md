@@ -2,7 +2,7 @@
 
 [Feature index](INDEX.md) · [Previous review/category release](workflow-review-controls.md) · [Design](../superpowers/specs/2026-12-12-bill-book-workflows-design.md) · [Execution ledger](../superpowers/plans/2026-12-12-bill-book-workflows.md)
 
-Reviewed from dev `143e68d815a4fa90e912cce04ef971f5003e626a`. The only pre-existing primary-workspace edit is `.vscode/settings.json`, excluded from this change. Refresh this note from that baseline and the working tree, then follow only the affected paths below. Hosted adoption requires separate release evidence.
+Reviewed from dev `143e68d815a4fa90e912cce04ef971f5003e626a`. The only pre-existing primary-workspace edit is `.vscode/settings.json`, excluded from this change. Refresh this note from that baseline and the working tree, then follow only the affected paths below. Implementation source `e15745c09f43e1f12b1d75f05b6ed025bbe2ac95`, merged in [PR #431](https://github.com/custokingkr-dev/ims-v1/pull/431) as `d730c286ca89954dfd876f37587dd41bc853957a` with an identical tree. [Dev adoption and immutable release evidence](deployment-evidence.md#bill-book-and-workflow-changes-in-dev) are verified separately.
 
 ## Requirements and status
 
@@ -46,6 +46,6 @@ The browser caches templates for a page lifetime. Reusing the old key would rein
 
 ## Verification and refresh
 
-The execution ledger records exact commands/results, including initial expected failures and test-harness corrections. Targeted service tests cover primary roles, assignment, CDR changes/withdrawal, action grants, stage versions and template overrides. Browser/component cases cover both table entry points, mixed/missing values, unsafe links, eight checks, reviewer authority, desktop 1440px and mobile 390px. Browser requests are fixture-backed; they do not prove live business mutations.
+[CI 48875838354](https://github.com/custokingkr-dev/ims-v1/actions/runs/48875838354) passed full Linux Operations **614/614**, School Core **1284/1284**, frontend **949** and browser **138**, plus static/security checks. The execution ledger records exact commands/results, including initial expected failures, test-harness corrections and the targeted retry after Maven Central HTTP 429. Targeted service tests cover primary roles, assignment, CDR changes/withdrawal, action grants, stage versions and template overrides. Browser/component cases cover both table entry points, mixed/missing values, unsafe links, eight checks, reviewer authority, desktop 1440px and mobile 390px. Browser requests are fixture-backed; they do not prove live business mutations.
 
-On refresh, diff this baseline/current release and working tree; follow changes through `CatalogOrderFormService` → DTO/contract/generated client → browser table/header, or template → gates/row migration → cached clients. Reconcile all eight rows above. Remaining hosted evidence and production adoption must be reported separately; production promotion is not authorized for this change.
+On refresh, diff this baseline/current release and working tree; follow changes through `CatalogOrderFormService` → DTO/contract/generated client → browser table/header, or template → gates/row migration → cached clients. Reconcile all eight rows above. The read-only hosted check verified the shipped templates and a live bill-book summary; positive business mutations remain integration/browser evidence. Production adoption is not claimed or authorized.
