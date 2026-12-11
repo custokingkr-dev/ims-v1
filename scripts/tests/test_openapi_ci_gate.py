@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from scripts.ci.scope import classify
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -29,9 +30,11 @@ class OpenApiCiGateTest(unittest.TestCase):
         cls.workflow = CI_WORKFLOW.read_text(encoding="utf-8")
         cls.static_job = job_body(cls.workflow, "static-architecture-audits")
 
-    def test_generation_check_is_in_always_run_static_job(self) -> None:
-        self.assertNotRegex(self.static_job, r"(?m)^    needs:")
-        self.assertNotRegex(self.static_job, r"(?m)^    if:")
+    def test_generation_check_runs_for_contracts_without_an_application_matrix(self) -> None:
+        self.assertTrue(classify(["contracts/openapi/identity-auth.v1.openapi.json"])["checks"]["static"])
+        self.assertFalse(classify(["docs/codebase/INDEX.md"])["checks"]["static"])
+        self.assertIn("needs: detect", self.static_job)
+        self.assertIn("if: needs.detect.outputs.check_static == 'true'", self.static_job)
         self.assertIn(
             "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7",
             self.static_job,
@@ -50,7 +53,8 @@ class OpenApiCiGateTest(unittest.TestCase):
 
     def test_release_static_gate_requires_inventory_and_client_freshness(self) -> None:
         release_job = job_body(RELEASE_WORKFLOW.read_text(encoding="utf-8"), "release-static-gate")
-        self.assertNotRegex(release_job, r"(?m)^    if:")
+        self.assertIn("needs.detect.outputs.check_static == 'true'", release_job)
+        self.assertIn("needs.detect.outputs.ci_verified != 'true'", release_job)
         self.assertIn('node-version: "24"', release_job)
         inventory_check = "node scripts/generate-api-route-inventory.js --check"
         client_check = "node scripts/generate-openapi-typescript-client.js --check"
