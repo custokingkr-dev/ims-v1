@@ -133,7 +133,7 @@ class OperatorSuperadminPolicyTest {
         var changes = mock(GroupLinkChangeRepository.class);
         var directory = new VendorDirectoryService(vendors, changes, null);
         var groups = new GroupLinkService(settings, vendors, null, null, null, changes);
-        assertThrows(WorkflowRuleViolation.class, () -> directory.updateCategory("OFFSET_PRINTERS", new VendorDirectoryService.CategoryChange("Renamed", true, 1)));
+        assertForbidden(() -> directory.updateCategory("OFFSET_PRINTERS", new VendorDirectoryService.CategoryChange("Renamed", true, 1)));
         assertThrows(WorkflowRuleViolation.class, () -> groups.setOrderSchoolGroup("CK-1", null));
         assertThrows(WorkflowRuleViolation.class, () -> groups.setSchoolGroupLink(12L, "SCHOOL_GROUP", null));
         assertThrows(WorkflowRuleViolation.class, () -> groups.setSchoolItemGroupLink(12L, "NOTEBOOKS", null));

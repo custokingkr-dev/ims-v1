@@ -70,6 +70,7 @@ export interface ViewOptions {
   /** Lets the signed-in user edit and complete the active step. */
   canAct?: boolean;
   superadmin?: boolean;
+  operatorSuperadmin?: boolean;
   itemCode?: string;
   itemNoun?: string;
   categoryCode?: string;
@@ -83,7 +84,8 @@ export function makeView(template: WorkflowTemplate, options: ViewOptions = {}):
   const path = template.steps.filter((step) => customised || !step.customisedOnly);
   const active = options.active === undefined ? path[0].order : options.active;
   const canAct = options.canAct ?? true;
-  const superadmin = options.superadmin ?? false;
+  const operatorSuperadmin = options.operatorSuperadmin ?? false;
+  const superadmin = (options.superadmin ?? false) || operatorSuperadmin;
   const steps = path.map((spec, index): StepView => {
     const status = active == null || spec.order < active ? 'COMPLETED' : spec.order === active ? 'ACTIVE' : 'LOCKED';
     const base: StepView = {
@@ -93,14 +95,17 @@ export function makeView(template: WorkflowTemplate, options: ViewOptions = {}):
       overdue: false, sla: spec.defaultSla ? { ...spec.defaultSla, source: 'DEFAULT' } : null,
       completedAt: status === 'COMPLETED' ? at(-1 - (path.length - index)) : null, completedBy: status === 'COMPLETED' ? 42 : null,
       completedByName: status === 'COMPLETED' ? 'Asha Operator' : null,
-      data: {}, dataSavedAt: null, dataSavedBy: null, dataSavedByName: null, signOff: null, notes: [], unmet: [], version: 3,
+      data: {}, dataSavedAt: null, dataSavedBy: null, dataSavedByName: null, signOff: null, reviewRequest: null, notes: [], unmet: [], version: 3,
       can: {
         canEdit: status === 'ACTIVE' ? canAct : status === 'COMPLETED' && superadmin,
         canComplete: status === 'ACTIVE' && canAct && (!spec.superadminCompletes || superadmin),
         canReopen: superadmin && status !== 'LOCKED',
-        canSignOff: superadmin && status === 'ACTIVE' && !!spec.signOff,
+        canSignOff: superadmin && status === 'ACTIVE' && !!spec.signOff
+          && !(operatorSuperadmin && template.definitionId === 'NOTEBOOK_ORDER_TRACKER' && spec.code === 'PRE_PRINT_QUALITY_GATE'),
         // WorkflowProgress.canAddNote: a stage not reached yet takes no notes.
         canAddNote: status !== 'LOCKED',
+        canRequestReview: status === 'ACTIVE' && canAct && (spec.code === 'HEAD_APPROVAL'
+          || (template.definitionId === 'NOTEBOOK_ORDER_TRACKER' && spec.code === 'PRE_PRINT_QUALITY_GATE')),
       },
     };
     return { ...base, ...options.steps?.[spec.order] };
@@ -119,8 +124,10 @@ export function makeView(template: WorkflowTemplate, options: ViewOptions = {}):
     designer: null, contacts: { schoolContactName: 'Rajesh Kumar', schoolContactPhone: '+91 98765 43210', factoryContactName: null, factoryContactPhone: null },
     internalNotes: [], upcomingActions: [],
     can: {
-      canAssign: superadmin, canClaim: false, canSelectVendors: superadmin || canAct, canSetDesigner: superadmin || canAct, canSetContacts: superadmin || canAct,
-      canSetSchoolGroup: superadmin || canAct, canLogCall: true, canAddNote: true, canManageDesignFiles: canAct, canApproveDesign: superadmin,
+      canAssign: superadmin, canClaim: false,
+      canSelectVendors: template.definitionId === 'NOTEBOOK_ORDER_TRACKER' ? operatorSuperadmin : superadmin || canAct,
+      canSetDesigner: superadmin || canAct, canSetContacts: superadmin || canAct,
+      canSetSchoolGroup: superadmin || canAct, canLogCall: true, canAddNote: true, canManageDesignFiles: canAct, canApproveDesign: operatorSuperadmin,
     },
     now: NOW, version: 5, steps,
     ...options.view,

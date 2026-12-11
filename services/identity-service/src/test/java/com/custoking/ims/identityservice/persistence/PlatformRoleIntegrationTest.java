@@ -50,7 +50,7 @@ class PlatformRoleIntegrationTest {
     @Test void forwardMigrationDefinesExactBoundedGrantsWithoutPromotingAccounts() {
         assertThat(reads.permissionCodesForRole("SUPERADMIN")).containsExactlyInAnyOrder(
                 "workspace:access", "school:read", "operator:read", "order:read", "order:update", "order:approve",
-                "order:fulfill", "order:reject", "catalog:quote", "notebook-tracker:read", "notebook-tracker:act", "operator-superadmin:create");
+                "order:fulfill", "order:reject", "catalog:quote", "notebook-tracker:read", "notebook-tracker:act", "operator-superadmin:create", "vendor-category:manage");
         assertThat(reads.permissionCodesForRole("OPERATOR_SUPERADMIN")).contains(
                 "workflow:setup", "student:photo-import", "student:export", "catalog:manage", "role:assign", "invoice:create")
                 .doesNotContain("platform:admin");
@@ -61,6 +61,13 @@ class PlatformRoleIntegrationTest {
                 .isEqualTo("SUPERADMIN");
         assertThat(reads.userAssignments(legacySuperadmin, true, 20)).singleElement()
                 .satisfies(a -> assertThat(a.roleName()).isEqualTo("SUPERADMIN"));
+    }
+
+    @Test void categoryManagementMigrationGrantsBothPlatformRolesWithoutGeneralSetupForSuperadmin() {
+        assertThat(reads.permissionCodesForRole("SUPERADMIN")).contains("vendor-category:manage").doesNotContain("workflow:setup");
+        assertThat(reads.permissionCodesForRole("OPERATOR_SUPERADMIN")).contains("vendor-category:manage");
+        assertThat(reads.permissionCodesForRole("OPERATIONS")).doesNotContain("vendor-category:manage");
+        assertThat(reads.permissionCodesForRole("ADMIN")).doesNotContain("vendor-category:manage");
     }
 
     @Test void platformAssignmentChangesPrimaryRoleClearsTenantAndInvalidatesSessions() {

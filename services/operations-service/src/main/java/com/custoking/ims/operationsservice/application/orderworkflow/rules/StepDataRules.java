@@ -29,6 +29,8 @@ import java.util.regex.Pattern;
 public final class StepDataRules {
     /** Written only by the sign-off action, never accepted from a client. */
     public static final String SIGN_OFF_KEY = "signOff";
+    /** Written only by the request-review action, never accepted from a client. */
+    public static final String REVIEW_REQUEST_KEY = "reviewRequest";
     /** The longest URL any field accepts (D30). */
     public static final int URL_MAX_CHARS = 1000;
     /** The character cap of a {@code WORDS} field. */
@@ -90,7 +92,9 @@ public final class StepDataRules {
     public static Map<String, Object> merge(StepSpec step, Map<String, Object> saved, Map<String, Object> raw, boolean completed) {
         Map<String, Optional<Object>> sent = cleanEach(step, raw);
         Map<String, Object> merged = new LinkedHashMap<>();
-        if (saved != null) saved.forEach((key, value) -> { if (!SIGN_OFF_KEY.equals(key) && value != null) merged.put(key, value); });
+        if (saved != null) saved.forEach((key, value) -> {
+            if (!SIGN_OFF_KEY.equals(key) && !REVIEW_REQUEST_KEY.equals(key) && value != null) merged.put(key, value);
+        });
         sent.forEach((key, value) -> {
             if (value.isPresent()) merged.put(key, value.get());
             else merged.remove(key);
@@ -99,12 +103,14 @@ public final class StepDataRules {
         boolean keep = record != null && sameValues(signedPart(step, withoutSignOffItems(step, saved), completed),
                 signedPart(step, withoutSignOffItems(step, merged), completed));
         if (keep) merged.put(SIGN_OFF_KEY, record);
+        if (saved != null && sameValues(withoutSignOffItems(step, saved), withoutSignOffItems(step, merged))
+                && saved.get(REVIEW_REQUEST_KEY) != null) merged.put(REVIEW_REQUEST_KEY, saved.get(REVIEW_REQUEST_KEY));
         setSignOffItems(step, merged, keep);
         return merged;
     }
 
     /**
-     * Whether two saved data maps hold the same values, ignoring the sign-off record. Numbers compare by value (JSON reads
+     * Whether two saved data maps hold the same values, ignoring the protected sign-off and review request records. Numbers compare by value (JSON reads
      * them back at whatever width fits), and a checklist with nothing ticked is the same as no checklist.
      */
     public static boolean sameValues(Map<String, Object> a, Map<String, Object> b) {
@@ -123,6 +129,7 @@ public final class StepDataRules {
     /** The stage's data with a sign-off recorded: the record is stored and the sign-off items are ticked (D20). */
     public static Map<String, Object> applySignOff(StepSpec step, Map<String, Object> saved, long userId, Instant at) {
         Map<String, Object> data = copy(saved);
+        data.remove(REVIEW_REQUEST_KEY);
         data.put(SIGN_OFF_KEY, signOff(userId, at));
         setSignOffItems(step, data, true);
         return data;
@@ -132,6 +139,7 @@ public final class StepDataRules {
     public static Map<String, Object> clearSignOff(StepSpec step, Map<String, Object> saved) {
         Map<String, Object> data = copy(saved);
         data.remove(SIGN_OFF_KEY);
+        data.remove(REVIEW_REQUEST_KEY);
         setSignOffItems(step, data, false);
         return data;
     }
@@ -143,7 +151,28 @@ public final class StepDataRules {
 
     /** The recorded sign-off, if the data holds a well-formed one. */
     public static Optional<SignOff> signOffOf(Map<String, Object> data) {
-        if (data == null || !(data.get(SIGN_OFF_KEY) instanceof Map<?, ?> record)) return Optional.empty();
+        return actorRecord(data, SIGN_OFF_KEY);
+    }
+
+    /** The stage's data after the current worker asks its reviewer to decide. */
+    public static Map<String, Object> requestReview(Map<String, Object> saved, long userId, Instant at) {
+        Map<String, Object> data = copy(saved);
+        data.put(REVIEW_REQUEST_KEY, signOff(userId, at));
+        return data;
+    }
+
+    public static Map<String, Object> clearReviewRequest(Map<String, Object> saved) {
+        Map<String, Object> data = copy(saved);
+        data.remove(REVIEW_REQUEST_KEY);
+        return data;
+    }
+
+    public static Optional<SignOff> reviewRequestOf(Map<String, Object> data) {
+        return actorRecord(data, REVIEW_REQUEST_KEY);
+    }
+
+    private static Optional<SignOff> actorRecord(Map<String, Object> data, String key) {
+        if (data == null || !(data.get(key) instanceof Map<?, ?> record)) return Optional.empty();
         Long by = wholeNumber(record.get("by"));
         if (by == null || !(record.get("at") instanceof String at)) return Optional.empty();
         try {
@@ -157,6 +186,7 @@ public final class StepDataRules {
     public static Map<String, Object> visible(Map<String, Object> data) {
         Map<String, Object> shown = copy(data);
         shown.remove(SIGN_OFF_KEY);
+        shown.remove(REVIEW_REQUEST_KEY);
         return shown;
     }
 
@@ -207,6 +237,9 @@ public final class StepDataRules {
             String key = entry.getKey();
             if (SIGN_OFF_KEY.equals(key)) {
                 throw invalid(key + " is recorded by the sign-off action and cannot be saved as data");
+            }
+            if (REVIEW_REQUEST_KEY.equals(key)) {
+                throw invalid(key + " is recorded by the request-review action and cannot be saved as data");
             }
             FieldSpec field = step.fields().get(key);
             ChecklistSpec checklist = step.checklists().get(key);
@@ -352,6 +385,7 @@ public final class StepDataRules {
     private static Map<String, Object> comparable(Map<String, Object> data) {
         Map<String, Object> copy = copy(data);
         copy.remove(SIGN_OFF_KEY);
+        copy.remove(REVIEW_REQUEST_KEY);
         copy.values().removeIf(value -> value instanceof List<?> list && list.isEmpty());
         return copy;
     }

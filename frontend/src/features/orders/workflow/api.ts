@@ -108,6 +108,8 @@ export const workflowApi = {
   reopen: (orderId: string, step: number, reason: string, expectedVersion: number) =>
     view(workflows.reopenStep({ orderId, step }, { reason, expectedVersion })),
   signOff: (orderId: string, step: number, expectedVersion: number) => view(workflows.signOffStep({ orderId, step }, { expectedVersion })),
+  requestReview: (orderId: string, step: number, expectedVersion: number) =>
+    view(workflows.requestOrderWorkflowReview({ orderId, step }, { expectedVersion })),
   approveDesign: (orderId: string, comment: string, expectedVersion: number) => view(workflows.approveDesign({ orderId }, { comment, expectedVersion })),
   requestChanges: (orderId: string, comment: string, expectedVersion: number) =>
     view(workflows.requestDesignChanges({ orderId }, { comment, expectedVersion })),

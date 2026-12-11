@@ -50,6 +50,8 @@ class VendorDirectoryControllerTest {
     }
 
     @Test void everyEndpointNeedsTheWorkflowServiceToken() throws Exception {
+        mvc.perform(post("/api/v1/workflows/vendor-categories").contentType("application/json").content("{}"))
+                .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/workflows/vendor-categories")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("invalid workflow service token"));
         mvc.perform(get("/api/v1/workflows/vendors").header(TOKEN, "other-token")).andExpect(status().isUnauthorized());
@@ -61,6 +63,14 @@ class VendorDirectoryControllerTest {
         MockMvc unconfigured = MockMvcBuilders.standaloneSetup(new VendorDirectoryController(directory, "  ")).build();
         unconfigured.perform(get("/api/v1/workflows/vendors").header(TOKEN, "")).andExpect(status().isUnauthorized());
         verifyNoInteractions(directory);
+    }
+
+    @Test void addingACategoryReturnsCreated() throws Exception {
+        when(directory.createCategory(any())).thenReturn(new VendorCategoryView("CAPS", "CAPS", 5, true, 0, AT, 1L));
+        mvc.perform(post("/api/v1/workflows/vendor-categories").header(TOKEN, "workflow-token")
+                        .contentType("application/json").content("{\"name\":\"CAPS\",\"active\":true,\"sortOrder\":5}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.code").value("CAPS"));
+        verify(directory).createCategory(new CategoryChange("CAPS", true, 5));
     }
 
     @Test void categoriesAreListedWithEveryContractProperty() throws Exception {

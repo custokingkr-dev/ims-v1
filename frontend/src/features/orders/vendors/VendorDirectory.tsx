@@ -5,6 +5,7 @@ import { Field } from '../../../pages/workspace/ui';
 import { safeInviteHref } from '../shared/invite';
 import { setupApi, workflowError, type VendorCategoryView, type VendorRequest, type VendorView } from './api';
 import { VendorForm } from './VendorForm';
+import { VendorCategoriesPanel, useCanManageVendorCategories } from './VendorCategoriesPanel';
 import { vendorStatus } from './vendorRules';
 import './setup.css';
 
@@ -83,6 +84,7 @@ function CategoryMenu({ category, disabled, onRename, onToggle }: {
  * vendors with their contacts and WhatsApp groups. Superadmin only; operators see vendors inside the order's stage cards.
  */
 export function VendorDirectory() {
+  const canManageCategories = useCanManageVendorCategories();
   const loadCategories = useCallback(() => setupApi.vendorCategories(), []);
   const loadVendors = useCallback(() => setupApi.vendors(), []);
   const categories = useLoaded(loadCategories, 'Unable to load the vendor categories.');
@@ -99,6 +101,10 @@ export function VendorDirectory() {
   const [renameError, setRenameError] = useState('');
   const [deactivating, setDeactivating] = useState<VendorCategoryView | null>(null);
   const [categoryBusy, setCategoryBusy] = useState(false);
+  const [managingCategories, setManagingCategories] = useState(false);
+  useEffect(() => {
+    if (!canManageCategories) { setRenaming(null); setDeactivating(null); setManagingCategories(false); }
+  }, [canManageCategories]);
 
   const sortedCategories = useMemo(() => [...(categories.value ?? [])].sort(byOrderThenName), [categories.value]);
   const names = useMemo(() => new Map(sortedCategories.map((category) => [category.code, category])), [sortedCategories]);
@@ -167,7 +173,9 @@ export function VendorDirectory() {
           <h3 id="ck-vd-title">Vendor directory</h3>
           <p className="ck-setup-muted">Suppliers for every item, with their contacts and WhatsApp groups. Operators choose from these on each order.</p>
         </div>
+        {canManageCategories && <button type="button" className="ck-btn ck-btn-ghost" onClick={() => setManagingCategories((value) => !value)}>{managingCategories ? 'Close category management' : 'Manage categories'}</button>}
       </div>
+      {managingCategories && <VendorCategoriesPanel onSaved={() => void categories.reload()} />}
       {error && <p className="ck-setup-error" role="alert">{error}</p>}
       {notice && <p className="ck-setup-notice" role="status">{notice}</p>}
       <div className="ck-vd-layout">
@@ -187,7 +195,7 @@ export function VendorDirectory() {
                       <span>{category.name}{!category.active && <span className="ck-vd-tag">Inactive</span>}</span>
                       <span className="ck-vd-count">{category.vendorCount}<span className="ck-sr-only"> vendors</span></span>
                     </button>
-                    <CategoryMenu category={category} disabled={categoryBusy} onRename={() => startRename(category)} onToggle={() => toggleCategory(category)} />
+                    {canManageCategories && <CategoryMenu category={category} disabled={categoryBusy} onRename={() => startRename(category)} onToggle={() => toggleCategory(category)} />}
                   </li>
                 ))}
               </ul>
@@ -253,7 +261,7 @@ export function VendorDirectory() {
           onSave={(request) => void saveVendor(request)} onClose={() => { if (!saving) setEditing(null); }} />
       )}
 
-      {renaming && (
+      {canManageCategories && renaming && (
         <Modal title={`Rename ${renaming.name}`} subtitle="The code stays the same, so vendors and orders keep this category." disabled={categoryBusy}
           onClose={() => setRenaming(null)} footer={<>
             <button type="button" className="ck-btn ck-btn-ghost" disabled={categoryBusy} onClick={() => setRenaming(null)}>Cancel</button>
@@ -267,7 +275,7 @@ export function VendorDirectory() {
         </Modal>
       )}
 
-      {deactivating && (
+      {canManageCategories && deactivating && (
         <Modal title={`Deactivate ${deactivating.name}?`} disabled={categoryBusy} onClose={() => setDeactivating(null)} footer={<>
           <button type="button" className="ck-btn ck-btn-ghost" disabled={categoryBusy} onClick={() => setDeactivating(null)}>Cancel</button>
           <button type="button" className="ck-btn ck-btn-re" disabled={categoryBusy}
@@ -275,7 +283,7 @@ export function VendorDirectory() {
             {categoryBusy ? 'Saving…' : 'Deactivate category'}
           </button>
         </>}>
-          <p>{deactivating.name} will no longer be offered when vendors are chosen for an order. Its vendors stay in the directory, and orders that already chose them keep them.</p>
+          <p>{deactivating.name} will be inactive. Its vendors stay in the directory, and orders that already chose them keep them.</p>
         </Modal>
       )}
     </section>

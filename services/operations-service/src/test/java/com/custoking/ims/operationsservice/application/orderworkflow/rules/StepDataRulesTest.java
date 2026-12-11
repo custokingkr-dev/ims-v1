@@ -18,6 +18,18 @@ class StepDataRulesTest {
     private static final StepSpec MINIMAL = TemplateFixtures.load("minimal/MINIMAL_WORKFLOW.json").step(1).orElseThrow();
     private static final Instant AT = Instant.parse("2026-11-13T10:00:00Z");
 
+    @Test
+    void pendingReviewIsProtectedAndVoidedByChangedEvidence() {
+        Map<String, Object> request = Map.of("by", 10L, "at", AT.toString());
+        Map<String, Object> saved = Map.of("sampleLink", "https://example.com/sample", "reviewRequest", request);
+        assertEquals(request, StepDataRules.merge(nb(7), saved, Map.of("sampleLink", "https://example.com/sample")).get("reviewRequest"));
+        assertFalse(StepDataRules.merge(nb(7), saved, Map.of("sampleLink", "https://example.com/changed")).containsKey("reviewRequest"));
+        assertFalse(StepDataRules.visible(saved).containsKey("reviewRequest"));
+        rejected(nb(7), Map.of("reviewRequest", request));
+        assertFalse(StepDataRules.clearSignOff(nb(7), saved).containsKey("reviewRequest"));
+        assertFalse(StepDataRules.applySignOff(nb(7), saved, 1L, AT).containsKey("reviewRequest"));
+    }
+
     private static WorkflowRuleViolation rejected(StepSpec step, Map<String, Object> raw) {
         WorkflowRuleViolation violation = assertThrows(WorkflowRuleViolation.class, () -> StepDataRules.validate(step, raw));
         assertEquals("INVALID_STEP_DATA", violation.code());

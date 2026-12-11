@@ -21,7 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * SQL for the global vendor directory (design D31-D33, workflow V19): the 18 SOP categories, the vendors and which
+ * SQL for the global vendor directory (design D31-D33, workflow V19): editable categories, the vendors and which
  * categories each belongs to. The directory tables are global like {@code workflow_designers}: no tenant key and no
  * row-level security, so these reads need no request scope. {@link #selectedVendorIds} is the exception: it reads an
  * order's tracker row, which row-level security guards, so it must run inside the caller's scoped transaction.
@@ -83,6 +83,16 @@ public class VendorRepository implements VendorLookup {
                         + "updated_at = now() WHERE code = :code")
                 .param("code", code).param("name", name).param("active", active).param("sort", sortOrder).param("user", userId)
                 .update();
+    }
+
+    public void insertCategory(String code, String name, boolean active, int sortOrder, long userId) {
+        jdbc.sql("INSERT INTO " + categories + " (code, name, active, sort_order, updated_by) VALUES (:code, :name, :active, :sort, :user)")
+                .param("code", code).param("name", name).param("active", active).param("sort", sortOrder).param("user", userId).update();
+    }
+
+    public boolean categoryNameExists(String name, String exceptCode) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM " + categories + " WHERE lower(name) = lower(:name) AND (:except IS NULL OR code <> :except))")
+                .param("name", name).param("except", exceptCode, java.sql.Types.VARCHAR).query(Boolean.class).single();
     }
 
     private String categorySelect() {

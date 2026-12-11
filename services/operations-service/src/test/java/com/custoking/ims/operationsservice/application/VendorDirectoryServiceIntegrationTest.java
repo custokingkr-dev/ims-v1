@@ -65,7 +65,7 @@ class VendorDirectoryServiceIntegrationTest {
 
         assertTrue(created.id() > 0);
         assertEquals(name, created.name(), "surrounding spaces are dropped");
-        assertEquals(List.of("OFFSET_PRINTERS", "FLEX_PRINTERS"), created.categories(), "duplicates collapse, in category order");
+        assertEquals(List.of("FLEX_PRINTERS", "OFFSET_PRINTERS"), created.categories(), "duplicates collapse, in category order");
         assertEquals("Ravi Sharma", created.contactPerson());
         assertEquals("+91 98765 43210", created.phone());
         assertEquals("011-2345678", created.altPhone());
@@ -93,8 +93,8 @@ class VendorDirectoryServiceIntegrationTest {
             assertEquals(403, create.httpStatus());
             assertEquals(403, assertThrows(WorkflowRuleViolation.class,
                     () -> directory.update(vendor.id(), input("Renamed", List.of("BINDERS"), "9876543210"))).httpStatus());
-            assertEquals(403, assertThrows(WorkflowRuleViolation.class,
-                    () -> directory.updateCategory("BINDERS", new CategoryChange("Bookbinders", null, null))).httpStatus());
+            assertEquals(403, assertThrows(ResponseStatusException.class,
+                    () -> directory.updateCategory("BINDERS", new CategoryChange("Bookbinders", null, null))).getStatusCode().value());
         }
         TenantContext.clear();
         assertEquals(403, assertThrows(ResponseStatusException.class,
@@ -297,7 +297,90 @@ class VendorDirectoryServiceIntegrationTest {
 
     // ---- categories ----------------------------------------------------------------------------------------------------
 
-    @Test void theEighteenSopCategoriesAreListedInOrderWithTheirActiveVendorCounts() {
+    @Test void bothPlatformRolesManageCategoriesWithoutWorkflowSetup() {
+        for (String role : List.of("SUPERADMIN", "OPERATOR_SUPERADMIN")) {
+            TenantContext.set(new TenantContext(91L, "category@custoking.test", role, null, null, Set.of("vendor-category:manage")));
+            VendorCategoryView saved = assertDoesNotThrow(() -> directory.updateCategory("BINDERS", new CategoryChange(null, null, null)));
+            assertEquals("BINDERS", saved.code());
+            assertFalse(directory.categories().isEmpty(), "category management also permits category reads");
+            assertEquals(403, assertThrows(WorkflowRuleViolation.class,
+                    () -> directory.create(input(unique("Denied vendor"), List.of("BINDERS"), "9876543210"))).httpStatus());
+        }
+    }
+
+    @Test void categoryCreationGeneratesStableCodesAndRejectsDuplicatesAndInvalidFields() {
+        for (String role : List.of("SUPERADMIN", "OPERATOR_SUPERADMIN")) {
+            categoryManager(role, Set.of("vendor-category:manage"));
+            String name = unique("Special Supplies");
+            VendorCategoryView created = directory.createCategory(new CategoryChange(" " + name + " ", null, 55));
+            assertEquals(name, created.name());
+            assertTrue(created.code().startsWith("SPECIAL_SUPPLIES_"));
+            assertTrue(created.active());
+            assertEquals(55, created.sortOrder());
+            assertEquals(91L, created.updatedBy());
+            VendorCategoryView renamed = directory.updateCategory(created.code(), new CategoryChange(name + " renamed", false, 56));
+            assertEquals(created.code(), renamed.code());
+            assertFalse(renamed.active());
+            assertEquals(56, renamed.sortOrder());
+            assertEquals(409, assertThrows(ResponseStatusException.class,
+                    () -> directory.createCategory(new CategoryChange(name + " renamed", true, 56))).getStatusCode().value(), "inactive names remain reserved");
+        }
+        assertBad("A category name needs 1 to 100 characters", () -> directory.createCategory(new CategoryChange(" ", null, 1)));
+        assertBad("A category name needs 1 to 100 characters", () -> directory.createCategory(new CategoryChange("n".repeat(101), null, 1)));
+        assertBad("A category position is a whole number from 1 to 9999", () -> directory.createCategory(new CategoryChange("Valid", null, null)));
+        assertBad("A category position is a whole number from 1 to 9999", () -> directory.createCategory(new CategoryChange("Valid", null, 10000)));
+    }
+
+    @Test void unicodeNamesAndCollidingGeneratedCodesStillCreateDistinctCategories() {
+        categoryManager("SUPERADMIN", Set.of("vendor-category:manage"));
+        String name = unique("Café supplies");
+        VendorCategoryView first = directory.createCategory(new CategoryChange(name, true, 9));
+        VendorCategoryView second = assertDoesNotThrow(() -> directory.createCategory(new CategoryChange(name.replace("é", "e"), false, 10)));
+        assertNotEquals(first.code(), second.code(), "different labels may normalize to the same internal slug");
+        assertFalse(second.active());
+        VendorCategoryView unicode = assertDoesNotThrow(() -> directory.createCategory(new CategoryChange("東京 " + UUID.randomUUID(), true, 11)));
+        assertTrue(unicode.code().matches("[A-Z][A-Z0-9_]{1,39}"));
+        VendorCategoryView pureUnicode = assertDoesNotThrow(() -> directory.createCategory(new CategoryChange("東京", true, 12)));
+        assertEquals("東京", pureUnicode.name());
+        assertTrue(pureUnicode.code().startsWith("CATEGORY_"));
+    }
+
+    @Test void categoryManagementRequiresBothPrimaryRoleAndCurrentPermission() {
+        for (String role : List.of("OPERATIONS", "SCHOOL_ADMIN", "SUPERADMIN", "OPERATOR_SUPERADMIN")) {
+            categoryManager(role, role.endsWith("SUPERADMIN") ? Set.of("workflow:setup") : Set.of("vendor-category:manage", "workflow:setup"));
+            assertEquals(403, assertThrows(ResponseStatusException.class,
+                    () -> directory.createCategory(new CategoryChange("Denied", true, 5))).getStatusCode().value(), role);
+            assertEquals(403, assertThrows(ResponseStatusException.class,
+                    () -> directory.updateCategory("BINDERS", new CategoryChange("Denied", null, null))).getStatusCode().value(), role);
+        }
+    }
+
+    @Test void concurrentCategoryCreationsReserveTheNameOnce() {
+        String name = unique("Concurrent supplies");
+        CyclicBarrier together = new CyclicBarrier(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<CompletableFuture<String>> requests = List.of(1, 2).stream().map(i -> CompletableFuture.supplyAsync(() -> {
+                categoryManager(i == 1 ? "SUPERADMIN" : "OPERATOR_SUPERADMIN", Set.of("vendor-category:manage"));
+                try {
+                    together.await(10, TimeUnit.SECONDS);
+                    directory.createCategory(new CategoryChange(i == 1 ? name : name.toUpperCase(), true, 70));
+                    return "created";
+                } catch (ResponseStatusException refusal) { return "refused " + refusal.getStatusCode().value(); }
+                catch (Exception failure) { return "failed " + failure; }
+                finally { TenantContext.clear(); }
+            }, pool)).toList();
+            assertEquals(List.of("created", "refused 409"), requests.stream().map(CompletableFuture::join).sorted().toList());
+        } finally { pool.shutdownNow(); }
+        assertEquals(1, db.owner.sql("SELECT count(*) FROM workflow.workflow_vendor_categories WHERE lower(name) = lower(:name)")
+                .param("name", name).query(Integer.class).single());
+    }
+
+    private static void categoryManager(String role, Set<String> permissions) {
+        TenantContext.set(new TenantContext(91L, "category@custoking.test", role, null, null, permissions));
+    }
+
+    @Test void migratedCategoriesAndArchivedReferencesAreListedWithTheirActiveVendorCounts() {
         operatorSuperadmin();
         String tag = unique("Sashes");
         directory.create(input(tag + " A", List.of("SASHES"), "9876543210"));
@@ -306,13 +389,12 @@ class VendorDirectoryServiceIntegrationTest {
                 + "JOIN workflow.workflow_vendors v ON v.id = m.vendor_id WHERE m.category_code = 'SASHES' AND v.active").query(Long.class).single();
 
         List<VendorCategoryView> categories = directory.categories();
-        assertEquals(18, categories.size());
-        assertEquals("BOARD_SUPPLIERS", categories.get(0).code());
-        assertEquals("NON_WOVEN_BAGS", categories.get(17).code());
+        assertTrue(categories.size() >= 36);
+        assertEquals("DIGITAL_PRINTING", categories.get(0).code());
         assertEquals("Gifting Item Vendors & Printers", categories.stream().filter(c -> c.code().equals("GIFTING")).findFirst().orElseThrow().name());
         assertEquals(activeSashVendors, categories.stream().filter(c -> c.code().equals("SASHES")).findFirst().orElseThrow().vendorCount(),
                 "only active vendors are counted");
-        assertEquals(18, lookup.categoryCodes().size());
+        assertTrue(lookup.categoryCodes().size() >= 36);
         assertTrue(lookup.categoryCodes().contains("NON_WOVEN_BAGS"));
         assertEquals(lookup.categoryCodes(), lookup.categoryNames().keySet(), "every category has its name");
         assertEquals("Gifting Item Vendors & Printers", lookup.categoryNames().get("GIFTING"));
@@ -320,6 +402,8 @@ class VendorDirectoryServiceIntegrationTest {
 
     @Test void superadminRenamesReordersAndDeactivatesACategoryWhoseCodeStaysTheSame() {
         operatorSuperadmin();
+        TenantContext.set(new TenantContext(WorkflowExtrasDatabase.SUPER, "super@custoking.test", "OPERATOR_SUPERADMIN", null, null,
+                Set.of("notebook-tracker:read", "vendor-category:manage")));
         VendorCategoryView before = directory.categories().stream().filter(c -> c.code().equals("BATCH_MAKERS")).findFirst().orElseThrow();
         try {
             VendorCategoryView renamed = directory.updateCategory("BATCH_MAKERS", new CategoryChange("  Badge Makers ", null, null));
@@ -332,7 +416,7 @@ class VendorDirectoryServiceIntegrationTest {
             assertEquals("Badge Makers", off.name());
             assertFalse(off.active());
             assertEquals(40, off.sortOrder());
-            assertEquals("BATCH_MAKERS", directory.categories().get(17).code(), "the new position orders the list");
+            assertTrue(directory.categories().stream().filter(c -> c.sortOrder() < 40).noneMatch(c -> c.code().equals("BATCH_MAKERS")), "the new position orders the list");
             assertTrue(lookup.categoryCodes().contains("BATCH_MAKERS"), "an inactive category is still a category");
             assertEquals("Badge Makers", lookup.categoryNames().get("BATCH_MAKERS"), "the order workflow's gates name it as renamed");
 
@@ -361,7 +445,7 @@ class VendorDirectoryServiceIntegrationTest {
         List<VendorSummary> found = lookup.vendors(List.of(binder.id(), offset.id(), 987_654_321L, offset.id()));
         assertEquals(List.of(binder.id(), offset.id()), found.stream().map(VendorSummary::id).toList(), "by name; unknown ids left out");
         VendorSummary summary = found.get(1);
-        assertEquals(new VendorSummary(offset.id(), offset.name(), List.of("OFFSET_PRINTERS", "DIGITAL_PRINTERS"), "Kiran", "9876543210",
+        assertEquals(new VendorSummary(offset.id(), offset.name(), List.of("DIGITAL_PRINTERS", "OFFSET_PRINTERS"), "Kiran", "9876543210",
                 "Pune", INVITE, false, false), summary);
         assertTrue(lookup.inCategory(offset.id(), "DIGITAL_PRINTERS"), "an inactive vendor still belongs to its categories");
         assertFalse(lookup.inCategory(offset.id(), "BINDERS"));

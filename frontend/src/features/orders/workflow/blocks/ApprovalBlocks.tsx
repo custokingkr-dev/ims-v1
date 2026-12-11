@@ -10,6 +10,7 @@ import { useWorkflow } from '../context';
 import { stageWithField, valueText } from '../model';
 import type { BlockSpec, DesignDecision } from '../types';
 import { Badge, BlockCard, blockTitle, useStage, Warning } from './shared';
+import { ReviewRequestControls } from './ReviewRequestControls';
 
 /** The link CDR Conversion saved, with when and by whom: what Head Approval approves (D21). */
 function useCdrLink() {
@@ -65,7 +66,7 @@ function DecisionRecord({ design, cdrLink }: { design: DesignDecision; cdrLink: 
 }
 
 /**
- * Head Approval (D20, D21): a superadmin approves the exact CDR link saved now, or requests changes, which reopens Designing
+ * Head Approval (D20, D21): Operator Superadmin approves the exact CDR link saved now, or requests changes, which reopens Designing
  * Activity. A comment is required either way. Everyone else sees who decided, when and why.
  */
 export function HeadApprovalBlock({ block }: { block: BlockSpec }) {
@@ -78,16 +79,14 @@ export function HeadApprovalBlock({ block }: { block: BlockSpec }) {
   const design = stages.find((item) => item.spec.code === 'DESIGNING_ACTIVITY')?.spec.title ?? 'Designing Activity';
   const canDecide = view.can.canApproveDesign;
   const ready = !!comment.trim() && !limit.over;
-  // Why there is no decision form here. Superadmin decides only while this stage is in progress and a CDR link is saved.
+  // Capabilities decide authority; the explanation also names the exclusive reviewer.
   const closedReason = !user.superadmin
-    ? 'Only a superadmin approves the design.'
+    ? 'Only an Operator Superadmin approves the design or requests changes.'
     : stage.view.status === 'COMPLETED'
       ? `${stage.spec.title} is completed. Reopen it to record a new decision.`
       : stage.view.status === 'LOCKED'
         ? `The design can be approved once ${stage.spec.title} is in progress.`
-        : !link
-          ? 'Approve is available once a CDR link is saved.'
-          : 'The design cannot be approved right now. Refresh the order to see its latest state.';
+        : 'Only an Operator Superadmin approves the design or requests changes.';
   const approve = async () => {
     if (await mutate(() => workflowApi.approveDesign(view.orderId, comment.trim(), stage.view.version), 'Design approved')) setComment('');
   };
@@ -99,6 +98,7 @@ export function HeadApprovalBlock({ block }: { block: BlockSpec }) {
     <BlockCard title={blockTitle(block)}>
       <p className="ck-wf-info">Approval applies to the CDR link saved in {cdrStage?.spec.title ?? 'CDR Conversion'}. Your decision is recorded against your signed-in account.</p>
       <DecisionRecord design={view.design} cdrLink={link} />
+      <ReviewRequestControls reviewer="Operator Superadmin" label="Request design approval" />
       {canDecide ? (
         <>
           <Field label="Approval comments" hint={limit.label} error={limit.over ? `Use at most ${limit.max} words.` : undefined}>

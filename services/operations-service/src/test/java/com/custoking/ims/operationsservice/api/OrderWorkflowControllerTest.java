@@ -66,6 +66,20 @@ class OrderWorkflowControllerTest {
         verifyNoInteractions(service);
     }
 
+    @Test void reviewRequestRequiresTheServiceTokenAndStageVersion() throws Exception {
+        mvc.perform(post("/api/v1/workflows/item-orders/CK-1/steps/7/request-review")
+                .contentType("application/json").content("{\"expectedVersion\":3}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/workflows/item-orders/CK-1/steps/7/request-review").header(TOKEN, "workflow-token")
+                .contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("expectedVersion is required"));
+        verifyNoInteractions(service);
+        mvc.perform(post("/api/v1/workflows/item-orders/CK-1/steps/7/request-review").header(TOKEN, "workflow-token")
+                .contentType("application/json").content("{\"expectedVersion\":3}"))
+                .andExpect(status().isOk());
+        verify(service).requestReview("CK-1", 7, 3L);
+    }
+
     @Test void theListPassesEveryFilterOnAndAnswersThePage() throws Exception {
         when(service.list(any())).thenReturn(new OrderWorkflowPage(List.of(), 0, new OrderWorkflowCounts(3, 1, 2, 0, 1),
                 OffsetDateTime.parse("2026-11-13T04:00:00Z")));

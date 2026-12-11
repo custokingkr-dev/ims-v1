@@ -36,7 +36,7 @@ function NavItems({ granted, itemOnlyOperator }: { granted: string[]; itemOnlyOp
 const navLabels = () => within(screen.getByRole('list', { name: 'Navigation' })).queryAllByRole('listitem').map(item => item.textContent);
 
 function PlatformNav({ role, granted }: { role: Role; granted: string[] }) {
-  const state = useWorkspaceNavigation({ role, activeModules: null,
+  const state = useWorkspaceNavigation({ role, activeModules: new Set(['SUPPLY_OS', 'ERP']),
     can: code => granted.includes(code), canAny: codes => codes.some(code => granted.includes(code)) });
   const location = useLocation();
   return <><output aria-label="Task URL">{location.search}</output>
@@ -45,6 +45,17 @@ function PlatformNav({ role, granted }: { role: Role; granted: string[] }) {
 
 describe('platform role boundaries', () => {
   const grants = ['platform:admin', 'order:read', 'notebook-tracker:read', 'workflow:setup', 'student:photo-import', 'student:export'];
+  it.each(['SUPERADMIN', 'OPERATOR_SUPERADMIN'] as const)('%s reaches vendor categories with the narrow capability', async role => {
+    render(<MemoryRouter initialEntries={['/dashboard?panel=vendor-categories']}><PlatformNav role={role} granted={['order:read', 'notebook-tracker:read', 'vendor-category:manage']} /></MemoryRouter>);
+    expect(screen.getByLabelText('Panels').textContent?.split(',')).toContain('vendor-categories');
+    expect(screen.getByLabelText('Panels').textContent?.split(',')).not.toContain('sa-nb-admin');
+    await waitFor(() => expect(screen.getByLabelText('Task URL')).toHaveTextContent('?panel=vendor-categories'));
+  });
+  it('rejects category deep links for ordinary Operations despite a stale capability', async () => {
+    render(<MemoryRouter initialEntries={['/dashboard?panel=vendor-categories']}><PlatformNav role="OPERATIONS" granted={['notebook-tracker:read', 'vendor-category:manage']} /></MemoryRouter>);
+    expect(screen.getByLabelText('Panels').textContent?.split(',')).not.toContain('vendor-categories');
+    await waitFor(() => expect(screen.getByLabelText('Task URL')).toHaveTextContent('?panel=nb-work'));
+  });
   it.each(['photoimport', 'studentexport', 'sa-nb-admin', 'sa-new-order', 'sa-invoices', 'sa-schools', 'sa-erp', 'sa-revenue', 'sa-catalog', 'ff-dashboard', 'ff-orders', 'home'])('denies removed Superadmin deep link %s despite stale grants', async panel => {
     render(<MemoryRouter initialEntries={[`/dashboard?panel=${panel}`]}><PlatformNav role="SUPERADMIN" granted={grants} /></MemoryRouter>);
     expect(screen.getByLabelText('Panels')).toHaveTextContent(/^orders,sa-all-orders,nb-work$/);

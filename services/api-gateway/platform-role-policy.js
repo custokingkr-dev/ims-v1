@@ -25,12 +25,14 @@ function platformRoleAllowed(role, service, method, upstreamPath, search = '') {
     return method === 'DELETE' && /^\/api\/v1\/(catalog|supply)\/orders\/[^/]+\/assets\/[^/]+$/.test(path);
   }
   if (service === 'workflow') {
+    if (method === 'POST' && path === '/api/v1/workflows/vendor-categories') return true;
+    if (method === 'PUT' && /^\/api\/v1\/workflows\/vendor-categories\/[A-Z][A-Z0-9_]{1,39}$/.test(path)) return true;
     if (path === '/api/v1/workflows/vendors' && new URLSearchParams(search).getAll('includeInactive')
       .some(value => !['false', '0'].includes(value.toLowerCase()))) return false;
     if (read && /^\/api\/v1\/workflows\/item-orders(?:\/templates(?:\/[^/]+)?|\/[^/]+(?:\/(activity|calls|whatsapp-groups))?)?$/.test(path)) return true;
     if (read && /^\/api\/v1\/workflows\/(designers|vendors|vendor-categories)$/.test(path)) return true;
     if (method === 'PUT' && /^\/api\/v1\/workflows\/item-orders\/[^/]+\/(assignee|contacts|designer|vendor-selections|steps\/\d+\/(assignee|data))$/.test(path)) return true;
-    return method === 'POST' && /^\/api\/v1\/workflows\/item-orders\/[^/]+\/(calls|claim|notes|head-approval\/(approve|request-changes)|steps\/\d+\/(complete|reopen|sign-off))$/.test(path);
+    return method === 'POST' && /^\/api\/v1\/workflows\/item-orders\/[^/]+\/(calls|claim|notes|steps\/\d+\/(complete|reopen|sign-off|request-review))$/.test(path);
   }
   return false;
 }

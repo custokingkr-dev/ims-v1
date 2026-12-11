@@ -129,7 +129,7 @@ describe('order workflow browser contract', () => {
       status: 'ACTIVE',
       unmet: [{ code: 'SIGNED_OFF', message: 'Record the reviewer sign-off' }],
       version: 0,
-      can: { canEdit: true, canComplete: false, canReopen: false, canSignOff: false, canAddNote: true },
+      can: { canEdit: true, canComplete: false, canReopen: false, canSignOff: false, canAddNote: true, canRequestReview: false },
     };
     expect(step.unmet).toHaveLength(1);
   });

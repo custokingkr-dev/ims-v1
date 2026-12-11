@@ -81,7 +81,13 @@ public record OrderWorkflowView(String orderId, String orderNumber, String defin
     public record EffectiveSla(long value, String unit, String source) { }
 
     /** What the caller may do on one step now (design D18, D20, D38). */
-    public record StepCapabilities(boolean canEdit, boolean canComplete, boolean canReopen, boolean canSignOff, boolean canAddNote) { }
+    public record StepCapabilities(boolean canEdit, boolean canComplete, boolean canReopen, boolean canSignOff, boolean canAddNote,
+                                   boolean canRequestReview) { }
+
+    /** A pending request saved by the current worker, with no external delivery implied. */
+    public record ReviewRequest(long by, String byName, OffsetDateTime at) {
+        ReviewRequest withName(Map<Long, String> names) { return new ReviewRequest(by, names.get(by), at); }
+    }
 
     /** A recorded sign-off: who and when. */
     public record SignOffRecord(long by, String byName, OffsetDateTime at) {
@@ -100,7 +106,8 @@ public record OrderWorkflowView(String orderId, String orderNumber, String defin
                            Long assigneeUserId, String assigneeName, OffsetDateTime startedAt, OffsetDateTime dueAt, boolean overdue,
                            EffectiveSla sla, OffsetDateTime completedAt, Long completedBy, String completedByName,
                            Map<String, Object> data, OffsetDateTime dataSavedAt, Long dataSavedBy, String dataSavedByName,
-                           SignOffRecord signOff, List<NoteEntry> notes, List<GateFailure> unmet, long version, StepCapabilities can) {
+                           SignOffRecord signOff, List<NoteEntry> notes, List<GateFailure> unmet, long version, StepCapabilities can,
+                           ReviewRequest reviewRequest) {
 
         public StepView {
             data = data == null ? Map.of() : data;
@@ -111,14 +118,15 @@ public record OrderWorkflowView(String orderId, String orderNumber, String defin
         public StepView withUnmet(List<GateFailure> failures) {
             return new StepView(step, code, title, phase, customisedOnly, status, assigneeUserId, assigneeName, startedAt, dueAt, overdue,
                     sla, completedAt, completedBy, completedByName, data, dataSavedAt, dataSavedBy, dataSavedByName, signOff, notes,
-                    failures, version, can);
+                    failures, version, can, reviewRequest);
         }
 
         StepView withNames(Map<Long, String> names) {
             return new StepView(step, code, title, phase, customisedOnly, status, assigneeUserId, name(names, assigneeUserId), startedAt,
                     dueAt, overdue, sla, completedAt, completedBy, name(names, completedBy), data, dataSavedAt, dataSavedBy,
                     name(names, dataSavedBy), signOff == null ? null : signOff.withName(names),
-                    notes.stream().map(note -> note.withName(names)).toList(), unmet, version, can);
+                    notes.stream().map(note -> note.withName(names)).toList(), unmet, version, can,
+                    reviewRequest == null ? null : reviewRequest.withName(names));
         }
     }
 
@@ -154,6 +162,7 @@ public record OrderWorkflowView(String orderId, String orderNumber, String defin
         for (StepView step : steps) {
             addIfPresent(ids, step.assigneeUserId(), step.completedBy(), step.dataSavedBy());
             if (step.signOff() != null) ids.add(step.signOff().by());
+            if (step.reviewRequest() != null) ids.add(step.reviewRequest().by());
             for (NoteEntry note : step.notes()) ids.add(note.authorUserId());
         }
         return ids;

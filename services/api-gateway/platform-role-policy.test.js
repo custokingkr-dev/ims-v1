@@ -2,6 +2,26 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+test('Superadmin category management and review requests stay within exact workflow operations', () => {
+  const { platformRoleAllowed: allowed } = require('./platform-role-policy');
+  for (const [method, path] of [
+    ['POST', '/api/v1/workflows/vendor-categories'],
+    ['PUT', '/api/v1/workflows/vendor-categories/OFFSET_PRINTERS'],
+    ['POST', '/api/v1/workflows/item-orders/CK-7/steps/7/request-review'],
+    ['POST', '/api/v1/workflows/item-orders/CK-7/steps/7/sign-off'],
+  ]) assert.equal(allowed('SUPERADMIN', 'workflow', method, path), true, method + ' ' + path);
+  for (const [method, path] of [
+    ['POST', '/api/v1/workflows/item-orders/CK-7/head-approval/approve'],
+    ['POST', '/api/v1/workflows/item-orders/CK-7/head-approval/request-changes'],
+    ['POST', '/api/v1/workflows/vendors'],
+    ['PUT', '/api/v1/workflows/vendors/1'],
+    ['DELETE', '/api/v1/workflows/vendor-categories/OFFSET_PRINTERS'],
+    ['POST', '/api/v1/workflows/vendor-categories/extra'],
+    ['PUT', '/api/v1/workflows/vendor-categories/OFFSET_PRINTERS/extra'],
+  ]) assert.equal(allowed('SUPERADMIN', 'workflow', method, path), false, method + ' ' + path);
+  assert.equal(allowed('SUPERADMIN', 'billing', 'POST', '/api/v1/workflows/vendor-categories'), false);
+});
+
 test('Superadmin can only use the exact operator-account creation operation in Identity', () => {
   const { platformRoleAllowed } = require('./platform-role-policy');
   const path = '/api/v1/users/provisioning/platform/operator-superadmin';

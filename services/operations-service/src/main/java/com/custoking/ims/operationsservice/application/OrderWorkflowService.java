@@ -15,6 +15,7 @@ import com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkfl
 import com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView.OrderWorkflowListItem;
 import com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView.OrderWorkflowPage;
 import com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView.SignOffRecord;
+import com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView.ReviewRequest;
 import com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView.StepCapabilities;
 import com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView.StepView;
 import com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView.WorkflowProgressView;
@@ -599,8 +600,8 @@ public class OrderWorkflowService {
      * A partial save of a stage's fields and checklists (design §3.5 {@code PUT .../data}): the keys sent replace the saved
      * ones, a key sent blank is cleared and a key left out is kept ({@link StepDataRules#merge}). The ACTIVE stage is saved
      * by its assignee or superadmin, a COMPLETED one by superadmin only, a LOCKED one by nobody (D18). A change voids the
-     * stage's sign-off (D20); on a COMPLETED stage only a change its gates read does. A changed CDR link makes the Head
-     * Approval screen reload before deciding (D21). Ticking the introduction records the message as sent (D28).
+     * stage's sign-off (D20); on a COMPLETED stage only a change its gates read does. Changed CDR evidence clears a pending
+     * request and makes the Head Approval screen reload before deciding (D21). Ticking the introduction records the message as sent (D28).
      */
     public OrderWorkflowView saveStepData(String orderId, int step, Map<String, Object> data, long expectedVersion) {
         if (data == null) throw bad("data is required");
@@ -629,10 +630,11 @@ public class OrderWorkflowService {
             if (StepDataRules.signedOff(row.data()) && !StepDataRules.signedOff(merged)) saved.put("signOffVoided", true);
             repo.recordAction(work.t.instanceId(), work.t.schoolId(), step, "STEP_DATA_SAVED", facts(saved));
             introSent(work, spec, row.data(), merged);
-            if (changed.contains(CDR_LINK_FIELD)) {
-                // Head Approval binds the link (D21): an approver whose screen shows the old link must reload first.
+            if (spec.fields().containsKey(CDR_LINK_FIELD) && !changed.isEmpty()) {
+                // Changed CDR evidence invalidates the request and makes an approver reload before deciding.
                 headApprovalStep(work.progress).filter(approval -> work.progress.status(approval.order()) != StepStatus.LOCKED)
-                        .ifPresent(approval -> repo.bumpStep(work.t.instanceId(), approval.order()));
+                        .ifPresent(approval -> repo.replaceStepData(work.t.instanceId(), approval.order(),
+                                StepDataRules.clearReviewRequest(work.byOrder.get(approval.order()).data())));
             }
         });
     }
@@ -738,7 +740,7 @@ public class OrderWorkflowService {
         repo.activateStep(work.t.instanceId(), step, start, due(start, slaOf(work, step), zone(work.t)));
         for (StepSpec spec : affected) {
             Map<String, Object> data = work.byOrder.get(spec.order()).data();
-            if (spec.hasSignOff() && StepDataRules.signedOff(data)) {
+            if ((spec.hasSignOff() && StepDataRules.signedOff(data)) || data.containsKey(StepDataRules.REVIEW_REQUEST_KEY)) {
                 repo.replaceStepData(work.t.instanceId(), spec.order(), StepDataRules.clearSignOff(spec, data));
             }
         }
@@ -748,8 +750,9 @@ public class OrderWorkflowService {
     }
 
     /**
-     * Superadmin records a stage's sign-off (QC reviewer, internal approval, consignment; D20). It approves the data
-     * superadmin saw, so it carries the stage version their screen loaded; it ticks the checklist's sign-off item.
+     * A platform administrator records a stage's sign-off (QC reviewer, internal approval, consignment; D20).
+     * Final notebook QC requires the Superadmin primary role. It carries the stage version the reviewer loaded and ticks
+     * the checklist's protected sign-off item.
      */
     public OrderWorkflowView signOff(String orderId, int step, long expectedVersion) {
         return mutate(orderId, work -> {
@@ -757,6 +760,10 @@ public class OrderWorkflowService {
             StepSpec spec = work.progress.step(step);
             if (!spec.hasSignOff()) throw new WorkflowRuleViolation(NO_SIGN_OFF, spec.title() + " has no sign-off");
             requireSuperadmin(work.role, "Only superadmin can record a sign-off");
+            if (!maySignOff(work.t, spec)) {
+                throw new WorkflowRuleViolation(WorkflowRuleViolation.SUPERADMIN_ONLY,
+                        "Only Superadmin can record final notebook QC sign-off");
+            }
             if (!work.progress.canSignOff(work.role, step)) {
                 work.progress.requireEditable(work.role, step);
                 throw new WorkflowRuleViolation(WorkflowRuleViolation.STEP_NOT_EDITABLE, spec.title() + " cannot be signed off now");
@@ -768,10 +775,30 @@ public class OrderWorkflowService {
         });
     }
 
+    /** Saves a review request on the active approval or notebook QC stage, against the evidence version seen. */
+    public OrderWorkflowView requestReview(String orderId, int step, long expectedVersion) {
+        return mutate(orderId, work -> {
+            StepRow row = work.row(step);
+            StepSpec spec = work.progress.step(step);
+            requireWorker(work, row, spec);
+            if (!reviewStage(work.t, spec)) throw conflict("This stage has no review request");
+            if (work.progress.status(step) != StepStatus.ACTIVE) {
+                throw new WorkflowRuleViolation(WorkflowRuleViolation.STEP_NOT_ACTIVE, spec.title() + " is not the active stage");
+            }
+            requireVersion(row, expectedVersion);
+            if (!reviewNeeded(work.t, spec, row.data(), currentCdrLink(work.progress, work.byOrder))) {
+                throw conflict("This evidence has already been reviewed");
+            }
+            if (StepDataRules.reviewRequestOf(row.data()).isPresent()) throw conflict("Review has already been requested");
+            repo.replaceStepData(work.t.instanceId(), step, StepDataRules.requestReview(row.data(), work.userId, now().toInstant()));
+            repo.recordAction(work.t.instanceId(), work.t.schoolId(), step, "REVIEW_REQUESTED", null);
+        });
+    }
+
     // ==== Head Approval (D21) ============================================================================================
 
     /**
-     * Superadmin approves the CDR link saved in CDR Conversion now, with a required comment. The approval binds that link:
+     * Operator Superadmin approves the CDR link saved in CDR Conversion now, with a required comment. The approval binds that link:
      * if it changes later the approval no longer counts. {@code expectedVersion} is Head Approval's stage version; a
      * screen that loaded before the link changed is refused with {@code HEAD_APPROVAL_STALE}.
      */
@@ -785,13 +812,14 @@ public class OrderWorkflowService {
                 throw new WorkflowRuleViolation(CDR_LINK_MISSING, "No CDR link saved yet. Go back to CDR Conversion and save the link first.");
             }
             requireSaved(repo.touchStep(work.t.instanceId(), approval.order(), expectedVersion));
+            clearReviewRequest(work, approval);
             repo.approveDesign(work.t.instanceId(), clean, work.userId, link);
             repo.recordAction(work.t.instanceId(), work.t.schoolId(), approval.order(), "HEAD_APPROVED", clean);
         });
     }
 
     /**
-     * Superadmin requests changes, with a required comment: the design state becomes {@code CHANGES_REQUESTED} and the
+     * Operator Superadmin requests changes, with a required comment: the design state becomes {@code CHANGES_REQUESTED} and the
      * order returns to Designing Activity, whose clock restarts; the stages after it lock with their data kept.
      */
     public OrderWorkflowView requestDesignChanges(String orderId, String comment, long expectedVersion) {
@@ -809,7 +837,9 @@ public class OrderWorkflowService {
     }
 
     private StepSpec openHeadApproval(Work work, long expectedVersion) {
-        requireSuperadmin(work.role, "Only superadmin decides Head Approval");
+        if (!TenantContext.get().isOperatorSuperAdmin()) {
+            throw new WorkflowRuleViolation(WorkflowRuleViolation.SUPERADMIN_ONLY, "Only Operator Superadmin decides Head Approval");
+        }
         StepSpec approval = headApprovalStep(work.progress).orElseThrow(() -> new WorkflowRuleViolation(
                 WorkflowRuleViolation.STEP_NOT_ON_PATH, "Head Approval does not apply to this order"));
         if (work.progress.status(approval.order()) != StepStatus.ACTIVE) {
@@ -820,6 +850,31 @@ public class OrderWorkflowService {
                     "The design changed since you loaded it; reload to see the current CDR link");
         }
         return approval;
+    }
+
+    private void clearReviewRequest(Work work, StepSpec spec) {
+        Map<String, Object> data = work.byOrder.get(spec.order()).data();
+        if (data.containsKey(StepDataRules.REVIEW_REQUEST_KEY)) {
+            repo.replaceStepData(work.t.instanceId(), spec.order(), StepDataRules.clearReviewRequest(data));
+        }
+    }
+
+    private static boolean notebookQc(TrackerRow tracker, StepSpec step) {
+        return WorkflowTemplates.NOTEBOOK.equals(tracker.definitionId()) && "PRE_PRINT_QUALITY_GATE".equals(step.code());
+    }
+
+    private static boolean maySignOff(TrackerRow tracker, StepSpec step) {
+        return !notebookQc(tracker, step) || TenantContext.get().isSuperAdmin();
+    }
+
+    private static boolean reviewStage(TrackerRow tracker, StepSpec step) {
+        return step.hasGate(GateType.HEAD_APPROVED) || notebookQc(tracker, step);
+    }
+
+    private static boolean reviewNeeded(TrackerRow tracker, StepSpec step, Map<String, Object> data, String currentCdr) {
+        return step.hasGate(GateType.HEAD_APPROVED)
+                ? !("APPROVED".equals(tracker.designState()) && currentCdr != null && currentCdr.equals(tracker.approvedCdrLink()))
+                : !StepDataRules.signedOff(data);
     }
 
     // ==== assignment =====================================================================================================
@@ -921,8 +976,9 @@ public class OrderWorkflowService {
     // ==== vendors, designer, contacts ====================================================================================
 
     /**
-     * The order's vendors per category (D33): chosen at Production Planning by its assignee while it is active, or by
-     * superadmin at any time. A notebook order picks from its four categories; other items from every category. A vendor
+     * The order's vendors per category (D33): notebook selection requires Operator Superadmin; other items retain selection
+     * by the active planning assignee or either platform administrator at any time. A notebook order picks from its four categories;
+     * other items from every category. A vendor
      * the order already holds stays selectable after it is deactivated; a newly chosen one must be active.
      * {@code expectedVersion} is the order's version.
      */
@@ -931,6 +987,9 @@ public class OrderWorkflowService {
         return mutate(orderId, work -> {
             StepSpec planning = work.progress.path().stream().filter(step -> step.hasBlock(BlockType.VENDOR_SELECTION)).findFirst()
                     .orElseThrow(() -> conflict("This order has no vendor selection"));
+            if (WorkflowTemplates.NOTEBOOK.equals(work.t.definitionId()) && !TenantContext.get().isOperatorSuperAdmin()) {
+                throw new WorkflowRuleViolation(WorkflowRuleViolation.SUPERADMIN_ONLY, "Only Operator Superadmin selects notebook vendors");
+            }
             if (work.role != Role.SUPERADMIN) {
                 if (work.progress.status(planning.order()) != StepStatus.ACTIVE) {
                     throw new WorkflowRuleViolation(WorkflowRuleViolation.STEP_NOT_EDITABLE,
@@ -1301,10 +1360,14 @@ public class OrderWorkflowService {
                     canAct && worker && progress.canEdit(role, spec.order()),
                     canAct && worker && progress.canComplete(role, spec.order()),
                     canAct && progress.canReopen(role, spec.order()),
-                    canAct && progress.canSignOff(role, spec.order()),
-                    canAct && progress.canAddNote(spec.order()));
+                    canAct && maySignOff(t, spec) && progress.canSignOff(role, spec.order()),
+                    canAct && progress.canAddNote(spec.order()),
+                    canAct && worker && status == StepStatus.ACTIVE && reviewStage(t, spec)
+                            && reviewNeeded(t, spec, row.data(), currentCdr) && StepDataRules.reviewRequestOf(row.data()).isEmpty());
             SignOffRecord signOff = StepDataRules.signOffOf(row.data())
                     .map(record -> new SignOffRecord(record.by(), null, OffsetDateTime.ofInstant(record.at(), ZoneOffset.UTC))).orElse(null);
+            ReviewRequest reviewRequest = StepDataRules.reviewRequestOf(row.data())
+                    .map(record -> new ReviewRequest(record.by(), null, OffsetDateTime.ofInstant(record.at(), ZoneOffset.UTC))).orElse(null);
             List<NoteEntry> stageNotes = notes.stream().filter(note -> Objects.equals(note.stepOrder(), spec.order()))
                     .map(OrderWorkflowService::noteEntry).toList();
             boolean active = status == StepStatus.ACTIVE;
@@ -1312,7 +1375,7 @@ public class OrderWorkflowService {
                     row.assigneeUserId(), null, row.startedAt(), row.dueAt(),
                     active && row.dueAt() != null && now.isAfter(row.dueAt()), sla, row.completedAt(), row.completedBy(), null,
                     StepDataRules.visible(row.data()), row.dataSavedAt(), row.dataSavedBy(), null, signOff, stageNotes,
-                    active ? activeUnmet : List.of(), row.version(), can));
+                    active ? activeUnmet : List.of(), row.version(), can, reviewRequest));
         }
 
         List<OpenCallback> open = callbacks.openCallbacks(t.instanceId());
@@ -1336,7 +1399,8 @@ public class OrderWorkflowService {
                 : byOrder.get(progress.path().get(progress.total() - 1).order()).assigneeUserId();
         boolean currentWorker = superadmin || (canAct && current.isPresent() && Objects.equals(userId, currentAssignee));
         Optional<StepSpec> planning = progress.path().stream().filter(step -> step.hasBlock(BlockType.VENDOR_SELECTION)).findFirst();
-        boolean canSelectVendors = planning.isPresent() && (superadmin || (canAct
+        boolean canSelectVendors = (!WorkflowTemplates.NOTEBOOK.equals(t.definitionId()) || TenantContext.get().isOperatorSuperAdmin())
+                && planning.isPresent() && (superadmin || (canAct
                 && progress.status(planning.get().order()) == StepStatus.ACTIVE
                 && Objects.equals(userId, byOrder.get(planning.get().order()).assigneeUserId())));
         Optional<StepSpec> designStep = progress.designStep();
@@ -1344,7 +1408,8 @@ public class OrderWorkflowService {
                 && (superadmin || (canAct && Objects.equals(userId, byOrder.get(designStep.get().order()).assigneeUserId())))
                 && progress.canManageDesignFiles(role, t.designState());
         Optional<StepSpec> approval = headApprovalStep(progress);
-        boolean canApprove = superadmin && approval.isPresent() && progress.status(approval.get().order()) == StepStatus.ACTIVE
+        boolean canApprove = superadmin && TenantContext.get().isOperatorSuperAdmin() && approval.isPresent()
+                && progress.status(approval.get().order()) == StepStatus.ACTIVE
                 && currentCdr != null;
         OrderCapabilities can = new OrderCapabilities(superadmin, role == Role.OPERATOR && canAct && unassigned(progress, rows),
                 canSelectVendors, designStep.isPresent() && currentWorker, currentWorker, currentWorker && OrderWorkflowAccess.canSetup(), canAct, canAct,
