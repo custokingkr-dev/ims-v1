@@ -253,11 +253,18 @@ Require-Text $CiWorkflow @('test_validate_gcp_governance_audit_enablement')
 
 Require-Text $CiWorkflow @(
   'promotion-source-policy:',
-  'BASE_REF: ${{ github.base_ref }}',
-  'HEAD_REF: ${{ github.head_ref }}',
-  'Pull requests to main must be promoted from dev',
+  'python3 scripts/ci/promotion.py',
   'needs: [promotion-source-policy, detect, duplicate-class-drift'
 )
+$promotionPolicy = "scripts/ci/promotion.py"
+$promotionCounterexamples = "scripts/ci/test_promotion.py"
+foreach ($relative in @($promotionPolicy, $promotionCounterexamples)) {
+  $path = Join-Path $repoRoot $relative
+  if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing promotion control: $relative" }
+  $contents[$relative] = Get-Content -Raw -LiteralPath $path
+}
+Require-Text $promotionPolicy @("same_repo", "head == 'dev'", "head.startswith('ci/')", "automation_only(files)")
+Require-Text $promotionCounterexamples @("test_normal_application_promotions_still_require_same_repo_dev", "test_main_automation_exception_is_bounded_to_internal_ci_branch_and_files")
 if ($contents[$BuildReleaseWorkflow] -match '(?m)^\s*packages:\s*write\s*$') {
   $violations.Add("GCP image builds must not retain the unused GitHub Packages write permission.") | Out-Null
 }
@@ -741,11 +748,10 @@ Require-Text $BuildReleaseWorkflow @(
   'resolve-release-images.ps1',
   '-MaxConcurrency 3',
   'resolve-release-images-test.ps1',
-  "Trivy exact-digest HIGH/CRITICAL gate",
-  "Trivy exact-digest SARIF evidence",
-  "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0",
-  "ignore-unfixed: false",
-  'exit-code: "1"',
+  "Scan uncached release digests once and derive gate/table/SARIF",
+  "aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6",
+  "version: v0.70.0",
+  "run: python3 scripts/ci/scan_release_images.py",
   "Enforce exact-digest Trivy gates and evidence",
   "exact-digest-scan.json",
   '@sha256:[0-9a-f]{64}$',
@@ -789,35 +795,63 @@ foreach ($privilegedJob in @("build-images", "release")) {
     $violations.Add("Build/release job '$privilegedJob' must hold its OIDC permission locally.") | Out-Null
   }
 }
-$releaseScanOutputs = @("identity", "school_core", "operations", "platform", "billing", "frontend", "api_gateway")
-$releaseImageRefs = @([regex]::Matches($buildReleaseContent, '(?m)^\s*image-ref:\s*(?<value>.+?)\s*$'))
-if ($releaseImageRefs.Count -ne ($releaseScanOutputs.Count * 2)) {
-  $violations.Add("Build/release must perform exactly one table gate and one SARIF scan for each of the seven release image outputs.") | Out-Null
-}
-foreach ($scanOutput in $releaseScanOutputs) {
-  $expectedRef = '${{ steps.images.outputs.' + $scanOutput + '_ref }}'
-  $matchingRefs = @($releaseImageRefs | Where-Object { $_.Groups["value"].Value.Trim() -eq $expectedRef })
-  if ($matchingRefs.Count -ne 2) {
-    $violations.Add("Build/release must scan the immutable '$scanOutput' output exactly twice (table and SARIF), never a tag or rebuilt substitute.") | Out-Null
+# The CLI helper owns the single JSON scan and its two local conversions. The
+# executable counterexample suite exercises the actual restore/store/admission
+# workflow bodies, including expiry, scanner revision changes and failed verdicts.
+$releaseScanner = "scripts/ci/scan_release_images.py"
+$releaseScannerTests = "scripts/ci/test_scan_release_images.py"
+foreach ($relative in @($releaseScanner, $releaseScannerTests)) {
+  $path = Join-Path $repoRoot $relative
+  if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+    throw "Missing executable release scan control: $relative"
   }
+  $contents[$relative] = Get-Content -Raw -LiteralPath $path
+}
+Require-Text $releaseScanner @(
+  'SCANNER_ID = "setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2"',
+  'def scan_manifest(', 'entry.get("immutableRef")', 'entry.get("digest")',
+  'image.rsplit("@", 1)[1] != digest', 'pending.setdefault(image, []).append(entry)',
+  '"--format", "json"', '"--scanners", "vuln,secret"', '"--pkg-types", "os,library"',
+  '"--severity", "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL"', '"--ignore-unfixed=false"',
+  'count = high_critical_count(report, image)', '"trivy", "convert"',
+  '"table", "HIGH,CRITICAL"', '"sarif", "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL"',
+  '"_gate"] = "failure" if count else "success"', '"scanner_error" if errors',
+  '".table.txt"', '".sarif"', 'single-pass-scan.json'
+)
+Require-Text $releaseScannerTests @(
+  'test_one_json_scan_derives_table_sarif_and_gate_for_unfixed_high',
+  'test_stale_future_wrong_digest_image_or_scanner_verdict_is_a_miss',
+  'test_failed_gate_or_scanner_invalidates_verdict_and_never_stores_a_pass',
+  'test_aggregate_admission_rejects_failed_scan_or_missing_evidence',
+  'test_aggregate_preserves_scanned_and_cached_evidence_schema',
+  'subprocess.run([PS'
+)
+$releaseScanOutputs = @("identity", "school_core", "operations", "platform", "billing", "frontend", "api_gateway")
+foreach ($scanOutput in $releaseScanOutputs) {
+  foreach ($suffix in @("gate", "sarif")) {
+    $expectedOutcome = '${{ steps.trivy_scan.outputs.' + $scanOutput + '_' + $suffix + ' }}'
+    if (-not $buildReleaseContent.Contains($expectedOutcome)) {
+      $violations.Add("Build/release must bind '$scanOutput' $suffix to its single-pass scanner output.") | Out-Null
+    }
+  }
+  $expectedRef = '${{ steps.images.outputs.' + $scanOutput + '_ref }}'
   $expectedDigestKey = '${{ steps.images.outputs.' + $scanOutput + '_digest_key }}'
-  if (-not $buildReleaseContent.Contains($expectedDigestKey)) {
-    $violations.Add("Build/release evidence is not keyed by the resolved '$scanOutput' digest.") | Out-Null
+  $expectedCache = '${{ steps.scan_cache.outputs.' + $scanOutput + '_cached }}'
+  if (-not $buildReleaseContent.Contains($expectedRef) -or
+      -not $buildReleaseContent.Contains($expectedDigestKey) -or
+      -not $buildReleaseContent.Contains($expectedCache)) {
+    $violations.Add("Build/release must admit only the resolved '$scanOutput' immutable image, digest and verified cache verdict.") | Out-Null
   }
 }
 $releaseTrivyPinCount = [regex]::Matches(
   $buildReleaseContent,
-  '(?m)^\s*uses:\s*aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25\s+#\s+v0\.36\.0\s*$'
+  '(?m)^\s*uses:\s*aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514\s+#\s+v0\.2\.6\s*$'
 ).Count
-$releaseIgnoreUnfixedCount = [regex]::Matches($buildReleaseContent, '(?m)^\s*ignore-unfixed:\s*false\s*$').Count
+$releaseHelperCount = [regex]::Matches($buildReleaseContent, '(?m)^\s*run:\s*python3 scripts/ci/scan_release_images\.py\s*$').Count
 $releaseContinueCount = [regex]::Matches($buildReleaseContent, '(?m)^\s*continue-on-error:\s*true\s*$').Count
-if ($releaseTrivyPinCount -ne 14 -or $releaseIgnoreUnfixedCount -ne 14 -or $releaseContinueCount -ne 14) {
-  $violations.Add("Build/release exact-digest scans must use 14 pinned Trivy invocations, include unfixed findings, and defer failure to the aggregate pre-deploy gate.") | Out-Null
-}
-$releaseTableCount = [regex]::Matches($buildReleaseContent, '(?m)^\s*output:\s*release-evidence/trivy/.+\.table\.txt\s*$').Count
-$releaseSarifCount = [regex]::Matches($buildReleaseContent, '(?m)^\s*output:\s*release-evidence/trivy/.+\.sarif\s*$').Count
-if ($releaseTableCount -ne 7 -or $releaseSarifCount -ne 7) {
-  $violations.Add("Build/release must preserve seven digest-keyed table paths and seven digest-keyed SARIF paths.") | Out-Null
+if ($releaseTrivyPinCount -ne 1 -or $releaseHelperCount -ne 1 -or $releaseContinueCount -ne 1 -or
+    $buildReleaseContent.Contains('uses: aquasecurity/trivy-action@')) {
+  $violations.Add("Build/release must install pinned Trivy once, invoke the tested single-pass helper once, and defer failure to the aggregate pre-deploy gate.") | Out-Null
 }
 $releaseGateIndex = $buildReleaseContent.IndexOf("- name: Enforce exact-digest Trivy gates and evidence", [System.StringComparison]::Ordinal)
 $devDeployIndex = $buildReleaseContent.IndexOf("- name: Fast dev deployment", [System.StringComparison]::Ordinal)
@@ -860,35 +894,38 @@ Require-Text $CodeQlWorkflow @(
   "java-kotlin",
   "javascript-typescript",
   "security-extended",
-  "github/codeql-action/analyze@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4"
+  "github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4"
 )
 Require-Text $ContainerWorkflow @(
-  "Trivy HIGH/CRITICAL gate",
-  "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0",
-  "ignore-unfixed: false",
-  'exit-code: "1"',
-  'category: ${{ matrix.name }}'
+  "scan_deployed_images.py",
+  "SECURITY_SCANNER_SERVICE_ACCOUNT",
+  "github-security-scanner@custoking-dev.iam.gserviceaccount.com",
+  "aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6",
+  "category: deployed-images",
+  "sarif_complete == 'true'"
 )
 
 $approvedActionPins = @{
   "actions/checkout@v4"                 = "11d5960a326750d5838078e36cf38b85af677262"
   "actions/checkout@v7"                 = "3d3c42e5aac5ba805825da76410c181273ba90b1"
   "actions/checkout@v7.0.1"             = "3d3c42e5aac5ba805825da76410c181273ba90b1"
-  "actions/setup-java@v6.1.0"           = "b843ebf9b913146b38da2eaa7aeddf76074ae1ad"
+  "actions/setup-java@v6.3.0"           = "d1374f8ac74474200d16ef8ecee22c7ae7a51880"
   "actions/setup-node@v7"               = "949feb2413d6458794dcd2491c4babbbce0c15c1"
   "actions/upload-artifact@v4"          = "ea165f8d65b6e75b540449e92b4886f43607fa02"
   "actions/upload-artifact@v7"          = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
   "actions/upload-artifact@v7.0.2"      = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+  "aquasecurity/setup-trivy@v0.2.6"      = "3fb12ec12f41e471780db15c232d5dd185dcb514"
+  "actions/cache@v5.0.5"                = "27d5ce7f107fe9357f9df03efb73ab90386fccae"
   "aquasecurity/trivy-action@v0.36.0"    = "ed142fd0673e97e23eac54620cfb913e5ce36c25"
   "docker/build-push-action@v7"         = "c3c9e263c25d99ce0380d002d59b67737d91b0dc"
   "docker/login-action@v4"              = "dbcb813823bdd20940b903addbd779551569679f"
   "docker/setup-buildx-action@v4"       = "594f3bf4285d9ea8dc53c9a0c9c4092420091003"
-  "github/codeql-action@v4"             = "1fc58d04a4d4374f921bdac573c3811c240f9c26"
+  "github/codeql-action@v4"             = "33d7b85da1a04171e211befe2c739303b9a4c066"
   "gitleaks/gitleaks-action@v3"         = "e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e"
   "google-github-actions/auth@v3"       = "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093"
   "google-github-actions/setup-gcloud@v3" = "aa5489c8933f4cc7a4f7d45035b3b1440c9c10db"
   "hashicorp/setup-terraform@v4.0.1"    = "dfe3c3f87815947d99a8997f908cb6525fc44e9e"
-  "sigstore/cosign-installer@v4.1.2"    = "6f9f17788090df1f26f669e9d70d6ae9567deba6"
+  "sigstore/cosign-installer@v4.1.3"    = "756fe2d284c7292c4e9b62c8a28f1e5629c59532"
 }
 $actionSourceFiles = @(
   Get-ChildItem -LiteralPath (Join-Path $repoRoot ".github/workflows") -File |

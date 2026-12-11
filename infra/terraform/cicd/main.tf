@@ -114,6 +114,7 @@ locals {
   # that owns production.
   maintenance_workflow_claims = concat(
     contains(var.environments, "dev") ? [{ ref = "refs/heads/main", workflow_ref = "${var.github_repository}/.github/workflows/gcp-cost-controls.yml@refs/heads/main" }] : [],
+    contains(var.environments, "dev") ? [{ ref = "refs/heads/main", workflow_ref = "${var.github_repository}/.github/workflows/security-scan.yml@refs/heads/main" }] : [],
     contains(var.environments, "prod") ? [{ ref = "refs/heads/main", workflow_ref = "${var.github_repository}/.github/workflows/gcp-governance-audit.yml@refs/heads/main" }] : [],
     contains(var.environments, "prod") ? [{ ref = "refs/heads/main", workflow_ref = "${var.github_repository}/.github/workflows/recovery-drill.yml@refs/heads/main" }] : []
   )
