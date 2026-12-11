@@ -24,7 +24,7 @@ if($manifest.environment -cne 'dev' -or $expected.Count -lt 1 -or $expected.Coun
     @($source.servingRevisions.PSObject.Properties).Count -ne $expected.Count){throw 'Recovery requires the exact prior dev service set.'}
 if(-not $GcloudExecutable){
   $command=if($env:OS -eq 'Windows_NT'){'gcloud.cmd'}else{'gcloud'}
-  $GcloudExecutable=(Get-Command $command -CommandType Application -ErrorAction Stop).Source
+  $GcloudExecutable=@(Get-Command $command -CommandType Application -ErrorAction Stop)[0].Source
 }
 $recoveryContext=@{Executable=$GcloudExecutable;Expected=$expected}
 $readOnlyCommand={
