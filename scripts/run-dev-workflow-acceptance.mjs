@@ -183,13 +183,33 @@ function bootstrapCredentials() {
   return { email: emails[0], password: secret('superadmin-password-dev') };
 }
 
+export function readDevOperatorCredentials(environment = process.env) {
+  const email = environment.IMS_DEV_OPERATOR_SUPERADMIN_EMAIL?.trim().toLowerCase();
+  const password = environment.IMS_DEV_OPERATOR_SUPERADMIN_PASSWORD;
+  check(email && password, 'EXPLICIT_OPERATOR_SUPERADMIN_CREDENTIALS_REQUIRED');
+  return { email, password };
+}
+
+// Root credentials belong only to Superadmin. Operational drills require a separate login.
+export async function withDevSuperadmin(verify) {
+  const journal = { deadline: Date.now() + BUSINESS_DEADLINE_MS, requestCount: 0,
+    data: { checks: [] }, fetchImpl: fetch, save() {} };
+  const api = new Api(journal, 'SUPERADMIN');
+  try {
+    const { email, password } = bootstrapCredentials();
+    const principal = await api.login(email, password, 'SUPERADMIN');
+    check(!principal.branchId && !principal.zoneId, 'SUPERADMIN_SCOPE_UNEXPECTED');
+    return await verify(api, principal);
+  } finally { journal.cleanupMode = true; await api.logout(); }
+}
+
 // Small hosted checks share the same fixed gateway, fixture guard and logout as the full drill.
 export async function withDevDemoSchool(verify) {
   const journal = { deadline: Date.now() + BUSINESS_DEADLINE_MS, requestCount: 0,
     data: { checks: [] }, fetchImpl: fetch, save() {} };
   const api = new Api(journal, 'OPERATOR_SUPERADMIN');
   try {
-    const { email, password } = bootstrapCredentials();
+    const { email, password } = readDevOperatorCredentials();
     await api.login(email, password, 'OPERATOR_SUPERADMIN');
     const school = await api.get('/schools/1');
     check(school.id === SCHOOL && school.active === true && school.name === 'Local Demo School', 'SYNTHETIC_SCHOOL_GUARD_FAILED');
@@ -224,7 +244,7 @@ export function proveFeePublication(response, expectedSnapshot) {
   return { id: band.id, status: 'PUBLISHED', fingerprint };
 }
 
-export async function execute(options, { credentialsReader = bootstrapCredentials, fetchImpl = fetch } = {}) {
+export async function execute(options, { credentialsReader = readDevOperatorCredentials, fetchImpl = fetch } = {}) {
   check(options.apply && options.project === PROJECT, 'APPLY_DEV_REQUIRED');
   const directory = resolve(options.directory);
   mkdirSync(directory, { recursive: true });

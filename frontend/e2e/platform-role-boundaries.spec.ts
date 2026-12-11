@@ -75,6 +75,46 @@ test('Superadmin has three panels, cannot escape All orders, and never mounts re
   expect(requests.filter(path => /\/admin\/|\/workflows\/(vendors|settings|designers|time-slots)/.test(path))).toEqual([]);
 });
 
+test('Superadmin creates a separate Operator Superadmin and stays signed in as itself', async ({ page }) => {
+  await session(page, 'SUPERADMIN', [...grants, 'operator-superadmin:create']);
+  const bodies: unknown[] = [];
+  await page.route('**/api/v1/users/provisioning/platform/operator-superadmin', async route => {
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({
+      userId: 99, fullName: 'Operations Lead', email: 'operator@example.com', role: 'OPERATOR_SUPERADMIN',
+    }) });
+  });
+  await page.goto('/dashboard?panel=orders');
+  await page.getByRole('button', { name: 'Create Operator Superadmin' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create Operator Superadmin' });
+  await page.screenshot({ path: test.info().outputPath('create-account-desktop.png') });
+  await dialog.getByLabel('Full name', { exact: true }).fill('Operations Lead');
+  await dialog.getByLabel('Email', { exact: true }).fill('operator@example.com');
+  await dialog.getByLabel('Password', { exact: true }).fill('Independent!2026');
+  await dialog.getByLabel('Confirm password', { exact: true }).fill('Independent!2026');
+  await dialog.getByLabel('Reason', { exact: true }).fill('Manage operator work');
+  await dialog.getByRole('button', { name: 'Create account', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Operator Superadmin created' });
+  await expect(confirmation.getByRole('status')).toContainText('operator@example.com');
+  await expect(page.locator('.ck-user-meta')).toHaveText('Superadmin');
+  await expect(page.locator('.ck-nav-item')).toHaveText(['Order approvals', 'All orders', 'Order workflows']);
+  expect(bodies).toEqual([{ fullName: 'Operations Lead', email: 'operator@example.com', temporaryPassword: 'Independent!2026', reason: 'Manage operator work' }]);
+  await confirmation.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Create Operator Superadmin' }).click();
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('button', { name: 'Create account', exact: true })).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath('create-account-mobile.png') });
+});
+
+test('Operator Superadmin cannot open account creation even with a forged creation grant', async ({ page }) => {
+  const requests = await session(page, 'OPERATOR_SUPERADMIN', [...grants, 'operator-superadmin:create']);
+  await page.goto('/dashboard');
+  await expect(page.getByRole('heading', { name: 'Order workflows', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create Operator Superadmin' })).toHaveCount(0);
+  expect(requests.some(path => path.includes('/users/provisioning/platform'))).toBe(false);
+});
+
 test('Operator Superadmin boots without a school, opens transferred setup, and retains creation and invoice actions', async ({ page }) => {
   const requests = await session(page, 'OPERATOR_SUPERADMIN');
   await page.goto('/dashboard');

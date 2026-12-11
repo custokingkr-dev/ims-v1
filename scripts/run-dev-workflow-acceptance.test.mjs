@@ -7,6 +7,15 @@ import { inflateSync } from 'node:zlib';
 import { Api, Journal, parseArgs, plan, execute, SYNTHETIC_PNG, feePublicationSnapshot, proveFeePublication } from './run-dev-workflow-acceptance.mjs';
 
 const options = directory => ({ project: 'custoking-dev', runId: 'product-20260926-a1', apply: true, directory });
+test('operational drills require explicitly separate operator credentials', async () => {
+  const { readDevOperatorCredentials } = await import('./run-dev-workflow-acceptance.mjs');
+  for (const environment of [{}, { IMS_DEV_OPERATOR_SUPERADMIN_EMAIL: 'operator@example.invalid' },
+    { IMS_DEV_OPERATOR_SUPERADMIN_PASSWORD: 'example-only' }]) {
+    assert.throws(() => readDevOperatorCredentials(environment), /EXPLICIT_OPERATOR_SUPERADMIN_CREDENTIALS_REQUIRED/);
+  }
+  assert.deepEqual(readDevOperatorCredentials({ IMS_DEV_OPERATOR_SUPERADMIN_EMAIL: ' Operator@example.invalid ',
+    IMS_DEV_OPERATOR_SUPERADMIN_PASSWORD: 'example-only' }), { email: 'operator@example.invalid', password: 'example-only' });
+});
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), 'ims-dev-acceptance-test-'));
   t.after(() => {

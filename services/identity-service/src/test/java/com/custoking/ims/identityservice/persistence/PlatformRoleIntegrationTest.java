@@ -50,7 +50,7 @@ class PlatformRoleIntegrationTest {
     @Test void forwardMigrationDefinesExactBoundedGrantsWithoutPromotingAccounts() {
         assertThat(reads.permissionCodesForRole("SUPERADMIN")).containsExactlyInAnyOrder(
                 "workspace:access", "school:read", "operator:read", "order:read", "order:update", "order:approve",
-                "order:fulfill", "order:reject", "catalog:quote", "notebook-tracker:read", "notebook-tracker:act");
+                "order:fulfill", "order:reject", "catalog:quote", "notebook-tracker:read", "notebook-tracker:act", "operator-superadmin:create");
         assertThat(reads.permissionCodesForRole("OPERATOR_SUPERADMIN")).contains(
                 "workflow:setup", "student:photo-import", "student:export", "catalog:manage", "role:assign", "invoice:create")
                 .doesNotContain("platform:admin");

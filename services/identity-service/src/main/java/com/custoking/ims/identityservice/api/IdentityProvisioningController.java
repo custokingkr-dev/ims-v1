@@ -69,8 +69,8 @@ public class IdentityProvisioningController {
             @RequestHeader(value = "X-Identity-Service-Token", required = false) String token,
             @RequestBody Map<String, Object> body) {
         requireToken(token, "identity:write");
-        TenantScope.requirePermissionIfAuthenticated(USER_CREATE);
-        TenantScope.requireOperatorSuperAdmin();
+        TenantScope.requirePermissionIfAuthenticated("operator-superadmin:create");
+        TenantScope.requireSuperAdmin();
         Map<String, Object> stamped = new HashMap<>(body == null ? Map.of() : body);
         stamped.put("assignedBy", TenantContext.get().userId());
         return users.provisionOperatorSuperAdmin(stamped);

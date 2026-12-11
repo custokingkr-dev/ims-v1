@@ -1,5 +1,7 @@
 # Browser workspace
 
+The Superadmin header action creates a distinct Operator Superadmin login; it retains the three order panels and creator session. See [Separate platform accounts](separate-platform-accounts.md) for creation, uncertainty and authority rules.
+
 Current platform-role behavior is described in [Operator Superadmin and notebook corrections](operator-superadmin.md). It supersedes the older unrestricted Superadmin authority described in the original survey below; consult its verification/deployment status before treating source registration as a hosted result.
 
 The React app under `frontend/` serves the school, operator, zone and platform workspaces. Infrastructure monitoring has a separate [live operations dashboard](dashboard.md). A bookmark such as `/dashboard?panel=attendance` selects a task. Most features share this URL and load a panel on demand. Use [ERP screens](frontend-erp.md) for student, timetable, fee and attendance journeys, [supply and workflow screens](frontend-orders.md) for ordering and fulfilment, and the [browser API index](frontend-clients.md) for the generated operations and their callers. This guide follows tracked source at `f687339f`. Availability in a deployed tenant depends on its entitlements, permissions, server capabilities and data.

@@ -60,7 +60,7 @@ class PlatformRoleAuthorizationTest {
         mvc.perform(as(post("/api/v1/users/provisioning/zones/2/admin"), "OPERATOR_SUPERADMIN", "user:create").content("{}"))
                 .andExpect(status().isCreated());
         mvc.perform(as(post("/api/v1/users/provisioning/platform/operator-superadmin"), "OPERATOR_SUPERADMIN", "user:create").content("{}"))
-                .andExpect(status().isCreated());
+                .andExpect(status().isForbidden());
         mvc.perform(as(post("/api/v1/users/provisioning/schools/4/users/ADMIN"), "OPERATOR_SUPERADMIN", "").content("{}"))
                 .andExpect(status().isForbidden());
     }
@@ -80,6 +80,26 @@ class PlatformRoleAuthorizationTest {
     void ordinaryOperatorCannotProvisionPlatformRole() throws Exception {
         mvc.perform(as(post("/api/v1/users/provisioning/platform/operator-superadmin"), "OPERATIONS", "user:create").content("{}"))
                 .andExpect(status().isForbidden());
+        verifyNoInteractions(provisioning);
+    }
+
+    @Test
+    void onlySuperadminWithItsSpecificGrantCanCreateAnOperatorSuperadmin() throws Exception {
+        when(provisioning.provisionOperatorSuperAdmin(anyMap())).thenReturn(java.util.Map.of(
+                "userId", 91L, "email", "operator@example.com", "role", "OPERATOR_SUPERADMIN"));
+        mvc.perform(as(post("/api/v1/users/provisioning/platform/operator-superadmin"), "SUPERADMIN", "operator-superadmin:create")
+                .content("{\"fullName\":\"Operator\",\"email\":\"operator@example.com\",\"assignedBy\":999}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.userId").value(91));
+        verify(provisioning).provisionOperatorSuperAdmin(argThat(body -> Long.valueOf(7).equals(body.get("assignedBy"))));
+    }
+
+    @Test
+    void genericOrForgedCreationGrantsDoNotAuthorizeOtherPrincipals() throws Exception {
+        for (String role : java.util.List.of("SUPERADMIN", "OPERATOR_SUPERADMIN", "ADMIN", "OPERATIONS")) {
+            String grant = role.equals("SUPERADMIN") ? "user:create" : "user:create,operator-superadmin:create";
+            mvc.perform(as(post("/api/v1/users/provisioning/platform/operator-superadmin"), role, grant).content("{}"))
+                    .andExpect(status().isForbidden());
+        }
         verifyNoInteractions(provisioning);
     }
 }

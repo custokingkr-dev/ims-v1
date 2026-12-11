@@ -2,6 +2,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+test('Superadmin can only use the exact operator-account creation operation in Identity', () => {
+  const { platformRoleAllowed } = require('./platform-role-policy');
+  const path = '/api/v1/users/provisioning/platform/operator-superadmin';
+  assert.equal(platformRoleAllowed('SUPERADMIN', 'identity', 'POST', path), true);
+  for (const method of ['GET', 'PUT', 'PATCH', 'DELETE']) assert.equal(platformRoleAllowed('SUPERADMIN', 'identity', method, path), false);
+  for (const sibling of ['/api/v1/users', '/api/v1/users/provisioning/schools/1/users/ADMIN', path + '/extra']) {
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'identity', 'POST', sibling), false);
+  }
+  assert.equal(platformRoleAllowed('SUPERADMIN', 'billing', 'POST', path), false);
+});
+
 test('Superadmin ceiling admits existing order execution and narrowly scoped support reads', () => {
   const { platformRoleAllowed } = require('./platform-role-policy');
   for (const [service, method, path] of [

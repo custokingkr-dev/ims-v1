@@ -27,6 +27,7 @@ public class RbacCommandRepository {
     @Transactional
     public Map<String, Object> createRole(Map<String, Object> body) {
         String name = requiredString(body, "name").toUpperCase(Locale.ROOT);
+        com.custoking.ims.identityservice.security.TenantScope.requireOperationalRoleTarget(name);
         String description = optionalString(body.get("description"));
         Long actorId = optionalLong(body.get("actorId"));
         if (roleNameExists(name)) {
@@ -52,6 +53,7 @@ public class RbacCommandRepository {
         if (role == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "role not found");
         }
+        com.custoking.ims.identityservice.security.TenantScope.requireOperationalRoleTarget(role.name());
         Long actorId = optionalLong(body == null ? null : body.get("actorId"));
         if (body != null && body.containsKey("description")) {
             jdbc.sql("UPDATE identity.roles SET description = :description WHERE id = :roleId")
@@ -69,6 +71,7 @@ public class RbacCommandRepository {
     @Transactional
     public Map<String, Object> assignPlatformRole(Long userId, Map<String, Object> body) {
         String role = requiredString(body, "role").toUpperCase(Locale.ROOT);
+        com.custoking.ims.identityservice.security.TenantScope.requireOperationalRoleTarget(role);
         Long actor = optionalLong(body.get("assignedBy"));
         if (com.custoking.ims.identityservice.security.PrimaryRolePolicy.isPlatformRole(role)) {
             String previous = jdbc.sql("SELECT role FROM identity.app_users WHERE id=:id AND deleted_at IS NULL FOR UPDATE")
@@ -115,6 +118,7 @@ public class RbacCommandRepository {
 
     @Transactional
     public void revokeAssignment(Long userId, Long assignmentId, Map<String, Object> body) {
+        requireOperationalAccountTarget(userId);
         Long actorId = optionalLong(body == null ? null : body.get("revokedBy"));
         Map<String, Object> assignment = assignmentView(assignmentId);
         if (assignment == null || !userId.equals(((Number) assignment.get("userId")).longValue())) {
@@ -150,6 +154,7 @@ public class RbacCommandRepository {
 
     private Map<String, Object> assignScopedRole(Long userId, String roleCode, Long schoolId, Long zoneId,
                                                  Long assignedBy, String catalogCategory) {
+        requireOperationalAccountTarget(userId);
         if ((schoolId != null || zoneId != null || catalogCategory != null)
                 && com.custoking.ims.identityservice.security.PrimaryRolePolicy.isPlatformRole(roleCode)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "platform roles require platform scope");
@@ -296,6 +301,15 @@ public class RbacCommandRepository {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "user is not an operator");
         }
         return assignScopedRole(userId, "OPERATIONS", schoolId, null, actorId, category);
+    }
+
+    private void requireOperationalAccountTarget(Long userId) {
+        if (com.custoking.ims.identityservice.security.TenantContext.get().isOperatorSuperAdmin()) {
+            String role = jdbc.sql("SELECT role FROM identity.app_users WHERE id=:id AND deleted_at IS NULL FOR UPDATE")
+                    .param("id", userId).query(String.class).optional()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "user not found"));
+            com.custoking.ims.identityservice.security.TenantScope.requireOperationalAccountTarget(role);
+        }
     }
 
     private boolean userExists(Long userId) {

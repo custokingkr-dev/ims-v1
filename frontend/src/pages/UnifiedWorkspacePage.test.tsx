@@ -40,6 +40,21 @@ describe('task-addressable workspace navigation', () => {
   const platformGrants = ['platform:admin', 'order:read', 'notebook-tracker:read', 'workflow:setup', 'order:create', 'invoice:read', 'report:read', 'student:photo-import', 'student:export', 'school:read', 'catalog:manage', 'firefighting:read'];
   const archivedGroups = JSON.stringify({ Operations: true, Schools: true, Analytics: true, 'Urgent Procurement': true });
 
+  it('lets Superadmin create a separate Operator Superadmin without adding a fourth panel', async () => {
+    state.user.role = 'SUPERADMIN';
+    state.permissions = ['order:read', 'notebook-tracker:read', 'operator-superadmin:create'];
+    vi.mocked(api.get).mockResolvedValue({ data: [] });
+    const view = mount('/dashboard?panel=orders');
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Operator Superadmin' }));
+    expect(screen.getByRole('dialog', { name: 'Create Operator Superadmin' })).toBeInTheDocument();
+    expect(Array.from(document.querySelectorAll('.ck-nav-label')).map(node => node.textContent))
+      .toEqual(['Order approvals', 'All orders', 'Order workflows']);
+    state.permissions = ['order:read', 'notebook-tracker:read'];
+    view.rerender(<MemoryRouter><LocationControls /><UnifiedWorkspacePage /></MemoryRouter>);
+    expect(screen.queryByRole('dialog', { name: 'Create Operator Superadmin' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create Operator Superadmin' })).not.toBeInTheDocument();
+  });
+
   it('does not restore former Superadmin panels from saved expanded navigation groups', async () => {
     state.user.role = 'SUPERADMIN';
     state.permissions = platformGrants;

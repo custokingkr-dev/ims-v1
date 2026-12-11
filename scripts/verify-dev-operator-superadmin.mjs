@@ -4,7 +4,7 @@ import { resolve, dirname, basename } from 'node:path';
 import { hostname } from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { Api, Journal, check, withDevDemoSchool } from './run-dev-workflow-acceptance.mjs';
+import { Api, Journal, check, withDevDemoSchool, withDevSuperadmin } from './run-dev-workflow-acceptance.mjs';
 
 const successful = response => check(response.status >= 200 && response.status < 300, 'ROLE_HTTP_' + response.status);
 const reads = ['/zones', '/student-photo-imports/context', '/students/export/context',
@@ -16,132 +16,139 @@ const denied = [['GET', '/schools'], ['GET', '/zones'], ['GET', '/student-photo-
   ['POST', '/workflows/vendors'], ['POST', '/catalog/orders'],
   ['PUT', '/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER/steps/5/sla']];
 
-function fixtureIdentity(root, journal, run) {
+const SCENARIO = 'SEPARATE_PLATFORM_ACCOUNTS';
+function scenario(journal) {
+  if (!journal.data.roleScenario) {
+    check(Object.keys(journal.data.operations).length === 0 && Object.keys(journal.data.results).length === 0,
+      'LEGACY_ROLE_JOURNAL_REQUIRES_NEW_RUN_ID');
+    journal.data.roleScenario = SCENARIO; journal.save();
+  }
+  check(journal.data.roleScenario === SCENARIO, 'LEGACY_ROLE_JOURNAL_REQUIRES_NEW_RUN_ID');
+}
+function fixtureIdentity(journal, run) {
   check(/^role-[0-9]{8}-[a-z0-9]{2,12}$/.test(run || ''), 'ROLE_RUN_ID_REQUIRED');
   if (!journal.data.fixtureNonce) {
     check(!journal.data.operations.fixture, 'ROLE_FIXTURE_OWNERSHIP_MARKER_MISSING');
-    journal.data.fixtureNonce = randomBytes(16).toString('hex');
-    journal.save();
+    journal.data.fixtureNonce = randomBytes(16).toString('hex'); journal.save();
   }
   check(/^[0-9a-f]{32}$/.test(journal.data.fixtureNonce), 'ROLE_FIXTURE_OWNERSHIP_MARKER_INVALID');
   const email = `operator-${run}@synthetic.invalid`;
   const fullName = 'Synthetic role acceptance ' + run + ' ' + journal.data.fixtureNonce;
-  const intent = { method: 'POST', endpoint: '/users/provisioning/platform/operator-superadmin', email, fullName };
+  const intent = { method:'POST', endpoint:'/users/provisioning/platform/operator-superadmin', email, fullName };
   const owned = user => {
     check(user && Number.isSafeInteger(user.id) && user.id > 1 && user.email === email && user.fullName === fullName
-      && !user.branchId && !user.zoneId && ['SUPERADMIN', 'OPERATOR_SUPERADMIN'].includes(user.role), 'UNOWNED_ROLE_FIXTURE');
+      && !user.branchId && !user.zoneId && user.role === 'OPERATOR_SUPERADMIN', 'UNOWNED_ROLE_FIXTURE');
     return user;
   };
-  const find = async ({ fresh = false } = {}) => {
-    const matching = [];
-    for (const role of ['OPERATOR_SUPERADMIN', 'SUPERADMIN']) {
-      const users = await root.get('/users?role=' + role + '&limit=500');
-      // Reserve one result for the create itself, in case its response is lost.
-      const limit = fresh && role === 'OPERATOR_SUPERADMIN' ? 499 : 500;
-      check(Array.isArray(users) && users.length < limit, 'ROLE_DIRECTORY_NOT_BOUNDED');
-      matching.push(...users.filter(user => user.email === email));
-    }
-    check(matching.length <= 1, 'ROLE_FIXTURE_AMBIGUOUS');
-    return matching[0] ?? null;
-  };
-  const read = async id => {
-    const user = owned(await root.get('/users/' + id));
-    check(user.id === id, 'UNOWNED_ROLE_FIXTURE');
-    return user;
-  };
-  return { email, fullName, owned, find, read, intent };
+  return { email, fullName, intent, owned };
 }
-
-async function closeFixture(journal, root, fixture, session = null) {
-  root.journal.cleanupMode = true;
-  let fixtureLogoutConfirmed = null;
+async function closeOwned(journal, session, fixture, { temporaryPassword, createSession, scope, creatorId }) {
+  const operation = journal.data.operations.fixture;
+  if (!operation || operation.state === 'refused') return;
+  check(isDeepStrictEqual(operation.intent,fixture.intent), 'JOURNAL_INTENT_CHANGED');
+  scope.cleanupMode = true;
   try {
-    if (session?.loggedIn) {
-      fixtureLogoutConfirmed = false;
-      fixtureLogoutConfirmed = await session.logout();
-      check(fixtureLogoutConfirmed === true, 'FIXTURE_LOGOUT_UNCONFIRMED');
+    // An in-memory password can reconcile this process's lost create response. Never reset it.
+    const principal = await session.login(fixture.email, temporaryPassword, 'OPERATOR_SUPERADMIN');
+    const id = fixture.owned({...principal,id:principal.userId}).id;
+    check(id !== creatorId && (!operation.proof?.id || operation.proof.id === id), 'UNOWNED_ROLE_FIXTURE');
+    // The login above supersedes an existing fixture session only for this verification client;
+    // do not lose its first refresh cookie. Callers log it out before entering cleanup.
+    operation.proof = {id}; operation.state='confirmed'; journal.save();
+    const user = fixture.owned(await session.get('/users/'+id));
+    check(user.id === id && typeof user.active === 'boolean', 'UNOWNED_ROLE_FIXTURE');
+    if(user.active) {
+      try { successful(await session.request('POST',`/users/${id}/disable`,{})); }
+      catch(error) { if(error.message !== 'HTTP_RESULT_UNCONFIRMED') throw error; }
     }
+    const probe = createSession(scope);
+    try {
+      const response = await probe.request('POST','/auth/login',{email:fixture.email,password:temporaryPassword});
+      probe.token = response.data?.accessToken || '';
+      check(response.status === 401, 'ROLE_FIXTURE_DISABLE_UNCONFIRMED');
+    } finally { if(probe.loggedIn) await probe.logout(); }
+    journal.result('cleanup',{fixtureUserId:id,fixtureDisabled:true,fixtureLogoutConfirmed:false});
   } finally {
-    const operation = journal.data.operations.fixture;
-    if (operation) {
-      check(isDeepStrictEqual(operation.intent, fixture.intent), 'JOURNAL_INTENT_CHANGED');
-      // A confirmed ID still requires a current exact identity read before any mutation.
-      let id = operation.proof?.id;
-      if (!id) {
-        check(operation.state === 'uncertain', 'ROLE_PROVISION_STATE_UNKNOWN');
-        const match = await fixture.find();
-        check(match, 'ROLE_UNCERTAIN_CREATE_NOT_FOUND');
-        id = fixture.owned(match).id;
+    if(session.loggedIn) {
+      try {
+        check(await session.logout() === true,'FIXTURE_LOGOUT_UNCONFIRMED');
+        if(journal.data.results.cleanup) journal.result('cleanup',{...journal.data.results.cleanup,fixtureLogoutConfirmed:true});
+      } catch(error) {
+        if(journal.data.results.cleanup) journal.result('cleanup',{...journal.data.results.cleanup,fixtureLogoutConfirmed:false});
+        throw error;
       }
-      const user = await fixture.read(id);
-      check(typeof user.active === 'boolean', 'ROLE_FIXTURE_ACTIVITY_UNKNOWN');
-      if (user.active) {
-        try { successful(await root.request('POST', `/users/${id}/disable`, {})); }
-        catch (error) {
-          if (error.message !== 'HTTP_RESULT_UNCONFIRMED') throw error;
-        }
-      }
-      check((await fixture.read(id)).active === false, 'ROLE_FIXTURE_DISABLE_UNCONFIRMED');
-      journal.result('cleanup', { fixtureUserId: id, fixtureDisabled: true, fixtureLogoutConfirmed });
     }
   }
 }
+async function recoverOwned(journal, operator, fixture) {
+  operator.journal.cleanupMode = true;
+  const operation = journal.data.operations.fixture;
+  check(operation && operation.state !== 'refused','ROLE_CLEANUP_HAS_NO_PROVISION_INTENT');
+  check(isDeepStrictEqual(operation.intent,fixture.intent),'JOURNAL_INTENT_CHANGED');
+  let id=operation.proof?.id;
+  if(!id) {
+    const users=await operator.get('/users?role=OPERATOR_SUPERADMIN&limit=500');
+    check(Array.isArray(users) && users.length < 500,'ROLE_DIRECTORY_NOT_BOUNDED');
+    const matches=users.filter(user=>user.email===fixture.email);
+    check(matches.length===1,'ROLE_UNCERTAIN_CREATE_NOT_FOUND'); id=fixture.owned(matches[0]).id;
+  }
+  const read=async()=>{const user=fixture.owned(await operator.get('/users/'+id));check(user.id===id,'UNOWNED_ROLE_FIXTURE');return user;};
+  const user=await read();check(typeof user.active==='boolean','ROLE_FIXTURE_ACTIVITY_UNKNOWN');
+  if(user.active) {
+    try { successful(await operator.request('POST',`/users/${id}/disable`,{})); }
+    catch(error) {if(error.message!=='HTTP_RESULT_UNCONFIRMED')throw error;}
+  }
+  check((await read()).active===false,'ROLE_FIXTURE_DISABLE_UNCONFIRMED');
+  journal.result('cleanup',{fixtureUserId:id,fixtureDisabled:true,fixtureLogoutConfirmed:null});
+}
 
-/** Uses only a fixed dev fixture namespace; passwords/tokens are never journaled. */
-export async function verifyRoleSplit(root, journal, run, {
-  createSession = scope => new Api(scope, 'SUPERADMIN'),
-  temporaryPassword = randomBytes(24).toString('base64url') + 'aA9!',
-} = {}) {
-  const fixture = fixtureIdentity(root, journal, run);
-  const { email, fullName, read } = fixture;
-  const session = createSession(root.journal);
+/** Fixed dev destination; ephemeral fixture secret is never persisted or reused as root credentials. */
+export async function verifyRoleSplit(root,journal,run,{
+  createSession=scope=>new Api(scope,'OPERATOR_SUPERADMIN'),
+  temporaryPassword=randomBytes(24).toString('base64url')+'aA9!',creatorId=1,
+}={}) {
+  scenario(journal);
+  check(!journal.data.operations.fixture,'OWNED_FIXTURE_RECOVERY_REQUIRED');
+  const fixture=fixtureIdentity(journal,run), session=createSession(root.journal);
+  let originalLogout=true;
   try {
-    for (const path of reads) successful(await root.request('GET', path));
-    const provisioned = await journal.mutate('fixture', {
-      intent: fixture.intent,
-      reconcile: async () => {
-        const user = await fixture.find({ fresh: !journal.data.operations.fixture });
-        if (!user) return null;
-        check(journal.data.operations.fixture?.state === 'uncertain', 'ROLE_FIXTURE_ALREADY_EXISTS');
-        return { id: fixture.owned(user).id };
+    for(const path of ['/catalog/orders/page?size=1','/workflows/item-orders?limit=1','/sa/schools']) {
+      const response=await root.request('GET',path);successful(response);
+      if(path==='/sa/schools') check(Array.isArray(response.data) && response.data.some(school=>school.id===1&&school.name==='Local Demo School')
+        && response.data.every(school=>Object.keys(school).every(key=>['id','name','city'].includes(key))),'ORDER_LOOKUP_EXPOSES_ADMIN_DATA');
+    }
+    for(const [method,path] of denied) {
+      const response=await root.request(method,path,method==='GET'?undefined:{});
+      check(response.status===403,'SUPERADMIN_BOUNDARY_HTTP_'+response.status);
+    }
+    const provisioned=await journal.mutate('fixture',{
+      intent:fixture.intent,
+      send:async()=>{
+        const response=await root.request('POST',fixture.intent.endpoint,{email:fixture.email,fullName:fixture.fullName,
+          temporaryPassword,reason:'Synthetic separate-account acceptance '+run});
+        if(response.status>=400&&response.status<500) {journal.data.operations.fixture.state='refused';journal.save();}
+        return response;
       },
-      send: () => root.request('POST', '/users/provisioning/platform/operator-superadmin', {
-        email, fullName, temporaryPassword, reason: 'Synthetic dev role acceptance ' + run,
-      }),
-      prove: response => { successful(response); return { id: fixture.owned({ ...response.data, id: response.data.userId }).id }; },
+      prove:response=>{successful(response);return {id:fixture.owned({...response.data,id:response.data?.userId}).id};},
     });
-    const id = provisioned.id;
-    check((await read(id)).active === true, 'ROLE_FIXTURE_ALREADY_CLOSED');
-    await journal.mutate('restrict-fixture', {
-      intent: { method: 'POST', endpoint: `/rbac/users/${id}/roles/platform`, role: 'SUPERADMIN' },
-      reconcile: async () => (await read(id)).role === 'SUPERADMIN' ? { restricted: true } : null,
-      send: () => root.request('POST', `/rbac/users/${id}/roles/platform`, { role: 'SUPERADMIN' }),
-      prove: response => { successful(response); return { restricted: true }; },
-    });
-    check((await read(id)).role === 'SUPERADMIN', 'ROLE_TRANSITION_NOT_OBSERVED');
-    // A fresh ephemeral secret per attempt permits safe recovery without persisting credentials.
-    await journal.mutate('fixture-secret-' + journal.data.attempts, {
-      intent: { method: 'POST', endpoint: `/users/${id}/password-reset`, purpose: 'Fresh owned-fixture sign-in' },
-      replaySafe: true,
-      send: () => root.request('POST', `/users/${id}/password-reset`, { password: temporaryPassword }),
-      prove: response => { successful(response); return { changed: true }; },
-    });
-    await session.login(email, temporaryPassword, 'SUPERADMIN');
-    for (const path of ['/catalog/orders/page?size=1', '/workflows/item-orders?limit=1', '/sa/schools']) {
-      const response = await session.request('GET', path); successful(response);
-      if (path === '/sa/schools') {
-        check(Array.isArray(response.data) && response.data.every(school => Object.keys(school)
-          .every(key => ['id', 'name', 'city'].includes(key))), 'ORDER_LOOKUP_EXPOSES_ADMIN_DATA');
-      }
-    }
-    for (const [method, path] of denied) {
-      const response = await session.request(method, path, method === 'GET' ? undefined : {});
-      check(response.status === 403, 'SUPERADMIN_BOUNDARY_HTTP_' + response.status);
-    }
-    journal.result('roleSplit', { passed: true, fixtureUserId: id, operatorAdminReads: reads.length,
-      retainedSuperadminReads: 3, removedSuperadminRequestsDenied: denied.length, schoolLookupMinimal: true });
+    const principal=await session.login(fixture.email,temporaryPassword,'OPERATOR_SUPERADMIN');
+    const user=fixture.owned({...principal,id:principal.userId});
+    check(user.id===provisioned.id && user.id!==creatorId,'UNOWNED_ROLE_FIXTURE');
+    for(const path of reads)successful(await session.request('GET',path));
+    // Empty body / same assigned role exercise the gates without risking a peer or a role change if broken.
+    check((await session.request('POST',fixture.intent.endpoint,{})).status===403,'OPERATOR_PEER_CREATION_ALLOWED');
+    check((await session.request('POST',`/rbac/users/${user.id}/roles/platform`,{role:'OPERATOR_SUPERADMIN'})).status===403,'OPERATOR_RESERVED_ROLE_MUTATION_ALLOWED');
+    successful(await root.request('GET','/catalog/orders/page?size=1'));
+    journal.result('roleSplit',{passed:true,separateAccounts:true,creatorId,fixtureUserId:user.id,operatorAdminReads:reads.length,
+      retainedSuperadminReads:3,removedSuperadminRequestsDenied:denied.length,schoolLookupMinimal:true,operatorPeerCreationDenied:true,
+      reservedRoleMutationDenied:true,creatorSessionRetained:true});
   } finally {
-    await closeFixture(journal, root, fixture, session);
+    // Revoke the original fixture session before using a fresh login for cleanup.
+    try {if(session.loggedIn){originalLogout=false;check(await session.logout()===true,'FIXTURE_LOGOUT_UNCONFIRMED');originalLogout=true;}}
+    finally {
+      await closeOwned(journal,session,fixture,{temporaryPassword,createSession,scope:root.journal,creatorId});
+      if(!originalLogout && journal.data.results.cleanup)journal.result('cleanup',{...journal.data.results.cleanup,fixtureLogoutConfirmed:false});
+    }
   }
 }
 
@@ -203,42 +210,41 @@ export function acquireRoleLock(path) {
   } catch (error) { release(); throw error; }
 }
 
-export async function runRoleAcceptance(run, { directory = resolve('artifacts', 'operator-superadmin'),
-  cleanupOnly = false, withSchool = withDevDemoSchool } = {}) {
-  check(/^role-[0-9]{8}-[a-z0-9]{2,12}$/.test(run || ''), 'ROLE_RUN_ID_REQUIRED');
-  const path = resolve(directory, run + '.json');
-  mkdirSync(dirname(path), { recursive: true });
-  const release = acquireRoleLock(path);
-  let journal;
+export async function runRoleAcceptance(run,{directory=resolve('artifacts','operator-superadmin'),cleanupOnly=false,
+  withSchool=withDevDemoSchool,withSuperadmin=withDevSuperadmin}={}) {
+  check(/^role-[0-9]{8}-[a-z0-9]{2,12}$/.test(run||''),'ROLE_RUN_ID_REQUIRED');
+  const path=resolve(directory,run+'.json');mkdirSync(dirname(path),{recursive:true});
+  const release=acquireRoleLock(path);let journal;
   try {
-    if (cleanupOnly) check(existsSync(path), 'ROLE_CLEANUP_JOURNAL_REQUIRED');
-    journal = new Journal(path, run);
-    if (cleanupOnly) {
-      check(journal.data.operations.fixture, 'ROLE_CLEANUP_HAS_NO_PROVISION_INTENT');
-      await withSchool(async root => {
-        await closeFixture(journal, root, fixtureIdentity(root, journal, run));
-      });
-      journal.result('cleanupSession', { logoutConfirmed: true });
-      return { cleanupOnly: true, cleanup: journal.data.results.cleanup };
+    if(cleanupOnly)check(existsSync(path),'ROLE_CLEANUP_JOURNAL_REQUIRED');
+    journal=new Journal(path,run);scenario(journal);
+    if(cleanupOnly) {
+      await withSchool(api=>recoverOwned(journal,api,fixtureIdentity(journal,run)));
+      journal.result('cleanupSession',{logoutConfirmed:true});return {cleanupOnly:true,cleanup:journal.data.results.cleanup};
     }
-    if (journal.data.results.cleanup?.fixtureDisabled) {
-      check(journal.data.results.roleSplit?.passed && journal.data.results.notebook?.aliasesResolve
-        && journal.data.results.session?.logoutConfirmed && !journal.data.results.failure, 'CLOSED_ROLE_FIXTURE_USE_NEW_RUN_ID');
-      return { completed: true, cached: true, results: journal.data.results };
+    if(journal.data.results.cleanup?.fixtureDisabled) {
+      check(journal.data.results.roleSplit?.separateAccounts && journal.data.results.notebook?.aliasesResolve
+        && journal.data.results.session?.logoutConfirmed && journal.data.results.creatorFreshLogin?.passed
+        && journal.data.results.cleanup.fixtureLogoutConfirmed && !journal.data.results.failure,'CLOSED_ROLE_FIXTURE_USE_NEW_RUN_ID');
+      return {completed:true,cached:true,results:journal.data.results};
     }
-    journal.data.attempts++;
-    check(journal.data.attempts <= 3, 'ROLE_ATTEMPT_LIMIT');
-    delete journal.data.results.failure; journal.save();
-    await withSchool(async api => {
-      await verifyKnownNotebook(api, journal);
-      await verifyRoleSplit(api, journal, run);
+    check(!journal.data.operations.fixture,'OWNED_FIXTURE_RECOVERY_REQUIRED');
+    journal.data.attempts++;check(journal.data.attempts<=3,'ROLE_ATTEMPT_LIMIT');delete journal.data.results.failure;journal.save();
+    let creatorId;
+    await withSuperadmin(async(api,principal)=>{
+      creatorId=principal.userId;check(Number.isSafeInteger(creatorId)&&creatorId>0,'SUPERADMIN_ID_REQUIRED');
+      api.journal.data=journal.data;api.journal.save=()=>journal.save();
+      try {await verifyKnownNotebook(api,journal);await verifyRoleSplit(api,journal,run,{creatorId});}
+      finally {api.journal.cleanupMode=true;}
     });
-    journal.result('session', { logoutConfirmed: true });
-    return { completed: true, results: journal.data.results };
-  } catch (error) {
-    const code = /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'ROLE_CHECK_FAILED';
-    journal?.result('failure', { code }); throw Error(code);
-  } finally { release(); }
+    journal.result('session',{logoutConfirmed:true});
+    await withSuperadmin(async(_api,principal)=>{check(principal.userId===creatorId,'CREATOR_ID_CHANGED');});
+    journal.result('creatorFreshLogin',{passed:true,sameUserId:true,role:'SUPERADMIN',existingCredentials:true});
+    return {completed:true,results:journal.data.results};
+  }catch(error){
+    const code=/^[A-Z0-9_]+$/.test(error.message)?error.message:'ROLE_CHECK_FAILED';
+    journal?.result('failure',{code});throw Error(code);
+  }finally{release();}
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
