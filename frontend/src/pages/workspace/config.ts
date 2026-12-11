@@ -78,7 +78,7 @@ export type PanelKey =
   | 'home' | 'students' | 'fees' | 'feestructure' | 'attendance' | 'timetable'
   | 'addstudent' | 'bulkimport' | 'photoimport' | 'studentexport' | 'staff' | 'catalog' | 'orders' | 'planning' | 'classsetup'
   | 'ff-dashboard' | 'ff-new' | 'ff-approvals' | 'ff-orders'
-  | 'sa-all-orders' | 'sa-new-order' | 'sa-invoices' | 'nb-work' | 'sa-nb-admin'
+  | 'sa-all-orders' | 'sa-new-order' | 'sa-invoices' | 'nb-work' | 'sa-nb-admin' | 'vendor-categories'
   | 'sa-schools' | 'sa-erp' | 'sa-revenue' | 'sa-catalog'
   | 'za-overview' | 'za-schools';
 
@@ -221,6 +221,7 @@ export const SUPERADMIN_NAV_SECTIONS: WorkspaceNavSection[] = [{
     { key: 'orders', label: 'Order approvals', icon: '📦' },
     { key: 'sa-all-orders', label: 'All orders', icon: '📋' },
     { key: 'nb-work', label: 'Order workflows', icon: '' },
+    { key: 'vendor-categories', label: 'Vendor categories', icon: '' },
   ],
 }];
 
@@ -238,6 +239,7 @@ export const OPERATOR_SUPERADMIN_NAV_SECTIONS: Array<{
       { key: 'sa-all-orders', label: 'All orders', icon: '📋' },
       { key: 'nb-work', label: 'Order workflows', icon: '' },
       { key: 'sa-nb-admin', label: 'Workflow set-up', icon: '' },
+      { key: 'vendor-categories', label: 'Vendor categories', icon: '' },
       { key: 'sa-new-order', label: 'New order request', icon: '✏️' },
       { key: 'sa-invoices', label: 'Invoices', icon: '🧾' },
     ],
@@ -289,6 +291,7 @@ export const PANEL_TITLES: Record<PanelKey, string> = {
   'sa-all-orders': 'All orders',
   'nb-work': 'Order workflows',
   'sa-nb-admin': 'Workflow set-up',
+  'vendor-categories': 'Vendor categories',
   'sa-new-order': 'New order request',
   'sa-invoices': 'Invoices',
   'sa-schools': 'School accounts',

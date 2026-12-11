@@ -56,13 +56,13 @@ export type GateFailure = { "code": string; "message": string; };
 
 export type EffectiveSla = { "value": number; "unit": "HOURS" | "WORKING_DAYS"; "source": "DEFAULT" | "SCHOOL"; };
 
-export type StepCapabilities = { "canEdit": boolean; "canComplete": boolean; "canReopen": boolean; "canSignOff": boolean; "canAddNote": boolean; };
+export type StepCapabilities = { "canEdit": boolean; "canComplete": boolean; "canReopen": boolean; "canSignOff": boolean; "canAddNote": boolean; "canRequestReview": boolean; };
 
 export type SignOffRecord = { "by": number; "byName": string | null; "at": string; };
 
 export type NoteEntry = { "id": number; "stepOrder": number | null; "authorUserId": number; "authorName": string | null; "body": string; "createdAt": string; };
 
-export type StepView = { "step": number; "code": string; "title": string; "phase": "INTAKE" | "PLANNING" | "PRODUCTION" | "VERIFICATION" | "DELIVERY"; "customisedOnly": boolean; "status": "LOCKED" | "ACTIVE" | "COMPLETED"; "assigneeUserId": number | null; "assigneeName": string | null; "startedAt": string | null; "dueAt": string | null; "overdue": boolean; "sla": (EffectiveSla | null); "completedAt": string | null; "completedBy": number | null; "completedByName": string | null; "data": { [key: string]: unknown; }; "dataSavedAt": string | null; "dataSavedBy": number | null; "dataSavedByName": string | null; "signOff": (SignOffRecord | null); "notes": Array<NoteEntry>; "unmet": Array<GateFailure>; "version": number; "can": StepCapabilities; };
+export type StepView = { "step": number; "code": string; "title": string; "phase": "INTAKE" | "PLANNING" | "PRODUCTION" | "VERIFICATION" | "DELIVERY"; "customisedOnly": boolean; "status": "LOCKED" | "ACTIVE" | "COMPLETED"; "assigneeUserId": number | null; "assigneeName": string | null; "startedAt": string | null; "dueAt": string | null; "overdue": boolean; "sla": (EffectiveSla | null); "completedAt": string | null; "completedBy": number | null; "completedByName": string | null; "data": { [key: string]: unknown; }; "dataSavedAt": string | null; "dataSavedBy": number | null; "dataSavedByName": string | null; "signOff": (SignOffRecord | null); "notes": Array<NoteEntry>; "unmet": Array<GateFailure>; "version": number; "can": StepCapabilities; "reviewRequest": (ReviewRequest | null); };
 
 export type WorkflowProgressView = { "completed": number; "total": number; "currentStep": number | null; "currentCode": string | null; "currentTitle": string | null; "finished": boolean; };
 
@@ -134,6 +134,8 @@ export type WhatsAppGroupLinkChange = { "id": number; "changedAt": string; "kind
 
 export type WhatsAppGroupLinkChangePage = { "changes": Array<WhatsAppGroupLinkChange>; "nextBefore": number | null; };
 
+export type ReviewRequest = { "by": number; "byName": string | null; "at": string; };
+
 export interface OrderWorkflowClient {
   listOrderWorkflows(parameters?: { item?: string; step?: string; phase?: "INTAKE" | "PLANNING" | "PRODUCTION" | "VERIFICATION" | "DELIVERY"; assignee?: string; schoolId?: number; sla?: "OVERDUE" | "DUE_SOON" | "ON_TRACK" | "NO_TIMER" | "DUE_TODAY"; q?: string; includeFinished?: boolean; sort?: "due" | "placed" | "number"; limit?: number; offset?: number; }): Promise<OrderWorkflowPage>;
   listWorkflowTemplates(): Promise<Array<WorkflowTemplate>>;
@@ -172,6 +174,7 @@ export interface OrderWorkflowClient {
   saveSchoolItemGroupLink(parameters: { schoolId: number; categoryCode: string; }, request: WhatsAppGroupLinkRequest): Promise<Array<ItemGroupLinkView>>;
   importWhatsAppGroupLinks(request: WhatsAppGroupImportRequest): Promise<WhatsAppGroupImportResult>;
   listWhatsAppGroupLinkChanges(parameters?: { schoolId?: number; before?: number; limit?: number; }): Promise<WhatsAppGroupLinkChangePage>;
+  requestOrderWorkflowReview(parameters: { orderId: string; step: number; }, request: StepVersionRequest): Promise<OrderWorkflowView>;
 }
 
 export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowClient {
@@ -320,6 +323,10 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
     },
     async listWhatsAppGroupLinkChanges(parameters: { schoolId?: number; before?: number; limit?: number; } = {}) {
       const response = await http.get<WhatsAppGroupLinkChangePage>("/workflows/whatsapp-groups/changes", { params: { schoolId: parameters.schoolId, before: parameters.before, limit: parameters.limit } });
+      return response.data;
+    },
+    async requestOrderWorkflowReview(parameters: { orderId: string; step: number; }, request: StepVersionRequest) {
+      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/request-review`, request);
       return response.data;
     },
   };

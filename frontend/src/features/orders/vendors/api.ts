@@ -49,6 +49,13 @@ function parseRecord<T>(value: unknown): T {
   return value as T;
 }
 
+function parseVendorCategory(value: unknown): VendorCategoryView {
+  if (!isRecord(value) || typeof value.code !== 'string' || !/^[A-Z][A-Z0-9_]{1,39}$/.test(value.code)
+    || typeof value.name !== 'string' || !value.name.trim() || !Number.isInteger(value.sortOrder)
+    || typeof value.active !== 'boolean' || typeof value.vendorCount !== 'number') throw new Error(NOT_UNDERSTOOD);
+  return value as VendorCategoryView;
+}
+
 export function parseGroupLinks(value: unknown): Record<string, string> {
   if (!isRecord(value) || Object.values(value).some((link) => typeof link !== 'string')) throw new Error(NOT_UNDERSTOOD);
   return value as Record<string, string>;
@@ -57,8 +64,10 @@ export function parseGroupLinks(value: unknown): Record<string, string> {
 export const setupApi = {
   // Vendor directory (D31, D32): superadmin edits; the list includes inactive vendors so they can be reactivated.
   vendorCategories: async (): Promise<VendorCategoryView[]> => parseList<VendorCategoryView>(await directory.listVendorCategories()),
+  createVendorCategory: async (request: VendorCategoryRequest): Promise<VendorCategoryView> =>
+    parseVendorCategory(await directory.createVendorCategory(request)),
   updateVendorCategory: async (code: string, request: VendorCategoryRequest): Promise<VendorCategoryView> =>
-    parseRecord<VendorCategoryView>(await directory.updateVendorCategory({ code }, request)),
+    parseVendorCategory(await directory.updateVendorCategory({ code }, request)),
   vendors: async (): Promise<VendorView[]> => parseList<VendorView>(await directory.listVendors({ includeInactive: true })),
   createVendor: async (request: VendorRequest): Promise<VendorView> => parseRecord<VendorView>(await directory.createVendor(request)),
   updateVendor: async (id: number, request: VendorRequest): Promise<VendorView> => parseRecord<VendorView>(await directory.updateVendor({ id }, request)),

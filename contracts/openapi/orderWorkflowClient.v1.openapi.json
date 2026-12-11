@@ -761,7 +761,7 @@
     "/api/v1/workflows/item-orders/{orderId}/steps/{step}/sign-off": {
       "post": {
         "operationId": "signOffStep",
-        "summary": "Superadmin: record the step template's sign-off (QC reviewer, internal approval, consignment)",
+        "summary": "Record the stage sign-off; final notebook QC requires the Superadmin primary role",
         "parameters": [
           {
             "name": "orderId",
@@ -850,7 +850,7 @@
     "/api/v1/workflows/item-orders/{orderId}/head-approval/approve": {
       "post": {
         "operationId": "approveDesign",
-        "summary": "Superadmin: approve the CDR link saved in CDR Conversion, with a required comment",
+        "summary": "Operator Superadmin: approve the CDR link saved in CDR Conversion, with a required comment",
         "parameters": [
           {
             "name": "orderId",
@@ -928,7 +928,7 @@
     "/api/v1/workflows/item-orders/{orderId}/head-approval/request-changes": {
       "post": {
         "operationId": "requestDesignChanges",
-        "summary": "Superadmin: request changes, which reopens Designing Activity",
+        "summary": "Operator Superadmin: request changes, which reopens Designing Activity",
         "parameters": [
           {
             "name": "orderId",
@@ -1241,7 +1241,7 @@
     "/api/v1/workflows/item-orders/{orderId}/vendor-selections": {
       "put": {
         "operationId": "setVendorSelections",
-        "summary": "Production Planning assignee while it is active, or superadmin",
+        "summary": "Notebook vendors require Operator Superadmin; other items allow the active planning assignee or either platform administrator",
         "parameters": [
           {
             "name": "orderId",
@@ -2963,6 +2963,95 @@
           }
         }
       }
+    },
+    "/api/v1/workflows/item-orders/{orderId}/steps/{step}/request-review": {
+      "post": {
+        "operationId": "requestOrderWorkflowReview",
+        "summary": "Current worker: save a review request for active Head Approval or final notebook QC",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "description": "The order's CK id (never the order number)",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[A-Za-z0-9_-]{1,255}$"
+            }
+          },
+          {
+            "name": "step",
+            "in": "path",
+            "required": true,
+            "description": "The step's order within its template",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepVersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (INVALID_STEP_DATA, NOTE_TOO_LONG, INVALID_INVITE, or a plain message); the message says what to change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller may not do this: SUPERADMIN_ONLY, NOT_ASSIGNEE, or outside the caller's school and item scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to the caller"
+          },
+          "409": {
+            "description": "A workflow rule or a stale expectedVersion refused it. GATE_UNMET carries every unmet requirement in unmet[]; others: STEP_NOT_EDITABLE, STEP_NOT_ACTIVE, STEP_NOT_ON_PATH, HEAD_APPROVAL_STALE, ALREADY_ASSIGNED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3982,7 +4071,8 @@
           "canComplete",
           "canReopen",
           "canSignOff",
-          "canAddNote"
+          "canAddNote",
+          "canRequestReview"
         ],
         "properties": {
           "canEdit": {
@@ -3997,10 +4087,15 @@
             "type": "boolean"
           },
           "canSignOff": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "May sign off this stage; final notebook QC requires the Superadmin primary role"
           },
           "canAddNote": {
             "type": "boolean"
+          },
+          "canRequestReview": {
+            "type": "boolean",
+            "description": "May save a pending review request on this active stage as its current worker"
           }
         },
         "x-ims-java-record": {
@@ -4113,7 +4208,8 @@
           "notes",
           "unmet",
           "version",
-          "can"
+          "can",
+          "reviewRequest"
         ],
         "properties": {
           "step": {
@@ -4211,7 +4307,7 @@
           "data": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Saved field values and checklist index lists, keyed as in the template; never holds the sign-off record"
+            "description": "Saved field values and checklist index lists, keyed as in the template; protected sign-off and review request records are exposed separately"
           },
           "dataSavedAt": {
             "type": [
@@ -4264,6 +4360,16 @@
           },
           "can": {
             "$ref": "#/components/schemas/StepCapabilities"
+          },
+          "reviewRequest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "x-ims-java-record": {
@@ -4344,7 +4450,7 @@
           },
           "canSelectVendors": {
             "type": "boolean",
-            "description": "Superadmin, or the Production Planning assignee while it is active"
+            "description": "Notebook selection requires Operator Superadmin; other items retain selection by the active planning assignee or either platform administrator"
           },
           "canSetDesigner": {
             "type": "boolean",
@@ -4372,7 +4478,7 @@
           },
           "canApproveDesign": {
             "type": "boolean",
-            "description": "Superadmin, while Head Approval is active"
+            "description": "Operator Superadmin, while Head Approval is active and a current CDR link is saved"
           }
         },
         "x-ims-java-record": {
@@ -5965,6 +6071,36 @@
         "x-ims-java-record": {
           "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/GroupLinkHistoryService.java",
           "name": "GroupLinkChangePage",
+          "requireAll": true
+        }
+      },
+      "ReviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "by",
+          "byName",
+          "at"
+        ],
+        "properties": {
+          "by": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "byName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/OrderWorkflowView.java",
+          "name": "ReviewRequest",
           "requireAll": true
         }
       }

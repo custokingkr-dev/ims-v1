@@ -28,7 +28,8 @@ import java.util.Map;
 
 /**
  * The vendor directory (design D31, D32, §4.5; contract {@code vendorDirectoryClient.v1}). Reads are for superadmin and
- * operators holding {@code notebook-tracker:read}, who see active vendors only; every write is superadmin's. Every call
+ * operators holding {@code notebook-tracker:read}, who see active vendors only. Category writes allow both platform
+ * roles with {@code vendor-category:manage}; vendor maintenance requires Operator Superadmin with {@code workflow:setup}. Every call
  * carries the gateway's workflow service token.
  */
 @RestController
@@ -64,6 +65,14 @@ public class VendorDirectoryController {
                                              @PathVariable String code, @RequestBody VendorCategoryRequest request) {
         WorkflowRefusals.requireToken(workflowToken, token, "workflow:write");
         return directory.updateCategory(code, request == null ? null : new CategoryChange(request.name(), request.active(), request.sortOrder()));
+    }
+
+    @PostMapping("/vendor-categories")
+    public ResponseEntity<VendorCategoryView> createCategory(@RequestHeader(value = "X-Workflow-Service-Token", required = false) String token,
+                                                            @RequestBody VendorCategoryRequest request) {
+        WorkflowRefusals.requireToken(workflowToken, token, "workflow:write");
+        return ResponseEntity.status(HttpStatus.CREATED).body(directory.createCategory(request == null ? null
+                : new CategoryChange(request.name(), request.active(), request.sortOrder())));
     }
 
     @GetMapping("/vendors")

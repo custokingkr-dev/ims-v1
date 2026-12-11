@@ -44,7 +44,7 @@ These four operations are outside the generated browser client slices. The gatew
 | Check in the working tree | Result |
 | --- | --- |
 | `node scripts/generate-api-route-inventory.js --check` | Current. The inventory has 506 mappings across 61 controllers (394 canonical, 91 compatibility and 21 internal), and 73 ordered gateway entries including 12 diagnostic aliases. The browser scanner found zero direct compatibility calls matching its patterns. |
-| `node scripts/generate-openapi-typescript-client.js --check` | Current. The 16 public contract domains cover 165 typed canonical operations. |
+| `node scripts/generate-openapi-typescript-client.js --check` | Current. The 16 public contract domains cover 167 typed canonical operations. |
 | First-match routing | Replaced each template parameter with `123`, evaluated `routes.find(r => r.matches(path, method))` and compared the logical route's JVM owner with each controller's service. All 485 non-internal method/path pairs resolved to the expected JVM. |
 | Node regression tests | 31 passed across the [inventory generator](../../scripts/tests/generate-api-route-inventory.test.js), [OpenAPI generator](../../scripts/tests/generate-openapi-typescript-client.test.js) and [API contract](../../services/api-gateway/api-contract.test.js) suites. Four [policy-module tests](../../services/api-gateway/policy-modules.test.js) covering quota, identity, credential forwarding and workbook upload limits passed. |
 | Full gateway package | `npm.cmd --prefix services/api-gateway test` passed 124 tests with zero skips on the working tree. `npm.cmd --prefix services/api-gateway run contracts:check` confirmed the route inventory and TypeScript clients are current. |

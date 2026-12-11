@@ -14,6 +14,7 @@ export type VendorRequest = { "name": string; "categories": Array<string>; "cont
 
 export interface VendorDirectoryClient {
   listVendorCategories(): Promise<Array<VendorCategoryView>>;
+  createVendorCategory(request: VendorCategoryRequest): Promise<VendorCategoryView>;
   updateVendorCategory(parameters: { code: string; }, request: VendorCategoryRequest): Promise<VendorCategoryView>;
   listVendors(parameters?: { category?: string; q?: string; includeInactive?: boolean; }): Promise<Array<VendorView>>;
   createVendor(request: VendorRequest): Promise<VendorView>;
@@ -24,6 +25,10 @@ export function createVendorDirectoryClient(http: AxiosInstance): VendorDirector
   return {
     async listVendorCategories() {
       const response = await http.get<Array<VendorCategoryView>>("/workflows/vendor-categories");
+      return response.data;
+    },
+    async createVendorCategory(request: VendorCategoryRequest) {
+      const response = await http.post<VendorCategoryView>("/workflows/vendor-categories", request);
       return response.data;
     },
     async updateVendorCategory(parameters: { code: string; }, request: VendorCategoryRequest) {

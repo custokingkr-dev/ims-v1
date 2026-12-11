@@ -1,6 +1,5 @@
 package com.custoking.ims.operationsservice.application;
 
-import com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowRuleViolation;
 import com.custoking.ims.operationsservice.persistence.GroupLinkChangeRepository;
 import com.custoking.ims.operationsservice.persistence.GroupLinkChangeRepository.Source;
 import com.custoking.ims.operationsservice.persistence.GroupLinkChangeRepository.Target;
@@ -14,15 +13,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * The vendor directory (design D31, D32, §4.5): the SOP's 18 vendor categories and Custoking's suppliers in them, global
- * rather than per school. Superadmin maintains it; operators read the active vendors, which the order's stage cards
+ * The vendor directory (design D31, D32, §4.5): editable categories and Custoking's suppliers in them, global
+ * rather than per school. Both platform roles manage categories; Operator Superadmin maintains vendors. Operators read the active vendors, which the order's stage cards
  * show. Vendors are deactivated, never deleted, so an order that selected one keeps it, shown as "Inactive". Admin edits
  * keep only who changed a row and when (D40); there is no admin audit trail.
  */
@@ -43,7 +45,6 @@ public class VendorDirectoryService {
     private static final Pattern PHONE = Pattern.compile("\\+?[0-9 ().-]+");
     /** local@domain.tld. The domain's labels exclude the dot, so no two parts can claim the same characters (no ReDoS). */
     private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s.]+(?:\\.[^@\\s.]+)+");
-    private static final String SUPERADMIN_ONLY = "Only superadmin can maintain the vendor directory";
 
     private final VendorRepository repo;
     private final GroupLinkChangeRepository changes;
@@ -96,25 +97,47 @@ public class VendorDirectoryService {
 
     /** Every category in sort order, inactive ones included (the screens grey them out). */
     public List<VendorCategoryView> categories() {
-        requireReader();
+        if (!canManageCategories()) requireReader();
         return repo.categories().stream().map(VendorCategoryView::of).toList();
     }
 
-    /** Superadmin: rename (a label only; the code is stable), reorder, deactivate or activate a category. */
+    /** Create a category with a generated code that remains stable through later label edits. */
+    public VendorCategoryView createCategory(CategoryChange input) {
+        long userId = requireCategoryManager();
+        String name = categoryName(input == null ? "" : input.name());
+        Integer sortOrder = input == null ? null : input.sortOrder();
+        requirePosition(sortOrder);
+        String code = Normalizer.normalize(name, Normalizer.Form.NFKD).replaceAll("\\p{M}", "")
+                .toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+", "_").replaceAll("^_+|_+$", "");
+        if (code.isEmpty()) code = "CATEGORY_" + codeSuffix();
+        if (!code.matches("[A-Z].*") || code.length() < 2) code = "CATEGORY_" + code;
+        String baseCode = code.substring(0, Math.min(40, code.length())).replaceAll("_+$", "");
+        return tx.execute(status -> {
+            repo.lockDirectory();
+            if (repo.categoryNameExists(name, null)) throw duplicateCategory();
+            String stableCode = baseCode;
+            while (repo.category(stableCode).isPresent()) {
+                stableCode = baseCode.substring(0, Math.min(31, baseCode.length())) + "_" + codeSuffix();
+            }
+            repo.insertCategory(stableCode, name, input.active() == null || input.active(), sortOrder, userId);
+            return VendorCategoryView.of(repo.category(stableCode).orElseThrow());
+        });
+    }
+
+    private static String codeSuffix() { return UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT); }
+
+    /** Category managers rename (a label only; the code is stable), reorder, deactivate or activate a category. */
     public VendorCategoryView updateCategory(String code, CategoryChange change) {
-        long userId = requireSuperadmin();
+        long userId = requireCategoryManager();
         if (code == null || !CATEGORY_CODE.matcher(code).matches()) throw notFound("Vendor category not found");
         if (change == null) throw bad("Send the category's name, active state or position");
-        String name = change.name() == null ? null : change.name().strip();
-        if (name != null && (name.isEmpty() || name.length() > CATEGORY_NAME_MAX)) {
-            throw bad("A category name needs 1 to " + CATEGORY_NAME_MAX + " characters");
-        }
+        String name = change.name() == null ? null : categoryName(change.name());
         Integer sortOrder = change.sortOrder();
-        if (sortOrder != null && (sortOrder < 1 || sortOrder > SORT_ORDER_MAX)) {
-            throw bad("A category position is a whole number from 1 to " + SORT_ORDER_MAX);
-        }
+        if (sortOrder != null) requirePosition(sortOrder);
         return tx.execute(status -> {
+            repo.lockDirectory();
             CategoryRow current = repo.category(code).orElseThrow(() -> notFound("Vendor category not found"));
+            if (name != null && !name.equals(current.name()) && repo.categoryNameExists(name, code)) throw duplicateCategory();
             repo.updateCategory(code, name == null ? current.name() : name,
                     change.active() == null ? current.active() : change.active(),
                     sortOrder == null ? current.sortOrder() : sortOrder, userId);
@@ -123,6 +146,17 @@ public class VendorDirectoryService {
     }
 
     // ---- vendors ---------------------------------------------------------------------------------------------------
+
+    private static String categoryName(String name) {
+        String clean = name == null ? "" : name.strip();
+        if (clean.isEmpty() || clean.length() > CATEGORY_NAME_MAX) throw bad("A category name needs 1 to " + CATEGORY_NAME_MAX + " characters");
+        return clean;
+    }
+
+    private static void requirePosition(Integer sortOrder) {
+        if (sortOrder == null || sortOrder < 1 || sortOrder > SORT_ORDER_MAX)
+            throw bad("A category position is a whole number from 1 to " + SORT_ORDER_MAX);
+    }
 
     /**
      * Vendors by name. Active order choices require the tracker read grant; inactive records require setup authority.
@@ -257,6 +291,20 @@ public class VendorDirectoryService {
         if (ctx.userId() == null) throw forbidden("Authenticated user required");
         OrderWorkflowAccess.requireSetup();
         return ctx.userId();
+    }
+
+    private static boolean canManageCategories() {
+        TenantContext ctx = TenantContext.get();
+        return ctx.userId() != null && ctx.isPlatformOrderAdmin() && ctx.hasPermission("vendor-category:manage");
+    }
+
+    private static long requireCategoryManager() {
+        if (!canManageCategories()) throw forbidden("Superadmin or Operator Superadmin with vendor-category:manage required");
+        return TenantContext.get().userId();
+    }
+
+    private static ResponseStatusException duplicateCategory() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "A vendor category with this name already exists");
     }
 
     private static ResponseStatusException duplicate() {

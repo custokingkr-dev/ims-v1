@@ -200,6 +200,26 @@ describe('order workflows, list to order and back, against the served endpoints'
     expect(await screen.findByRole('heading', { level: 3, name: 'Step 2: Designing Activity' })).toBeInTheDocument();
     expect(sent.map((request) => request.url)).toContain('/workflows/item-orders/CK-1015');
   });
+
+  it('saves QC evidence then requests review through the served route using the saved stage version', async () => {
+    serveOrder(makeView(NB, { active: 7 }));
+    const saved = makeView(NB, { active: 7, steps: { 7: { version: 8, data: { qcComments: 'Physical sample verified' } } } });
+    const pending = makeView(NB, { active: 7, steps: { 7: { version: 9, data: { qcComments: 'Physical sample verified' },
+      reviewRequest: { by: 42, byName: 'Asha Operator', at: NOW } } } });
+    on('PUT', '/workflows/item-orders/CK-1015/steps/7/data', saved);
+    on('POST', '/workflows/item-orders/CK-1015/steps/7/request-review', pending);
+    renderWorkflows('/dashboard?panel=nb-work&order=CK-1015');
+    await screen.findByRole('heading', { level: 3, name: 'Step 7: Pre-Print Quality Check' });
+    fireEvent.change(screen.getByLabelText('QC reviewer comments'), { target: { value: 'Physical sample verified' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Request QC sign-off' }));
+    expect(await screen.findByText('Awaiting Superadmin review.')).toBeInTheDocument();
+    expect(sent.filter((request) => request.method === 'PUT' || request.method === 'POST')).toEqual([
+      { method: 'PUT', url: '/workflows/item-orders/CK-1015/steps/7/data', params: undefined,
+        body: { data: { qcComments: 'Physical sample verified' }, expectedVersion: 3 } },
+      { method: 'POST', url: '/workflows/item-orders/CK-1015/steps/7/request-review', params: undefined, body: { expectedVersion: 8 } },
+    ]);
+    expect(screen.getByRole('checkbox', { name: 'Authorised quality reviewer releases bulk printing' })).not.toBeChecked();
+  });
 });
 
 describe('All orders opens a workflow order on its workflow', () => {

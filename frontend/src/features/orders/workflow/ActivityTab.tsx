@@ -17,6 +17,7 @@ const ACTIONS: Record<string, string> = {
   STEP_REOPENED: 'Reopened the stage',
   SENT_BACK: 'Sent the order back to Designing Activity',
   STEP_SIGNED_OFF: 'Recorded the sign-off',
+  REVIEW_REQUESTED: 'Requested review',
   HEAD_APPROVED: 'Approved the design',
   CHANGES_REQUESTED: 'Requested design changes',
   VENDORS_SELECTED: 'Selected vendors',

@@ -28,6 +28,7 @@ const SaRevenuePanel = lazy(() => import('./panels/SaRevenuePanel').then((module
 const SaCatalogPanel = lazy(() => import('./panels/SaCatalogPanel').then((module) => ({ default: module.SaCatalogPanel })));
 const SaAllOrdersPanel = lazy(() => import('./panels/SaAllOrdersPanel').then((module) => ({ default: module.SaAllOrdersPanel })));
 const NotebookAdminPanel = lazy(() => import('./panels/NotebookAdminPanel').then((module) => ({ default: module.NotebookAdminPanel })));
+const VendorCategoriesPanel = lazy(() => import('../../features/orders/vendors/VendorCategoriesPanel').then((module) => ({ default: module.VendorCategoriesPanel })));
 const SaNewOrderPanel = lazy(() => import('./panels/SaNewOrderPanel').then((module) => ({ default: module.SaNewOrderPanel })));
 const SaSchoolsPanel = lazy(() => import('./panels/SaSchoolsPanel').then((module) => ({ default: module.SaSchoolsPanel })));
 const SaInvoicesPanel = lazy(() => import('./panels/SaInvoicesPanel').then((module) => ({ default: module.SaInvoicesPanel })));
@@ -111,6 +112,7 @@ export function PlatformWorkspacePanels({ panel, panelAllowed, isPlatformAdmin, 
       <SaAllOrdersPanel onNewOrder={() => setPanel('sa-new-order')} />
     )}
     {panel === 'sa-nb-admin' && isPlatformAdmin && <NotebookAdminPanel />}
+    {panel === 'vendor-categories' && <VendorCategoriesPanel />}
     {panel === 'sa-new-order' && isPlatformAdmin && (
       <SaNewOrderPanel onOrderCreated={() => setPanel('sa-all-orders')} />
     )}

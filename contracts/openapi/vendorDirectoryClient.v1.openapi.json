@@ -3,7 +3,7 @@
   "info": {
     "title": "Custoking vendor directory",
     "version": "1.0.0",
-    "description": "The 18 SOP vendor categories and their vendors (D31-D33). Global: not per school. A schema with x-ims-java-record names the Java record that serializes or binds it (source file and record name, nested records by their simple name). Its properties are listed in record-component order and must stay so; a nullable property is a Java reference type, an enum property a Java enum or a String holding one of the listed values. The generator refuses a schema whose record components drift."
+    "description": "Editable vendor categories and their vendors (D31-D33). Global: not per school. A schema with x-ims-java-record names the Java record that serializes or binds it (source file and record name, nested records by their simple name). Its properties are listed in record-component order and must stay so; a nullable property is a Java reference type, an enum property a Java enum or a String holding one of the listed values. The generator refuses a schema whose record components drift."
   },
   "servers": [
     {
@@ -49,7 +49,7 @@
             "description": "Authentication required"
           },
           "403": {
-            "description": "Writes are superadmin only; reads need notebook-tracker:read"
+            "description": "Category writes require SUPERADMIN or OPERATOR_SUPERADMIN with vendor-category:manage; reads also allow tracker readers"
           },
           "404": {
             "description": "Unknown vendor or category"
@@ -58,12 +58,54 @@
             "description": "Duplicate vendor or a concurrent change"
           }
         }
+      },
+      "post": {
+        "operationId": "createVendorCategory",
+        "summary": "Platform category managers: create a category with a stable generated code; name and position required",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid vendor or category (INVALID_INVITE: \"Paste a WhatsApp group invite link (https://chat.whatsapp.com/…)\")"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Category writes require SUPERADMIN or OPERATOR_SUPERADMIN with vendor-category:manage; reads also allow tracker readers"
+          },
+          "404": {
+            "description": "Unknown vendor or category"
+          },
+          "409": {
+            "description": "A category with this name already exists"
+          },
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorCategoryView"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/workflows/vendor-categories/{code}": {
       "put": {
         "operationId": "updateVendorCategory",
-        "summary": "Superadmin: rename, reorder, deactivate or activate",
+        "summary": "Platform category managers: rename, reorder, deactivate or activate; internal code stays stable",
         "parameters": [
           {
             "name": "code",
@@ -103,7 +145,7 @@
             "description": "Authentication required"
           },
           "403": {
-            "description": "Writes are superadmin only; reads need notebook-tracker:read"
+            "description": "Category writes require SUPERADMIN or OPERATOR_SUPERADMIN with vendor-category:manage; reads also allow tracker readers"
           },
           "404": {
             "description": "Unknown vendor or category"

@@ -1,6 +1,6 @@
 # Browser API callers
 
-The 16 generated TypeScript clients expose **165 operations** at `f687339f`. Each table shows the generated method, the HTTP path relative to `/api/v1`, and the source file that references the method. Adapter links lead to a function or object consumed by panels. Where a screen calls Axios directly, uses a different route or has no mounted caller, the table says so. A route can still have service, operator or test consumers. See [ERP journeys](frontend-erp.md), [supply journeys](frontend-orders.md) and [runtime/role gates](frontend.md).
+The 16 generated TypeScript clients expose **167 operations** after the [workflow review/category extension](workflow-review-controls.md) from `80e58960` (the original 165-operation survey was at `f687339f`). Each table shows the generated method, the HTTP path relative to `/api/v1`, and the source file that references the method. Adapter links lead to a function or object consumed by panels. Where a screen calls Axios directly, uses a different route or has no mounted caller, the table says so. A route can still have service, operator or test consumers. See [ERP journeys](frontend-erp.md), [supply journeys](frontend-orders.md) and [runtime/role gates](frontend.md).
 
 The OpenAPI files are a selected set of browser-facing contracts. The [generator](../../scripts/generate-openapi-typescript-client.js) declares the output per domain. Run `node scripts/generate-openapi-typescript-client.js --check` at repository root to compare the generated files with source contracts. Compare [gateway registration](gateway.md) and the owning service before adding a new browser call.
 
@@ -187,6 +187,7 @@ The generic workflow, legacy fee, earlier timetable and bulk profile/photo campa
 | `completeStep` | `POST /workflows/item-orders/{orderId}/steps/{step}/complete` | [Workflow adapter](../../frontend/src/features/orders/workflow/api.ts) |
 | `reopenStep` | `POST /workflows/item-orders/{orderId}/steps/{step}/reopen` | [Workflow adapter](../../frontend/src/features/orders/workflow/api.ts) |
 | `signOffStep` | `POST /workflows/item-orders/{orderId}/steps/{step}/sign-off` | [Workflow adapter](../../frontend/src/features/orders/workflow/api.ts) |
+| `requestOrderWorkflowReview` | `POST /workflows/item-orders/{orderId}/steps/{step}/request-review` | [Workflow adapter](../../frontend/src/features/orders/workflow/api.ts), `requestReview` |
 | `approveDesign` | `POST /workflows/item-orders/{orderId}/head-approval/approve` | [Workflow adapter](../../frontend/src/features/orders/workflow/api.ts) |
 | `requestDesignChanges` | `POST /workflows/item-orders/{orderId}/head-approval/request-changes` | [Workflow adapter](../../frontend/src/features/orders/workflow/api.ts) |
 | `assignStep` | `PUT /workflows/item-orders/{orderId}/steps/{step}/assignee` | [Workflow adapter](../../frontend/src/features/orders/workflow/api.ts) |
@@ -223,6 +224,7 @@ The generic workflow, legacy fee, earlier timetable and bulk profile/photo campa
 | Operation | HTTP | Browser consumer |
 | --- | --- | --- |
 | `listVendorCategories` | `GET /workflows/vendor-categories` | [Workflow adapter](../../frontend/src/features/orders/workflow/api.ts) · [Set-up adapter](../../frontend/src/features/orders/vendors/api.ts) |
+| `createVendorCategory` | `POST /workflows/vendor-categories` | [Category adapter](../../frontend/src/features/orders/vendors/api.ts), `createVendorCategory` |
 | `updateVendorCategory` | `PUT /workflows/vendor-categories/{code}` | [Set-up adapter](../../frontend/src/features/orders/vendors/api.ts) |
 | `listVendors` | `GET /workflows/vendors` | [Workflow adapter](../../frontend/src/features/orders/workflow/api.ts) · [Set-up adapter](../../frontend/src/features/orders/vendors/api.ts) |
 | `createVendor` | `POST /workflows/vendors` | [Set-up adapter](../../frontend/src/features/orders/vendors/api.ts) |

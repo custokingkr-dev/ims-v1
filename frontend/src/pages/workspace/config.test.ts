@@ -97,9 +97,10 @@ describe('workspace nav module filtering', () => {
     expect(items).not.toContainEqual(expect.objectContaining({ key: 'guardianreview' }));
   });
 
-  it('transfers the student export workflow to Operator Superadmin and limits Superadmin to its three panels', () => {
-    expect(SUPERADMIN_NAV_SECTIONS.flatMap(section => section.items.map(item => item.key))).toEqual(['orders', 'sa-all-orders', 'nb-work']);
+  it('transfers student export to Operator Superadmin and adds only category maintenance to Superadmin order panels', () => {
+    expect(SUPERADMIN_NAV_SECTIONS.flatMap(section => section.items.map(item => item.key))).toEqual(['orders', 'sa-all-orders', 'nb-work', 'vendor-categories']);
     const items = OPERATOR_SUPERADMIN_NAV_SECTIONS.flatMap((section) => section.items);
+    expect(items).toContainEqual(expect.objectContaining({ key: 'vendor-categories', label: 'Vendor categories' }));
 
     expect(items).toContainEqual(expect.objectContaining({
       key: 'studentexport',

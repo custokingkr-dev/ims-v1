@@ -12,8 +12,8 @@
   "summary": {
     "services": 5,
     "controllers": 61,
-    "endpoints": 506,
-    "canonicalEndpoints": 394,
+    "endpoints": 508,
+    "canonicalEndpoints": 396,
     "compatibilityEndpoints": 91,
     "internalEndpoints": 21,
     "diagnosticAliases": 12,
@@ -1167,7 +1167,7 @@
       "basePaths": [
         "/api/v1/workflows"
       ],
-      "endpointCount": 24,
+      "endpointCount": 25,
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java"
     },
     {
@@ -1217,7 +1217,7 @@
       "basePaths": [
         "/api/v1/workflows"
       ],
-      "endpointCount": 5,
+      "endpointCount": 6,
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/VendorDirectoryController.java"
     },
     {
@@ -2448,7 +2448,7 @@
       "path": "/api/v1/workflows/designers",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 256
+      "line": 264
     },
     {
       "service": "operations-service",
@@ -2457,7 +2457,7 @@
       "path": "/api/v1/workflows/designers",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 262
+      "line": 270
     },
     {
       "service": "operations-service",
@@ -2466,7 +2466,7 @@
       "path": "/api/v1/workflows/designers/{id}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 270
+      "line": 278
     },
     {
       "service": "operations-service",
@@ -2574,7 +2574,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/assignee",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 202
+      "line": 210
     },
     {
       "service": "operations-service",
@@ -2601,7 +2601,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/claim",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 210
+      "line": 218
     },
     {
       "service": "operations-service",
@@ -2610,7 +2610,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/contacts",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 236
+      "line": 244
     },
     {
       "service": "operations-service",
@@ -2619,7 +2619,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/designer",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 228
+      "line": 236
     },
     {
       "service": "operations-service",
@@ -2628,7 +2628,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/head-approval/approve",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 176
+      "line": 184
     },
     {
       "service": "operations-service",
@@ -2637,7 +2637,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/head-approval/request-changes",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 184
+      "line": 192
     },
     {
       "service": "operations-service",
@@ -2646,7 +2646,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/notes",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 245
+      "line": 253
     },
     {
       "service": "operations-service",
@@ -2655,7 +2655,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/steps/{step}/assignee",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 194
+      "line": 202
     },
     {
       "service": "operations-service",
@@ -2688,6 +2688,15 @@
       "service": "operations-service",
       "controller": "OrderWorkflowController",
       "method": "POST",
+      "path": "/api/v1/workflows/item-orders/{orderId}/steps/{step}/request-review",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
+      "line": 176
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderWorkflowController",
+      "method": "POST",
       "path": "/api/v1/workflows/item-orders/{orderId}/steps/{step}/sign-off",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
@@ -2700,7 +2709,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/vendor-selections",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 219
+      "line": 227
     },
     {
       "service": "operations-service",
@@ -2817,7 +2826,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 279
+      "line": 287
     },
     {
       "service": "operations-service",
@@ -2826,7 +2835,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}/{definitionId}/{step}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 295
+      "line": 303
     },
     {
       "service": "operations-service",
@@ -2835,7 +2844,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}/{definitionId}/{step}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 286
+      "line": 294
     },
     {
       "service": "operations-service",
@@ -2844,7 +2853,16 @@
       "path": "/api/v1/workflows/vendor-categories",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/VendorDirectoryController.java",
-      "line": 56
+      "line": 57
+    },
+    {
+      "service": "operations-service",
+      "controller": "VendorDirectoryController",
+      "method": "POST",
+      "path": "/api/v1/workflows/vendor-categories",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/VendorDirectoryController.java",
+      "line": 70
     },
     {
       "service": "operations-service",
@@ -2853,7 +2871,7 @@
       "path": "/api/v1/workflows/vendor-categories/{code}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/VendorDirectoryController.java",
-      "line": 62
+      "line": 63
     },
     {
       "service": "operations-service",
@@ -2862,7 +2880,7 @@
       "path": "/api/v1/workflows/vendors",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/VendorDirectoryController.java",
-      "line": 69
+      "line": 78
     },
     {
       "service": "operations-service",
@@ -2871,7 +2889,7 @@
       "path": "/api/v1/workflows/vendors",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/VendorDirectoryController.java",
-      "line": 77
+      "line": 86
     },
     {
       "service": "operations-service",
@@ -2880,7 +2898,7 @@
       "path": "/api/v1/workflows/vendors/{id}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/VendorDirectoryController.java",
-      "line": 84
+      "line": 93
     },
     {
       "service": "operations-service",

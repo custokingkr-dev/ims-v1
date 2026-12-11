@@ -9,6 +9,7 @@ import { useWorkflow } from '../context';
 import { legacyEntries, stageByCode, valueText } from '../model';
 import type { BlockSpec } from '../types';
 import { BlockCard, blockTitle, useStage, Warning } from './shared';
+import { ReviewRequestControls } from './ReviewRequestControls';
 
 /**
  * A stage's sign-off (D20): an authenticated superadmin action that records who and when. It approves the data saved now,
@@ -20,6 +21,7 @@ export function SignOffBlock({ block }: { block: BlockSpec }) {
   const spec = stage.spec.signOff;
   if (!spec) return null;
   const record = stage.view.signOff;
+  const notebookQc = view.definitionId === 'NOTEBOOK_ORDER_TRACKER' && stage.spec.code === 'PRE_PRINT_QUALITY_GATE';
   const signOff = async () => {
     const current = await flush();
     if (current) await mutate(() => workflowApi.signOff(view.orderId, stage.view.step, current.version), 'Sign-off recorded');
@@ -32,12 +34,13 @@ export function SignOffBlock({ block }: { block: BlockSpec }) {
           <div className="ck-wf-strong"><CheckCircle2 size={14} aria-hidden="true" /> Signed off by {record.byName ?? `user ${record.by}`} · {formatStamp(record.at, view.timeZone)}</div>
         </div>
       ) : <p className="ck-wf-muted">Status: Pending</p>}
+      {notebookQc && !record && <ReviewRequestControls reviewer="Superadmin" label="Request QC sign-off" />}
       {stage.view.can.canSignOff && !record && (
         <div className="ck-wf-block-actions">
           <button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={() => void signOff()}>{spec.label}</button>
         </div>
       )}
-      {!stage.view.can.canSignOff && !record && <p className="ck-wf-muted">A superadmin records this sign-off.</p>}
+      {!stage.view.can.canSignOff && !record && <p className="ck-wf-muted">{notebookQc ? 'Only a Superadmin records this notebook QC sign-off.' : 'A superadmin records this sign-off.'}</p>}
     </BlockCard>
   );
 }

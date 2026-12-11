@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setupApi, type VendorCategoryView, type VendorView } from './api';
 import { VendorDirectory } from './VendorDirectory';
 
+vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { userId: 1, role: 'OPERATOR_SUPERADMIN', permissions: ['vendor-category:manage'] } }) }));
+
 vi.mock('./api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./api')>();
   return {
@@ -47,6 +49,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('vendor directory (section 4.5)', () => {
+  it('opens category management with a creation form', async () => {
+    render(<VendorDirectory />);
+    await screen.findByRole('table', { name: 'All vendors' });
+    fireEvent.click(screen.getByRole('button', { name: 'Manage categories' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add category' }));
+    expect(screen.getByRole('textbox', { name: 'Category name' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Position' })).toBeInTheDocument();
+  });
   it('lists the categories in order with their counts, and every vendor with its status in words', async () => {
     render(<VendorDirectory />);
     const nav = await screen.findByRole('navigation', { name: 'Vendor categories' });

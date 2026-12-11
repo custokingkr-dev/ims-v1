@@ -51,13 +51,13 @@ export function VendorRow({ vendor, typeLabel }: { vendor: VendorSummary; typeLa
   );
 }
 
-/** The categories a card shows: the template's list, else every active category with this item's suggestions first. */
-function categoryPlan(block: BlockSpec, itemCode: string, categories: VendorCategoryView[] | null): { main: string[]; more: string[] } {
+/** Template categories, else active choices and any archived categories whose saved selections still need editing. */
+function categoryPlan(block: BlockSpec, itemCode: string, categories: VendorCategoryView[] | null, heldCodes: string[] = []): { main: string[]; more: string[] } {
   if (block.categories?.length) return { main: block.categories, more: [] };
   const all = (categories ?? []).filter((category) => category.active).map((category) => category.code);
   const suggested = (block.suggestedByItem?.[itemCode] ?? []).filter((code) => all.includes(code) || !categories);
-  if (!suggested.length) return { main: [], more: all };
-  return { main: suggested, more: all.filter((code) => !suggested.includes(code)) };
+  const main = [...new Set([...suggested, ...heldCodes.filter((code) => !all.includes(code))])];
+  return { main, more: all.filter((code) => !main.includes(code)) };
 }
 
 function DirectoryStatus() {
@@ -79,7 +79,7 @@ function DirectoryStatus() {
  * card, so the suggested categories are listed first and open there too (D33, section 2.7 Step 5).
  */
 export function VendorDirectoryBlock({ block }: { block: BlockSpec }) {
-  const { view, directory } = useWorkflow();
+  const { view, directory, user } = useWorkflow();
   const { stage } = useStage();
   const name = useCategoryNames();
   const ownPlan = !!block.categories?.length || !!block.suggestedByItem;
@@ -88,6 +88,9 @@ export function VendorDirectoryBlock({ block }: { block: BlockSpec }) {
     suggestedByItem: stage.spec.blocks.find((item) => item.type === 'VENDOR_SELECTION')?.suggestedByItem ?? null,
   };
   const plan = categoryPlan(suggestions, view.itemCode, directory.categories);
+  if (view.definitionId === 'NOTEBOOK_ORDER_TRACKER' && stage.spec.code === 'PRODUCTION_PLANNING' && !user.superadmin) {
+    return <VendorGroupsBlock block={block} />;
+  }
   const card = (code: string) => {
     const vendors = (directory.vendors ?? []).filter((vendor) => vendor.active && vendor.categories.includes(code));
     return (
@@ -148,9 +151,11 @@ export function VendorSelectionBlock({ block }: { block: BlockSpec }) {
   // saved selection itself changes, by this card's save or someone else's.
   const savedKey = selectionKey(view.vendorSelections);
   const [selected, setSelected] = useServerDraft(selectionsFrom(view.vendorSelections), savedKey);
-  const plan = categoryPlan(block, view.itemCode, directory.categories);
+  const heldCodes = Object.keys(view.vendorSelections).filter((code) => view.vendorSelections[code].length > 0);
+  const plan = categoryPlan(block, view.itemCode, directory.categories, heldCodes);
   const fixed = !!block.categories?.length;
   const editable = view.can.canSelectVendors;
+  const notebook = view.definitionId === 'NOTEBOOK_ORDER_TRACKER';
   const known = useMemo(() => new Map(view.groups.vendors.map((vendor) => [vendor.id, vendor])), [view.groups.vendors]);
   const dirty = selectionKey(selected) !== savedKey;
 
@@ -163,9 +168,12 @@ export function VendorSelectionBlock({ block }: { block: BlockSpec }) {
     void mutate(() => workflowApi.setVendorSelections(view.orderId, selections, view.version), 'Vendor selections saved');
   };
   const options = (code: string) => {
-    const active = (directory.vendors ?? []).filter((vendor) => vendor.active && vendor.categories.includes(code));
+    const held = view.vendorSelections[code] ?? [];
+    const activeCategory = fixed || directory.categories?.find((category) => category.code === code)?.active !== false;
+    const active = (directory.vendors ?? []).filter((vendor) => vendor.active && vendor.categories.includes(code)
+      && (activeCategory || held.includes(vendor.id)));
     // A vendor selected before it was deactivated stays on the order, marked Inactive (D32).
-    const kept = (view.vendorSelections[code] ?? []).map((id) => known.get(id)).filter((vendor): vendor is VendorSummary => !!vendor && !active.some((item) => item.id === vendor.id));
+    const kept = held.map((id) => known.get(id)).filter((vendor): vendor is VendorSummary => !!vendor && !active.some((item) => item.id === vendor.id));
     return [...active, ...kept];
   };
   const fieldset = (code: string) => {
@@ -189,6 +197,13 @@ export function VendorSelectionBlock({ block }: { block: BlockSpec }) {
       </fieldset>
     );
   };
+  if (notebook && !editable) {
+    return (
+      <BlockCard title={blockTitle(block)}>
+        <p className="ck-wf-muted">Only an Operator Superadmin selects notebook vendors.</p>
+      </BlockCard>
+    );
+  }
   return (
     <BlockCard title={blockTitle(block)} badge={<Badge tone="primary">Selections control later stages</Badge>}>
       <p className="ck-wf-muted">

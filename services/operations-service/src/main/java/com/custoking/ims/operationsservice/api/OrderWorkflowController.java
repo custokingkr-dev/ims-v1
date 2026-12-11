@@ -173,6 +173,14 @@ public class OrderWorkflowController {
         return workflows.signOff(orderId(orderId), step(step), version(request == null ? null : request.expectedVersion()));
     }
 
+    @PostMapping("/item-orders/{orderId}/steps/{step}/request-review")
+    public OrderWorkflowView requestReview(@RequestHeader(value = "X-Workflow-Service-Token", required = false) String token,
+                                           @PathVariable String orderId, @PathVariable int step,
+                                           @RequestBody(required = false) StepVersionRequest request) {
+        requireToken(token, "workflow:write");
+        return workflows.requestReview(orderId(orderId), step(step), version(request == null ? null : request.expectedVersion()));
+    }
+
     @PostMapping("/item-orders/{orderId}/head-approval/approve")
     public OrderWorkflowView approve(@RequestHeader(value = "X-Workflow-Service-Token", required = false) String token,
                                      @PathVariable String orderId, @RequestBody(required = false) HeadApprovalRequest request) {

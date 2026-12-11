@@ -14,7 +14,8 @@ const TEMPLATE_DIR = `${cwd()}/../services/operations-service/src/main/resources
 const load = (id: string) => normaliseTemplate(JSON.parse(readFileSync(`${TEMPLATE_DIR}/${id}.json`, 'utf8')));
 const NB = load('NOTEBOOK_ORDER_TRACKER');
 const FE = load('FLIER_ORDER_WORKFLOW');
-const TEMPLATES: Record<string, WorkflowTemplate> = { NOTEBOOK_ORDER_TRACKER: NB, FLIER_ORDER_WORKFLOW: FE };
+const GENERAL = load('GENERAL_ITEM_ORDER_WORKFLOW');
+const TEMPLATES: Record<string, WorkflowTemplate> = { NOTEBOOK_ORDER_TRACKER: NB, FLIER_ORDER_WORKFLOW: FE, GENERAL_ITEM_ORDER_WORKFLOW: GENERAL };
 
 const auth = vi.hoisted(() => ({ user: { role: 'OPERATIONS', userId: 42, fullName: 'Asha Operator' } as { role: string; userId: number; fullName: string; permissions?: string[] } | null }));
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }));
@@ -28,7 +29,7 @@ vi.mock('./api', async (importOriginal) => {
     ...actual,
     workflowApi: {
       list: fn(), templates: fn(), template: fn(), view: fn(), saveStepData: fn(), complete: fn(), reopen: fn(), signOff: fn(), approveDesign: fn(),
-      requestChanges: fn(), assignOrder: fn(), assignStep: fn(), claim: fn(), setVendorSelections: fn(), setDesigner: fn(), setContacts: fn(), addNote: fn(),
+      requestChanges: fn(), requestReview: fn(), assignOrder: fn(), assignStep: fn(), claim: fn(), setVendorSelections: fn(), setDesigner: fn(), setContacts: fn(), addNote: fn(),
       calls: fn(), activity: fn(), setSchoolGroup: fn(), designers: fn(), vendors: fn(), vendorCategories: fn(), summary: fn(), ensure: fn(),
       designFiles: fn(), uploadDesignFile: fn(), deleteDesignFile: fn(), designFileBlob: fn(), categories: fn(), operators: fn(), schools: fn(),
     },
@@ -142,7 +143,7 @@ describe('the notebook workflow page', () => {
     const left = screen.getByText("What's left to complete").parentElement as HTMLElement;
     expect(within(left).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Save the print sample evidence link', 'Record the reviewer sign-off']);
     expect(screen.getByText('Bulk printing blocked until all checks and reviewer sign-off are complete.')).toBeInTheDocument();
-    expect(screen.getByText('A superadmin records this sign-off.')).toBeInTheDocument();
+    expect(screen.getByText('Only a Superadmin records this notebook QC sign-off.')).toBeInTheDocument();
   });
 
   it('completes the stage, moves on to the next one and says so', async () => {
@@ -209,8 +210,8 @@ describe('the notebook workflow page', () => {
     expect(within(screen.getByRole('group', { name: 'Printing & Lamination Checklist' })).getByText('2/8 complete')).toBeInTheDocument();
   });
 
-  it.each(['SUPERADMIN', 'OPERATOR_SUPERADMIN'])('%s records the bulk-printing reviewer sign-off after saving typed evidence', async role => {
-    auth.user = { role, userId: 1, fullName: 'Super Admin' };
+  it('lets Superadmin record the bulk-printing reviewer sign-off after saving typed evidence', async () => {
+    auth.user = { role: 'SUPERADMIN', userId: 1, fullName: 'Super Admin' };
     const afterSave = nb({ active: 7, superadmin: true, steps: { 7: { version: 9, data: { checks: [0, 1], qcComments: 'Spelling fixed' } } } });
     api.saveStepData.mockResolvedValue(afterSave);
     api.signOff.mockResolvedValue(nb({ active: 7, superadmin: true, steps: { 7: { signOff: { by: 1, byName: 'Super Admin', at: '2026-11-13T06:00:00Z' } } } }));
@@ -229,16 +230,16 @@ describe('the notebook workflow page', () => {
   });
 
   it('keeps Approve disabled until a CDR link is saved, and requires a comment', async () => {
-    auth.user = { role: 'SUPERADMIN', userId: 1, fullName: 'Super Admin' };
-    const { unmount } = render(<OrderWorkflowPage orderId="CK-1015" initial={nb({ active: 4, superadmin: true })} onBack={vi.fn()} />);
+    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 1, fullName: 'Operator Superadmin' };
+    const { unmount } = render(<OrderWorkflowPage orderId="CK-1015" initial={nb({ active: 4, operatorSuperadmin: true })} onBack={vi.fn()} />);
     await heading('Step 4: Head Approval');
     expect(screen.getByText('No CDR link saved yet. Go back to CDR Conversion and save the link first.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Approval comments'), { target: { value: 'Looks right' } });
     expect(screen.getByRole('button', { name: 'Approve design' })).toBeDisabled();
     unmount();
 
-    api.approveDesign.mockResolvedValue(nb({ active: 5, superadmin: true }));
-    renderPage(nb({ active: 4, superadmin: true, steps: { 3: { data: { cdrLink: 'https://drive.example/cdr-v2' }, dataSavedAt: '2026-11-13T04:30:00Z', dataSavedByName: 'Asha Operator' } } }));
+    api.approveDesign.mockResolvedValue(nb({ active: 5, operatorSuperadmin: true }));
+    renderPage(nb({ active: 4, operatorSuperadmin: true, steps: { 3: { data: { cdrLink: 'https://drive.example/cdr-v2' }, dataSavedAt: '2026-11-13T04:30:00Z', dataSavedByName: 'Asha Operator' } } }));
     await heading('Step 4: Head Approval');
     expect(screen.getByRole('link', { name: /https:\/\/drive\.example\/cdr-v2/ })).toBeInTheDocument();
     expect(screen.getByText('Saved 13 Nov, 10:00 am by Asha Operator')).toBeInTheDocument();
@@ -250,9 +251,9 @@ describe('the notebook workflow page', () => {
   });
 
   it('confirms that requesting changes reopens Designing Activity', async () => {
-    auth.user = { role: 'SUPERADMIN', userId: 1, fullName: 'Super Admin' };
-    api.requestChanges.mockResolvedValue(nb({ active: 2, superadmin: true }));
-    renderPage(nb({ active: 4, superadmin: true }));
+    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 1, fullName: 'Operator Superadmin' };
+    api.requestChanges.mockResolvedValue(nb({ active: 2, operatorSuperadmin: true }));
+    renderPage(nb({ active: 4, operatorSuperadmin: true }));
     await heading('Step 4: Head Approval');
     fireEvent.change(screen.getByLabelText('Approval comments'), { target: { value: 'Logo too small' } });
     fireEvent.click(screen.getByRole('button', { name: 'Request changes' }));
@@ -262,18 +263,17 @@ describe('the notebook workflow page', () => {
     await waitFor(() => expect(api.requestChanges).toHaveBeenCalledWith('CK-1015', 'Logo too small', 3));
   });
 
-  it('tells a superadmin why there is no decision form on a completed or unreached Head Approval', async () => {
-    auth.user = { role: 'SUPERADMIN', userId: 1, fullName: 'Super Admin' };
-    const closed = { ...nb({ superadmin: true }).can, canApproveDesign: false };
-    const { unmount } = render(<OrderWorkflowPage orderId="CK-1015" initial={nb({ active: 5, superadmin: true, view: { can: closed } })} onBack={vi.fn()} />);
+  it('explains why a completed or unreached Head Approval has no decision form', async () => {
+    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 1, fullName: 'Operator Superadmin' };
+    const closed = { ...nb({ operatorSuperadmin: true }).can, canApproveDesign: false };
+    const { unmount } = render(<OrderWorkflowPage orderId="CK-1015" initial={nb({ active: 5, operatorSuperadmin: true, view: { can: closed } })} onBack={vi.fn()} />);
     await heading('Step 5: Production Planning');
     fireEvent.click(within(stepper()).getByRole('button', { name: /Step 4: Head Approval/ }));
     await heading('Step 4: Head Approval');
     expect(screen.getByText('Head Approval is completed. Reopen it to record a new decision.')).toBeInTheDocument();
-    expect(screen.queryByText('Only a superadmin approves the design.')).not.toBeInTheDocument();
     unmount();
 
-    renderPage(nb({ active: 2, superadmin: true, view: { can: closed } }));
+    renderPage(nb({ active: 2, operatorSuperadmin: true, view: { can: closed } }));
     await heading('Step 2: Designing Activity');
     fireEvent.click(within(stepper()).getByRole('button', { name: /Step 4: Head Approval/ }));
     await heading('Step 4: Head Approval');
@@ -295,15 +295,107 @@ describe('the notebook workflow page', () => {
     expect(reason).toHaveAttribute('maxLength', '1000');
   });
 
-  it('tells an operator that only a superadmin approves, and shows the decision once made', async () => {
+  it('tells an operator that only Operator Superadmin approves, and shows the decision once made', async () => {
     renderPage(nb({ active: 5, view: { design: { state: 'APPROVED', comment: 'Approved as sent', decidedAt: '2026-11-13T05:00:00Z', decidedBy: 1, decidedByName: 'Super Admin', approvedCdrLink: 'https://drive.example/v1' } } }));
     await heading('Step 5: Production Planning');
     fireEvent.click(within(stepper()).getByRole('button', { name: /Step 4: Head Approval/ }));
     await heading('Step 4: Head Approval');
-    expect(screen.getByText('Only a superadmin approves the design.')).toBeInTheDocument();
+    expect(screen.getByText('Only an Operator Superadmin approves the design or requests changes.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve design' })).not.toBeInTheDocument();
     expect(screen.getByText(/Approved by Super Admin · 13 Nov, 10:30 am/)).toBeInTheDocument();
     expect(screen.getByText('The CDR link changed after this approval, so the design needs approving again.')).toBeInTheDocument();
+  });
+});
+
+describe('review requests and reviewer capabilities', () => {
+  const pending = { by: 42, byName: 'Asha Operator', at: '2026-11-13T06:00:00Z' };
+
+  it('requests design approval and shows the saved requester and intended reviewer', async () => {
+    const initial = nb({ active: 4 });
+    initial.steps[3].can.canRequestReview = true;
+    api.requestReview.mockResolvedValue(nb({ active: 4, steps: { 4: { reviewRequest: pending } } }));
+    renderPage(initial);
+    await heading('Step 4: Head Approval');
+    fireEvent.click(screen.getByRole('button', { name: 'Request design approval' }));
+    await waitFor(() => expect(api.requestReview).toHaveBeenCalledWith('CK-1015', 4, 3));
+    expect(await screen.findByText(/Requested by Asha Operator · 13 Nov, 11:30 am/)).toBeInTheDocument();
+    expect(screen.getByText('Awaiting Operator Superadmin review.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request design approval' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve design' })).not.toBeInTheDocument();
+  });
+
+  it('saves typed QC evidence before requesting Superadmin sign-off on the saved version', async () => {
+    const initial = nb({ active: 7 });
+    initial.steps[6].can.canRequestReview = true;
+    api.saveStepData.mockResolvedValue(nb({ active: 7, steps: { 7: { version: 8, data: { qcComments: 'Sample verified' } } } }));
+    api.requestReview.mockResolvedValue(nb({ active: 7, steps: { 7: { version: 9, data: { qcComments: 'Sample verified' }, reviewRequest: pending } } }));
+    renderPage(initial);
+    await heading('Step 7: Pre-Print Quality Check');
+    fireEvent.change(screen.getByLabelText('QC reviewer comments'), { target: { value: 'Sample verified' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Request QC sign-off' }));
+    await waitFor(() => expect(api.requestReview).toHaveBeenCalledWith('CK-1015', 7, 8));
+    expect(api.saveStepData).toHaveBeenCalledWith('CK-1015', 7, { qcComments: 'Sample verified' }, 3);
+    expect(await screen.findByText('Awaiting Superadmin review.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Authorised quality reviewer releases bulk printing' })).not.toBeChecked();
+  });
+
+  it('does not request review when saving dirty evidence fails', async () => {
+    const initial = nb({ active: 7 });
+    initial.steps[6].can.canRequestReview = true;
+    api.saveStepData.mockRejectedValue({ response: { status: 400, data: { message: 'Evidence is invalid' } } });
+    renderPage(initial);
+    await heading('Step 7: Pre-Print Quality Check');
+    fireEvent.change(screen.getByLabelText('QC reviewer comments'), { target: { value: 'Invalid evidence' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Request QC sign-off' }));
+    expect(await screen.findByText('Evidence is invalid')).toBeInTheDocument();
+    expect(api.requestReview).not.toHaveBeenCalled();
+  });
+
+  it('refreshes a conflicting request and renders the latest pending record without retrying', async () => {
+    const initial = nb({ active: 4 });
+    initial.steps[3].can.canRequestReview = true;
+    api.requestReview.mockRejectedValue({ response: { status: 409, data: { message: 'Stage changed' } } });
+    api.view.mockResolvedValue(nb({ active: 4, steps: { 4: { reviewRequest: pending, version: 4 } } }));
+    renderPage(initial);
+    await heading('Step 4: Head Approval');
+    fireEvent.click(screen.getByRole('button', { name: 'Request design approval' }));
+    expect(await screen.findByText(/Stage changed.*The order has been reloaded with the latest changes/)).toBeInTheDocument();
+    expect(screen.getByText('Awaiting Operator Superadmin review.')).toBeInTheDocument();
+    expect(api.requestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['SUPERADMIN', 'OPERATIONS'])('uses denied design capabilities for %s and identifies the exclusive reviewer', async (role) => {
+    auth.user = { role, userId: 1, fullName: 'Staff' };
+    const initial = nb({ active: 4, superadmin: role === 'SUPERADMIN' });
+    initial.can.canApproveDesign = false;
+    initial.steps[3].can.canRequestReview = false;
+    renderPage(initial);
+    await heading('Step 4: Head Approval');
+    expect(screen.queryByRole('button', { name: 'Approve design' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request changes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request design approval' })).not.toBeInTheDocument();
+    expect(screen.getByText('Only an Operator Superadmin approves the design or requests changes.')).toBeInTheDocument();
+  });
+
+  it('uses denied QC capability for Operator Superadmin and identifies Superadmin as reviewer', async () => {
+    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 2, fullName: 'Operator Superadmin' };
+    const initial = nb({ active: 7, superadmin: true });
+    initial.steps[6].can.canSignOff = false;
+    initial.steps[6].can.canRequestReview = false;
+    renderPage(initial);
+    await heading('Step 7: Pre-Print Quality Check');
+    expect(screen.queryByRole('button', { name: 'Record reviewer sign-off' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request QC sign-off' })).not.toBeInTheDocument();
+    expect(screen.getByText('Only a Superadmin records this notebook QC sign-off.')).toBeInTheDocument();
+  });
+
+  it('shows a recorded review request in activity', async () => {
+    api.activity.mockResolvedValue({ entries: [{ id: 'review-1', kind: 'ACTION', action: 'REVIEW_REQUESTED', stepOrder: 4, at: pending.at,
+      actorUserId: 42, actorName: 'Asha Operator', text: null, details: {}, count: 1 }], nextBefore: null });
+    renderPage(nb({ active: 4 }));
+    await heading('Step 4: Head Approval');
+    fireEvent.click(screen.getByRole('tab', { name: 'Activity history' }));
+    expect(await screen.findByText('Requested review')).toBeInTheDocument();
   });
 });
 
@@ -556,9 +648,45 @@ describe('design files', () => {
 });
 
 describe('vendors', () => {
-  it('lets the planning assignee select vendors per category and save them for later stages', async () => {
-    api.setVendorSelections.mockResolvedValue(nb({ active: 5, view: { vendorSelections: { BOARD_SUPPLIERS: [1] } } }));
-    renderPage(nb({ active: 5 }));
+  it('lets a general-item operator remove a held vendor in an archived category without offering new archived choices or losing other selections', async () => {
+    const sashVendor = vendor(75, 'Held sash supplier', ['SASHES']);
+    const diaryVendor = vendor(78, 'Held diary supplier', ['DIARIES']);
+    api.vendorCategories.mockResolvedValue([...CATEGORIES,
+      { ...category('SASHES', 'Sashes', 32), active: false },
+      { ...category('DIARIES', 'Diaries', 33), active: false },
+      { ...category('GIFTING', 'Gifting', 35), active: false },
+    ]);
+    api.vendors.mockResolvedValue([...VENDORS, sashVendor, diaryVendor,
+      vendor(76, 'Unselected sash supplier', ['SASHES']), vendor(79, 'Unselected gifting supplier', ['GIFTING']),
+    ]);
+    const groups = { school: { url: null, source: 'NONE' as const }, internalApproval: { url: null, source: 'NONE' as const },
+      vendors: [sashVendor, diaryVendor, VENDORS[0]] };
+    const initial = makeView(GENERAL, { active: 5, itemCode: 'SA', itemNoun: 'sash', categoryCode: 'SASHES',
+      view: { vendorSelections: { SASHES: [75], DIARIES: [78], BOARD_SUPPLIERS: [1] }, groups } });
+    api.setVendorSelections.mockResolvedValue({ ...initial, version: 6, vendorSelections: { DIARIES: [78], BOARD_SUPPLIERS: [1] } });
+    renderPage(initial);
+    await heading('Step 5: Production Planning');
+    const selection = screen.getByRole('region', { name: 'Select Vendors for This Order' });
+    const sashes = await within(selection).findByRole('group', { name: /Sashes/ });
+    const checkbox = within(sashes).getByRole('checkbox', { name: 'Held sash supplier' });
+    expect(checkbox).toBeVisible();
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toBeEnabled();
+    expect(within(selection).queryByRole('checkbox', { name: 'Unselected sash supplier', hidden: true })).not.toBeInTheDocument();
+    expect(within(selection).queryByRole('group', { name: /Gifting/, hidden: true })).not.toBeInTheDocument();
+    expect(within(selection).getByRole('checkbox', { name: 'Held diary supplier' })).toBeChecked();
+    fireEvent.click(checkbox);
+    fireEvent.click(within(selection).getByRole('button', { name: 'Save vendor selections' }));
+    await waitFor(() => expect(api.setVendorSelections).toHaveBeenCalledWith('CK-1015', { DIARIES: [78], BOARD_SUPPLIERS: [1] }, 5));
+    expect(await screen.findByText('Vendor selections saved')).toBeInTheDocument();
+    expect(within(selection).queryByRole('checkbox', { name: 'Held sash supplier', hidden: true })).not.toBeInTheDocument();
+    expect(within(selection).getByRole('checkbox', { name: 'Held diary supplier' })).toBeChecked();
+  });
+
+  it('lets Operator Superadmin select notebook vendors per category and save them for later stages', async () => {
+    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 2, fullName: 'Operator Superadmin' };
+    api.setVendorSelections.mockResolvedValue(nb({ active: 5, operatorSuperadmin: true, view: { vendorSelections: { BOARD_SUPPLIERS: [1] } } }));
+    renderPage(nb({ active: 5, operatorSuperadmin: true }));
     await heading('Step 5: Production Planning');
     const selection = screen.getByRole('region', { name: 'Select Vendors for This Order' });
     const boards = await within(selection).findByRole('group', { name: 'Board Suppliers' });
@@ -572,8 +700,9 @@ describe('vendors', () => {
   });
 
   it('keeps unsaved vendor ticks when another card on the stage saves', async () => {
-    api.saveStepData.mockResolvedValue(nb({ active: 5, steps: { 5: { data: { planningChecks: [1] }, version: 4 } }, view: { version: 6 } }));
-    renderPage(nb({ active: 5 }));
+    auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 2, fullName: 'Operator Superadmin' };
+    api.saveStepData.mockResolvedValue(nb({ active: 5, operatorSuperadmin: true, steps: { 5: { data: { planningChecks: [1] }, version: 4 } }, view: { version: 6 } }));
+    renderPage(nb({ active: 5, operatorSuperadmin: true }));
     await heading('Step 5: Production Planning');
     const selection = screen.getByRole('region', { name: 'Select Vendors for This Order' });
     const boards = await within(selection).findByRole('group', { name: 'Board Suppliers' });
@@ -594,6 +723,34 @@ describe('vendors', () => {
     expect(within(groups).getByText('Inactive')).toBeInTheDocument();
     expect(within(groups).getByRole('link', { name: /\+91 90000 00003/ })).toHaveAttribute('href', 'tel:+919000000003');
     expect(await within(groups).findByText('No Lamination Vendors selected for this order. Select them in Production Planning to show their group chats here.')).toBeInTheDocument();
+  });
+
+  it('shows an ordinary notebook operator only selected supplier contacts during planning', async () => {
+    const initial = nb({ active: 5, view: { vendorSelections: { BOARD_SUPPLIERS: [1] },
+      groups: { school: { url: null, source: 'NONE' }, internalApproval: { url: null, source: 'NONE' }, vendors: [VENDORS[0]] } } });
+    initial.can.canSelectVendors = false;
+    renderPage(initial);
+    await heading('Step 5: Production Planning');
+    const contacts = screen.getByRole('region', { name: 'Supplier Contact Groups' });
+    expect(await within(contacts).findByText('Shree Board Traders')).toBeInTheDocument();
+    expect(within(contacts).queryByText('GlossPro Laminations')).not.toBeInTheDocument();
+    expect(within(contacts).queryByText('Metro Offset Printers')).not.toBeInTheDocument();
+    expect(within(contacts).getByRole('link', { name: /Open group chat.*Shree Board Traders/ })).toHaveAttribute('href', 'https://chat.whatsapp.com/Vendor1Group12');
+    expect(within(contacts).getByRole('link', { name: /\+91 90000 00001/ })).toHaveAttribute('href', 'tel:+919000000001');
+    const selection = screen.getByRole('region', { name: 'Select Vendors for This Order' });
+    expect(within(selection).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(within(selection).getByText('Only an Operator Superadmin selects notebook vendors.')).toBeInTheDocument();
+  });
+
+  it('shows the operator an empty selected-contact state without exposing unselected notebook vendors', async () => {
+    const initial = nb({ active: 5 });
+    initial.can.canSelectVendors = false;
+    renderPage(initial);
+    await heading('Step 5: Production Planning');
+    const contacts = screen.getByRole('region', { name: 'Supplier Contact Groups' });
+    expect((await within(contacts).findAllByText(/No .* selected for this order/)).length).toBeGreaterThan(0);
+    expect(within(contacts).queryByText('Shree Board Traders')).not.toBeInTheDocument();
+    expect(within(contacts).queryByRole('link')).not.toBeInTheDocument();
   });
 });
 
