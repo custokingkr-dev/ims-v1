@@ -11,6 +11,15 @@ $state=[ordered]@{guardianId='guardian-fixture';grantedConsentId='grant-fixture'
 $policyHeaders=@{Authorization='fixture';'X-Broadcast-Policy-Token'='fixture'};$schoolUrl='https://custoking-school-core-service-dev-fixture.run.app'
 $headers=@{};$session=New-Object Microsoft.PowerShell.Commands.WebRequestSession;$base='https://fixture.invalid/api/v1'
 $id='11111111-1111-4111-8111-111111111111';$script:cases=0
+$savedOperatorEmail=$env:IMS_DEV_OPERATOR_SUPERADMIN_EMAIL;$savedOperatorPassword=$env:IMS_DEV_OPERATOR_SUPERADMIN_PASSWORD
+try {
+  $env:IMS_DEV_OPERATOR_SUPERADMIN_EMAIL='';$env:IMS_DEV_OPERATOR_SUPERADMIN_PASSWORD=''
+  $missingRejected=$false;try{Read-OperatorCredentials|Out-Null}catch{$missingRejected=$_.Exception.Message -match 'EXPLICIT_OPERATOR_SUPERADMIN_CREDENTIALS_REQUIRED'}
+  if(-not $missingRejected){throw 'Operational credentials must be explicit'};$script:cases++
+  $env:IMS_DEV_OPERATOR_SUPERADMIN_EMAIL=' Operator@example.invalid ';$env:IMS_DEV_OPERATOR_SUPERADMIN_PASSWORD='example-only'
+  $operatorCredentials=Read-OperatorCredentials
+  if($operatorCredentials.email -cne 'operator@example.invalid' -or $operatorCredentials.password -cne 'example-only'){throw 'Separate credential input changed'};$script:cases++
+} finally {$env:IMS_DEV_OPERATOR_SUPERADMIN_EMAIL=$savedOperatorEmail;$env:IMS_DEV_OPERATOR_SUPERADMIN_PASSWORD=$savedOperatorPassword;$operatorCredentials=$null;$savedOperatorPassword=$null}
 function Save-Journal {}
 function Start-Sleep {param($Seconds)}
 function Expect-Rejected([scriptblock]$Action,[string]$Label){$failed=$false;try{&$Action}catch{$failed=$true};if(-not $failed){throw "Expected fail-closed: $Label"};$script:cases++}

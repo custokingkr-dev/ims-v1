@@ -72,7 +72,7 @@ Source [IdentityProvisioningController.java](../../services/identity-service/src
 
 | Method and path | Java handler | Next calls and route-specific checks |
 | --- | --- | --- |
-| POST `/platform/operator-superadmin` | [provisionOperatorSuperAdmin](../../services/identity-service/src/main/java/com/custoking/ims/identityservice/api/IdentityProvisioningController.java#L66) | `IdentityUserProvisioningRepository.provisionOperatorSuperAdmin` · `user:create`, `requireOperatorSuperAdmin`, stamped actor/reason, scope-free platform assignment. |
+| POST `/platform/operator-superadmin` | [provisionOperatorSuperAdmin](../../services/identity-service/src/main/java/com/custoking/ims/identityservice/api/IdentityProvisioningController.java#L66) | `IdentityUserProvisioningRepository.provisionOperatorSuperAdmin` · `operator-superadmin:create`, `requireSuperAdmin`, stamped actor/reason, separate scope-free platform account. [Current trace](separate-platform-accounts.md). |
 | POST `/schools/{schoolId}/users/{role}` | [provisionSchoolUser](../../services/identity-service/src/main/java/com/custoking/ims/identityservice/api/IdentityProvisioningController.java#L37) | `IdentityUserProvisioningRepository.provisionSchoolUser` · `user:create`, `requireOperatorSuperAdmin` |
 | POST `/zones/{zoneId}/admin` | [provisionZoneAdmin](../../services/identity-service/src/main/java/com/custoking/ims/identityservice/api/IdentityProvisioningController.java#L52) | `IdentityUserProvisioningRepository.provisionZoneAdmin` · `user:create`, `requireOperatorSuperAdmin` |
 

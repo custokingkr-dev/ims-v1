@@ -13,6 +13,7 @@ import { humaniseCode } from '../shared/display/status';
 import { NavIcon } from '../shared/display/icons';
 import { ModuleShell } from './workspace/ui';
 import { WorkspaceDraftProvider, useConfirmWorkspaceExit } from './workspace/WorkspaceDrafts';
+import { CreateOperatorSuperadminAction } from '../features/platform/CreateOperatorSuperadminAction';
 
 export default function UnifiedWorkspacePage() {
   const { user } = useAuth();
@@ -197,13 +198,14 @@ function WorkspaceContent() {
           </button>
           {!isFire && <div className="ck-topbar-title">{currentTitle}</div>}
           {isPlatformAdmin && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginRight: 'auto', marginLeft: 12 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginRight: 'auto', marginLeft: 12, minWidth: 0 }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--g)', background: 'var(--g1)', padding: '4px 10px', borderRadius: 8 }}>
                 Custoking Platform
               </span>
               {isOperatorSuperadmin && can('school:read') && <button className="ck-btn ck-btn-ghost" onClick={() => { if (confirmExit()) navigate('/schools'); }}>
                 🏫 Manage schools
               </button>}
+              <CreateOperatorSuperadminAction />
             </div>
           )}
         </div>

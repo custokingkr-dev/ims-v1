@@ -4,6 +4,8 @@
 
 The user approved this [design](../superpowers/specs/2026-12-10-operator-superadmin-design.md) on 2026-12-10 and clarified that the Superadmin restriction applies to its **entire workspace**. Implementation starts from `007d81a858d0f60818bab346e2033057439d4c2d`. [Execution and observed checks](../superpowers/plans/2026-12-10-operator-superadmin.md) record progress. PR #411 merged as `a59f91d8c038a667123e54e642f544d7caa5b60e`. Dev release `00814e481a51bd87dd09c35a7b091767d3905ecf` and hosted acceptance completed as recorded below; source registration does not establish adoption by a serving revision.
 
+Current account creation is corrected by [Separate platform accounts](separate-platform-accounts.md): only Superadmin creates a separately credentialed Operator Superadmin. Principal 1 has been restored to SUPERADMIN. The historical activation/acceptance below records the earlier deployment, not the current account model.
+
 ## Access matrix and entry points
 
 | Feature | `SUPERADMIN` | `OPERATOR_SUPERADMIN` | Primary source |
@@ -25,15 +27,9 @@ Ordinary OPERATIONS users retain school/category/assignee constraints and lose t
 
 Minimal order support reads remain available: `/sa/schools` returns only ID/name/city for Superadmin and the operator directory omits email. Raw school group invite links, per-school SLA overrides and archived directory entries require setup authority. Order-bound views carry resolved contacts, effective SLA and existing selections. Missing read/action grants must also remove mutation capabilities, not merely make the final write fail. [Directory](../../services/identity-service/src/main/java/com/custoking/ims/identityservice/api/OperatorScopeController.java) · [School lookup](../../services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java) · [Group service](../../services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/GroupLinkService.java)
 
-## Provisioning and initial activation
+## Separate account provisioning
 
-`POST /api/v1/users/provisioning/platform/operator-superadmin` accepts `fullName`, `email`, `temporaryPassword` and `reason`. Identity requires the new role plus `user:create`, checks trusted caller/service credentials, validates and normalizes the unique email/password, stamps the actor, creates a scope-free primary account and matching platform assignment, and writes `PLATFORM_USER_PROVISIONED`. Existing-email, invalid tenant binding and weak/oversized password requests fail before committing. [Controller](../../services/identity-service/src/main/java/com/custoking/ims/identityservice/api/IdentityProvisioningController.java) · [Repository](../../services/identity-service/src/main/java/com/custoking/ims/identityservice/persistence/IdentityUserProvisioningRepository.java)
-
-Initial activation is a separate bounded SQL transition. The operator must identify the exact existing account, expected primary role, assignment, credential version, actor and reason. The [bootstrap command](../../scripts/bootstrap-operator-superadmin.ps1) defaults to a real transactional dry run. Apply changes one account, revokes its previous global assignment/sessions, advances credential version and audits `OPERATOR_SUPERADMIN_BOOTSTRAPPED`. Mismatched/disabled/scoped accounts, extra assignments and replay are refused. [SQL guards](../../scripts/bootstrap-operator-superadmin.sql) · [Activation runbook](../../services/identity-service/OPERATOR-SUPERADMIN-ACTIVATION.md) · [Database regression](../../services/identity-service/src/test/java/com/custoking/ims/identityservice/persistence/PlatformRoleIntegrationTest.java)
-
-The user delegated dev test-account selection. A hosted read verified account ID 1 was active and scope-free with one global Superadmin assignment ID 1, credential version 0. Dry-run execution `ims-role-bootstrap-20261210-rtkjg` validated the proposed transition and logged ROLLBACK; no activation was committed. The normalized email and raw evidence remain in ignored `artifacts/operator-superadmin/`. Do not infer activation from this dry-run result.
-
-Deploy the coordinated owner/gateway/frontend policy builds and drain old unrestricted revisions. A legacy rollback may reopen removed Superadmin capabilities; retain the bounded policy or coordinate the rollback. Production promotion is outside this session's authorization.
+The current [separate-account trace](separate-platform-accounts.md#creation-flow) supersedes peer creation and initial conversion. Superadmin needs `operator-superadmin:create` for the exact platform provisioning POST and header action; Operator Superadmin cannot create peers or mutate Superadmin credentials/assignments. The old SQL transition is privileged historical recovery tooling, not the onboarding path. V14 changes only permission grants. The original Superadmin login is preserved.
 
 ## Compact order numbers and historical links
 

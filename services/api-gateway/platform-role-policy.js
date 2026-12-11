@@ -7,7 +7,8 @@ function platformRoleAllowed(role, service, method, upstreamPath, search = '') {
   try { path = decodeURIComponent(upstreamPath); } catch { return false; }
   if (path.includes('\\') || /(?:^|\/)\.{1,2}(?:\/|$)/.test(path)) return false;
   const read = method === 'GET';
-  if (service === 'identity') return read && path === '/api/v1/rbac/operators'
+  if (service === 'identity') return method === 'POST' && path === '/api/v1/users/provisioning/platform/operator-superadmin'
+    || read && path === '/api/v1/rbac/operators'
     || ['GET', 'POST'].includes(method) && /^\/api\/v1\/auth\/(introspect|refresh|logout)$/.test(path);
   if (service === 'tenant') return read && path === '/api/v1/sa/schools';
   if (service === 'audit') return method === 'POST' && path === '/api/v1/audit/events';

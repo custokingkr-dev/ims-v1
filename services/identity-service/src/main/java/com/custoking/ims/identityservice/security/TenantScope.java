@@ -40,6 +40,18 @@ public final class TenantScope {
         }
     }
 
+    public static void requireOperationalAccountTarget(String targetRole) {
+        if (TenantContext.get().isOperatorSuperAdmin() && "SUPERADMIN".equalsIgnoreCase(targetRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Operator Superadmin cannot modify a Superadmin account");
+        }
+    }
+
+    public static void requireOperationalRoleTarget(String role) {
+        if (TenantContext.get().isOperatorSuperAdmin() && PrimaryRolePolicy.isPlatformRole(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "platform roles cannot be changed through operational role administration");
+        }
+    }
+
     public static void requirePermission(String code) {
         TenantContext ctx = TenantContext.get();
         if (!ctx.hasPermission(code)) {
