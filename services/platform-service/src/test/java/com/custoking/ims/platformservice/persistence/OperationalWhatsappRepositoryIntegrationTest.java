@@ -20,6 +20,7 @@ class OperationalWhatsappRepositoryIntegrationTest {
     static PostgreSQLContainer<?> pg;
     static JdbcClient owner,app;
     static TransactionTemplate tx;
+    static DataSourceTransactionManager manager;
     static OperationalWhatsappRepository ledger;
     static final Instant NOW=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
     @BeforeAll static void database() {
@@ -32,7 +33,7 @@ class OperationalWhatsappRepositoryIntegrationTest {
                 .locations("classpath:db/migration/notification").load().migrate();
         owner.sql("GRANT USAGE ON SCHEMA notification TO app_rt").update();
         var source=new DriverManagerDataSource(pg.getJdbcUrl(),"app_rt","test");app=JdbcClient.create(source);
-        tx=new TransactionTemplate(new DataSourceTransactionManager(source));tx.setTimeout(10);
+        manager=new DataSourceTransactionManager(source);tx=new TransactionTemplate(manager);tx.setTimeout(10);
         ledger=new OperationalWhatsappRepository(app,new ObjectMapper(),Clock.fixed(NOW,ZoneOffset.UTC));
     }
     @AfterAll static void close() {if(pg!=null) pg.stop();}
@@ -170,5 +171,15 @@ class OperationalWhatsappRepositoryIntegrationTest {
         }));
         assertEquals(0,db(()->ledger.usage()).attempts());assertEquals(0,db(()->ledger.usage()).reservedUnits());
         assertTrue(db(()->ledger.reserve(claim,"SCHOOL",policy(event),1150,"123","456")).isPresent());
+    }
+
+    @Test void receiptServiceAppliesAndClearsItsOwnRuntimeScope() {
+        live(100,1000000);var event=event(UUID.randomUUID());var claim=queued(event,policy(event));
+        var attempt=db(()->ledger.reserve(claim,"SCHOOL",policy(event),1150,"123","456")).orElseThrow();
+        var receiver=new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappReceiptService(ledger,app,manager);
+        receiver.record(List.of(new com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappReports.Receipt(
+                attempt.attemptId(),"wamid.synthetic","123","456","919876543210","read",NOW.plusSeconds(1))));
+        assertEquals("READ",db(()->ledger.status(event.eventId())).status());
+        assertEquals(0,app.sql("SELECT count(*) FROM notification.order_date_alert_attempts").query(Integer.class).single());
     }
 }

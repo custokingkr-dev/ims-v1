@@ -16,11 +16,16 @@ public final class AsyncNotificationReportBody {
     private final long timeoutMillis,timeoutNanos;
     private final int maxBytes;
     private final String oversizedReason;
+    private final int successStatus;
     public AsyncNotificationReportBody(Duration timeout) { this(timeout,8192,"Normalized report is too large"); }
     public AsyncNotificationReportBody(Duration timeout,int maxBytes,String oversizedReason) {
-        if(timeout.isNegative() || timeout.isZero() || maxBytes<1 || maxBytes==Integer.MAX_VALUE || oversizedReason==null)
+        this(timeout,maxBytes,oversizedReason,202);
+    }
+    public AsyncNotificationReportBody(Duration timeout,int maxBytes,String oversizedReason,int successStatus) {
+        if(timeout.isNegative() || timeout.isZero() || maxBytes<1 || maxBytes==Integer.MAX_VALUE || oversizedReason==null || successStatus<200 || successStatus>299)
             throw new IllegalArgumentException("Invalid notification report reader bounds");
         timeoutMillis=timeout.toMillis();timeoutNanos=timeout.toNanos();this.maxBytes=maxBytes;this.oversizedReason=oversizedReason;
+        this.successStatus=successStatus;
     }
     @FunctionalInterface public interface FailureWriter {
         void write(HttpServletResponse response,int status,String reason) throws IOException;
@@ -84,7 +89,7 @@ public final class AsyncNotificationReportBody {
             }
             int status=503;
             String reason="Notification report was not accepted";
-            try {action.accept(owned);status=202;}
+            try {action.accept(owned);status=successStatus;}
             catch(ResponseStatusException failure){status=failure.getStatusCode().value();reason=failure.getReason();}
             catch(RuntimeException unavailable){status=503;}
             finally {
@@ -99,10 +104,10 @@ public final class AsyncNotificationReportBody {
             if(phase==2)return;
             phase=2;
             try {
-                if(status!=202 && failures!=null) failures.write(response,status,reason);
+                if(status!=successStatus && failures!=null) failures.write(response,status,reason);
                 else {
                     response.setStatus(status);response.setContentType("application/json");
-                    response.getWriter().write(status==202?"{\"accepted\":true}":"{\"error\":\"Notification report was not accepted\"}");
+                    response.getWriter().write(status==successStatus?"{\"accepted\":true}":"{\"error\":\"Notification report was not accepted\"}");
                 }
             } catch(IOException disconnected) { /* No private report data is logged. */ }
             finally {

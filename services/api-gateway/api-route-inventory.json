@@ -11,9 +11,9 @@
   ],
   "summary": {
     "services": 5,
-    "controllers": 64,
-    "endpoints": 517,
-    "canonicalEndpoints": 402,
+    "controllers": 65,
+    "endpoints": 519,
+    "canonicalEndpoints": 404,
     "compatibilityEndpoints": 91,
     "internalEndpoints": 24,
     "diagnosticAliases": 12,
@@ -1329,6 +1329,16 @@
       ],
       "endpointCount": 1,
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/GenericNotificationReportController.java"
+    },
+    {
+      "service": "platform-service",
+      "controller": "MetaWhatsappReportController",
+      "classification": "canonical",
+      "basePaths": [
+        "/api/v1/notifications/provider-reports/meta/whatsapp"
+      ],
+      "endpointCount": 2,
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/MetaWhatsappReportController.java"
     },
     {
       "service": "platform-service",
@@ -3316,6 +3326,24 @@
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/NotificationBroadcastCommandController.java",
       "line": 67
+    },
+    {
+      "service": "platform-service",
+      "controller": "MetaWhatsappReportController",
+      "method": "GET",
+      "path": "/api/v1/notifications/provider-reports/meta/whatsapp",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/MetaWhatsappReportController.java",
+      "line": 28
+    },
+    {
+      "service": "platform-service",
+      "controller": "MetaWhatsappReportController",
+      "method": "POST",
+      "path": "/api/v1/notifications/provider-reports/meta/whatsapp",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/MetaWhatsappReportController.java",
+      "line": 35
     },
     {
       "service": "platform-service",
