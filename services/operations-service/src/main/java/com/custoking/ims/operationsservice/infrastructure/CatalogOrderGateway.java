@@ -10,6 +10,13 @@ public interface CatalogOrderGateway {
 
     record DraftImage(long id, String contentType, String originalFilename) { }
 
+    record WhatsappContext(String orderId, long schoolId, String schoolName, String contactPhone,
+                           String requiredByDate, String status) { }
+
+    default WhatsappContext whatsappContext(String orderId) {
+        throw new IllegalStateException("The order's WhatsApp context is unavailable");
+    }
+
     /**
      * The step an order's status names, for school-core's order lists ({@code attributes.workflowStep}, design D5): the
      * template, the step's number and title on the order's path, the path's length and how many steps are done. For a

@@ -48,6 +48,26 @@ class SchoolCoreCatalogClientTest {
         assertEquals("image/png", drafts.get(0).contentType());
     }
 
+    @Test void whatsappContextUsesTheNarrowInternalOrderRoute() throws Exception {
+        var client=clientFor(200,"{\"orderId\":\"CK-1\",\"schoolId\":1,\"schoolName\":\"Synthetic School\",\"contactPhone\":null,\"requiredByDate\":\"2026-12-15\",\"status\":\"CANCELLED\"}");
+        var context=assertDoesNotThrow(()->client.whatsappContext("CK-1"));
+        assertEquals("CK-1",context.orderId());assertEquals("2026-12-15",context.requiredByDate());
+        assertEquals("CANCELLED",context.status());assertNull(context.contactPhone());
+        assertEquals(List.of("GET /api/v1/internal/catalog-orders/CK-1/whatsapp-context"),requests);
+        assertTrue(headerNames.stream().noneMatch(n->n.toLowerCase(Locale.ROOT).startsWith("x-authenticated-") || n.toLowerCase(Locale.ROOT).endsWith("-service-token")));
+    }
+
+    @Test void whatsappContextRejectsAnAnswerForAnotherOrder() throws Exception {
+        var client=clientFor(200,"{\"orderId\":\"CK-OTHER\",\"schoolId\":1,\"schoolName\":\"Synthetic School\",\"contactPhone\":null,\"requiredByDate\":null,\"status\":\"ORDER_DETAILS\"}");
+        assertThrows(IllegalStateException.class,()->client.whatsappContext("CK-1"));
+        assertEquals(1,requests.size());
+    }
+
+    @Test void whatsappContextDistinguishesMissingCatalogOrdersFromRetryableFailures() throws Exception {
+        var client=clientFor(404,"{\"message\":\"Order not found\"}");
+        assertEquals(404,assertThrows(CatalogOrderGateway.OrderClosedException.class,()->client.whatsappContext("CK-1")).httpStatus());
+    }
+
     @Test
     void theStatusIsPutOnTheInternalCatalogueRoute() throws Exception {
         clientFor(204, "").pushStatus("CK-1", "PRINTING_PRESS", 7, null);
