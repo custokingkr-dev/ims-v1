@@ -23,7 +23,7 @@ Proposed provider name: **`workflow_target_date_changed_v1`**. Proposed language
 | 5 | New committed completion date | `20 December 2026` |
 | 6 | Authenticated actor display name | `Synthetic Operator` |
 
-The [sample bulk payload](whatsapp-date-alerts-request.example.json) uses placeholders instead of real destinations/credentials. It is a review artifact, not a runnable send command or a payload currently consumed by the application.
+The [sample bulk payload](whatsapp-date-alerts-request.example.md) uses placeholders instead of real destinations/credentials. It is a review artifact, not a runnable send command or a payload currently consumed by the application.
 
 ## Provider configuration to prepare
 

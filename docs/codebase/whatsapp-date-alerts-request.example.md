@@ -1,3 +1,8 @@
+# WhatsApp bulk-template request example
+
+Planning artifact only. This is not read by the application or sent by a command. Replace placeholders only after the operational integration and approved sender/template are ready; see [setup and remaining work](whatsapp-date-alerts.md).
+
+```json
 {
   "integrated_number": "<registered-sender-with-country-code>",
   "content_type": "template",
@@ -22,3 +27,4 @@
     }
   }
 }
+```
