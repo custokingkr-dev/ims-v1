@@ -1,6 +1,7 @@
 package com.custoking.ims.platformservice.application.whatsapp;
 
 import com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappReports.Receipt;
+import com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappErrors;
 import com.custoking.ims.platformservice.persistence.OperationalWhatsappRepository;
 import com.custoking.ims.platformservice.security.ProjectorRls;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -25,7 +26,9 @@ public class OperationalWhatsappReceiptService {
         if(receipts.isEmpty()) return;
         transaction.executeWithoutResult(status->{
             ProjectorRls.allow(jdbc);
-            for(Receipt receipt:receipts) ledger.receipt(receipt.attemptId(),receipt.providerId(),receipt.accountId(),receipt.senderId(),receipt.recipient(),receipt.status(),receipt.at());
+            if(receipts.stream().anyMatch(receipt->MetaWhatsappErrors.configurationRejected(receipt.errorCode()))) ledger.lockSettingsForProviderReports();
+            for(Receipt receipt:receipts) ledger.receiptAndPause(receipt.attemptId(),receipt.providerId(),receipt.accountId(),receipt.senderId(),receipt.recipient(),receipt.status(),receipt.at(),
+                    MetaWhatsappErrors.configurationRejected(receipt.errorCode()));
         });
     }
 }

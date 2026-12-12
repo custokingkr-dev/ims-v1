@@ -39,8 +39,8 @@ class OperationalWhatsappRepositoryIntegrationTest {
     @AfterAll static void close() {if(pg!=null) pg.stop();}
     @BeforeEach void clean() {
         com.custoking.ims.platformservice.security.TenantContext.clear();
-        owner.sql("TRUNCATE notification.order_date_alert_attempts,notification.order_date_alert_recipients,notification.order_date_alert_events,notification.order_date_alert_usage CASCADE").update();
-        owner.sql("UPDATE notification.order_date_alert_settings SET mode='DISABLED',daily_limit=100,monthly_budget_units=1000000,version=0,live_since=NULL,activation_id=NULL").update();
+        owner.sql("TRUNCATE notification.order_date_alert_attempts,notification.order_date_alert_recipients,notification.order_date_alert_events,notification.order_date_alert_usage,notification.order_date_alert_settings_audit CASCADE").update();
+        owner.sql("UPDATE notification.order_date_alert_settings SET mode='DISABLED',daily_limit=100,monthly_budget_units=1000000,version=0,live_since=NULL,activation_id=NULL,last_provider_failure=NULL").update();
     }
     @AfterEach void clearActor() {com.custoking.ims.platformservice.security.TenantContext.clear();}
     <T>T db(Supplier<T> action) {return tx.execute(status->{app.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();return action.get();});}
@@ -180,7 +180,7 @@ class OperationalWhatsappRepositoryIntegrationTest {
         var attempt=db(()->ledger.reserve(claim,"SCHOOL",policy(event),1150,"123","456")).orElseThrow();
         var receiver=new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappReceiptService(ledger,app,manager);
         receiver.record(List.of(new com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappReports.Receipt(
-                attempt.attemptId(),"wamid.synthetic","123","456","919876543210","read",NOW.plusSeconds(1))));
+                attempt.attemptId(),"wamid.synthetic","123","456","919876543210","read",NOW.plusSeconds(1),null)));
         assertEquals("READ",db(()->ledger.status(event.eventId())).status());
         assertEquals(0,app.sql("SELECT count(*) FROM notification.order_date_alert_attempts").query(Integer.class).single());
     }
@@ -381,5 +381,76 @@ class OperationalWhatsappRepositoryIntegrationTest {
         db(()->ledger.changeSettings(Mode.DRY_RUN,100,1000000,0L,99));var event=event(UUID.randomUUID());
         var missing=new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",List.of(new Recipient("SCHOOL","SCHOOL",null,null,false,0,"MISSING_PHONE")),"ACTIVE");
         queued(event,missing);var status=db(()->ledger.status(event.eventId()));assertEquals("BLOCKED",status.status());assertEquals(Mode.DRY_RUN,status.recordedMode());
+    }
+    @Test void aKnownProviderConfigurationFailurePausesAllFurtherAutomaticSubmissions() {
+        live(100,1000000);db(()->ledger.enqueue(event(UUID.randomUUID())));db(()->ledger.enqueue(event(UUID.randomUUID())));var fixture=new WorkerFixture(true);
+        org.mockito.Mockito.doReturn(new Outcome("REJECTED",null,"PROVIDER_CONFIGURATION_REJECTED")).when(fixture.provider)
+                .submit(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any());
+        assertEquals(1,fixture.worker.drainBatch());assertEquals(Mode.DISABLED,db(()->ledger.settings()).mode());
+        assertEquals(1,db(()->ledger.usage()).attempts());assertEquals(0,db(()->ledger.usage()).reservedUnits());
+        assertEquals(0,fixture.worker.drainBatch());org.mockito.Mockito.verify(fixture.provider,org.mockito.Mockito.times(1))
+                .submit(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any());
+        assertEquals(1,owner.sql("SELECT count(*) FROM notification.order_date_alert_settings_audit WHERE change_source='SYSTEM' AND reason='PROVIDER_CONFIGURATION_REJECTED' AND actor_id=0")
+                .query(Integer.class).single());
+    }
+    private byte[] configFailureReport(Attempt attempt) {
+        var status=Map.of("id","wamid.synthetic","status","failed","timestamp",Long.toString(NOW.plusSeconds(1).getEpochSecond()),
+                "recipient_id","919876543210","biz_opaque_callback_data",attempt.attemptId().toString(),"errors",List.of(Map.of("code",132016)));
+        var value=Map.of("metadata",Map.of("phone_number_id","456"),"statuses",List.of(status));
+        var entry=Map.of("id","123","changes",List.of(Map.of("field","messages","value",value)));
+        return new ObjectMapper().writeValueAsBytes(Map.of("object","whatsapp_business_account","entry",List.of(entry)));
+    }
+    @Test void aBoundAsynchronousTemplateFailureAlsoPausesSending() {
+        live(100,1000000);var event=event(UUID.randomUUID());var claim=queued(event,policy(event));var attempt=db(()->ledger.reserve(claim,"SCHOOL",policy(event),1150,"123","456")).orElseThrow();
+        var receiver=new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappReceiptService(ledger,app,manager);
+        receiver.record(com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappReports.parse(configFailureReport(attempt)));
+        assertEquals(Mode.DISABLED,db(()->ledger.settings()).mode());assertEquals("DELIVERY_FAILED",db(()->ledger.status(event.eventId())).status());
+    }
+    @Test void aContradictoryLateFailedReportCannotPauseAnAlreadyReadSubmission() {
+        live(100,1000000);var event=event(UUID.randomUUID());var claim=queued(event,policy(event));var attempt=db(()->ledger.reserve(claim,"SCHOOL",policy(event),1150,"123","456")).orElseThrow();
+        db(()->ledger.receipt(attempt.attemptId(),"wamid.synthetic","123","456","919876543210","read",NOW));
+        var receiver=new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappReceiptService(ledger,app,manager);
+        receiver.record(com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappReports.parse(configFailureReport(attempt)));
+        assertEquals(Mode.LIVE,db(()->ledger.settings()).mode());assertEquals("READ",db(()->ledger.status(event.eventId())).status());
+    }
+    @Test void anUnboundConfigurationReportCannotPauseSending() {
+        live(100,1000000);var event=event(UUID.randomUUID());var claim=queued(event,policy(event));
+        var attempt=db(()->ledger.reserve(claim,"SCHOOL",policy(event),1150,"123","789")).orElseThrow();
+        var receiver=new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappReceiptService(ledger,app,manager);
+        receiver.record(com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappReports.parse(configFailureReport(attempt)));
+        assertEquals(Mode.LIVE,db(()->ledger.settings()).mode());
+    }
+    @Test void anOldInFlightRejectionCannotDisableANewerLiveActivation() {
+        live(100,1000000);var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));var fixture=new WorkerFixture(true);
+        org.mockito.Mockito.doAnswer(call->{
+            db(()->ledger.changeSettings(Mode.DISABLED,100,1000000,1L,99));db(()->ledger.changeSettings(Mode.LIVE,100,1000000,2L,99));
+            return new Outcome("REJECTED",null,"PROVIDER_CONFIGURATION_REJECTED");
+        }).when(fixture.provider).submit(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any());
+        assertEquals(1,fixture.worker.drainBatch());assertEquals(Mode.LIVE,db(()->ledger.settings()).mode());
+    }
+    @Test void aMixedReceiptBatchLocksSettingsBeforeAnyEventToAvoidReservationDeadlocks() throws Exception {
+        live(100,1000000);var a=event(UUID.randomUUID());var b=event(UUID.randomUUID());var ca=queued(a,policy(a));var cb=queued(b,policy(b));
+        var aa=db(()->ledger.reserve(ca,"SCHOOL",policy(a),1150,"123","456")).orElseThrow();
+        var ab=db(()->ledger.reserve(cb,"SCHOOL",policy(b),1150,"123","456")).orElseThrow();
+        var observed=org.mockito.Mockito.spy(ledger);
+        try(var workers=Executors.newSingleThreadExecutor()) {
+            org.mockito.Mockito.doAnswer(call->{
+                if(aa.attemptId().equals(call.getArgument(0))) {
+                    boolean acquired=workers.submit(()->{
+                        try {return db(()->{app.sql("SELECT singleton FROM notification.order_date_alert_settings FOR UPDATE NOWAIT").query(Integer.class).single();return true;});}
+                        catch(org.springframework.dao.DataAccessException failure) {
+                            for(Throwable cause=failure;cause!=null;cause=cause.getCause()) if(cause instanceof java.sql.SQLException sql && "55P03".equals(sql.getSQLState())) return false;
+                            throw failure;
+                        }
+                    }).get(3,TimeUnit.SECONDS);
+                    assertFalse(acquired,"The mixed batch must hold settings before its first event lock");
+                }
+                return call.callRealMethod();
+            }).when(observed).receiptAndPause(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean());
+            var receiver=new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappReceiptService(observed,app,manager);
+            receiver.record(List.of(new com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappReports.Receipt(aa.attemptId(),"wamid.a","123","456","919876543210","read",NOW,null),
+                    new com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappReports.Receipt(ab.attemptId(),"wamid.b","123","456","919876543210","failed",NOW,132016)));
+        }
     }
 }

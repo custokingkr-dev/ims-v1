@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 public class OperationalWhatsappAdministration {
     public record SettingsChange(Mode mode,Integer dailyAttemptLimit,BigDecimal monthlyBudgetInr,Long expectedVersion) { }
     public record SettingsView(Mode mode,int dailyAttemptLimit,BigDecimal monthlyBudgetInr,long version,Instant liveSince,
-                               BigDecimal estimatedUnitFeeInr,List<String> readiness,int attemptsToday,BigDecimal estimatedReservedThisMonthInr,boolean liveAdmission) { }
+                               BigDecimal estimatedUnitFeeInr,List<String> readiness,int attemptsToday,BigDecimal estimatedReservedThisMonthInr,boolean liveAdmission,String lastProviderFailure) { }
     private final OperationalWhatsappRepository ledger;
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
@@ -46,6 +46,6 @@ public class OperationalWhatsappAdministration {
     private SettingsView view(SettingsState state,Usage usage) {
         BigDecimal rate=configuration.feeUnits()>0 && configuration.feeUnits()<=100000000?BigDecimal.valueOf(configuration.feeUnits(),4):null;
         return new SettingsView(state.mode(),state.dailyLimit(),BigDecimal.valueOf(state.monthlyBudgetUnits(),4),state.version(),state.liveSince(),rate,
-                configuration.readiness(),usage.attempts(),BigDecimal.valueOf(usage.reservedUnits(),4),configuration.liveAdmission());
+                configuration.readiness(),usage.attempts(),BigDecimal.valueOf(usage.reservedUnits(),4),configuration.liveAdmission(),state.lastProviderFailure());
     }
 }

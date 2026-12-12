@@ -12,7 +12,7 @@ public final class MetaWhatsappReports {
     private MetaWhatsappReports() { }
     private static final JsonMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
-    public record Receipt(UUID attemptId,String providerId,String accountId,String senderId,String recipient,String status,Instant at) { }
+    public record Receipt(UUID attemptId,String providerId,String accountId,String senderId,String recipient,String status,Instant at,Integer errorCode) { }
     public static List<Receipt> parse(byte[] body) {
         try {
             if(body==null || body.length==0 || body.length>2*1024*1024) throw new IllegalArgumentException();
@@ -39,7 +39,15 @@ public final class MetaWhatsappReports {
                         if(!account.matches("[0-9]{1,40}") || !sender.matches("[0-9]{1,40}") || !provider.matches("[A-Za-z0-9._:=+/-]{1,512}")
                                 || !recipient.matches("[1-9][0-9]{7,14}") || !timestamp.matches("[0-9]{1,10}")) throw new IllegalArgumentException();
                         long epoch=Long.parseLong(timestamp);if(epoch<=0 || epoch>4102444800L) throw new IllegalArgumentException();
-                        result.add(new Receipt(UUID.fromString(correlation),provider,account,sender,recipient,state,Instant.ofEpochSecond(epoch)));
+                        Integer errorCode=null;
+                        if("failed".equals(state) && status.has("errors")) {
+                            var errors=status.path("errors");if(!errors.isArray() || errors.size()>10) throw new IllegalArgumentException();
+                            for(JsonNode error:errors) {
+                                var code=error.path("code");if(!code.isIntegralNumber() || !code.asText().matches("[0-9]{1,9}")) throw new IllegalArgumentException();
+                                int parsed=Integer.parseInt(code.asText());if(errorCode==null || MetaWhatsappErrors.configurationRejected(parsed)) errorCode=parsed;
+                            }
+                        }
+                        result.add(new Receipt(UUID.fromString(correlation),provider,account,sender,recipient,state,Instant.ofEpochSecond(epoch),errorCode));
                     }
                 }
             }

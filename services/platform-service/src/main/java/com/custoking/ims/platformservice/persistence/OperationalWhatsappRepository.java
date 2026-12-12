@@ -32,7 +32,7 @@ public class OperationalWhatsappRepository {
         transaction();
         return jdbc.sql("SELECT * FROM "+P+"settings WHERE singleton=1"+(lock?" FOR UPDATE":""))
                 .query((rs,n)->new SettingsState(Mode.valueOf(rs.getString("mode")),rs.getInt("daily_limit"),rs.getLong("monthly_budget_units"),rs.getLong("version"),
-                        instant(rs.getObject("live_since",OffsetDateTime.class)),rs.getObject("activation_id",UUID.class))).single();
+                        instant(rs.getObject("live_since",OffsetDateTime.class)),rs.getObject("activation_id",UUID.class),rs.getString("last_provider_failure"))).single();
     }
     public SettingsState changeSettings(Mode mode,int daily,long budget,Long expectedVersion,long actor) {
         SettingsState before=settings(true);
@@ -42,8 +42,9 @@ public class OperationalWhatsappRepository {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Positive bounded spending limits are required");
         Instant activation=mode==Mode.LIVE?(before.mode()==Mode.LIVE?before.liveSince():clock.instant()):null;
         UUID activationId=mode==Mode.LIVE?(before.mode()==Mode.LIVE?before.activationId():UUID.randomUUID()):null;
-        jdbc.sql("UPDATE "+P+"settings SET mode=:mode,daily_limit=:daily,monthly_budget_units=:budget,version=version+1,live_since=:live,activation_id=:activation WHERE singleton=1")
-                .param("mode",mode.name()).param("daily",daily).param("budget",budget).param("live",activation==null?null:activation.atOffset(ZoneOffset.UTC)).param("activation",activationId).update();
+        jdbc.sql("UPDATE "+P+"settings SET mode=:mode,daily_limit=:daily,monthly_budget_units=:budget,version=version+1,live_since=:live,activation_id=:activation,last_provider_failure=:failure WHERE singleton=1")
+                .param("mode",mode.name()).param("daily",daily).param("budget",budget).param("live",activation==null?null:activation.atOffset(ZoneOffset.UTC)).param("activation",activationId)
+                .param("failure",mode==Mode.LIVE?null:before.lastProviderFailure()).update();
         jdbc.sql("INSERT INTO "+P+"settings_audit(actor_id,previous_mode,mode,daily_limit,monthly_budget_units,version,changed_at) VALUES(:actor,:old,:mode,:daily,:budget,:version,:now)")
                 .param("actor",actor).param("old",before.mode().name()).param("mode",mode.name()).param("daily",daily).param("budget",budget).param("version",before.version()+1).param("now",now()).update();
         return settings();
@@ -97,6 +98,24 @@ public class OperationalWhatsappRepository {
                 .param("id",claim.event().eventId()).param("token",claim.token()).param("now",now())
                 .query((rs,n)->new EventRow(rs.getString("state"),Mode.valueOf(rs.getString("admitted_mode")),rs.getObject("activation_id",UUID.class),
                         rs.getBoolean("recipients_prepared"),!rs.getObject("next_attempt_at",OffsetDateTime.class).toInstant().isAfter(clock.instant()))).optional();
+    }
+    public boolean enforceAdmission(EventClaim claim) {
+        if(claim.mode()!=Mode.LIVE) return true;
+        SettingsState current=settings(true);var saved=locked(claim);if(saved.isEmpty()) return false;
+        if(current.mode()==Mode.LIVE && Objects.equals(current.activationId(),saved.get().activation())) return true;
+        UUID id=claim.event().eventId();pending(id,"DISABLED","MODE_CHANGED");
+        jdbc.sql("UPDATE "+P+"events SET state='DISABLED',reason='MODE_CHANGED',updated_at=:now WHERE event_id=:id").param("now",now()).param("id",id).update();
+        aggregate(id);return false;
+    }
+    /** Locks settings before events, just like a reservation. Only the episode which produced the error may pause. */
+    public void pauseForProviderFailure(UUID event) {
+        SettingsState current=settings(true);
+        UUID activation=jdbc.sql("SELECT activation_id FROM "+P+"events WHERE event_id=:id").param("id",event).query(UUID.class).optional().orElse(null);
+        if(current.mode()!=Mode.LIVE || activation==null || !Objects.equals(current.activationId(),activation)) return;
+        jdbc.sql("UPDATE "+P+"settings SET mode='DISABLED',live_since=NULL,activation_id=NULL,version=version+1,last_provider_failure='PROVIDER_CONFIGURATION_REJECTED' WHERE singleton=1").update();
+        jdbc.sql("INSERT INTO "+P+"settings_audit(actor_id,previous_mode,mode,daily_limit,monthly_budget_units,version,changed_at,change_source,reason) "
+                +"VALUES(0,'LIVE','DISABLED',:daily,:budget,:version,:now,'SYSTEM','PROVIDER_CONFIGURATION_REJECTED')")
+                .param("daily",current.dailyLimit()).param("budget",current.monthlyBudgetUnits()).param("version",current.version()+1).param("now",now()).update();
     }
     public void prepare(EventClaim claim,DateAlertPolicy policy) {
         var saved=locked(claim);if(saved.isEmpty()) return;
@@ -241,6 +260,17 @@ public class OperationalWhatsappRepository {
                 .param("provider",provider).param("at",at.atOffset(ZoneOffset.UTC)).param("state",next).param("reason","DELIVERY_FAILED".equals(next)?"PROVIDER_DELIVERY_FAILED":null).param("now",now()).param("id",id).update();
         recipientsForPhone(a.event(),a.phone(),next,"DELIVERY_FAILED".equals(next)?"PROVIDER_DELIVERY_FAILED":null);aggregate(a.event());return true;
     }
+    public boolean receiptAndPause(UUID id,String provider,String account,String sender,String recipient,String status,Instant at,boolean configurationFailure) {
+        if(configurationFailure) settings(true);
+        boolean matched=receipt(id,provider,account,sender,recipient,status,at);
+        if(matched && configurationFailure) {
+            var current=attempt(id);
+            if(current.isPresent() && "DELIVERY_FAILED".equals(current.get().state())) pauseForProviderFailure(current.get().event());
+        }
+        return matched;
+    }
+    /** A mixed batch must establish this order before an earlier non-error receipt locks an event. */
+    public void lockSettingsForProviderReports() {settings(true);}
     private record StatusHead(String order,Mode recordedMode,String state) { }
     public EventStatus status(UUID event) {
         transaction();StatusHead head=jdbc.sql("SELECT order_id,admitted_mode,state FROM "+P+"events WHERE event_id=:id").param("id",event)

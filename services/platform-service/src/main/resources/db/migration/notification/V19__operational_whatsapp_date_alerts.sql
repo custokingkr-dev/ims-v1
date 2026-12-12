@@ -7,6 +7,7 @@ CREATE TABLE notification.order_date_alert_settings (
     version BIGINT NOT NULL DEFAULT 0,
     live_since TIMESTAMPTZ,
     activation_id UUID,
+    last_provider_failure VARCHAR(64),
     CHECK(mode<>'LIVE' OR live_since IS NOT NULL AND activation_id IS NOT NULL)
 );
 INSERT INTO notification.order_date_alert_settings(singleton) VALUES(1);
@@ -18,7 +19,9 @@ CREATE TABLE notification.order_date_alert_settings_audit (
     daily_limit INTEGER NOT NULL,
     monthly_budget_units BIGINT NOT NULL,
     version BIGINT NOT NULL,
-    changed_at TIMESTAMPTZ NOT NULL
+    changed_at TIMESTAMPTZ NOT NULL,
+    change_source VARCHAR(12) NOT NULL DEFAULT 'USER' CHECK(change_source IN ('USER','SYSTEM')),
+    reason VARCHAR(64)
 );
 CREATE TABLE notification.order_date_alert_events (
     event_id UUID PRIMARY KEY,
@@ -94,7 +97,7 @@ DO $$ DECLARE name text; BEGIN
         END IF;
     END LOOP;
     IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='app_rt') THEN
-        GRANT UPDATE(mode,daily_limit,monthly_budget_units,version,live_since,activation_id) ON notification.order_date_alert_settings TO app_rt;
+        GRANT UPDATE(mode,daily_limit,monthly_budget_units,version,live_since,activation_id,last_provider_failure) ON notification.order_date_alert_settings TO app_rt;
         GRANT INSERT ON notification.order_date_alert_settings_audit,notification.order_date_alert_events,notification.order_date_alert_recipients,
             notification.order_date_alert_usage,notification.order_date_alert_attempts TO app_rt;
         GRANT USAGE,SELECT ON SEQUENCE notification.order_date_alert_settings_audit_id_seq TO app_rt;

@@ -14,7 +14,7 @@ public final class OperationalWhatsapp {
     public record DateAlertPolicy(UUID eventId,String orderId,long schoolId,String orderNumber,String schoolName,String actorName,
                                   List<Recipient> recipients,String disposition) { }
     public record Enqueued(UUID eventId,String status) { }
-    public record SettingsState(Mode mode,int dailyLimit,long monthlyBudgetUnits,long version,Instant liveSince,UUID activationId) { }
+    public record SettingsState(Mode mode,int dailyLimit,long monthlyBudgetUnits,long version,Instant liveSince,UUID activationId,String lastProviderFailure) { }
     public record Usage(int attempts,long reservedUnits) { }
     public record EventClaim(DateAlertEvent event,Mode mode,UUID token) { }
     public record Attempt(UUID attemptId,UUID eventId,String phone,int number,long feeUnits,String accountId,String senderId) { }

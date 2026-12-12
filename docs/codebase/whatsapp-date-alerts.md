@@ -88,6 +88,14 @@ Observed **50 focused Operations tests passed**, zero failures/errors/skips (`op
 
 The full Platform suite passed634 tests, zero failures/errors/skips (`platform-full.log`) at bf41b73c. A subsequent targeted review identified an unclosed global failure path:41 database tests included2 expected failures because known provider configuration rejection did not yet pause other automatic submissions, including an asynchronous template failure. That fix is in progress; the634 result must not be used as proof of the changed pause behavior.
 
+## Provider failure pause (unreleased)
+
+`MetaWhatsappErrors` distinguishes known setup/auth/template rejections from recipient-only failures and uncertain errors. A known configuration rejection pauses new reservations by disabling only the LIVE activation which produced it. `OperationalWhatsappRepository.pauseForProviderFailure` writes a SYSTEM settings audit (actor0), increments the settings version and retains a non-secret lastProviderFailure code. An Operator Superadmin must fix the provider setup and explicitly re-enable; that creates a new activation without replaying history. Already reserved requests may finish; their observed results/receipts remain authoritative.
+
+Synchronous rejection and a fully bound asynchronous template failure both apply this rule. Unknown/unbound reports, recipient-only failures, old activation errors and contradictory late failures after READ cannot pause a newer/valid episode. Mixed batches with setup errors take the settings lock before any event lock, matching reservation order; DB write failures still return retryable503 rather than a false acknowledgement.
+
+Observed two global-pause failures were corrected; a separate recipient-specific classification test first failed and was fixed. The lock-order contention check failed before batch prelocking and passed afterwards. An oversized error-code hypothesis was refuted by an already-passing UNKNOWN result, so no workaround was added. The documented200-299 permission-error range had a failing case and now classifies as setup rejection. **100 focused tests passed, zero failures/errors/skips** (`meta-platform-final-focused.log`). Full Platform verification for these latest changes is running; its earlier634 result predates this pause. Canonical contracts now include settings; inventory527 endpoints,19 domains,177 operations. Gateway/browser/runtime/release remain pending.
+
 ## Utility-template draft
 
 Proposed provider name: **`workflow_target_date_changed_v1`**. Proposed language: **English (`en`)**, subject to the actual approved account language. Intended category: operational utility; actual provider approval remains external.

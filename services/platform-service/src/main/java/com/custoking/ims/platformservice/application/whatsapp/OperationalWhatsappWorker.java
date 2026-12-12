@@ -42,6 +42,7 @@ public class OperationalWhatsappWorker {
         });return result==null?0:result;
     }
     private Work process(EventClaim claim,int allowance) {
+        if(!db(()->ledger.enforceAdmission(claim))) return new Work(0,1);
         DateAlertPolicy first;
         try {first=policy.resolve(claim.event());}
         catch(RuntimeException unavailable) {db(()->{ledger.defer(claim);return null;});return new Work(0,1);}
@@ -67,7 +68,13 @@ public class OperationalWhatsappWorker {
             try {outcome=provider.submit(reserved.get(),claim.event(),current);}
             catch(RuntimeException uncertain) {outcome=new Outcome("UNKNOWN",null,"SUBMISSION_UNCERTAIN");}
             if(outcome==null) outcome=new Outcome("UNKNOWN",null,"SUBMISSION_UNCERTAIN");
-            Outcome observed=outcome;db(()->{ledger.complete(reserved.get().attemptId(),observed);return null;});
+            Outcome observed=outcome;
+            boolean configurationFailure="REJECTED".equals(observed.kind()) && "PROVIDER_CONFIGURATION_REJECTED".equals(observed.reason());
+            db(()->{
+                if(configurationFailure) {ledger.pauseForProviderFailure(claim.event().eventId());ledger.block(claim,"PROVIDER_CONFIGURATION_REJECTED");}
+                ledger.complete(reserved.get().attemptId(),observed);return null;
+            });
+            if(configurationFailure) break;
         }
         return new Work(attempted,Math.max(1,checked));
     }

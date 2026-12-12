@@ -69,6 +69,15 @@ class MetaWhatsappClientTest {
         var result=request(400,"{\"error\":{\"code\":132001,\"message\":\"synthetic invalid template\"}}");
         assertEquals("REJECTED",result.kind());assertEquals("PROVIDER_CONFIGURATION_REJECTED",result.reason());
     }
+    @Test void aRecipientSpecificRejectionIsNotAGlobalSetupFailure() throws Exception {
+        var result=request(400,"{\"error\":{\"code\":131021}}");assertEquals("REJECTED",result.kind());assertEquals("RECIPIENT_REJECTED",result.reason());
+    }
+    @Test void anOversizedUnknownErrorCodeCannotWrapIntoARetryableRateCode() throws Exception {
+        assertEquals("UNKNOWN",request(400,"{\"error\":{\"code\":4295097725}}").kind());
+    }
+    @Test void documentedPermissionErrorRangeIsASetupRejection() throws Exception {
+        var result=request(403,"{\"error\":{\"code\":250}}");assertEquals("REJECTED",result.kind());assertEquals("PROVIDER_CONFIGURATION_REJECTED",result.reason());
+    }
     @Test void timeoutsStayUnknownAndTheClientMakesNoAutomaticRetry() throws Exception {
         var client=new MetaWhatsappClient(new MetaWhatsappConfiguration(configured()),serve(200,"{\"messages\":[{\"id\":\"wamid.synthetic\"}]}",1000),Duration.ofMillis(100));
         assertEquals("UNKNOWN",client.submit(attempt(),event(),policy()).kind());assertEquals(1,calls.get());

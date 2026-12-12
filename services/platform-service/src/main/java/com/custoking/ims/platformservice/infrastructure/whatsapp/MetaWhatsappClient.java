@@ -19,8 +19,6 @@ import java.util.concurrent.*;
 @Component
 public class MetaWhatsappClient {
     private static final URI GRAPH=URI.create("https://graph.facebook.com");
-    private static final Set<Integer> CONFIGURATION_REJECTIONS=Set.of(0,3,10,100,190,200,131005,131008,131009,131021,131031,131042,131045,131047,131048,131050,
-            132000,132001,132005,132007,132012,132015,132016);
     private static final JsonMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final MetaWhatsappConfiguration configuration;
@@ -69,11 +67,12 @@ public class MetaWhatsappClient {
             if((response.statusCode()==400 || response.statusCode()==429) && error.isObject() && error.path("code").isIntegralNumber()) {
                 int code=error.path("code").asInt();
                 if(code==130429 || code==131056) return new Outcome("RATE_LIMIT",null,"RATE_LIMIT");
-                return CONFIGURATION_REJECTIONS.contains(code)?new Outcome("REJECTED",null,"PROVIDER_CONFIGURATION_REJECTED")
+                if(MetaWhatsappErrors.recipientRejected(code)) return new Outcome("REJECTED",null,"RECIPIENT_REJECTED");
+                return MetaWhatsappErrors.configurationRejected(code)?new Outcome("REJECTED",null,"PROVIDER_CONFIGURATION_REJECTED")
                         :new Outcome("UNKNOWN",null,"PROVIDER_ERROR_UNCERTAIN");
             }
             if((response.statusCode()==401 || response.statusCode()==403) && error.isObject() && error.path("code").isIntegralNumber()
-                    && CONFIGURATION_REJECTIONS.contains(error.path("code").asInt()))
+                    && MetaWhatsappErrors.configurationRejected(error.path("code").asInt()))
                 return new Outcome("REJECTED",null,"PROVIDER_CONFIGURATION_REJECTED");
             return new Outcome("UNKNOWN",null,"UNCLASSIFIED_PROVIDER_RESPONSE");
         } catch(InterruptedException interrupted) {Thread.currentThread().interrupt();return new Outcome("UNKNOWN",null,"SUBMISSION_INTERRUPTED");}
