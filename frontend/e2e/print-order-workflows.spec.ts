@@ -7,7 +7,7 @@ import type { OrderWorkflowSummary, WorkflowTemplate } from '../src/features/ord
 import { signInAs } from './support/session';
 
 const shipped = (id: string) => normaliseTemplate(JSON.parse(readFileSync(new URL(`../../services/operations-service/src/main/resources/workflow-templates/${id}.json`, import.meta.url), 'utf8')));
-// GENERAL variants captured from the actual JVM effective-template resolver on 2026-12-12.
+// GENERAL variants captured from the actual JVM effective-template resolver; BELTS refreshed on 2026-12-13.
 // They are fixture-backed browser responses; Operations tests cover live resolver/owner agreement.
 const effective = (category: string) => normaliseTemplate(JSON.parse(readFileSync(new URL(`./fixtures/print-order-templates/${category}.json`, import.meta.url), 'utf8')));
 const templates: Record<string, WorkflowTemplate> = {
@@ -59,6 +59,44 @@ async function expectNoPageOverflow(page: Page) {
 }
 
 for (const width of [1440, 390]) {
+  test(`fresh belt intake saves and completes without submitting the retired PDF at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const summary = makeProductSummary('BELTS');
+    await openProduct(page, summary);
+    const writes: Array<{ data: Record<string, unknown>; expectedVersion: number }> = [];
+    let completions = 0;
+    await page.route(`**/workflows/item-orders/${summary.orderId}/steps/1/*`, async route => {
+      const request = route.request();
+      if (request.url().endsWith('/data')) {
+        const body = request.postDataJSON();
+        writes.push(body);
+        expect(Object.keys(body.data).sort()).toEqual(writes.length === 1 ? ['introChecks'] : ['introChecks', 'introText']);
+        expect(body.data).not.toHaveProperty('orderPdfLink');
+        return route.fulfill({ json: makeView(templates.BELTS, { active: 1, orderId: summary.orderId, categoryCode: 'BELTS',
+          steps: { 1: { data: body.data, version: 3 + writes.length } } }) });
+      }
+      expect(request.url()).toMatch(/\/complete$/);
+      expect(request.postDataJSON()).toEqual({ expectedVersion: 5 });
+      completions++;
+      return route.fulfill({ json: makeView(templates.BELTS, { active: 2, orderId: summary.orderId, categoryCode: 'BELTS' }) });
+    });
+    const tick = page.getByRole('checkbox', { name: 'Introduction message sent in the school group' });
+    await tick.click();
+    await expect(tick).not.toBeChecked();
+    await expect(page.getByRole('button', { name: /Complete stage & continue/ })).toBeEnabled();
+    await tick.click();
+    await expect(tick).toBeChecked();
+    await expect(page.getByRole('button', { name: /Complete stage & continue/ })).toBeEnabled();
+    await page.getByRole('button', { name: /Complete stage & continue/ }).click();
+    await expect(page.getByRole('heading', { name: 'Step 2: Designing Activity', exact: true })).toBeVisible();
+    expect(writes).toHaveLength(2);expect(completions).toBe(1);
+    await chooseStage(page, 7, 'Production Follow-up');
+    for (const label of ['BUCKLE DESIGN PRINTED', 'NIWAR PRINTED', 'BUCKLE READY FOR STITCHING', 'STITCHING COMPLETED', 'PACKED']) {
+      await expect(page.getByRole('checkbox', { name: label, exact: true })).toBeVisible();
+    }
+    await expectNoPageOverflow(page);
+  });
+
   for (const category of ['FLIERS', 'FLEX', 'BELTS', 'TIES', 'FLUTE_BOARDS']) {
     test(`${category} saved details and category policy remain readable at ${width}px`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 1000 });

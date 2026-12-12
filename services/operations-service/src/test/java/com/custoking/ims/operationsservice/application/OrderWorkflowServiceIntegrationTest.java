@@ -721,6 +721,22 @@ class OrderWorkflowServiceIntegrationTest {
     // ==== gates (D19) ===================================================================================================
 
     @Test
+    void beltFollowUpRequiresAllFiveCurrentChecksBeforeCompletion() {
+        String order = "ORD-" + ORDERS.incrementAndGet();
+        asNobody();
+        service.create(new CreateWorkflow(order,10,true,1000,PLACED,"Asia/Kolkata",77L,OP_A,"School A",
+                GENERAL,"BELTS","BL","belt",null,List.of()));
+        advance(order,6);
+        asOperator(OP_A,10L);
+        assertEquals(List.of("ALL_CHECKED"),unmet(order,7));
+        assertEquals(WorkflowRuleViolation.INVALID_STEP_DATA,codeOf(()->save(order,7,Map.of("followUpChecks",List.of(0,1,2,3)))));
+        save(order,7,Map.of("beltFollowUpChecks",List.of(0,1,2,3)));
+        assertEquals(List.of("ALL_CHECKED"),unmet(order,7));
+        save(order,7,Map.of("beltFollowUpChecks",List.of(0,1,2,3,4)));
+        assertEquals(8,complete(order,7).progress().currentStep());
+    }
+
+    @Test
     void selectedGeneralCategoriesCompleteIntakeWithoutAPdfAndKeepTheirSavedHistoricalEvidence() {
         for (String category : List.of("BELTS", "TIES", "FLUTE_BOARDS")) {
             String order = "ORD-" + ORDERS.incrementAndGet();

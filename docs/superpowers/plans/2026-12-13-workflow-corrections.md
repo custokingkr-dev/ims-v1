@@ -49,9 +49,9 @@
 **Read/change:** `EffectiveWorkflowTemplate`, generated workflow HTTP client, workflow API/cache and browser rendering/tests; category-scoped migration mapping in new workflow V29.
 
 - [x] Inspect ten new-section screenshots; authenticated dev GET confirms current BELTS/TIES have no PDF field and school QC group, while CERTIFICATES retains PDF. Read-only helper logout confirmed.
-- [ ] Reproduce/test generated-client category query and fresh browser intake; fix only an evidenced mismatch. Test save/complete excludes orderPdfLink and shows saved table/group behavior.
-- [ ] Add BELTS-only five-item follow-up/new key. Test TIES/other categories and historical generic values remain separate.
-- [ ] Run focused owner/client/browser regressions and commit this deliverable.
+- [x] Reproduce/test generated-client category query and fresh browser intake; fix only an evidenced mismatch. Test save/complete excludes orderPdfLink and shows saved table/group behavior.
+- [x] Add BELTS-only five-item follow-up/new key. Test TIES/other categories and historical generic values remain separate.
+- [x] Run focused owner/client/browser regressions and commit this deliverable.
 
 ## Task4: Integrated verification, evidence and dev release
 
@@ -68,3 +68,5 @@
 - Ruling: choose retained historical path from persisted non-retired rows, including after reopen, rather than terminal status alone; otherwise reopening a closed legacy notebook would make its nine saved rows disagree with a five-stage template. Historical reopen and callback test passes. Catalog NotebookTrackerCreationQueue.withImportedProgress explicitly excludes NOTEBOOKS, so the other-product V36 import path needs no notebook change. Pre-V27 Operations cannot serve new five-row instances; record compatible rollback requirement.
 
 - Ruling: give independent bill-book and belt checklist upgrades their own V28/V29 migrations, preserving the now-committed V27 notebook checkpoint. All execute inside the same existing owner migration job, with no additional CI/CD workflow steps. This keeps independent deliverables and historical checksums clear.
+
+Task3: clean behavioral RED missing belt key/generic ticks/upgrade -> policy2 + migration1 + existing service57 pass. Fresh fixture-backed browser1440/390 both pass, actual generated request excludes retired PDF. Original screenshot cause remains unknown; no speculative product fix. Additional specific five-check owner regression pending collection; full suites/release follow.
