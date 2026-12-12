@@ -1,0 +1,172 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Order WhatsApp consent and alert status",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "x-ims-service": "operations-service",
+  "x-ims-gateway-service": "workflow",
+  "x-ims-controller": "OrderWorkflowController",
+  "x-ims-audience": "browser",
+  "x-ims-client-name": "OrderWhatsappClient",
+  "x-ims-client-file": "orderWhatsappClient.ts",
+  "x-ims-client-base-path": "/api/v1",
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/workflows/item-orders/{orderId}/whatsapp-consent": {
+      "get": {
+        "operationId": "getOrderWhatsappConsent",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current school WhatsApp consent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchoolWhatsappConsentView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateOrderWhatsappConsent",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchoolWhatsappConsentChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current school WhatsApp consent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchoolWhatsappConsentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "SchoolWhatsappConsentView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "phone",
+          "version",
+          "consentedAt",
+          "canEdit"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "consentedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canEdit": {
+            "type": "boolean"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/OrderWorkflowService.java",
+          "name": "SchoolWhatsappConsentView",
+          "requireAll": true
+        }
+      },
+      "SchoolWhatsappConsentChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "expectedPhone",
+          "expectedVersion",
+          "consentConfirmed"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "expectedPhone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "consentConfirmed": {
+            "type": "boolean"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/OrderWorkflowService.java",
+          "name": "SchoolWhatsappConsentChange",
+          "requireAll": true
+        }
+      }
+    }
+  }
+}

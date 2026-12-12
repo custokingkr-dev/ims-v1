@@ -60,6 +60,17 @@ class OrderWorkflowControllerTest {
         verifyNoInteractions(service);
     }
 
+    @Test void whatsappConsentRoutesRequireTheTokenAndKeepTheVersionedPayload() throws Exception {
+        String route="/api/v1/workflows/item-orders/CK-1/whatsapp-consent";
+        mvc.perform(get(route)).andExpect(status().isUnauthorized());
+        when(service.whatsappConsent("CK-1")).thenReturn(new OrderWorkflowService.SchoolWhatsappConsentView(false,"+919876543210",2,null,true));
+        mvc.perform(get(route).header(TOKEN,"workflow-token")).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(put(route).header(TOKEN,"workflow-token").contentType("application/json")
+                .content("{\"enabled\":true,\"expectedPhone\":\"+919876543210\",\"expectedVersion\":2,\"consentConfirmed\":true}"))
+                .andExpect(status().isOk());
+        verify(service).setWhatsappConsent("CK-1",new OrderWorkflowService.SchoolWhatsappConsentChange(true,"+919876543210",2L,true));
+    }
+
     @Test void theOldNotebookOrderRoutesAreGone() throws Exception {
         mvc.perform(get("/api/v1/workflows/notebook-orders").header(TOKEN, "workflow-token")).andExpect(status().isNotFound());
         mvc.perform(post("/api/v1/workflows/item-orders/CK-1/design/send").header(TOKEN, "workflow-token")).andExpect(status().isNotFound());

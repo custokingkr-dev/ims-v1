@@ -250,6 +250,19 @@ public class OrderWorkflowController {
                 request.factoryContactName(), request.factoryContactPhone()));
     }
 
+    @GetMapping("/item-orders/{orderId}/whatsapp-consent")
+    public OrderWorkflowService.SchoolWhatsappConsentView whatsappConsent(
+            @RequestHeader(value="X-Workflow-Service-Token",required=false) String token,@PathVariable String orderId) {
+        requireToken(token,"workflow:read");return workflows.whatsappConsent(orderId(orderId));
+    }
+
+    @PutMapping("/item-orders/{orderId}/whatsapp-consent")
+    public OrderWorkflowService.SchoolWhatsappConsentView setWhatsappConsent(
+            @RequestHeader(value="X-Workflow-Service-Token",required=false) String token,@PathVariable String orderId,
+            @RequestBody(required=false) OrderWorkflowService.SchoolWhatsappConsentChange change) {
+        requireToken(token,"workflow:write");return workflows.setWhatsappConsent(orderId(orderId),change);
+    }
+
     @PostMapping("/item-orders/{orderId}/notes")
     public ResponseEntity<NoteEntry> addNote(@RequestHeader(value = "X-Workflow-Service-Token", required = false) String token,
                                              @PathVariable String orderId, @RequestBody(required = false) OrderNoteRequest request) {

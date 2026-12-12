@@ -91,4 +91,21 @@ public class OperatorDirectoryClient implements OperatorEligibility, StaffDirect
     }
 
     private record NamesBody(List<Long> userIds) { }
+
+    public record WhatsappContact(long userId,String fullName,String role,String phone,boolean enabled,long version,java.time.OffsetDateTime consentedAt) { }
+    private record WhatsappRequest(long schoolId,String catalogCategory,Long operatorUserId) { }
+    public List<WhatsappContact> whatsappRecipients(long schoolId,String category,Long operatorUserId) {
+        if(!http.configured()) throw new IllegalStateException("operator directory is not configured");
+        try {
+            List<WhatsappContact> result=http.client.post().uri("/api/v1/internal/operator-directory/whatsapp-recipients")
+                    .headers(http::authorize).contentType(MediaType.APPLICATION_JSON)
+                    .body(new WhatsappRequest(schoolId,category,operatorUserId)).retrieve()
+                    .body(new ParameterizedTypeReference<List<WhatsappContact>>() { });
+            if(result==null || result.size()>200 || result.stream().anyMatch(c->c==null || c.userId()<=0 || c.version()<0
+                    || !("OPERATIONS".equals(c.role()) && Objects.equals(operatorUserId,c.userId()) || "OPERATOR_SUPERADMIN".equals(c.role())))
+                    || result.stream().map(WhatsappContact::userId).distinct().count()!=result.size())
+                throw new IllegalStateException("Invalid operational recipient response");
+            return List.copyOf(result);
+        } catch(RestClientException failure) {throw new IllegalStateException("Operational recipients unavailable");}
+    }
 }

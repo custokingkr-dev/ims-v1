@@ -11,11 +11,11 @@
   ],
   "summary": {
     "services": 5,
-    "controllers": 63,
-    "endpoints": 514,
-    "canonicalEndpoints": 400,
+    "controllers": 64,
+    "endpoints": 517,
+    "canonicalEndpoints": 402,
     "compatibilityEndpoints": 91,
-    "internalEndpoints": 23,
+    "internalEndpoints": 24,
     "diagnosticAliases": 12,
     "gatewayRoutes": 73,
     "frontendCompatibilityCalls": 0,
@@ -1182,12 +1182,22 @@
     },
     {
       "service": "operations-service",
+      "controller": "OrderDateAlertPolicyController",
+      "classification": "internal",
+      "basePaths": [
+        "/api/v1/internal/order-workflows"
+      ],
+      "endpointCount": 1,
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderDateAlertPolicyController.java"
+    },
+    {
+      "service": "operations-service",
       "controller": "OrderWorkflowController",
       "classification": "canonical",
       "basePaths": [
         "/api/v1/workflows"
       ],
-      "endpointCount": 25,
+      "endpointCount": 27,
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java"
     },
     {
@@ -2436,6 +2446,15 @@
     },
     {
       "service": "operations-service",
+      "controller": "OrderDateAlertPolicyController",
+      "method": "GET",
+      "path": "/api/v1/internal/order-workflows/{orderId}/date-alerts/{eventId}/policy",
+      "classification": "internal",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderDateAlertPolicyController.java",
+      "line": 13
+    },
+    {
+      "service": "operations-service",
       "controller": "OrderWorkflowMachineController",
       "method": "POST",
       "path": "/api/v1/internal/order-workflows/{orderId}/design-file-access",
@@ -2450,7 +2469,7 @@
       "path": "/api/v1/internal/outbox/relay",
       "classification": "internal",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OutboxRelayTriggerController.java",
-      "line": 30
+      "line": 34
     },
     {
       "service": "operations-service",
@@ -2513,7 +2532,7 @@
       "path": "/api/v1/workflows/designers",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 264
+      "line": 277
     },
     {
       "service": "operations-service",
@@ -2522,7 +2541,7 @@
       "path": "/api/v1/workflows/designers",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 270
+      "line": 283
     },
     {
       "service": "operations-service",
@@ -2531,7 +2550,7 @@
       "path": "/api/v1/workflows/designers/{id}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 278
+      "line": 291
     },
     {
       "service": "operations-service",
@@ -2711,7 +2730,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/notes",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 253
+      "line": 266
     },
     {
       "service": "operations-service",
@@ -2775,6 +2794,24 @@
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
       "line": 227
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderWorkflowController",
+      "method": "GET",
+      "path": "/api/v1/workflows/item-orders/{orderId}/whatsapp-consent",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
+      "line": 253
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderWorkflowController",
+      "method": "PUT",
+      "path": "/api/v1/workflows/item-orders/{orderId}/whatsapp-consent",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
+      "line": 259
     },
     {
       "service": "operations-service",
@@ -2891,7 +2928,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 287
+      "line": 300
     },
     {
       "service": "operations-service",
@@ -2900,7 +2937,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}/{definitionId}/{step}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 303
+      "line": 316
     },
     {
       "service": "operations-service",
@@ -2909,7 +2946,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}/{definitionId}/{step}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 294
+      "line": 307
     },
     {
       "service": "operations-service",

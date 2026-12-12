@@ -1,0 +1,40 @@
+package com.custoking.ims.operationsservice.application;
+
+import com.custoking.ims.operationsservice.infrastructure.PlatformDateAlertClient;
+import com.custoking.ims.operationsservice.persistence.OrderDateAlertRepository;
+import com.custoking.ims.operationsservice.persistence.OrderWorkflowRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Service
+public class OrderDateAlertRelay {
+    private final OrderDateAlertRepository alerts;
+    private final OrderWorkflowRepository workflows;
+    private final PlatformDateAlertClient platform;
+    private final TransactionTemplate step;
+    private final TransactionTemplate outside;
+    public OrderDateAlertRelay(OrderDateAlertRepository alerts,OrderWorkflowRepository workflows,PlatformDateAlertClient platform,PlatformTransactionManager manager) {
+        this.alerts=alerts;this.workflows=workflows;this.platform=platform;
+        step=new TransactionTemplate(manager);step.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        outside=new TransactionTemplate(manager);outside.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+    }
+    public int drain(int limit) {
+        Integer result=outside.execute(ignored->{
+            int delivered=0;
+            for(int i=0;i<Math.max(0,Math.min(10,limit));i++) {
+                var claim=step.execute(status->{workflows.applyBypassScope();return alerts.claim();});
+                if(claim==null || claim.isEmpty()) break;
+                boolean accepted;
+                try {platform.enqueue(claim.get().event());accepted=true;}
+                catch(RuntimeException unavailable) {accepted=false;}
+                boolean committed=accepted;
+                step.executeWithoutResult(status->{workflows.applyBypassScope();alerts.finish(claim.get(),committed);});
+                if(accepted) delivered++;
+            }
+            return delivered;
+        });
+        return result==null?0:result;
+    }
+}

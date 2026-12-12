@@ -4,6 +4,7 @@ import com.custoking.ims.operationsservice.application.orderworkflow.rules.Workf
 import com.custoking.ims.operationsservice.application.orderworkflow.template.WorkflowTemplates;
 import com.custoking.ims.operationsservice.infrastructure.CatalogOrderGateway;
 import com.custoking.ims.operationsservice.infrastructure.OperatorDirectoryClient;
+import com.custoking.ims.operationsservice.infrastructure.PlatformDateAlertClient;
 import com.custoking.ims.operationsservice.security.TenantContext;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,13 +37,20 @@ class OrderDateAlertCaptureIntegrationTest {
     @MockitoBean OperatorDirectoryClient directory;
     @Autowired OrderWorkflowService service;
     @Autowired JdbcClient jdbc;
+    @Autowired OrderDateAlertPolicy policy;
+    @Autowired OrderDateAlertRelay alertRelay;
+    @MockitoBean PlatformDateAlertClient platformAlerts;
     final AtomicInteger contextCalls=new AtomicInteger();
     String order;
 
     @BeforeEach void placedPlanningOrder() {
         contextCalls.set(0);
+        jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE status='PENDING'").update();
         when(directory.eligible(anyLong(),anyLong(),anyString())).thenReturn(true);
         when(directory.fullNames(anyCollection())).thenReturn(Map.of());
+        when(directory.whatsappRecipients(anyLong(),anyString(),any())).thenReturn(List.of(
+                new OperatorDirectoryClient.WhatsappContact(42,"Operator","OPERATIONS","+919876543211",true,1,null),
+                new OperatorDirectoryClient.WhatsappContact(99,"OSA","OPERATOR_SUPERADMIN","+919876543212",true,2,null)));
         when(catalog.draftImages(anyString())).thenReturn(List.of());
         when(catalog.whatsappContext(anyString())).thenAnswer(call->{
             assertFalse(TransactionSynchronizationManager.isActualTransactionActive(),"catalog fallback must be fetched outside a transaction");
@@ -153,6 +161,99 @@ class OrderDateAlertCaptureIntegrationTest {
         TenantContext.set(new TenantContext(70L,"school@example.test","ADMIN",1L,null,Set.of("notebook-tracker:read","notebook-tracker:act"),Set.of()));
         assertThrows(RuntimeException.class,()->service.saveStepData(order,5,Map.of("targetCompletion","2026-12-18"),0));
         assertEquals(0,contextCalls.get());assertTrue(events().isEmpty());
+    }
+
+    @Test void schoolConsentDefaultsOffAndRequiresExplicitAttestationAndCurrentPhone() {
+        var before=service.whatsappConsent(order);
+        assertFalse(before.enabled());assertEquals(0,before.version());assertEquals("+919876543210",before.phone());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.setWhatsappConsent(order,
+                new OrderWorkflowService.SchoolWhatsappConsentChange(true,before.phone(),0L,false)));
+        var after=service.setWhatsappConsent(order,new OrderWorkflowService.SchoolWhatsappConsentChange(true,before.phone(),0L,true));
+        assertTrue(after.enabled());assertEquals(1,after.version());assertNotNull(after.consentedAt());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.setWhatsappConsent(order,
+                new OrderWorkflowService.SchoolWhatsappConsentChange(false,before.phone(),0L,false)));
+        service.setContacts(order,new OrderWorkflowService.ContactsChange("School","+919876543219",null,null));
+        assertFalse(service.whatsappConsent(order).enabled(),"Replacing the destination must invalidate consent");
+    }
+
+    @Test void aConsentCannotBeAppliedToAnArbitraryOrStalePhone() {
+        var failure=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.setWhatsappConsent(order,
+                new OrderWorkflowService.SchoolWhatsappConsentChange(true,"+919876543299",0L,true)));
+        assertEquals(409,failure.getStatusCode().value());assertFalse(service.whatsappConsent(order).enabled());
+    }
+
+    @Test void explicitlyDisablingInvalidatedFallbackConsentClearsTheStoredOptIn() {
+        service.setWhatsappConsent(order,new OrderWorkflowService.SchoolWhatsappConsentChange(true,"+919876543210",0L,true));
+        when(catalog.whatsappContext(anyString())).thenReturn(new CatalogOrderGateway.WhatsappContext(order,1,"Synthetic School","+919876543219","2026-12-15","ORDER_DETAILS"));
+        var invalidated=service.whatsappConsent(order);assertFalse(invalidated.enabled());
+        service.setWhatsappConsent(order,new OrderWorkflowService.SchoolWhatsappConsentChange(false,invalidated.phone(),invalidated.version(),false));
+        assertFalse(jdbc.sql("SELECT enabled FROM workflow.order_school_whatsapp_consent WHERE instance_id=:id").param("id",instance()).query(Boolean.class).single());
+    }
+
+    @Test void anUnassignedOperatorCannotAttestSchoolConsent() {
+        TenantContext.set(new TenantContext(60L,"operator@example.test","OPERATIONS",null,null,
+                Set.of("notebook-tracker:read","notebook-tracker:act"),Set.of(1L)));
+        assertThrows(RuntimeException.class,()->service.setWhatsappConsent(order,
+                new OrderWorkflowService.SchoolWhatsappConsentChange(true,"+919876543210",0L,true)));
+    }
+
+    @Test void policyFixesIdentitiesAndSuppressesOldAssignmentsWithoutAddingNewPeople() {
+        jdbc.sql("UPDATE workflow.workflow_instance_steps SET assignee_user_id=42 WHERE instance_id=:id AND step_order=5").param("id",instance()).update();
+        save(5,Map.of("targetCompletion","2026-12-18"));
+        UUID event=eventId();
+        var first=policy.resolve(order,event);
+        assertEquals(Set.of("SCHOOL","OPERATOR:42","OPERATOR_SUPERADMIN:99"),
+                new HashSet<>(first.recipients().stream().map(OrderDateAlertPolicy.Recipient::key).toList()));
+        assertEquals("CONSENT_REQUIRED",first.recipients().getFirst().reason());
+        jdbc.sql("UPDATE workflow.workflow_instance_steps SET assignee_user_id=43 WHERE instance_id=:id AND step_order=5").param("id",instance()).update();
+        when(directory.whatsappRecipients(anyLong(),anyString(),any())).thenReturn(List.of(
+                new OperatorDirectoryClient.WhatsappContact(43,"New Operator","OPERATIONS","+919876543213",true,1,null),
+                new OperatorDirectoryClient.WhatsappContact(100,"New OSA","OPERATOR_SUPERADMIN","+919876543214",true,1,null)));
+        var again=policy.resolve(order,event);
+        assertEquals(first.recipients().stream().map(OrderDateAlertPolicy.Recipient::key).toList(),again.recipients().stream().map(OrderDateAlertPolicy.Recipient::key).toList());
+        assertTrue(again.recipients().stream().filter(r->!r.key().equals("SCHOOL")).allMatch(r->"NO_LONGER_ELIGIBLE".equals(r.reason())));
+    }
+
+    @Test void cancelledOrMissingOrdersSuppressDeliveryAndEventIdsCannotCrossOrders() {
+        save(5,Map.of("targetCompletion","2026-12-18"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->policy.resolve("OTHER",eventId()));
+        when(catalog.whatsappContext(anyString())).thenReturn(new CatalogOrderGateway.WhatsappContext(order,1,"Synthetic School",null,"2026-12-15","CANCELLED"));
+        assertEquals("SUPPRESSED",policy.resolve(order,eventId()).disposition());
+    }
+
+    private UUID eventId() {return jdbc.sql("SELECT event_id FROM workflow.order_date_alerts WHERE order_id=:id ORDER BY event_sequence LIMIT 1").param("id",order).query(UUID.class).single();}
+
+    @Test void aLostHandoffResponseRetriesTheSameEventBeforeLaterChanges() {
+        save(5,Map.of("targetCompletion","2026-12-18"));save(5,Map.of("targetCompletion","2026-12-19"));
+        var sent=new ArrayList<UUID>();var first=new java.util.concurrent.atomic.AtomicBoolean(true);
+        org.mockito.Mockito.doAnswer(call->{
+            assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+            var event=call.getArgument(0,com.custoking.ims.operationsservice.application.whatsapp.OrderDateAlertEvent.class);sent.add(event.eventId());
+            if(first.getAndSet(false)) throw new IllegalStateException("synthetic lost response");return null;
+        }).when(platformAlerts).enqueue(any());
+        assertEquals(0,alertRelay.drain(10));assertEquals(List.of(eventId()),sent);
+        jdbc.sql("UPDATE workflow.order_date_alerts SET next_attempt_at=now() WHERE order_id=:id").param("id",order).update();
+        assertEquals(2,alertRelay.drain(10));assertEquals(3,sent.size());assertEquals(sent.get(0),sent.get(1));assertNotEquals(sent.get(1),sent.get(2));
+    }
+
+    @Test void concurrentDrainsCannotHandoffTheSameEventTwice() throws Exception {
+        save(5,Map.of("targetCompletion","2026-12-18"));
+        var entered=new java.util.concurrent.CountDownLatch(1);var release=new java.util.concurrent.CountDownLatch(1);
+        org.mockito.Mockito.doAnswer(call->{entered.countDown();assertTrue(release.await(5,java.util.concurrent.TimeUnit.SECONDS));return null;}).when(platformAlerts).enqueue(any());
+        try(var workers=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var one=workers.submit(()->alertRelay.drain(10));
+            try {assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));assertEquals(0,alertRelay.drain(10));}
+            finally {release.countDown();}
+            assertEquals(1,one.get(5,java.util.concurrent.TimeUnit.SECONDS));
+        }
+        org.mockito.Mockito.verify(platformAlerts,org.mockito.Mockito.times(1)).enqueue(any());
+    }
+
+    @Test void expiredEventsNeverReachTheDeliveryPeer() {
+        save(5,Map.of("targetCompletion","2026-12-18"));
+        jdbc.sql("UPDATE workflow.order_date_alerts SET occurred_at=now()-interval '25 hours' WHERE order_id=:id").param("id",order).update();
+        assertEquals(0,alertRelay.drain(10));org.mockito.Mockito.verifyNoInteractions(platformAlerts);
+        assertEquals("EXPIRED",jdbc.sql("SELECT status FROM workflow.order_date_alerts WHERE order_id=:id").param("id",order).query(String.class).single());
     }
 
     private void save(int step,Map<String,Object> value) { service.saveStepData(order,step,value,version(step)); }
