@@ -139,7 +139,7 @@ export type ReviewRequest = { "by": number; "byName": string | null; "at": strin
 export interface OrderWorkflowClient {
   listOrderWorkflows(parameters?: { item?: string; step?: string; phase?: "INTAKE" | "PLANNING" | "PRODUCTION" | "VERIFICATION" | "DELIVERY"; assignee?: string; schoolId?: number; sla?: "OVERDUE" | "DUE_SOON" | "ON_TRACK" | "NO_TIMER" | "DUE_TODAY"; q?: string; includeFinished?: boolean; sort?: "due" | "placed" | "number"; limit?: number; offset?: number; }): Promise<OrderWorkflowPage>;
   listWorkflowTemplates(): Promise<Array<WorkflowTemplate>>;
-  getWorkflowTemplate(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; }): Promise<WorkflowTemplate>;
+  getWorkflowTemplate(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; categoryCode?: string; }): Promise<WorkflowTemplate>;
   setTemplateStepSla(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; }, request: SlaRequest): Promise<WorkflowTemplate>;
   getOrderWorkflow(parameters: { orderId: string; }): Promise<OrderWorkflowView>;
   saveStepData(parameters: { orderId: string; step: number; }, request: StepDataRequest): Promise<OrderWorkflowView>;
@@ -187,8 +187,8 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
       const response = await http.get<Array<WorkflowTemplate>>("/workflows/item-orders/templates");
       return response.data;
     },
-    async getWorkflowTemplate(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; }) {
-      const response = await http.get<WorkflowTemplate>(`/workflows/item-orders/templates/${encodeURIComponent(String(parameters.definitionId))}`);
+    async getWorkflowTemplate(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; categoryCode?: string; }) {
+      const response = await http.get<WorkflowTemplate>(`/workflows/item-orders/templates/${encodeURIComponent(String(parameters.definitionId))}`, { params: { categoryCode: parameters.categoryCode } });
       return response.data;
     },
     async setTemplateStepSla(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; }, request: SlaRequest) {

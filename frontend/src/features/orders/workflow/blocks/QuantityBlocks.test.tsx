@@ -143,3 +143,80 @@ describe('saved bill-book specifications', () => {
     expect(screen.getByRole('row', { name: 'Order ID CK-3482' })).toBeInTheDocument();
   });
 });
+
+function setupProduct(category = 'FLIERS', fields = [
+  { code: 'SIZE', label: 'Size', value: 'A5', unit: null },
+  { code: 'GSM', label: 'Paper GSM', value: '90', unit: 'gsm' as string | null },
+]) {
+  setup();
+  state.current.summary = makeSummary({ category, itemLabel: category, titleCards: null, orderNumber: 'FL-RIVER-2612120009',
+    schoolName: 'River School', requiredByDate: '2027-01-10', orderedCount: 5000,
+    quantities: { total: 5000, lines: [{ lineNo: 1, label: 'Legacy flattened description', details: 'Do not parse', quantity: 5000 }] },
+    productDetails: { designFileLink: 'https://design.example.test/saved-file', lines: [{ lineNo: 1, quantity: 5000, fields }] },
+  });
+  state.current.view = { ...state.current.view as object, categoryCode: category, itemCode: 'FL', itemNoun: 'flier',
+    schoolName: 'River School', orderNumber: 'FL-RIVER-2612120009', orderedCount: 5000 };
+}
+
+describe('saved product specifications', () => {
+  it('shows compact flier size, GSM and total with real identity and progress', () => {
+    setupProduct();
+    render(<SummaryRow overdue={false} />);
+    for (const [label, value] of [['Size', 'A5'], ['Paper GSM', '90 gsm'], ['Total fliers', '5,000']]) {
+      expect(screen.getByText(label).nextSibling).toHaveTextContent(value);
+    }
+    expect(screen.getByRole('heading', { name: 'FL-RIVER-2612120009' })).toBeInTheDocument();
+    expect(screen.getByText('River School')).toBeInTheDocument();
+    expect(screen.getByText('Estimated completion').nextSibling).toHaveTextContent('10 Jan 2027');
+    expect(screen.getByText('0 of 12 steps')).toBeInTheDocument();
+    expect(screen.queryByText('Legacy flattened description')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['FLIERS', 'Size', 'A5', null], ['FLEX', 'Length', '6.5', 'ft'], ['BELTS', 'Buckle type', 'PC', null],
+    ['TIES', 'Length', 'Long Tie · 48 inch', null], ['FLUTE_BOARDS', 'Height', '3.25', 'ft'],
+  ])('renders %s saved line fields with quantity, identity and safe design link', (category, label, value, unit) => {
+    setupProduct(category!, [{ code: 'SAVED', label: label!, value: value!, unit }]);
+    render(<ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Saved product details')} />);
+    const line = screen.getByRole('table', { name: 'Product line 1' });
+    expect(within(line).getByRole('row', { name: `${label} ${value}${unit ? ` ${unit}` : ''}` })).toBeInTheDocument();
+    expect(within(line).getByRole('row', { name: 'Quantity 5,000' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'Order ID FL-RIVER-2612120009' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'School River School' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'Expected completion 10 Jan 2027' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open design file/ })).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.queryByText('Do not parse')).not.toBeInTheDocument();
+  });
+
+  it('keeps mixed and missing flier specifications explicit in header and separate lines', () => {
+    setupProduct();
+    const summary = state.current.summary as ReturnType<typeof makeSummary>;
+    summary.productDetails!.lines.push({ lineNo: 2, quantity: 100, fields: [
+      { code: 'SIZE', label: 'Size', value: 'A4', unit: null }, { code: 'GSM', label: 'Paper GSM', value: null, unit: 'gsm' },
+    ] });
+    render(<><SummaryRow overdue={false} /><ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Saved product details')} /></>);
+    const header = within(screen.getByRole('region', { name: 'FL-RIVER-2612120009' }));
+    expect(header.getByText('Size').nextSibling).toHaveTextContent('Varies by line');
+    expect(header.getByText('Paper GSM').nextSibling).toHaveTextContent('Varies by line');
+    expect(header.getByText('Total fliers').nextSibling).toHaveTextContent('5,100');
+    expect(within(screen.getByRole('table', { name: 'Product line 2' })).getByRole('row', { name: 'Paper GSM Not provided' })).toBeInTheDocument();
+  });
+
+  it.each(['javascript:alert(1)', 'data:text/html,test', '//example.test/file'])('keeps unsafe product design link %s as readable text', (link) => {
+    setupProduct();
+    (state.current.summary as ReturnType<typeof makeSummary>).productDetails!.designFileLink = link;
+    render(<ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Saved product details')} />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByText(link)).toBeInTheDocument();
+  });
+
+  it('shows missing product data without falling back to a flattened description', () => {
+    setupProduct();
+    (state.current.summary as ReturnType<typeof makeSummary>).productDetails = null;
+    render(<><SummaryRow overdue={false} /><ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Saved product details')} /></>);
+    expect(screen.getByText('Size').nextSibling).toHaveTextContent('Not provided');
+    expect(screen.getByText('Paper GSM').nextSibling).toHaveTextContent('Not provided');
+    expect(screen.getByText('Product specifications are not available for this saved order.')).toBeInTheDocument();
+    expect(screen.queryByText('Do not parse')).not.toBeInTheDocument();
+  });
+});

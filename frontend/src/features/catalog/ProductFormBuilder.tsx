@@ -35,6 +35,13 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   // own quantity (notebook rulings, belt lengths), or a builder that adds one line at a time.
   const matrixGroup = lineGroups.find((g) => renderOf(g) === 'MATRIX');
   const contextGroups = lineGroups.filter((g) => g !== matrixGroup);
+  // Current definitions append the companion field; keep it beside the choice it explains.
+  const customSlipsGroup = definition.category.code === 'BILLBOOKS'
+    ? contextGroups.find((group) => group.code === 'SLIPS_PER_PAGE_CUSTOM') : undefined;
+  if (customSlipsGroup && contextGroups.some((group) => group.code === 'SLIPS_PER_PAGE')) {
+    contextGroups.splice(contextGroups.indexOf(customSlipsGroup), 1);
+    contextGroups.splice(contextGroups.findIndex((group) => group.code === 'SLIPS_PER_PAGE') + 1, 0, customSlipsGroup);
+  }
   // Notebooks count books and printed pages; every other category counts units and has no pages.
   const paged = definition.category.paged !== false;
   const trophies = definition.category.code === 'TROPHIES';
@@ -42,11 +49,25 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   // The prototypes call this Quantity on the notebook form and Count everywhere else.
   const countLabel = paged ? 'Quantity' : 'Count';
   const defaultPageCount = paged ? 196 : 1;
+  const customSlips = definition.category.code === 'BILLBOOKS';
+  const applicableGroup = (group: ProductGroup, selections: Record<string, string>) =>
+    !customSlips || group.code !== 'SLIPS_PER_PAGE_CUSTOM' || selections.SLIPS_PER_PAGE === 'CUSTOM';
+  const cleanSelections = (selections: Record<string, string>) => {
+    const result = { ...selections };
+    if (customSlips && result.SLIPS_PER_PAGE !== 'CUSTOM') delete result.SLIPS_PER_PAGE_CUSTOM;
+    return result;
+  };
+  const customSlipsError = (selections: Record<string, string>) => {
+    if (!customSlips || selections.SLIPS_PER_PAGE !== 'CUSTOM') return null;
+    const value = Number(selections.SLIPS_PER_PAGE_CUSTOM);
+    return Number.isInteger(value) && value > 0 && value <= 2147483647
+      ? null : 'Enter a positive whole number of custom slips per page (up to 2147483647).';
+  };
 
   const [input, setInput] = useState<FormInput>(() => initialOrder ? {
     orderSelections: selectionCodes(initialOrder.orderSelections),
     // Typed values (length, GSM, text) are stored on the line's attributes, apart from its option codes.
-    lines: initialOrder.lines.map((line) => ({ selections: savedLineSelections(line), bookCount: line.requestedBookCount ?? line.bookCount, pageCount: line.requestedPageCount ?? line.pageCount })),
+    lines: initialOrder.lines.map((line) => ({ selections: cleanSelections(savedLineSelections(line)), bookCount: line.requestedBookCount ?? line.bookCount, pageCount: line.requestedPageCount ?? line.pageCount })),
   } : {
     orderSelections: Object.fromEntries(orderGroups.map((g) => [g.code, renderOf(g) === 'SEGMENTED' ? firstOption(g) : ''])),
     lines: [],
@@ -124,12 +145,14 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   const removeLine = (index: number) => setInput((current) => ({ ...current, lines: current.lines.filter((_, i) => i !== index) }));
 
   const addMatrixRows = () => {
-    const missing = contextGroups.find((g) => g.required && !context[g.code]);
+    const customError = customSlipsError(context);
+    if (customError) { setErrors({ context: customError }); return; }
+    const missing = contextGroups.find((g) => g.required && applicableGroup(g, context) && !context[g.code]);
     if (missing) { setErrors({ context: `Select ${missing.label.toLowerCase()}.` }); return; }
     const additions: FormLine[] = activeOptions(matrixGroup!)
       .filter((option) => Number(matrixQty[option.code]) > 0)
       .map((option) => ({
-        selections: { ...context, [matrixGroup!.code]: option.code },
+        selections: { ...cleanSelections(context), [matrixGroup!.code]: option.code },
         bookCount: Number(matrixQty[option.code]),
         pageCount: Number(matrixPages[option.code]) || defaultPageCount,
       }));
@@ -149,11 +172,13 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   };
 
   const addSingleLine = () => {
-    const missing = contextGroups.find((g) => g.required && !context[g.code]);
+    const customError = customSlipsError(context);
+    if (customError) { setErrors({ context: customError }); return; }
+    const missing = contextGroups.find((g) => g.required && applicableGroup(g, context) && !context[g.code]);
     if (missing) { setErrors({ context: `Enter ${missing.label.toLowerCase()}.` }); return; }
     if (!(Number(draftCount) > 0)) { setErrors({ context: `Enter a ${countLabel.toLowerCase()}.` }); return; }
     setErrors({});
-    setInput((current) => ({ ...current, lines: [...current.lines, { selections: { ...context }, bookCount: Number(draftCount), pageCount: defaultPageCount }] }));
+    setInput((current) => ({ ...current, lines: [...current.lines, { selections: cleanSelections(context), bookCount: Number(draftCount), pageCount: defaultPageCount }] }));
     setDraftCount('');
   };
 
@@ -178,6 +203,10 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
     const validation = { ...evaluation.fieldErrors };
     if (Object.values(files).some(Boolean) && !can('order:update')) validation.assets = 'You do not have permission to upload attachments.';
     if (!input.lines.length) validation.lines = 'Add at least one line to the order.';
+    input.lines.forEach((line, index) => {
+      const customError = customSlipsError(line.selections);
+      if (customError) validation[`lines[${index}].SLIPS_PER_PAGE_CUSTOM`] = customError;
+    });
     for (const group of orderGroups.filter((g) => g.required)) {
       if (!input.orderSelections[group.code]) {
         const action = renderOf(group) === 'FIELD' ? 'Enter' : 'Select';
@@ -195,7 +224,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
     if (Object.keys(validation).length) return;
     setSaving(true); inFlight.current = true;
     try {
-      const body = { orderData: input, requiredByDate: requiredByDate || null, notes };
+      const body = { orderData: { ...input, lines: input.lines.map((line) => ({ ...line, selections: cleanSelections(line.selections) })) }, requiredByDate: requiredByDate || null, notes };
       let detail: FormOrderDetail;
       if (savedRef.current) {
         detail = parseFormOrderDetail((await api.patch<unknown>(`/supply/orders/${savedRef.current.order.id}`, { ...body, version: savedRef.current.version })).data);
@@ -305,8 +334,8 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
       <div className="ck-product-fields">
         {orderGroups.map((group) => groupField(group, input.orderSelections[group.code],
           (value) => setInput((current) => ({ ...current, orderSelections: { ...current.orderSelections, [group.code]: value } })), builderSelections))}
-        {!trophies && contextGroups.map((group) => groupField(group, context[group.code],
-          (value) => setContext((current) => ({ ...current, [group.code]: value })), builderSelections))}
+        {!trophies && contextGroups.filter((group) => applicableGroup(group, context)).map((group) => groupField(group, context[group.code],
+          (value) => setContext((current) => cleanSelections({ ...current, [group.code]: value })), builderSelections))}
         {!trophies && !matrixGroup && <label className="field"><span>{countLabel}</span>
           <input aria-label={countLabel} type="number" min="1" step="1" value={draftCount} onChange={(e) => setDraftCount(e.target.value)} />
         </label>}

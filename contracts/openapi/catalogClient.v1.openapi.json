@@ -1704,6 +1704,51 @@
           }
         }
       },
+      "ProductField": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "label", "value", "unit"],
+        "properties": {
+          "code": { "type": "string" },
+          "label": { "type": "string" },
+          "value": { "type": ["string", "null"] },
+          "unit": { "type": ["string", "null"] }
+        },
+        "x-ims-java-record": {
+          "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/catalog/domain/ProductOrderDetails.java",
+          "name": "ProductField",
+          "requireAll": true
+        }
+      },
+      "ProductLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["lineNo", "quantity", "fields"],
+        "properties": {
+          "lineNo": { "type": "integer" },
+          "quantity": { "type": "integer" },
+          "fields": { "type": "array", "items": { "$ref": "#/components/schemas/ProductField" } }
+        },
+        "x-ims-java-record": {
+          "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/catalog/domain/ProductOrderDetails.java",
+          "name": "ProductLine",
+          "requireAll": true
+        }
+      },
+      "ProductOrderDetails": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["designFileLink", "lines"],
+        "properties": {
+          "designFileLink": { "type": ["string", "null"] },
+          "lines": { "type": "array", "items": { "$ref": "#/components/schemas/ProductLine" } }
+        },
+        "x-ims-java-record": {
+          "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/catalog/domain/ProductOrderDetails.java",
+          "name": "ProductOrderDetails",
+          "requireAll": true
+        }
+      },
       "BillBookLine": {
         "type": "object",
         "additionalProperties": false,
@@ -1826,6 +1871,7 @@
           "quantities",
           "titleCards",
           "billBookDetails",
+          "productDetails",
           "trackerPending"
         ],
         "properties": {
@@ -1991,6 +2037,13 @@
               }
             ],
             "description": "Whitelisted saved bill-book specifications; null for other categories."
+          },
+          "productDetails": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/ProductOrderDetails" },
+              { "type": "null" }
+            ],
+            "description": "Whitelisted saved form fields for fliers, flex, belts, ties and flute boards; null for other categories."
           },
           "trackerPending": {
             "type": "boolean",

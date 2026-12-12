@@ -146,6 +146,7 @@ export function makeSummary(over: Partial<OrderWorkflowSummary> = {}): OrderWork
     ], trackerPending: false,
     quantities: { total: 15600, lines: [{ lineNo: 1, label: 'King', details: 'Single rule · 196 pages', quantity: 8600 }] },
     billBookDetails: null,
+    productDetails: null,
     titleCards: {
       counts: { king: 8600, long: 4000, jumboKing: 0, jumboLong: 3000, fa: 0, other: 0 },
       rows: [
@@ -171,6 +172,25 @@ export function makeBillBookSummary(over: Partial<OrderWorkflowSummary> = {}): O
       paperColorSecondCopy: 'Yellow', slipsPerPage: 2, printColorFirstPage: 'Blue', printColorFirstCopy: 'Black', printColorSecondCopy: 'Black',
       bookCount: 24, numberingRequired: true, numberingStart: 501, numberingBasedOn: 'Slips',
     }] },
+    ...over,
+  });
+}
+
+export function makeProductSummary(category = 'FLIERS', over: Partial<OrderWorkflowSummary> = {}): OrderWorkflowSummary {
+  const product = {
+    FLIERS: { label: 'Fliers', code: 'FE', fields: [{ code: 'SIZE', label: 'Size', value: 'A5', unit: null }, { code: 'GSM', label: 'Paper GSM', value: '90', unit: 'gsm' }] },
+    FLEX: { label: 'Flex', code: 'FX', fields: [{ code: 'FLEX_TYPE', label: 'Type of flex', value: 'Star flex', unit: null }, { code: 'LENGTH_FT', label: 'Length', value: '6.5', unit: 'ft' }, { code: 'BREADTH_FT', label: 'Breadth', value: '4.25', unit: 'ft' }] },
+    BELTS: { label: 'Belts', code: 'BT', fields: [{ code: 'BELT_TYPE', label: 'Belt type', value: 'Woven belt with logo', unit: null }, { code: 'BUCKLE_TYPE', label: 'Buckle type', value: 'PC', unit: null }, { code: 'LENGTH', label: 'Length', value: '32 inch', unit: null }] },
+    TIES: { label: 'Ties', code: 'TI', fields: [{ code: 'TIE_TYPE', label: 'Tie type', value: 'Satin Tie with logo', unit: null }, { code: 'LENGTH', label: 'Length', value: 'Long Tie · 48 inch', unit: null }] },
+    FLUTE_BOARDS: { label: 'Flute Boards', code: 'FB', fields: [{ code: 'HEIGHT_FT', label: 'Height', value: '3.25', unit: 'ft' }, { code: 'WIDTH_FT', label: 'Width', value: '2.5', unit: 'ft' }] },
+  }[category];
+  if (!product) throw new Error(`No product fixture for ${category}`);
+  return makeSummary({
+    orderId: `CK-${category}`, orderNumber: `${product.code}-RIVER-2612120009`, category, itemCode: product.code, itemLabel: product.label,
+    schoolId: 81, schoolName: 'River School', schoolCity: 'Pune', requiredByDate: '2027-01-10', titleCards: null, orderedCount: 5000,
+    lines: [{ lineNo: 1, selections: {}, bookCount: 5000, pageCount: 1 }],
+    quantities: { total: 5000, lines: [{ lineNo: 1, label: 'Legacy flattened description', details: 'Do not parse this description', quantity: 5000 }] },
+    productDetails: { designFileLink: 'https://design.example.test/saved-file', lines: [{ lineNo: 1, quantity: 5000, fields: product.fields }] },
     ...over,
   });
 }

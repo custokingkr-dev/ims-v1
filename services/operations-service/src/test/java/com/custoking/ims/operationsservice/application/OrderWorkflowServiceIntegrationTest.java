@@ -23,6 +23,8 @@ import com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.UpcomingActions;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowRuleViolation;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.ChecklistSpec;
+import com.custoking.ims.operationsservice.application.orderworkflow.template.BlockType;
+import com.custoking.ims.operationsservice.api.OrderWorkflowController;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.ClasspathWorkflowTemplates;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.FieldSpec;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.GateSpec;
@@ -51,6 +53,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
@@ -75,6 +78,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * The order workflow engine's real flows (design §3.5, D18-D23, D33, D36-D42) against a real PostgreSQL migrated to the
@@ -678,6 +683,85 @@ class OrderWorkflowServiceIntegrationTest {
     }
 
     // ==== gates (D19) ===================================================================================================
+
+    @Test
+    void selectedGeneralCategoriesCompleteIntakeWithoutAPdfAndKeepTheirSavedHistoricalEvidence() {
+        for (String category : List.of("BELTS", "TIES", "FLUTE_BOARDS")) {
+            String order = "ORD-" + ORDERS.incrementAndGet();
+            asNobody();
+            service.create(new CreateWorkflow(order, 10, true, 1000, PLACED, "Asia/Kolkata", 77L, OP_A, "School A",
+                    GENERAL, category, "ITM", "item", null, List.of()));
+            asOperator(OP_A, 10L);
+            OrderWorkflowView shown = service.view(order);
+            assertTrue(step(shown, 1).can().canComplete(), category);
+            assertEquals(List.of("ALL_CHECKED"), step(shown, 1).unmet().stream().map(GateFailure::code).toList(), category);
+            assertEquals(WorkflowRuleViolation.INVALID_STEP_DATA,
+                    codeOf(() -> save(order, 1, Map.of("orderPdfLink", LINK))), category + " cannot write the retired control");
+            OrderWorkflowView saved = save(order, 1, Map.of("introChecks", List.of(0)));
+            assertFalse(step(saved, 1).data().containsKey("orderPdfLink"), category);
+            assertTrue(step(saved, 1).unmet().isEmpty(), category);
+            long seen = step(saved, 1).version();
+            asOperator(OP_B, 10L);
+            assertFalse(step(service.view(order), 1).can().canComplete(), category);
+            assertEquals(403, http(() -> service.completeStep(order, 1, seen)), category);
+            asOperator(OP_A, 10L);
+            assertEquals(2, service.completeStep(order, 1, seen).progress().currentStep(), category);
+
+            owner.sql("""
+                    UPDATE workflow.workflow_instance_steps s
+                    SET data = data || '{"orderPdfLink":"https://old.example.test/evidence"}'::jsonb
+                    FROM workflow.workflow_notebook_trackers t
+                    WHERE s.instance_id = t.instance_id AND t.order_id = :order AND s.step_order = 1
+                    """).param("order", order).update();
+            asSuper();
+            OrderWorkflowView historical = save(order, 1, Map.of("introText", "Introduction already sent"));
+            assertEquals("https://old.example.test/evidence", step(historical, 1).data().get("orderPdfLink"), category);
+        }
+
+        String certificate = create(GENERAL, true, 10L, OP_A);
+        asOperator(OP_A, 10L);
+        save(certificate, 1, Map.of("introChecks", List.of(0)));
+        assertEquals(List.of("FIELDS_PRESENT"), unmet(certificate, 1), "the shared certificate PDF gate remains");
+    }
+
+    @Test
+    void theTemplateEndpointReturnsCategorySpecificDetailsAndSchoolGroupsWithoutLeakingIntoOtherItems() throws Exception {
+        asSuper();
+        var mvc = MockMvcBuilders.standaloneSetup(
+                new OrderWorkflowController(service, "workflow-token")).build();
+        for (String category : List.of("BELTS", "TIES", "FLUTE_BOARDS")) {
+            var result = mvc.perform(get(
+                            "/api/v1/workflows/item-orders/templates/" + GENERAL)
+                    .header("X-Workflow-Service-Token", "workflow-token").param("categoryCode", category))
+                    .andExpect(status().isOk()).andReturn();
+            var template = MAPPER.readValue(result.getResponse().getContentAsString(), WorkflowTemplate.class);
+            StepSpec intake = template.step(1).orElseThrow();
+            assertTrue(intake.hasBlock(BlockType.ITEM_QUANTITIES), category);
+            assertFalse(intake.hasBlock(BlockType.ORDER_PDF_LINK), category);
+            assertFalse(intake.fields().containsKey("orderPdfLink"), category);
+            assertTrue(intake.hasBlock(BlockType.INTRO_MESSAGE), category);
+            StepSpec planning = template.step(5).orElseThrow();
+            assertFalse(planning.hasBlock(BlockType.ORDER_FOLDER), category);
+            assertEquals(1, planning.blocks().stream().filter(b -> b.type()
+                    == BlockType.ITEM_QUANTITIES).count(), category);
+            assertTrue(planning.hasBlock(BlockType.VENDOR_SELECTION), category);
+            assertTrue(planning.fields().containsKey("targetCompletion"), category);
+            assertEquals(!category.equals("FLUTE_BOARDS"), template.step(6).orElseThrow().hasBlock(
+                    BlockType.SCHOOL_GROUP), category);
+        }
+        for (String category : List.of("CERTIFICATES", "REPORT_CARDS", "BROCHURES", "STANDEES", "OTHER")) {
+            var result = mvc.perform(get(
+                            "/api/v1/workflows/item-orders/templates/" + GENERAL)
+                    .header("X-Workflow-Service-Token", "workflow-token").param("categoryCode", category))
+                    .andExpect(status().isOk()).andReturn();
+            var template = MAPPER.readValue(result.getResponse().getContentAsString(), WorkflowTemplate.class);
+            assertTrue(template.step(1).orElseThrow().hasBlock(
+                    BlockType.ORDER_PDF_LINK), category);
+            assertFalse(template.step(6).orElseThrow().hasBlock(
+                    BlockType.SCHOOL_GROUP), category);
+        }
+        assertTrue(service.template(GENERAL).step(1).orElseThrow().fields().containsKey("orderPdfLink"));
+    }
 
     /** Every notebook gate through the service: Complete lists every unmet requirement until each is met. */
     @Test

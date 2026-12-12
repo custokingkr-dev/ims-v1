@@ -40,7 +40,7 @@ class BillBookTemplateRequirementsTest {
     }
 
     @Test void otherItemOrderPdfRequirementsStayInPlace() {
-        for (String id : List.of("NOTEBOOK_ORDER_TRACKER", "FLIER_ORDER_WORKFLOW", "FLEX_ORDER_WORKFLOW", "GENERAL_ITEM_ORDER_WORKFLOW")) {
+        for (String id : List.of("NOTEBOOK_ORDER_TRACKER", "FLIER_ORDER_WORKFLOW", "GENERAL_ITEM_ORDER_WORKFLOW")) {
             StepSpec step = templates.get(id).stepByCode("ORDER_DETAILS").orElseThrow();
             assertTrue(step.hasBlock(BlockType.ORDER_PDF_LINK), id);
             assertTrue(step.gates().stream().anyMatch(g -> g.fields() != null && g.fields().contains("orderPdfLink")), id);

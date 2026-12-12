@@ -18,7 +18,7 @@ public record BillBookDetails(String designFileLink, List<BillBookLine> lines) {
             return new BillBookLine(((Number) line.get("lineNo")).intValue(), label(selections.get("SIZE")),
                     selectedInteger(selections.get("PAGES")), integer(typed.get("PAGE_COPIES")),
                     text(typed.get("COLOR_FIRST_PAGE")), text(typed.get("COLOR_FIRST_COPY_PAGE")),
-                    text(typed.get("COLOR_SECOND_COPY_PAGE")), selectedInteger(selections.get("SLIPS_PER_PAGE")),
+                    text(typed.get("COLOR_SECOND_COPY_PAGE")), slips(selections.get("SLIPS_PER_PAGE"), typed),
                     text(typed.get("PRINT_COLOR_FIRST_PAGE")), text(typed.get("PRINT_COLOR_FIRST_COPY_PAGE")),
                     text(typed.get("PRINT_COLOR_SECOND_COPY_PAGE")), ((Number) line.get("bookCount")).intValue(),
                     numbering(selections.get("NUMBERING_REQUIRED")), integer(typed.get("NUMBERING_START")),
@@ -28,6 +28,13 @@ public record BillBookDetails(String designFileLink, List<BillBookLine> lines) {
 
     private static String label(Object selection) {
         return text(selection instanceof Map<?, ?> snapshot ? snapshot.get("label") : selection);
+    }
+
+    private static Integer slips(Object selection, Map<?, ?> typed) {
+        Object code = selection instanceof Map<?, ?> snapshot ? snapshot.get("code") : selection;
+        if (!"CUSTOM".equals(code)) return selectedInteger(selection);
+        Integer value = integer(typed.get("SLIPS_PER_PAGE_CUSTOM"));
+        return value != null && value > 0 ? value : null;
     }
 
     /** PAGES and SLIPS_PER_PAGE store numeric labels in their frozen option snapshots, not in generic page_count. */

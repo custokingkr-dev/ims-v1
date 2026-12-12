@@ -92,6 +92,7 @@ class ProductOrderWorkflowIntegrationTest {
         WORKFLOW_CATEGORIES.put("REPORT_CARDS", new String[]{"RC", "GENERAL_ITEM_ORDER_WORKFLOW"});
         WORKFLOW_CATEGORIES.put("BROCHURES", new String[]{"BCH", "GENERAL_ITEM_ORDER_WORKFLOW"});
         WORKFLOW_CATEGORIES.put("BELTS", new String[]{"BLT", "GENERAL_ITEM_ORDER_WORKFLOW"});
+        WORKFLOW_CATEGORIES.put("TIES", new String[]{"TIE", "GENERAL_ITEM_ORDER_WORKFLOW"});
         WORKFLOW_CATEGORIES.put("STANDEES", new String[]{"STD", "GENERAL_ITEM_ORDER_WORKFLOW"});
     }
     private static final List<String> V36_STAGES = List.of("ORDER_DETAILS", "DESIGN_ACTIVITY", "CDR_CONVERSION", "HEAD_APPROVAL",
@@ -218,13 +219,13 @@ class ProductOrderWorkflowIntegrationTest {
 
     @Test
     void categoriesWithACodeButNoTemplateGetANumberAndKeepTheApprovalFlow() {
-        for (String category : List.of("TIES", "TROPHIES")) {
+        for (String category : List.of("TROPHIES")) {
             String id = placed(category);
             assertThat(row(id).get("status")).as(category).isEqualTo("PROCESSING");
             assertThat(attribute(id, "trackerManaged")).as(category).isNull();
             assertThat(queued(id)).as(category + ": numbered in the placing transaction, so not queued for repair").isFalse();
             assertThat(String.valueOf(row(id).get("order_number"))).as(category)
-                    .matches(("TIES".equals(category) ? "TIE" : "TRP") + "-SA_IN-\\d{6}0001");
+                    .matches("TRP-SA_IN-\\d{6}0001");
         }
         String notebook = placed("NOTEBOOKS");
         assertThat(row(notebook).get("pricing_status")).as("notebooks are not quoted (owner D1)").isEqualTo("NOT_APPLICABLE");
@@ -378,7 +379,7 @@ class ProductOrderWorkflowIntegrationTest {
     @Test
     void anOrderThePreviousRevisionPlacedIsNumberedMovedOntoItsWorkflowAndCreated() {
         String flier = draft("FLIERS");
-        String tie = draft("TIES");
+        String tie = draft("TROPHIES");
         String notebook = draft("NOTEBOOKS");
         // The previous revision's placements, as its SQL wrote them (CatalogOrderFormService.transition at origin/dev).
         owner.sql("""
@@ -396,15 +397,15 @@ class ProductOrderWorkflowIntegrationTest {
                 .as("V38's placement trigger, which V40 keeps, queued each for repair").containsExactlyInAnyOrder(flier, tie, notebook);
         owner.sql("DELETE FROM tenant_school.outbox_events").update();
 
-        assertThat(queue.drain(10)).as("the flier and the notebook; the tie runs on no workflow").isEqualTo(2);
+        assertThat(queue.drain(10)).as("the flier and the notebook; the trophy runs on no workflow").isEqualTo(2);
 
         assertThat(String.valueOf(row(flier).get("order_number"))).isEqualTo("FE-SA_IN-" + placementDay(flier) + "0001");
-        assertThat(String.valueOf(row(tie).get("order_number"))).isEqualTo("TIE-SA_IN-" + placementDay(tie) + "0001");
+        assertThat(String.valueOf(row(tie).get("order_number"))).isEqualTo("TRP-SA_IN-" + placementDay(tie) + "0001");
         assertThat(String.valueOf(row(notebook).get("order_number"))).isEqualTo("NB-SA_IN-" + placementDay(notebook) + "0001");
         assertThat(attribute(flier, "trackerManaged")).isEqualTo("true");
         assertThat(attribute(flier, "workflowDefinition")).isEqualTo("FLIER_ORDER_WORKFLOW");
         assertThat(row(flier).get("status")).as("left where the previous flow put it until the engine pushes").isEqualTo("PROCESSING");
-        assertThat(attribute(tie, "trackerManaged")).as("ties have no template").isNull();
+        assertThat(attribute(tie, "trackerManaged")).as("trophies have no template").isNull();
         assertThat(CREATED).extracting(TrackerGateway.NewTracker::orderId, TrackerGateway.NewTracker::definitionId, TrackerGateway.NewTracker::orderNumber)
                 .containsExactlyInAnyOrder(
                         org.assertj.core.groups.Tuple.tuple(flier, "FLIER_ORDER_WORKFLOW", row(flier).get("order_number")),
@@ -554,9 +555,144 @@ class ProductOrderWorkflowIntegrationTest {
 
         mvc.perform(as(get("/api/v1/catalog/orders/" + id + "/tracker-summary"), FLEX_OPERATOR)).andExpect(status().isNotFound());
         mvc.perform(as(get("/api/v1/catalog/orders/" + id + "/tracker-summary"), SCHOOL_ADMIN)).andExpect(status().isForbidden());
-        String ties = placed("TIES");
+        String ties = placed("TROPHIES");
         mvc.perform(as(get("/api/v1/catalog/orders/" + ties + "/tracker-summary"), SUPERADMIN)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("order workflow")));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void productDetailsProjectOnlySavedWhitelistedFieldsWithTheirOriginalSpecifications() throws Exception {
+        var expectations = Map.of(
+                "FLIERS", List.of("SIZE:A4:", "GSM:130:gsm"),
+                "FLEX", List.of("FLEX_TYPE:Star flex:", "LENGTH_FT:6:ft", "BREADTH_FT:4.5:ft"),
+                "BELTS", List.of("BELT_TYPE:Cloth Belt:", "BUCKLE_TYPE:Bronze:", "LENGTH:70 cm:"),
+                "FLUTE_BOARDS", List.of("HEIGHT_FT:3:ft", "WIDTH_FT:2.25:ft"));
+        for (var expected : expectations.entrySet()) {
+            String id = placed(expected.getKey());
+            owner.sql("UPDATE catalog.catalog_orders SET order_selections=order_selections || '{\"DESIGN_FILE_LINK\":\"https://design.example.test/saved\"}'::jsonb WHERE id=:id")
+                    .param("id", id).update();
+            owner.sql("UPDATE catalog.catalog_order_lines SET attributes=attributes || '{\"internalSecret\":\"private\"}'::jsonb WHERE order_id=:id")
+                    .param("id", id).update();
+            var summary = read(mvc.perform(as(get("/api/v1/catalog/orders/" + id + "/tracker-summary"), OPERATOR_SUPERADMIN))
+                    .andExpect(status().isOk()));
+            assertThat(summary).containsKey("productDetails");
+            var details = (Map<String, Object>) summary.get("productDetails");
+            assertThat(details).isNotNull().containsOnlyKeys("designFileLink", "lines");
+            assertThat(details.get("designFileLink")).isEqualTo("BELTS".equals(expected.getKey()) ? null : "https://design.example.test/saved");
+            var lines = (List<Map<String, Object>>) details.get("lines");
+            assertThat(lines).hasSize(1);
+            var line = lines.getFirst();
+            assertThat(line).containsOnlyKeys("lineNo", "quantity", "fields").containsEntry("lineNo", 1);
+            assertThat(line.get("quantity")).isEqualTo(Map.of("FLIERS", 3000, "FLEX", 2, "BELTS", 10, "FLUTE_BOARDS", 4).get(expected.getKey()));
+            var fields = (List<Map<String, Object>>) line.get("fields");
+            assertThat(fields.stream().map(field -> field.get("code") + ":" + field.get("value") + ":"
+                    + (field.get("unit") == null ? "" : field.get("unit"))).toList()).isEqualTo(expected.getValue());
+            assertThat(JSON.writeValueAsString(details)).doesNotContain("internalSecret", "private");
+            assertThat(summary.get("billBookDetails")).isNull();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void savedProductDetailsKeepMultipleLinesFrozenLengthsAndMissingValues() throws Exception {
+        String id = placed("BELTS");
+        owner.sql("UPDATE catalog.catalog_orders SET category='TIES', order_selections='{\"DESIGN_FILE_LINK\":\"https://design.example.test/tie\"}'::jsonb WHERE id=:id")
+                .param("id", id).update();
+        owner.sql("UPDATE catalog.catalog_order_lines SET option_selections='{\"TIE_TYPE\":{\"code\":\"CLOTH\",\"label\":\"Original cloth tie\"},\"LENGTH\":{\"code\":\"LONG_TIE\",\"label\":\"Long Tie\",\"spec\":\"48 inch\"}}'::jsonb WHERE order_id=:id")
+                .param("id", id).update();
+        owner.sql("INSERT INTO catalog.catalog_order_lines(order_id,school_id,line_no,option_selections,requested_book_count,book_count,requested_page_count,page_count) VALUES(:id,1,2,'{}'::jsonb,5,5,1,1)")
+                .param("id", id).update();
+        var summary = read(mvc.perform(as(get("/api/v1/catalog/orders/" + id + "/tracker-summary"), OPERATOR_SUPERADMIN))
+                .andExpect(status().isOk()));
+        var details = (Map<String, Object>) summary.get("productDetails");
+        assertThat(details).isNotNull().containsEntry("designFileLink", null);
+        var lines = (List<Map<String, Object>>) details.get("lines");
+        assertThat(lines).hasSize(2);
+        assertThat((List<Map<String, Object>>) lines.getFirst().get("fields")).extracting(field -> field.get("value"))
+                .containsExactly("Original cloth tie", "Long Tie · 48 inch");
+        assertThat((List<Map<String, Object>>) lines.get(1).get("fields")).allSatisfy(field -> {
+            assertThat(field).containsOnlyKeys("code", "label", "value", "unit");
+            assertThat(field.get("value")).isNull();
+        });
+        assertThat(lines.get(1)).containsEntry("lineNo", 2).containsEntry("quantity", 5);
+        var other = read(mvc.perform(as(get("/api/v1/catalog/orders/" + placed("CERTIFICATES") + "/tracker-summary"), OPERATOR_SUPERADMIN))
+                .andExpect(status().isOk()));
+        assertThat(other).containsEntry("productDetails", null);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void customBillBookSlipsSurviveDraftReopeningEditingAndPlacement() {
+        String id = draft("BILLBOOKS");
+        var forms = context.getBean(CatalogOrderFormService.class);
+        var data = new LinkedHashMap<>(ProductOrderFixtures.orderData("BILLBOOKS"));
+        var line = new LinkedHashMap<>(((List<Map<String, Object>>) data.get("lines")).getFirst());
+        var selections = new LinkedHashMap<>((Map<String, Object>) line.get("selections"));
+        selections.put("SLIPS_PER_PAGE", "CUSTOM");
+        selections.put("SLIPS_PER_PAGE_CUSTOM", "7");
+        line.put("selections", selections);
+        data.put("lines", List.of(line));
+        TenantContext.set(context(SCHOOL_ADMIN));
+        try {
+            forms.updateDraft(id, Map.of("version", 0, "orderData", data));
+            var saved = forms.detail(id);
+            var savedLine = ((List<Map<String, Object>>) saved.get("lines")).getFirst();
+            assertThat((Map<String, Object>) savedLine.get("attributes")).containsEntry("SLIPS_PER_PAGE_CUSTOM", 7);
+            assertThat((Map<String, Object>) ((Map<String, Object>) savedLine.get("optionSelections")).get("SLIPS_PER_PAGE"))
+                    .containsEntry("code", "CUSTOM");
+            selections.put("SLIPS_PER_PAGE_CUSTOM", "9");
+            forms.updateDraft(id, Map.of("version", saved.get("version"), "orderData", data));
+            assertThat(orders.placeOrder(id, SCHOOL_ADMIN.userId()).status()).isEqualTo("ORDER_DETAILS");
+        } finally { TenantContext.clear(); }
+        TenantContext.set(context(OPERATOR_SUPERADMIN));
+        try {
+            var details = (com.custoking.ims.schoolcoreservice.catalog.domain.BillBookDetails) forms.trackerSummary(id).get("billBookDetails");
+            assertThat(details.lines().getFirst().slipsPerPage()).isEqualTo(9);
+        } finally { TenantContext.clear(); }
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void anOldDraftKeepsItsRetiredNumberingChoiceAndDoesNotAcquireNewSlipChoices() {
+        String id = draft("BILLBOOKS");
+        var forms = context.getBean(CatalogOrderFormService.class);
+        TenantContext.set(context(SCHOOL_ADMIN));
+        try {
+            var definition = (Map<String, Object>) forms.detail(id).get("formDefinition");
+            var groups = (List<Map<String, Object>>) definition.get("groups");
+            definition.put("groups", groups.stream().filter(group -> !"SLIPS_PER_PAGE_CUSTOM".equals(group.get("code"))).toList());
+            for (var group : groups) {
+                if ("SLIPS_PER_PAGE".equals(group.get("code"))) {
+                    group.put("options", ((List<Map<String, Object>>) group.get("options")).stream()
+                            .filter(option -> !Set.of("S6", "CUSTOM").contains(option.get("code"))).toList());
+                }
+                if ("NUMBERING_BASED_ON".equals(group.get("code"))) {
+                    var choices = new ArrayList<>((List<Map<String, Object>>) group.get("options"));
+                    choices.add(Map.of("code", "SLIPS_AND_PAGES", "label", "Slips and pages", "specStatus", "CONFIRMED", "active", true));
+                    group.put("options", choices);
+                }
+            }
+            owner.sql("UPDATE catalog.catalog_orders SET form_snapshot=CAST(:snapshot AS jsonb) WHERE id=:id")
+                    .param("snapshot", JSON.writeValueAsString(definition)).param("id", id).update();
+            var data = new LinkedHashMap<>(ProductOrderFixtures.orderData("BILLBOOKS"));
+            var line = new LinkedHashMap<>(((List<Map<String, Object>>) data.get("lines")).getFirst());
+            var selections = new LinkedHashMap<>((Map<String, Object>) line.get("selections"));
+            selections.put("NUMBERING_BASED_ON", "SLIPS_AND_PAGES");
+            line.put("selections", selections);
+            data.put("lines", List.of(line));
+            forms.updateDraft(id, Map.of("version", 0, "orderData", data));
+            selections.put("SLIPS_PER_PAGE", "S6");
+            assertThatThrownBy(() -> forms.updateDraft(id, Map.of("version", 1, "orderData", data)))
+                    .isInstanceOf(com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormValidationException.class);
+            assertThat(orders.placeOrder(id, SCHOOL_ADMIN.userId()).status()).isEqualTo("ORDER_DETAILS");
+        } finally { TenantContext.clear(); }
+        TenantContext.set(context(OPERATOR_SUPERADMIN));
+        try {
+            var details = (com.custoking.ims.schoolcoreservice.catalog.domain.BillBookDetails) forms.trackerSummary(id).get("billBookDetails");
+            assertThat(details.lines().getFirst().numberingBasedOn()).isEqualTo("Slips and pages");
+            assertThat(details.lines().getFirst().slipsPerPage()).isEqualTo(2);
+        } finally { TenantContext.clear(); }
     }
 
     @SuppressWarnings("unchecked")

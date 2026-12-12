@@ -4,7 +4,7 @@ import { OrderDetailEntry } from './OrderDetailEntry';
 import { OrderWorkflowPage } from './OrderWorkflowPage';
 import { clearWorkflowCaches, workflowApi } from './api';
 import { callsApi } from '../calls/api';
-import { makeBillBookSummary, makeSummary, makeView, normaliseTemplate, type ViewOptions } from './testFixtures';
+import { makeBillBookSummary, makeProductSummary, makeSummary, makeView, normaliseTemplate, type ViewOptions } from './testFixtures';
 import type { DesignFile, OrderWorkflowView, VendorCategoryView, VendorView, WorkflowTemplate } from './types';
 
 // The real template files, as operations-service loads them: the screens must render whatever they declare.
@@ -92,6 +92,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('the notebook workflow page', () => {
+  it.each([true, false])('loads the template for the actual order category with initial view %s', async (withInitial) => {
+    const view = fe({ active: 1 });
+    api.view.mockResolvedValue(view);
+    render(<OrderWorkflowPage orderId={view.orderId} initial={withInitial ? view : undefined} onBack={() => undefined} />);
+    await heading('Step 1: Order Details');
+    expect(api.template).toHaveBeenCalledWith('FLIER_ORDER_WORKFLOW', 'FLIERS');
+  });
+
   it('shows the order number, school, quantities, progress and every stage of the template', async () => {
     renderPage(nb({ active: 5 }));
     expect(await heading('Step 5: Production Planning')).toBeInTheDocument();
@@ -829,7 +837,7 @@ describe('vendors', () => {
 
 describe('the flier workflow', () => {
   it('renders the nine-step flier template with its own quantities and suggested vendor categories', async () => {
-    api.summary.mockResolvedValue(makeSummary({ itemCode: 'FE', category: 'FLIERS', titleCards: null, quantities: { total: 5000, lines: [{ lineNo: 1, label: 'A4 flier', details: '130 GSM gloss', quantity: 5000 }] } }));
+    api.summary.mockResolvedValue(makeProductSummary());
     renderPage(fe({ active: 5 }));
     await heading('Step 5: Production Planning');
     expect(within(stepper()).getAllByRole('listitem')).toHaveLength(9);
@@ -837,7 +845,9 @@ describe('the flier workflow', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'FE-DPS_GUR-2611130007' })).toBeInTheDocument();
     expect(await screen.findByText('Total fliers')).toBeInTheDocument();
     const quantities = screen.getByRole('region', { name: 'Flier quantities' });
-    expect(within(quantities).getByRole('row', { name: 'A4 flier 130 GSM gloss 5,000' })).toBeInTheDocument();
+    expect(within(quantities).getByRole('row', { name: 'Size A5' })).toBeInTheDocument();
+    expect(within(quantities).getByRole('row', { name: 'Paper GSM 90 gsm' })).toBeInTheDocument();
+    expect(within(quantities).getByRole('row', { name: 'Quantity 5,000' })).toBeInTheDocument();
     const selection = screen.getByRole('region', { name: 'Select Vendors for This Order' });
     const suggested = await within(selection).findAllByRole('group');
     expect(suggested.slice(0, 3).map((group) => group.querySelector('legend')?.textContent?.split(' ·')[0].trim())).toEqual(['Digital Printers', 'Offset Printers', 'Photo Paper Printers']);

@@ -37,7 +37,16 @@ public class ProductFormRuleEngine {
             int books = positiveInt(raw.get("bookCount"), path + ".bookCount");
             int pages = Boolean.FALSE.equals(map(definition.get("category")).get("paged"))
                     ? 1 : positiveInt(raw.get("pageCount"), path + ".pageCount");
-            var attributes = typedValues(groups, map(raw.get("selections")), "LINE", path + ".selections");
+            boolean billBook = "BILLBOOKS".equals(map(definition.get("category")).get("code"));
+            boolean customSlips = billBook && "CUSTOM".equals(selectedCode(selected.get("SLIPS_PER_PAGE")));
+            // The companion value is meaningful only for Custom. A stale hidden input must neither reject a fixed
+            // choice nor become part of its saved specification. Old frozen forms have no companion group at all.
+            var typedGroups = billBook && !customSlips
+                    ? groups.stream().filter(group -> !"SLIPS_PER_PAGE_CUSTOM".equals(group.get("code"))).toList() : groups;
+            var attributes = typedValues(typedGroups, map(raw.get("selections")), "LINE", path + ".selections");
+            if (customSlips && !attributes.containsKey("SLIPS_PER_PAGE_CUSTOM")) {
+                throw error(path + ".selections.SLIPS_PER_PAGE_CUSTOM", "Enter custom slips per page");
+            }
             var line = new LinkedHashMap<String, Object>();
             line.put("lineNo", index + 1);
             line.put("optionSelections", selected);

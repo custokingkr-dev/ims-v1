@@ -2,6 +2,7 @@ import { ExternalLink } from 'lucide-react';
 import { safeEvidenceHref } from '../../shared/invite';
 import { useWorkflow } from '../context';
 import { BillBookDetails } from '../BillBookDetails';
+import { detailedProductCategories, ProductDetails } from '../ProductDetails';
 import { capitalise, stageWithField, valueText } from '../model';
 import type { BlockSpec } from '../types';
 import { Badge, BlockCard, blockTitle, Warning } from './shared';
@@ -99,6 +100,12 @@ export function ItemQuantitiesBlock({ block }: { block: BlockSpec }) {
     <BlockCard title={blockTitle(block, 'Bill book order details')} badge={<Badge>Saved order form</Badge>}>
       <SummaryStatus />
       <BillBookDetails />
+    </BlockCard>
+  );
+  if (detailedProductCategories.has(view.categoryCode)) return (
+    <BlockCard title={blockTitle(block, 'Order details')} badge={<Badge>Saved order form</Badge>}>
+      <SummaryStatus />
+      <ProductDetails />
     </BlockCard>
   );
   const quantities = summary?.quantities;

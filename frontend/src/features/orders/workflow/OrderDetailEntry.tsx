@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { isPlatformRole } from '../../../types/auth';
 import { ProductOrderDetail } from '../../catalog/ProductOrderDetail';
 import { isNotFound, workflowApi, workflowError } from './api';
 import { OrderWorkflowPage } from './OrderWorkflowPage';
@@ -28,6 +30,7 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
   backLabel?: string;
 }) {
   const { user } = useAuth();
+  const { can } = usePermissions();
   const staff = user?.role === 'SUPERADMIN' || user?.role === 'OPERATOR_SUPERADMIN' || user?.role === 'OPERATIONS';
   // The caller's list row can be stale: an order placed after the list loaded, or placed from the order screen below. The
   // order screen reports what the server says, and the workflow opens then.
@@ -37,6 +40,9 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [quoteOrderId, setQuoteOrderId] = useState<string | null>(null);
+  const canViewTieQuote = isPlatformRole(user?.role) && can('catalog:quote')
+    && state.kind === 'workflow' && state.view.orderId === orderId && state.view.categoryCode === 'TIES';
 
   useEffect(() => {
     if (!onWorkflow) return undefined;
@@ -67,7 +73,12 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
     return <ProductOrderDetail orderId={orderId} onBack={onBack} onChanged={onChanged} onTrackerManaged={staff ? () => setFound(orderId) : undefined} />;
   }
   if (state.kind === 'loading') return <p className="ck-wf-muted" role="status">Loading order…</p>;
-  if (state.kind === 'workflow') return <OrderWorkflowPage orderId={orderId} initial={state.view} onBack={onBack} onChanged={onChanged} backLabel={backLabel} />;
+  if (state.kind === 'workflow') {
+    if (canViewTieQuote && quoteOrderId === orderId) return <ProductOrderDetail orderId={orderId} onBack={onBack} onChanged={onChanged}
+      onOpenWorkflow={() => setQuoteOrderId(null)} />;
+    return <OrderWorkflowPage orderId={orderId} initial={state.view} onBack={onBack} onChanged={onChanged} backLabel={backLabel}
+      onViewQuote={canViewTieQuote ? () => setQuoteOrderId(orderId) : undefined} />;
+  }
   if (state.kind === 'error') {
     return (
       <div className="ck-wf">
