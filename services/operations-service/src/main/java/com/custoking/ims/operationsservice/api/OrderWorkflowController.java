@@ -120,9 +120,11 @@ public class OrderWorkflowController {
 
     @GetMapping("/item-orders/templates/{definitionId}")
     public WorkflowTemplate template(@RequestHeader(value = "X-Workflow-Service-Token", required = false) String token,
-                                     @PathVariable String definitionId, @RequestParam(required = false) String categoryCode) {
+                                     @PathVariable String definitionId, @RequestParam(required = false) String categoryCode,
+                                     @RequestParam(required = false) Boolean customised,
+                                     @RequestParam(defaultValue = "false") boolean legacyNotebookPath) {
         requireToken(token, "workflow:read");
-        return workflows.template(definitionId, categoryCode);
+        return workflows.template(definitionId, categoryCode, customised, legacyNotebookPath);
     }
 
     @PutMapping("/item-orders/templates/{definitionId}/steps/{step}/sla")

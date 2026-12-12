@@ -58,6 +58,7 @@ public class TrackerStatusOutbox implements QueueBacklog {
     private final WorkflowTemplates templates;
     private final String table;
     private final String trackers;
+    private final String instanceSteps;
     /** Suspends any surrounding transaction, so the peer call never runs inside one. */
     private final TransactionTemplate outsideTransaction;
     private final TransactionTemplate step;
@@ -70,6 +71,7 @@ public class TrackerStatusOutbox implements QueueBacklog {
         this.templates = templates;
         this.table = schema + ".workflow_tracker_status_outbox";
         this.trackers = schema + ".workflow_notebook_trackers";
+        this.instanceSteps = schema + ".workflow_instance_steps";
         this.outsideTransaction = new TransactionTemplate(manager);
         this.outsideTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
         this.step = new TransactionTemplate(manager);
@@ -163,7 +165,8 @@ public class TrackerStatusOutbox implements QueueBacklog {
             jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
             Optional<Claim> due;
             try {
-                var select = jdbc.sql("SELECT o.order_id, o.school_id, o.status, o.tracker_version, t.definition_id, t.category_code, t.customised FROM "
+                var select = jdbc.sql("SELECT o.order_id, o.school_id, o.status, o.tracker_version, t.definition_id, t.category_code, t.customised, "
+                        + "EXISTS(SELECT 1 FROM " + instanceSteps + " w WHERE w.instance_id=t.instance_id AND w.retired_at IS NULL AND w.step_order BETWEEN 6 AND 9) AS legacy_notebook_path FROM "
                         + table + " o LEFT JOIN " + trackers + " t ON t.order_id = o.order_id"
                         + " WHERE o.next_attempt_at <= now() AND o.dead_lettered_at IS NULL"
                         + (orderId == null ? "" : " AND o.order_id = :order") + (claimed.isEmpty() ? "" : " AND o.order_id NOT IN (:claimed)")
@@ -172,7 +175,7 @@ public class TrackerStatusOutbox implements QueueBacklog {
                 if (!claimed.isEmpty()) select = select.param("claimed", List.copyOf(claimed));
                 due = select.query((rs, n) -> new Claim(rs.getString("order_id"), rs.getLong("school_id"), rs.getString("status"),
                         rs.getLong("tracker_version"), 0, rs.getString("definition_id"), rs.getString("category_code"),
-                        (Boolean) rs.getObject("customised"))).optional();
+                        (Boolean) rs.getObject("customised"), rs.getBoolean("legacy_notebook_path"))).optional();
             } finally {
                 jdbc.sql("SELECT set_config('app.bypass_rls', 'off', true)").query(String.class).single();
             }
@@ -186,7 +189,7 @@ public class TrackerStatusOutbox implements QueueBacklog {
                             + "WHERE order_id = :order RETURNING attempts")
                     .param("order", picked.orderId()).query(Integer.class).single();
             return Optional.of(new Claim(picked.orderId(), picked.schoolId(), picked.status(), picked.trackerVersion(), attempts,
-                    picked.definitionId(), picked.categoryCode(), picked.customised()));
+                    picked.definitionId(), picked.categoryCode(), picked.customised(), picked.legacyNotebookPath()));
         });
         return result == null ? Optional.empty() : result;
     }
@@ -260,7 +263,7 @@ public class TrackerStatusOutbox implements QueueBacklog {
      */
     CatalogOrderGateway.WorkflowStep stepOf(Claim claim) {
         if (claim.definitionId() == null || claim.customised() == null) return null;
-        return stepOf(templates.find(claim.definitionId(), claim.categoryCode()).orElse(null), claim.customised(), claim.status());
+        return stepOf(templates.find(claim.definitionId(), claim.categoryCode(), claim.customised(), claim.legacyNotebookPath()).orElse(null), claim.customised(), claim.status());
     }
 
     /** The report for {@code status} on an order of {@code template}: COMPLETED names the last step, with every step done. */
@@ -282,7 +285,12 @@ public class TrackerStatusOutbox implements QueueBacklog {
     }
 
     record Claim(String orderId, long schoolId, String status, long trackerVersion, int attempts, String definitionId,
-                 String categoryCode, Boolean customised) { }
+                 String categoryCode, Boolean customised, boolean legacyNotebookPath) {
+        Claim(String orderId, long schoolId, String status, long trackerVersion, int attempts, String definitionId,
+              String categoryCode, Boolean customised) {
+            this(orderId, schoolId, status, trackerVersion, attempts, definitionId, categoryCode, customised, false);
+        }
+    }
 
     /** A value for a log line, with line breaks replaced so a caller-supplied id cannot forge log entries. */
     private static String loggable(String value) {

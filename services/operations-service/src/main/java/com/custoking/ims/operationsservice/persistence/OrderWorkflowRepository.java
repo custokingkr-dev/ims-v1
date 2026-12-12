@@ -409,7 +409,7 @@ public class OrderWorkflowRepository {
             + "= (CAST(:now AS timestamptz) AT TIME ZONE t.time_zone)::date";
 
     private static final String LIST_FROM = " FROM %s t JOIN %s i ON i.id = t.instance_id AND i.school_id = t.school_id "
-            + "LEFT JOIN %s s ON s.instance_id = t.instance_id AND s.status = 'ACTIVE' "
+            + "LEFT JOIN %s s ON s.instance_id = t.instance_id AND s.status = 'ACTIVE' AND s.retired_at IS NULL "
             + "LEFT JOIN %s ws ON ws.definition_id = t.definition_id AND ws.step_order = i.current_step WHERE 1 = 1";
 
     private String listFrom() { return LIST_FROM.formatted(trackers, instances, instanceSteps, steps); }
@@ -420,8 +420,8 @@ public class OrderWorkflowRepository {
         StringBuilder sql = new StringBuilder("SELECT t.order_id, t.order_number, t.definition_id, t.category_code, t.item_code, "
                 + "t.school_id, t.school_name, t.customised, t.ordered_count, t.placed_at, t.time_zone, i.status AS instance_status, "
                 + "ws.phase, ws.step_code, ws.step_name, s.step_order AS active_step, s.assignee_user_id, s.due_at, "
-                + "(SELECT count(*) FROM " + instanceSteps + " c WHERE c.instance_id = t.instance_id AND c.status = 'COMPLETED') AS completed, "
-                + "(SELECT count(*) FROM " + instanceSteps + " c WHERE c.instance_id = t.instance_id) AS total")
+                + "(SELECT count(*) FROM " + instanceSteps + " c WHERE c.instance_id = t.instance_id AND c.status = 'COMPLETED' AND c.retired_at IS NULL) AS completed, "
+                + "(SELECT count(*) FROM " + instanceSteps + " c WHERE c.instance_id = t.instance_id AND c.retired_at IS NULL) AS total")
                 .append(listFrom());
         filters(filter, sql, params, true);
         sql.append(switch (filter.sort() == null ? "due" : filter.sort()) {
@@ -545,7 +545,7 @@ public class OrderWorkflowRepository {
     // ---- steps ------------------------------------------------------------------------------------------------------
 
     public List<StepRow> steps(long instanceId) {
-        return jdbc.sql(stepSelect() + " WHERE instance_id = :id ORDER BY step_order").param("id", instanceId)
+        return jdbc.sql(stepSelect() + " WHERE instance_id = :id AND retired_at IS NULL ORDER BY step_order").param("id", instanceId)
                 .query((rs, n) -> stepRow(rs)).list();
     }
 

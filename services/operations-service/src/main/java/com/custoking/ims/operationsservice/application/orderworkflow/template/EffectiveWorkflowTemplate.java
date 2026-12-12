@@ -12,6 +12,11 @@ public final class EffectiveWorkflowTemplate {
 
     private EffectiveWorkflowTemplate() { }
 
+    /** Presentation variants use the same persisted order facts as the owner; they confer no write authority. */
+    public static WorkflowTemplate resolve(WorkflowTemplate base, String categoryCode, Boolean customised, boolean legacyNotebookPath) {
+        return NotebookWorkflowTemplate.resolve(resolve(base, categoryCode), customised, legacyNotebookPath);
+    }
+
     /** The base remains immutable; categories without an explicit policy keep exactly the installed template. */
     public static WorkflowTemplate resolve(WorkflowTemplate base, String categoryCode) {
         String title = categoryCode == null ? null : DETAIL_TITLES.get(categoryCode);

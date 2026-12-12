@@ -289,6 +289,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "customised",
+            "in": "query",
+            "required": false,
+            "description": "Order customization controls notebook planning and follow-up content.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "legacyNotebookPath",
+            "in": "query",
+            "required": false,
+            "description": "Presentation of retained stages on a closed historical notebook. Owner writes always use persisted order facts.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {

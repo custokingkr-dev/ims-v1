@@ -30,10 +30,10 @@
 
 **Read/change:** `WorkflowTemplate`, `EffectiveWorkflowTemplate`, `WorkflowTemplates`, `NOTEBOOK_ORDER_TRACKER.json`, `OrderWorkflowService`, `OrderWorkflowRepository`, `OrderWorkflowController`; browser `workflow/api.ts`, `OrderWorkflowPage.tsx`, generated `orderWorkflowClient` contract; new workflow V27 migration and populated regression.
 
-- [ ] Write/run failing template/path/planning/follow-up tests and a populated migration regression. Include customized, new compact, open legacy, closed legacy, school SLA/disabled-clock, callback version and stale keys.
-- [ ] Implement effective customization/historical variants, retired step metadata/query filtering and migration transition with audited/versioned status handoff. Preserve original row evidence and terminal workflows.
-- [ ] Update optional template query parameters, both browser load paths/cache keys and generation; verify actual request serialization and cache isolation.
-- [ ] Run focused workflow rules/service/repository/controller/migration/browser tests; record results and commit this deliverable.
+- [x] Write/run failing template/path/planning/follow-up tests and a populated migration regression. Include customized, new compact, open legacy, closed legacy, school SLA/disabled-clock, callback version and stale keys.
+- [x] Implement effective customization/historical variants, retired step metadata/query filtering and migration transition with audited/versioned status handoff. Preserve original row evidence and terminal workflows.
+- [x] Update optional template query parameters, both browser load paths/cache keys and generation; verify actual request serialization and cache isolation.
+- [x] Run focused workflow rules/service/repository/controller/migration/browser tests; record results and commit this deliverable.
 
 ## Task2: Bill-book custom pages and checklist content
 
@@ -63,3 +63,6 @@
 ## Execution ledger
 
 - 13 December: public export captured text6065bytes SHA256969a0e6599be7c0515988e942eda74bb9ce58104b86089ec83c792380bbc40c0; ten new screenshots inspected. User explicitly chose BINDERS only. Baseline333412ce current; isolated `feat/dec13-workflow-corrections` at `D:/Projects/ims-wt/dec13-workflow-corrections`. npm ci succeeded. No implementation edited yet. Hosted read-only templates confirm belt PDF/table/group registration; exact screenshot cause still unverified. Private progress at `.superpowers/sdd/2026-12-13-workflow-corrections/` and `artifacts/dec13-workflow-corrections/`.
+
+- Task1: path RED observed9vs5; missing variant API compile RED; policy3green. Real PG migration RED active7not10; intermediate green-run fixture nullable JdbcClient.single() corrected; final populated test1green covers hours/weekdays/disabled clocks, original row preservation/guard, callbacks, versions and closed/customized preservation. Service RED Board Supplier accepted; first focused6green. Broader100 tests found5 obsolete expected9/BOARD_PROCUREMENT assertions; updated to required5/PRODUCTION_FOLLOW_UP. Final affected service+loader76green; preceding controller17/templateDB4/policy3/migration1green. ActualAxios cache1failure/1categorypass →2green; both UI load branches4RED → full workflow/cache86green. Generated19domains178ops/528endpoints.
+- Ruling: choose retained historical path from persisted non-retired rows, including after reopen, rather than terminal status alone; otherwise reopening a closed legacy notebook would make its nine saved rows disagree with a five-stage template. Historical reopen and callback test passes. Catalog NotebookTrackerCreationQueue.withImportedProgress explicitly excludes NOTEBOOKS, so the other-product V36 import path needs no notebook change. Pre-V27 Operations cannot serve new five-row instances; record compatible rollback requirement.

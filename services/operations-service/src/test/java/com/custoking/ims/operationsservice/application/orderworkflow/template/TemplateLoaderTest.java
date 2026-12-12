@@ -330,7 +330,7 @@ class TemplateLoaderTest {
         assertEquals(WorkflowTemplates.DEFINITION_IDS, shipped.all().stream().map(WorkflowTemplate::definitionId).toList());
         WorkflowTemplate notebook = shipped.get(WorkflowTemplates.NOTEBOOK);
         assertEquals(12, notebook.pathFor(true).size());
-        assertEquals(9, notebook.pathFor(false).size());
+        assertEquals(5, notebook.pathFor(false).size());
         for (String nineStep : List.of(WorkflowTemplates.FLIER, WorkflowTemplates.FLEX, WorkflowTemplates.BILL_BOOK, WorkflowTemplates.GENERAL_ITEM)) {
             assertEquals(9, shipped.get(nineStep).pathFor(true).size(), nineStep);
             assertEquals(9, shipped.get(nineStep).pathFor(false).size(), nineStep);

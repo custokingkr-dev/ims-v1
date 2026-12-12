@@ -380,7 +380,9 @@ class OrderWorkflowServiceIntegrationTest {
     /** As superadmin, meets every gate of the active stage from its template (fields, checklists, vendors, approval, sign-off). */
     static void satisfy(String order, int n) {
         OrderWorkflowView view = service.view(order);
-        StepSpec spec = TEMPLATES.get(view.definitionId()).step(n).orElseThrow();
+        StepSpec spec = com.custoking.ims.operationsservice.application.orderworkflow.template.EffectiveWorkflowTemplate.resolve(
+                TEMPLATES.get(view.definitionId()), view.categoryCode(), view.customised(),
+                NB.equals(view.definitionId()) && !view.customised() && view.steps().stream().anyMatch(step -> step.step() >= 6 && step.step() <= 9)).step(n).orElseThrow();
         Map<String, Object> data = new LinkedHashMap<>();
         for (GateSpec gate : spec.gates()) {
             switch (gate.type()) {
@@ -570,10 +572,10 @@ class OrderWorkflowServiceIntegrationTest {
     }
 
     @Test
-    void aWholesaleNotebookRunsNineStepsAndAFlierRunsItsOwnNine() {
+    void aWholesaleNotebookRunsFiveStepsAndAFlierRunsItsOwnNine() {
         String wholesaleOrder = create(NB, false, 10L, OP_A);
         OrderWorkflowView wholesale = as(() -> asSuper(), () -> service.view(wholesaleOrder));
-        assertEquals(List.of(1, 5, 6, 7, 8, 9, 10, 11, 12), wholesale.steps().stream().map(StepView::step).toList());
+        assertEquals(List.of(1, 5, 10, 11, 12), wholesale.steps().stream().map(StepView::step).toList());
         assertFalse(wholesale.can().canManageDesignFiles());
         assertFalse(wholesale.can().canSetDesigner(), "a wholesale notebook has no design stage (D7)");
 
@@ -586,6 +588,40 @@ class OrderWorkflowServiceIntegrationTest {
                 flier.steps().stream().map(StepView::code).toList());
         assertEquals(List.of("INTAKE", "INTAKE", "INTAKE", "INTAKE", "PLANNING", "PRODUCTION", "PRODUCTION", "VERIFICATION", "DELIVERY"),
                 flier.steps().stream().map(StepView::phase).toList());
+    }
+
+    @Test void nonCustomizedPlanningUsesBinderAndSkipsTitleProduction() {
+        String order = atPlanning(false);
+        asSetup();
+        assertEquals(400, http(() -> service.setVendorSelections(order, Map.of("BOARD_SUPPLIERS", List.of(1L)), service.view(order).version())),
+                "Non-custom notebook planning selects only the binder");
+        service.setVendorSelections(order, Map.of("BINDERS", List.of(3L)), service.view(order).version());
+        var planning = service.view(order).steps().stream().filter(s -> s.step() == 5).findFirst().orElseThrow();
+        assertEquals(400, http(() -> service.saveStepData(order, 5, Map.of("planningChecks", List.of(0,1,2)), planning.version())),
+                "Old checklist indexes cannot satisfy new notebook and paper availability requirements");
+        service.saveStepData(order, 5, Map.of("nonCustomPlanningChecks", List.of(0,1,2)), planning.version());
+        complete(order, 5);
+        var advanced = service.view(order);
+        assertEquals(10, advanced.progress().currentStep());
+        assertEquals(5, advanced.progress().total());
+        assertEquals(new CatalogOrderGateway.WorkflowStep(NB, 10, "Production Follow-up", 5, 2), PUSHED_STEPS.getLast());
+        assertEquals(WorkflowRuleViolation.STEP_NOT_ON_PATH, codeOf(() -> service.saveStepData(order, 6, Map.of(), 0)));
+    }
+
+    @Test void aClosedHistoricalNotebookKeepsItsPathWhenReopenedAndReported() {
+        String order = create(NB, false, 10L, OP_A);
+        advance(order, 12);
+        long id = owner.sql("SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:order").param("order", order).query(Long.class).single();
+        // A pre-V27 closed notebook has four additional completed rows, retained by the migration.
+        owner.sql("INSERT INTO workflow.workflow_instance_steps(instance_id,school_id,definition_id,step_order,status,started_at,completed_at,completed_by) "
+                + "SELECT id,school_id,definition_id,n,'COMPLETED',now()-interval '1 hour',now(),:by FROM workflow.workflow_instances CROSS JOIN generate_series(6,9) n WHERE id=:id")
+                .param("id", id).param("by", SUPER).update();
+        asSetup();
+        assertEquals(9, service.view(order).progress().total());
+        var reopened = service.reopenStep(order, 5, "Review the historical notebook planning", version(order, 5));
+        assertEquals(9, reopened.progress().total());assertEquals(5, reopened.progress().currentStep());
+        assertEquals(9, service.view(order).steps().size(), "Persisted historical path survives reopening");
+        assertEquals(new CatalogOrderGateway.WorkflowStep(NB, 5, "Production Planning", 9, 1), PUSHED_STEPS.getLast());
     }
 
     /** A school-core deployed before this service sends only the notebook fields (the alias path, D6). */
@@ -1566,7 +1602,7 @@ class OrderWorkflowServiceIntegrationTest {
         assertEquals("DELIVERY", finished.phase());
         assertNull(finished.currentStep());
         assertEquals("NO_TIMER", finished.slaState());
-        assertEquals(9, finished.completed());
+        assertEquals(5, finished.completed());
 
         for (ListQuery bad : List.of(new ListQuery("nb", null, null, null, null, null, null, null, null, null, null),
                 new ListQuery(null, "printing", null, null, null, null, null, null, null, null, null),
@@ -1984,7 +2020,7 @@ class OrderWorkflowServiceIntegrationTest {
         assertEquals(2, queued(order).orElseThrow().attempts(), "the relay retried it");
         advance(order, 5);
         Queued replaced = queued(order).orElseThrow();
-        assertEquals("BOARD_PROCUREMENT", replaced.status());
+        assertEquals("PRODUCTION_FOLLOW_UP", replaced.status());
         assertTrue(replaced.trackerVersion() > first.trackerVersion());
         assertEquals(1, replaced.attempts(), "the newer status was due at once and was tried after its own commit");
         as(OrderWorkflowServiceIntegrationTest::asSuper, () -> transactions.execute(status -> {
@@ -1995,7 +2031,7 @@ class OrderWorkflowServiceIntegrationTest {
         catalogDown = false;
         due(order);
         assertEquals(1, statuses.drain(10));
-        assertEquals(List.of(order + ":BOARD_PROCUREMENT"), PUSHED, "only the newest status is delivered");
+        assertEquals(List.of(order + ":PRODUCTION_FOLLOW_UP"), PUSHED, "only the newest status is delivered");
         assertTrue(queued(order).isEmpty());
     }
 
@@ -2022,10 +2058,10 @@ class OrderWorkflowServiceIntegrationTest {
         as(() -> asOperator(OP_A, 10L), () -> complete(order, 1));
         assertEquals(List.of(order + ":PRODUCTION_PLANNING"), PUSHED);
         Queued survivor = queued(order).orElseThrow(() -> new AssertionError("delivering the older version must not delete the newer one"));
-        assertEquals("BOARD_PROCUREMENT", survivor.status());
+        assertEquals("PRODUCTION_FOLLOW_UP", survivor.status());
         due(order);
         assertEquals(1, statuses.drain(10));
-        assertEquals(order + ":BOARD_PROCUREMENT", PUSHED.get(PUSHED.size() - 1));
+        assertEquals(order + ":PRODUCTION_FOLLOW_UP", PUSHED.get(PUSHED.size() - 1));
         assertTrue(queued(order).isEmpty());
     }
 
@@ -2060,12 +2096,12 @@ class OrderWorkflowServiceIntegrationTest {
         catalogDown = true;
         advance(order, 5);
         assertFalse(deadLettered(order), "a newer status revives the row");
-        assertEquals("BOARD_PROCUREMENT", queued(order).orElseThrow().status());
+        assertEquals("PRODUCTION_FOLLOW_UP", queued(order).orElseThrow().status());
         assertEquals(1, queued(order).orElseThrow().attempts());
         catalogDown = false;
         due(order);
         assertEquals(1, statuses.drain(10));
-        assertEquals(List.of(order + ":BOARD_PROCUREMENT"), PUSHED);
+        assertEquals(List.of(order + ":PRODUCTION_FOLLOW_UP"), PUSHED);
     }
 
     /** School-core's 404 (the order was deleted) can never be delivered: the row is dropped with a structured log line. */

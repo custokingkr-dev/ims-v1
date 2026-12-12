@@ -17,6 +17,9 @@ import './workflow.css';
 
 interface Notice { text: string; unmet: GateFailure[] }
 
+const loadTemplate = (order: OrderWorkflowView) => workflowApi.template(order.definitionId, order.categoryCode, order.customised,
+  order.definitionId === 'NOTEBOOK_ORDER_TRACKER' && !order.customised && order.steps.some(step => step.step >= 6 && step.step <= 9));
+
 /**
  * One order's workflow (section 4.3): the summary row, the stepper, the stage list, the stage panel rendered from the
  * server's template, and the sidebar widgets. The server decides everything that may be done (each step's `can` and
@@ -63,7 +66,7 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
     setLoadError('');
     try {
       const next = await workflowApi.view(orderId);
-      const nextTemplate = await workflowApi.template(next.definitionId, next.categoryCode);
+      const nextTemplate = await loadTemplate(next);
       setView(next); setTemplate(nextTemplate);
     } catch (e) {
       setLoadError(workflowError(e, 'This order’s workflow could not be loaded.'));
@@ -73,7 +76,7 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
   useEffect(() => {
     let active = true;
     if (initial && initial.orderId === orderId) {
-      workflowApi.template(initial.definitionId, initial.categoryCode).then((next) => { if (active) setTemplate(next); },
+      loadTemplate(initial).then((next) => { if (active) setTemplate(next); },
         (e: unknown) => { if (active) setLoadError(workflowError(e, 'The workflow template could not be loaded.')); });
     } else {
       setView(null); setTemplate(null); setViewing(null);

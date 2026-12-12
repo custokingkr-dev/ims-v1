@@ -97,7 +97,16 @@ describe('the notebook workflow page', () => {
     api.view.mockResolvedValue(view);
     render(<OrderWorkflowPage orderId={view.orderId} initial={withInitial ? view : undefined} onBack={() => undefined} />);
     await heading('Step 1: Order Details');
-    expect(api.template).toHaveBeenCalledWith('FLIER_ORDER_WORKFLOW', 'FLIERS');
+    expect(api.template).toHaveBeenCalledWith('FLIER_ORDER_WORKFLOW', 'FLIERS', view.customised, false);
+  });
+
+  it.each([true, false])('loads the historical notebook template with initial view %s', async (withInitial) => {
+    const legacy = { ...NB, steps: NB.steps.map(step => step.order >= 6 && step.order <= 9 ? { ...step, customisedOnly: false } : step) };
+    const view = makeView(legacy, { customised: false, active: null });
+    api.view.mockResolvedValue(view);api.template.mockResolvedValue(legacy);
+    render(<OrderWorkflowPage orderId={view.orderId} initial={withInitial ? view : undefined} onBack={() => undefined} />);
+    await heading('Step 12: Delivery & Invoicing');
+    expect(api.template).toHaveBeenCalledWith('NOTEBOOK_ORDER_TRACKER', 'NOTEBOOKS', false, true);
   });
 
   it('shows the order number, school, quantities, progress and every stage of the template', async () => {

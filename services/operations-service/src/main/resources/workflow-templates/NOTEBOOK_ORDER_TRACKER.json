@@ -370,7 +370,7 @@
         "value": 6,
         "unit": "HOURS"
       },
-      "customisedOnly": false,
+      "customisedOnly": true,
       "superadminCompletes": false,
       "icon": "LayoutGrid",
       "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
@@ -459,7 +459,7 @@
         "value": 24,
         "unit": "HOURS"
       },
-      "customisedOnly": false,
+      "customisedOnly": true,
       "superadminCompletes": false,
       "icon": "ShieldCheck",
       "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
@@ -565,7 +565,7 @@
         "value": 50,
         "unit": "HOURS"
       },
-      "customisedOnly": false,
+      "customisedOnly": true,
       "superadminCompletes": false,
       "icon": "Printer",
       "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
@@ -646,7 +646,7 @@
         "value": 4,
         "unit": "HOURS"
       },
-      "customisedOnly": false,
+      "customisedOnly": true,
       "superadminCompletes": false,
       "icon": "PackageCheck",
       "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],

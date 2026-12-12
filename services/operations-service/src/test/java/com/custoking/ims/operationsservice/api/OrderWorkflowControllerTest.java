@@ -48,6 +48,15 @@ class OrderWorkflowControllerTest {
         mvc = MockMvcBuilders.standaloneSetup(new OrderWorkflowController(service, "workflow-token")).build();
     }
 
+    @Test void notebookTemplateVariantsBindExplicitFalseAndHistoricalPresentation() throws Exception {
+        mvc.perform(get("/api/v1/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER")
+                .header(TOKEN, "workflow-token").param("categoryCode", "NOTEBOOKS")
+                .param("customised", "false").param("legacyNotebookPath", "true")).andExpect(status().isOk());
+        verify(service).template("NOTEBOOK_ORDER_TRACKER", "NOTEBOOKS", false, true);
+        mvc.perform(get("/api/v1/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER")
+                .header(TOKEN, "workflow-token").param("customised", "invalid")).andExpect(status().isBadRequest());
+    }
+
     @Test void everyRouteNeedsTheWorkflowServiceToken() throws Exception {
         mvc.perform(get("/api/v1/workflows/item-orders")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/workflows/item-orders/CK-1")).andExpect(status().isUnauthorized());
