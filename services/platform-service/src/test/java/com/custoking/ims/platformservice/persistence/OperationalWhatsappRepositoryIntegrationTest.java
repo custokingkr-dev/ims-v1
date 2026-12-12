@@ -40,7 +40,7 @@ class OperationalWhatsappRepositoryIntegrationTest {
     @BeforeEach void clean() {
         com.custoking.ims.platformservice.security.TenantContext.clear();
         owner.sql("TRUNCATE notification.order_date_alert_attempts,notification.order_date_alert_recipients,notification.order_date_alert_events,notification.order_date_alert_usage CASCADE").update();
-        owner.sql("UPDATE notification.order_date_alert_settings SET mode='DISABLED',daily_limit=100,monthly_budget_units=1000000,version=0,live_since=NULL").update();
+        owner.sql("UPDATE notification.order_date_alert_settings SET mode='DISABLED',daily_limit=100,monthly_budget_units=1000000,version=0,live_since=NULL,activation_id=NULL").update();
     }
     @AfterEach void clearActor() {com.custoking.ims.platformservice.security.TenantContext.clear();}
     <T>T db(Supplier<T> action) {return tx.execute(status->{app.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();return action.get();});}
@@ -367,5 +367,19 @@ class OperationalWhatsappRepositoryIntegrationTest {
                 new Recipient("OPERATOR_SUPERADMIN:99","OPERATOR_SUPERADMIN",99L,"+919876543210",true,1,null)),"ACTIVE");
         org.mockito.Mockito.doReturn(now).when(fixture.policy).resolve(event);var result=commands(fixture).retry(event.eventId(),event.orderId());
         assertEquals(0,result.queued());assertEquals(1,db(()->ledger.usage()).attempts());org.mockito.Mockito.verifyNoInteractions(fixture.provider);
+    }
+    @Test void aNewLiveActivationCannotAdoptAnEarlierLiveEventEvenWhenTheClockIsUnchanged() {
+        live(100,1000000);var event=event(UUID.randomUUID());
+        var missing=new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",List.of(new Recipient("SCHOOL","SCHOOL",null,null,false,0,"MISSING_PHONE")),"ACTIVE");
+        var claim=queued(event,missing);db(()->{ledger.release(claim);return null;});
+        db(()->ledger.changeSettings(Mode.DISABLED,100,1000000,1L,99));db(()->ledger.changeSettings(Mode.LIVE,100,1000000,2L,99));
+        var fixture=new WorkerFixture(true);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->commands(fixture).retry(event.eventId(),event.orderId()));
+        assertEquals(0,db(()->ledger.usage()).attempts());
+    }
+    @Test void blockedDryRunStatusRetainsItsRecordedModeForTheBrowser() {
+        db(()->ledger.changeSettings(Mode.DRY_RUN,100,1000000,0L,99));var event=event(UUID.randomUUID());
+        var missing=new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",List.of(new Recipient("SCHOOL","SCHOOL",null,null,false,0,"MISSING_PHONE")),"ACTIVE");
+        queued(event,missing);var status=db(()->ledger.status(event.eventId()));assertEquals("BLOCKED",status.status());assertEquals(Mode.DRY_RUN,status.recordedMode());
     }
 }

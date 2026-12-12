@@ -39,7 +39,11 @@ public class OperationalWhatsappCommands {
         requireOrder(order);
         if(ids==null || ids.isEmpty() || ids.size()>20 || ids.stream().anyMatch(Objects::isNull) || new HashSet<>(ids).size()!=ids.size())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Supply1 to20 distinct event ids");
-        return db(()->ids.stream().map(id->{ledger.event(id,order);return ledger.status(id);}).toList());
+        return db(()->ids.stream().map(id->{
+            EventStatus status=ledger.status(id);
+            if(!order.equals(status.orderId())) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Date alert not found");
+            return status;
+        }).toList());
     }
     public RetryResult retry(UUID id,String order) {
         requireOrder(order);if(id==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Event id is required");

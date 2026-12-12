@@ -32,7 +32,7 @@ public class OperationalWhatsappRepository {
         transaction();
         return jdbc.sql("SELECT * FROM "+P+"settings WHERE singleton=1"+(lock?" FOR UPDATE":""))
                 .query((rs,n)->new SettingsState(Mode.valueOf(rs.getString("mode")),rs.getInt("daily_limit"),rs.getLong("monthly_budget_units"),rs.getLong("version"),
-                        instant(rs.getObject("live_since",OffsetDateTime.class)))).single();
+                        instant(rs.getObject("live_since",OffsetDateTime.class)),rs.getObject("activation_id",UUID.class))).single();
     }
     public SettingsState changeSettings(Mode mode,int daily,long budget,Long expectedVersion,long actor) {
         SettingsState before=settings(true);
@@ -41,8 +41,9 @@ public class OperationalWhatsappRepository {
         if(mode==null || daily<1 || daily>10000 || budget<1 || budget>100000000 || actor<=0)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Positive bounded spending limits are required");
         Instant activation=mode==Mode.LIVE?(before.mode()==Mode.LIVE?before.liveSince():clock.instant()):null;
-        jdbc.sql("UPDATE "+P+"settings SET mode=:mode,daily_limit=:daily,monthly_budget_units=:budget,version=version+1,live_since=:live WHERE singleton=1")
-                .param("mode",mode.name()).param("daily",daily).param("budget",budget).param("live",activation==null?null:activation.atOffset(ZoneOffset.UTC)).update();
+        UUID activationId=mode==Mode.LIVE?(before.mode()==Mode.LIVE?before.activationId():UUID.randomUUID()):null;
+        jdbc.sql("UPDATE "+P+"settings SET mode=:mode,daily_limit=:daily,monthly_budget_units=:budget,version=version+1,live_since=:live,activation_id=:activation WHERE singleton=1")
+                .param("mode",mode.name()).param("daily",daily).param("budget",budget).param("live",activation==null?null:activation.atOffset(ZoneOffset.UTC)).param("activation",activationId).update();
         jdbc.sql("INSERT INTO "+P+"settings_audit(actor_id,previous_mode,mode,daily_limit,monthly_budget_units,version,changed_at) VALUES(:actor,:old,:mode,:daily,:budget,:version,:now)")
                 .param("actor",actor).param("old",before.mode().name()).param("mode",mode.name()).param("daily",daily).param("budget",budget).param("version",before.version()+1).param("now",now()).update();
         return settings();
@@ -53,10 +54,11 @@ public class OperationalWhatsappRepository {
         Mode admitted=current.mode();
         if(admitted==Mode.LIVE && event.occurredAt().isBefore(current.liveSince())) admitted=Mode.DISABLED;
         String state=event.occurredAt().isBefore(clock.instant().minus(Duration.ofHours(24)))?"EXPIRED":admitted==Mode.DISABLED?"DISABLED":"QUEUED";
-        jdbc.sql("INSERT INTO "+P+"events(event_id,order_id,school_id,payload,payload_hash,occurred_at,admitted_mode,live_since,state,next_attempt_at,updated_at) "
-                +"VALUES(:id,:order,:school,CAST(:payload AS jsonb),:hash,:at,:mode,:live,:state,:now,:now) ON CONFLICT(event_id) DO NOTHING")
+        jdbc.sql("INSERT INTO "+P+"events(event_id,order_id,school_id,payload,payload_hash,occurred_at,admitted_mode,live_since,activation_id,state,next_attempt_at,updated_at) "
+                +"VALUES(:id,:order,:school,CAST(:payload AS jsonb),:hash,:at,:mode,:live,:activation,:state,:now,:now) ON CONFLICT(event_id) DO NOTHING")
                 .param("id",event.eventId()).param("order",event.orderId()).param("school",event.schoolId()).param("payload",payload).param("hash",hash)
                 .param("at",event.occurredAt().atOffset(ZoneOffset.UTC)).param("mode",admitted.name()).param("live",current.liveSince()==null?null:current.liveSince().atOffset(ZoneOffset.UTC))
+                .param("activation",current.activationId())
                 .param("state",state).param("now",now()).update();
         var saved=jdbc.sql("SELECT payload_hash,state FROM "+P+"events WHERE event_id=:id").param("id",event.eventId()).query().singleRow();
         if(!hash.equals(saved.get("payload_hash"))) throw new ResponseStatusException(HttpStatus.CONFLICT,"Event already exists with different facts");
@@ -88,12 +90,12 @@ public class OperationalWhatsappRepository {
                 .param("now",now()).param("until",now().plusSeconds(90)).param("token",token)
                 .query((rs,n)->new EventClaim(json.readValue(rs.getString("payload"),DateAlertEvent.class),Mode.valueOf(rs.getString("admitted_mode")),token)).optional();
     }
-    private record EventRow(String state,Mode admitted,Instant activation,boolean prepared,boolean due) { }
+    private record EventRow(String state,Mode admitted,UUID activation,boolean prepared,boolean due) { }
     private Optional<EventRow> locked(EventClaim claim) {
         transaction();
         return jdbc.sql("SELECT * FROM "+P+"events WHERE event_id=:id AND claim_token=:token AND claim_until>=:now FOR UPDATE")
                 .param("id",claim.event().eventId()).param("token",claim.token()).param("now",now())
-                .query((rs,n)->new EventRow(rs.getString("state"),Mode.valueOf(rs.getString("admitted_mode")),instant(rs.getObject("live_since",OffsetDateTime.class)),
+                .query((rs,n)->new EventRow(rs.getString("state"),Mode.valueOf(rs.getString("admitted_mode")),rs.getObject("activation_id",UUID.class),
                         rs.getBoolean("recipients_prepared"),!rs.getObject("next_attempt_at",OffsetDateTime.class).toInstant().isAfter(clock.instant()))).optional();
     }
     public void prepare(EventClaim claim,DateAlertPolicy policy) {
@@ -123,7 +125,7 @@ public class OperationalWhatsappRepository {
         validatePolicy(claim.event(),policy);
         UUID event=claim.event().eventId();
         if("SUPPRESSED".equals(policy.disposition())) {suppress(event,"ORDER_CLOSED");return Optional.empty();}
-        if(current.mode()!=Mode.LIVE || saved.get().admitted()!=Mode.LIVE || !Objects.equals(current.liveSince(),saved.get().activation())) {
+        if(current.mode()!=Mode.LIVE || saved.get().admitted()!=Mode.LIVE || !Objects.equals(current.activationId(),saved.get().activation())) {
             pending(event,"DISABLED","MODE_CHANGED");aggregate(event);return Optional.empty();
         }
         if(fee<=0 || fee>100000000 || account==null || !account.matches("[0-9]{1,40}") || sender==null || !sender.matches("[0-9]{1,40}"))
@@ -239,15 +241,16 @@ public class OperationalWhatsappRepository {
                 .param("provider",provider).param("at",at.atOffset(ZoneOffset.UTC)).param("state",next).param("reason","DELIVERY_FAILED".equals(next)?"PROVIDER_DELIVERY_FAILED":null).param("now",now()).param("id",id).update();
         recipientsForPhone(a.event(),a.phone(),next,"DELIVERY_FAILED".equals(next)?"PROVIDER_DELIVERY_FAILED":null);aggregate(a.event());return true;
     }
+    private record StatusHead(String order,Mode recordedMode,String state) { }
     public EventStatus status(UUID event) {
-        transaction();String order=jdbc.sql("SELECT order_id FROM "+P+"events WHERE event_id=:id").param("id",event).query(String.class).optional()
+        transaction();StatusHead head=jdbc.sql("SELECT order_id,admitted_mode,state FROM "+P+"events WHERE event_id=:id").param("id",event)
+                .query((rs,n)->new StatusHead(rs.getString(1),Mode.valueOf(rs.getString(2)),rs.getString(3))).optional()
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Date alert not found"));
-        String state=jdbc.sql("SELECT state FROM "+P+"events WHERE event_id=:id").param("id",event).query(String.class).single();
         var recipients=jdbc.sql("SELECT r.*,(SELECT count(*) FROM "+P+"attempts a WHERE a.event_id=r.event_id AND a.phone=r.phone) AS attempts "
                 +"FROM "+P+"recipients r WHERE event_id=:id ORDER BY recipient_key").param("id",event)
                 .query((rs,n)->new RecipientStatus(rs.getString("recipient_key"),rs.getString("recipient_role"),rs.getString("state"),mask(rs.getString("phone")),
                         rs.getString("reason"),rs.getInt("attempts"),rs.getObject("updated_at",OffsetDateTime.class).toInstant())).list();
-        return new EventStatus(event,order,state,recipients);
+        return new EventStatus(event,head.order(),head.recordedMode(),head.state(),recipients);
     }
     public DateAlertEvent event(UUID id,String order) {
         transaction();
@@ -255,15 +258,15 @@ public class OperationalWhatsappRepository {
                 .query((rs,n)->json.readValue(rs.getString(1),DateAlertEvent.class)).optional()
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Date alert not found"));
     }
-    private record RetryGate(Mode admitted,Instant activation,Instant occurred,Instant lease,boolean prepared) { }
+    private record RetryGate(Mode admitted,UUID activation,Instant occurred,Instant lease,boolean prepared) { }
     /** Repeated inside the final retry transaction after the peer check. No mode/history promotion is possible. */
     public DateAlertEvent retryable(UUID id,String order) {
         SettingsState current=settings(true);
         RetryGate row=jdbc.sql("SELECT * FROM "+P+"events WHERE event_id=:id AND order_id=:order FOR UPDATE").param("id",id).param("order",order)
-                .query((rs,n)->new RetryGate(Mode.valueOf(rs.getString("admitted_mode")),instant(rs.getObject("live_since",OffsetDateTime.class)),
+                .query((rs,n)->new RetryGate(Mode.valueOf(rs.getString("admitted_mode")),rs.getObject("activation_id",UUID.class),
                         instant(rs.getObject("occurred_at",OffsetDateTime.class)),instant(rs.getObject("claim_until",OffsetDateTime.class)),rs.getBoolean("recipients_prepared")))
                 .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Date alert not found"));
-        if(current.mode()!=Mode.LIVE || row.admitted()!=Mode.LIVE || row.activation()==null || !Objects.equals(current.liveSince(),row.activation())
+        if(current.mode()!=Mode.LIVE || row.admitted()!=Mode.LIVE || row.activation()==null || !Objects.equals(current.activationId(),row.activation())
                 || !row.occurred().isAfter(clock.instant().minus(Duration.ofHours(24))))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"This event cannot acquire live sending or be retried after expiry");
         if(row.lease()!=null && row.lease().isAfter(clock.instant())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Alert is processing; reread its status");

@@ -42,7 +42,7 @@ class OperationalWhatsappControllersTest {
                 .andExpect(status().isAccepted()).andExpect(jsonPath("$.eventId").value(id.toString()));verify(commands).enqueue(event);
     }
     @Test void scopedBatchStatusAndExplicitRetryUseFixedPurposeRequests() throws Exception {
-        var status=new EventStatus(id,"CK-1","BLOCKED",List.of());when(commands.statuses("CK-1",List.of(id))).thenReturn(List.of(status));
+        var status=new EventStatus(id,"CK-1",Mode.LIVE,"BLOCKED",List.of());when(commands.statuses("CK-1",List.of(id))).thenReturn(List.of(status));
         when(commands.retry(id,"CK-1")).thenReturn(new RetryResult(id,0,status));
         internalApi.perform(post("/api/v1/internal/notifications/order-date-alerts/status").contentType("application/json")
                 .content("{\"orderId\":\"CK-1\",\"eventIds\":[\""+id+"\"]}")).andExpect(status().isOk()).andExpect(jsonPath("$[0].orderId").value("CK-1"));
