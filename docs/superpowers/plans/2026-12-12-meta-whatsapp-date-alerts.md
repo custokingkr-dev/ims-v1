@@ -13,7 +13,7 @@
 ## Global constraints
 
 - Baseline b5a1fbe344dfe51f08702afef1651a747a206d7d. Preserve the primary workspace's .vscode/settings.json; use the owned feat/meta-whatsapp-date-alerts worktree.
-- User approved direct Meta, the written design and proposed defaults: INR100/month estimated Meta budget, 100 live attempts/day, one sender, default live-disabled. Date-trigger question is still pending; do not implement its dependent comparison until answered.
+- User approved direct Meta, the written design and proposed defaults: INR100/month estimated Meta budget, 100 live attempts/day, one sender, default live-disabled. Date trigger confirmed: alert only when the displayed completion date changes, including a different first planning target replacing required-by.
 - No production promotion, new subscription, real Meta request with credentials, business-account registration or provider send. Missing provider configuration must not prevent normal disabled-mode startup.
 - Current Superadmin/Operator Superadmin credential/creation boundaries, notebook QC, quotes, attendance, broadcasts and MSG91 live guards remain unchanged.
 - Fix each event's logical recipients on first successful resolution. Suppress obsolete identities and cancelled/missing orders; never automatically resend an uncertain submission or add new recipients on replay.
@@ -48,10 +48,10 @@
 
 **Interfaces:** GET `/api/v1/internal/catalog-orders/{id}/whatsapp-context`, Operations caller only, returns `{orderId,schoolId,schoolName,contactPhone,requiredByDate,status}` for the exact order. Missing order404; no student/guardian fields. Existing id/name identity-directory remains unchanged. Operations `SchoolCoreCatalogClient.whatsappContext(String orderId)` consumes it outside locked mutations.
 
-- [ ] Read current internal tracker routes and draft required-date editing guards.
-- [ ] Write/observe failing exact owner/caller/context/404 tests; cover international/missing historical phones without broadening existing validation.
-- [ ] Implement read-only bounded context under owner bypass/RLS pattern; no new public contact read and no status mutation.
-- [ ] Run focused context and existing tracker-machine security tests. Save results and reviewed symbols.
+- [x] Read current internal tracker routes and draft required-date editing guards.
+- [x] Write/observe failing exact owner/caller/context/404 tests; cover international/missing historical phones without broadening existing validation.
+- [x] Implement read-only bounded context under owner bypass/RLS pattern; no new public contact read and no status mutation.
+- [x] Run focused context and existing tracker-machine security tests. Save results and reviewed symbols.
 
 ### Task 3: Operations date facts, consent, policy and reliable relay
 
@@ -107,3 +107,7 @@
 - Planning scope self-check: all spec sections map to Tasks1–6. Review-focus races/policy/callback/routing/activation have explicit owning tests. Proposed APIs above are new and must be added to contracts/inventory, not assumed to exist. Baseline application checks come from successful CD48961044892; no current product-code test or Meta send is claimed at this checkpoint.
 
 - Task1:10 expected HTTP404 failures before implementation; new signed-caller positive admission also failed before registration. Initial10 GREEN, focused62 GREEN; full Identity264 tests/0 failures/0 errors/1 optional benchmark skip, exit0. Extra malformed-category hypothesis was not reproduced: existing global advice already returned400, so no unnecessary fix was made. Contact writes serialize first updates and preserve credential fields. Canonical generation513 endpoints/17 domains/171 operations. Exact skipped case and logs in private progress.json.
+
+- User confirmed the displayed completion-date trigger, including the15?18December first planning example. Revised-date precedence hides unrelated target edits; no dependent producer ambiguity remains.
+
+- Task2: new context HTTP tests observed2 intended404 failures/1 passing404 negative case; registered-caller table observed2 admission failures before source mapping. Added the six-field read-only owner context with existing Ops-only IAM/caller boundary. Initial combined65 run had1 fixture mismatch: an earlier existing test had cleared the school phone. Explicit new-test input restored isolation; final65 tests passed0 failures/errors/skips, exit0 (catalog-context-green-final.log). Full School Core deferred to final stable integration. Inventory514 endpoints; clients17/171 unchanged.

@@ -727,6 +727,24 @@ public class CatalogOrderFormService {
         return value == null || string(value).isBlank() ? null : string(value).trim();
     }
 
+    public record WhatsappContext(String orderId, long schoolId, String schoolName, String contactPhone,
+                                  String requiredByDate, String status) { }
+
+    /** Narrow machine-only context for operational alerts; cancellation is returned so pending work can be suppressed. */
+    public WhatsappContext whatsappContextForTracker(String id) {
+        return read(() -> {
+            jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
+            return jdbc.sql("""
+                    SELECT co.id,co.school_id,s.name AS school_name,s.contact_phone,co.required_by_date,co.status
+                    FROM catalog.catalog_orders co JOIN tenant_school.schools s ON s.id=co.school_id
+                    WHERE co.id=:id AND co.form_version=2 AND co.status<>'DRAFT'
+                      AND co.attributes @> '{"trackerManaged":true}'::jsonb
+                    """).param("id",id).query((rs,n)->new WhatsappContext(rs.getString("id"),rs.getLong("school_id"),
+                            rs.getString("school_name"),rs.getString("contact_phone"),rs.getString("required_by_date"),rs.getString("status")))
+                    .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Order not found"));
+        });
+    }
+
     /**
      * Machine read for the order workflow engine: the order's current design files, so the Designing Activity gate counts
      * files that exist. There is no user, so the read is explicitly privileged for this one order. Any order on an order

@@ -173,6 +173,64 @@ class NotebookTrackerIntegrationTest {
     // ---- placement starts the tracker ----------------------------------------------------------------------------------
 
     @Test
+    void whatsappContextIsNarrowAndAvailableToTheMachineWithoutAUser() throws Exception {
+        school(1);
+        jdbc.sql("UPDATE tenant_school.schools SET contact_phone='+91 98765 43210' WHERE id=1").update();
+        var order = tx(() -> orders.createOrder(Map.of("schoolId", 1, "category", "NOTEBOOKS",
+                "requiredByDate", "2026-12-15", "orderData", data(false, 400, 600))));
+        place(order.id());
+        TenantContext.clear();
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
+                new com.custoking.ims.schoolcoreservice.api.internal.CatalogTrackerMachineController(forms)).build();
+        var result = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/internal/catalog-orders/"+order.id()+"/whatsapp-context"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andReturn();
+        var value = new ObjectMapper().readTree(result.getResponse().getContentAsString());
+        assertThat(value.properties().stream().map(Map.Entry::getKey).toList())
+                .containsExactlyInAnyOrder("orderId","schoolId","schoolName","contactPhone","requiredByDate","status");
+        assertThat(value.get("orderId").asString()).isEqualTo(order.id());
+        assertThat(value.get("schoolId").asLong()).isEqualTo(1L);
+        assertThat(value.get("schoolName").asString()).isEqualTo("School A");
+        assertThat(value.get("contactPhone").asString()).isEqualTo("+91 98765 43210");
+        assertThat(value.get("requiredByDate").asString()).isEqualTo("2026-12-15");
+        assertThat(value.get("status").asString()).isEqualTo("ORDER_DETAILS");
+    }
+
+    @Test
+    void whatsappContextReportsCancellationAndMissingHistoricalContactWithoutChangingEither() throws Exception {
+        school(2);
+        var order = tx(() -> orders.createOrder(Map.of("schoolId", 2, "category", "NOTEBOOKS",
+                "orderData", data(false, 400, 600))));
+        place(order.id());
+        jdbc.sql("UPDATE catalog.catalog_orders SET status='CANCELLED' WHERE id=:id").param("id",order.id()).update();
+        TenantContext.clear();
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
+                new com.custoking.ims.schoolcoreservice.api.internal.CatalogTrackerMachineController(forms)).build();
+        var result=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/internal/catalog-orders/"+order.id()+"/whatsapp-context"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andReturn();
+        var value=new ObjectMapper().readTree(result.getResponse().getContentAsString());
+        assertThat(value.get("status").asString()).isEqualTo("CANCELLED");
+        assertThat(value.get("contactPhone").isNull()).isTrue();
+        assertThat(value.get("requiredByDate").isNull()).isTrue();
+        assertThat(status(order.id())).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void whatsappContextDoesNotExposeDraftUnmanagedOrUnknownOrders() throws Exception {
+        var draft=notebook(false);
+        var legacy=placedBeforeTheTracker(false);
+        TenantContext.clear();
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
+                new com.custoking.ims.schoolcoreservice.api.internal.CatalogTrackerMachineController(forms)).build();
+        for(String id:List.of(draft,legacy,"CK-MISSING"))
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                            "/api/v1/internal/catalog-orders/"+id+"/whatsapp-context"))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNotFound());
+    }
+
+    @Test
     void placementStartsTheTrackerWithTheOrdersFactsAndTheItemSpecificOperator() {
         OPERATORS.outcome = "ITEM_SPECIFIC";
         OPERATORS.userId = 42L;

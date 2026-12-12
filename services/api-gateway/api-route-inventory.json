@@ -12,10 +12,10 @@
   "summary": {
     "services": 5,
     "controllers": 63,
-    "endpoints": 513,
+    "endpoints": 514,
     "canonicalEndpoints": 400,
     "compatibilityEndpoints": 91,
-    "internalEndpoints": 22,
+    "internalEndpoints": 23,
     "diagnosticAliases": 12,
     "gatewayRoutes": 73,
     "frontendCompatibilityCalls": 0,
@@ -1498,7 +1498,7 @@
       "basePaths": [
         "/api/v1/internal/catalog-orders"
       ],
-      "endpointCount": 2,
+      "endpointCount": 3,
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogTrackerMachineController.java"
     },
     {
@@ -4617,6 +4617,15 @@
       "controller": "CatalogTrackerMachineController",
       "method": "PUT",
       "path": "/api/v1/internal/catalog-orders/{orderId}/tracker-status",
+      "classification": "internal",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogTrackerMachineController.java",
+      "line": 49
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogTrackerMachineController",
+      "method": "GET",
+      "path": "/api/v1/internal/catalog-orders/{orderId}/whatsapp-context",
       "classification": "internal",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogTrackerMachineController.java",
       "line": 44

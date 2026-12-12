@@ -1,6 +1,6 @@
 # Direct Meta WhatsApp date-change alerts
 
-Status: user approved the design and proposed defaults on 12 December 2026; date-trigger answer pending. No live sends authorized.
+Status: user approved the design and proposed defaults on 12 December 2026; date-trigger policy confirmed. No live sends authorized.
 
 ## Intent and authorization
 
@@ -18,15 +18,9 @@ Baseline: `b5a1fbe344dfe51f08702afef1651a747a206d7d`, which differs from deploye
 
 The selected architecture uses one business sender and a fixed approved Utility template. Account-wide Direct Send is not assumed: Meta currently describes it as phased/premium and generally requiring a 100,000/unlimited messaging limit. Standard approved templates fit a new low-volume account.
 
-## One unresolved product rule
+## Confirmed date-trigger rule
 
-The user is being asked which date edits trigger an alert:
-
-- **Recommended:** whenever the completion date displayed on the order changes, including a first planning date that replaces a different school-required date.
-- Only after a planning/revised date was already present; exclude the first entry.
-- Every saved target/revised-date edit even when the displayed completion date stays unchanged.
-
-Do not implement the dependent producer rule until answered. The frontend currently chooses the last revised date, otherwise the last planning target, otherwise the catalog required-by date. The saved user answer must replace this section before implementation.
+The user confirmed: **alert whenever the completion date displayed on the order changes**, including a first planning target that replaces a different school-required date. Resolve the last revised date, otherwise the last planning target, otherwise the catalog required-by date, matching `model.estimatedCompletion`. Compare local dates before and after the committed save. A planning-target edit hidden by an unchanged revised date creates no alert. Missing dates are rendered explicitly as ?No target set?; adding or clearing the displayed date is a real displayed-date change. The alternative per-field/only-after-first-entry approaches were not selected.
 
 ## Observable behavior
 
@@ -122,7 +116,7 @@ Update `docs/codebase/whatsapp-date-alerts.md`, the feature index, owner/async n
 
 ## Builder check
 
-A fresh read-only builder review asked when recipients become fixed and whether cancellation suppresses committed alerts. The explicit proposed rules above resolve those implementation questions without adding a subscription or extra service. The only outstanding product question is the date-trigger policy; the proposed caps and recipient/cancellation rules are called out for the user's design review. No implementation tests have run for this design-only checkpoint.
+A fresh read-only builder review asked when recipients become fixed and whether cancellation suppresses committed alerts. The explicit proposed rules above resolve those implementation questions without adding a subscription or extra service. The user subsequently approved the design/defaults and confirmed the displayed-date trigger policy. No implementation tests have run for this design-only checkpoint.
 
 ## Official provider references checked on 12 December 2026
 
