@@ -1,0 +1,107 @@
+# Direct Meta WhatsApp Date Alerts Implementation Plan
+
+> **For agentic workers:** Use superpowers:executing-plans to implement task-by-task in this session, followed by an independent whole-branch review. Use fail-first tests for behavior. No implementation agent commits or publishes independently.
+
+**Goal:** Deliver the approved low-cost direct Meta alert integration, ready for explicit provider setup while dev remains live-disabled.
+
+**Architecture:** Operations atomically captures date changes and resolves its current recipient policy through Identity/School Core. Platform owns idempotent delivery work, reservations, Meta HTTP and signed receipts. Existing relays, services and PostgreSQL run the feature; the gateway admits only the exact public callback and normal authenticated UI routes.
+
+**Tech Stack:** Existing Java25/Spring/Jackson/PostgreSQL/HTTP, Node gateway, React/TypeScript/OpenAPI generation/Vitest/Playwright. No new dependency or paid service.
+
+**Spec:** `docs/superpowers/specs/2026-12-12-meta-whatsapp-date-alerts-design.md`.
+
+## Global constraints
+
+- Baseline b5a1fbe344dfe51f08702afef1651a747a206d7d. Preserve the primary workspace's .vscode/settings.json; use the owned feat/meta-whatsapp-date-alerts worktree.
+- User approved direct Meta, the written design and proposed defaults: INR100/month estimated Meta budget, 100 live attempts/day, one sender, default live-disabled. Date-trigger question is still pending; do not implement its dependent comparison until answered.
+- No production promotion, new subscription, real Meta request with credentials, business-account registration or provider send. Missing provider configuration must not prevent normal disabled-mode startup.
+- Current Superadmin/Operator Superadmin credential/creation boundaries, notebook QC, quotes, attendance, broadcasts and MSG91 live guards remain unchanged.
+- Fix each event's logical recipients on first successful resolution. Suppress obsolete identities and cancelled/missing orders; never automatically resend an uncertain submission or add new recipients on replay.
+- Events expire after24h. Disabled/dry-run history cannot later become live. Bound batches10 and explicit rejected rate-limit retry max5.
+- Native implementation and one independent whole-branch review; the existing verified application baseline is recorded in deployment-evidence.md. No redundant full baseline builds for a docs-only difference from that baseline.
+
+## Review focus
+
+- Concurrent drains must not exceed either shared spending counter or send the same event/phone twice (Task4 database race test).
+- Preference/assignment/contact changes between preparation and submission must suppress stale recipients without leaking a new account's phone (Tasks1/3/4 policy-change tests).
+- A callback before the HTTP response, timeout after acceptance, or crash in SUBMITTING must not cause a duplicate paid send or downgrade READ (Task4 receipt/unknown tests).
+- Public callback exceptions must not admit aliases, encoded siblings, missing signatures or attacker-supplied user/service headers (Task5 actual gateway/filter tests).
+- Switching from disabled/dry run to live must not send historical events or make missing secrets break startup (Task4 activation/Task6 deployment fixtures).
+
+---
+
+### Task1: Identity staff contacts and trusted recipient lookup
+
+**Files:** Create `services/identity-service/src/main/java/com/custoking/ims/identityservice/application/StaffWhatsappContacts.java`, matching persistence repository and public/internal controllers, V16 staff-contact migration, focused application/persistence/HTTP tests. Modify applicable `MachineCallerFilter`, ACL/boundary expectations, OpenAPI contract(s); root regenerates clients after all contracts settle.
+
+**Interfaces:** Public own contact GET/PUT `/api/v1/users/me/whatsapp-contact`; bounded OSA list/update under `/api/v1/users/whatsapp-contacts`. Contact JSON `{userId,fullName,role,phone,enabled,version,consentedAt}`; PUT `{phone,enabled,expectedVersion,consentConfirmed}`. Only self OPERATIONS/OPERATOR_SUPERADMIN, or OSA targeting ordinary OPERATIONS; no role/password/email/session changes. New internal POST `/api/v1/internal/operator-directory/whatsapp-recipients` body `{schoolId,catalogCategory,operatorUserId}` returns `{userId,fullName,role,phone,enabled,version}` for the current eligible assigned Operator and active OSAs, including explicit missing-contact candidates. Caller is Operations only, not a browser or names lookup.
+
+- [ ] Read current account-target protection, operator eligibility, SQL assignments and controller tests.
+- [ ] Add failing tests for self/OSA/Operator/primary-Superadmin boundaries, E164/consent/version validation, inactive/retired assignments and contact-version changes; observe intended failures.
+- [ ] Implement a separate Identity-owned contact table/repository; authenticated actor/consent timestamps, optimistic updates, canonical international phones, no credentials side effects. Bound lists and mask/limit unrelated public details as appropriate.
+- [ ] Add exact signed caller admission and tests for recipient lookup; preserve eligibility preference/scope rules and active OSA selection.
+- [ ] Run focused new tests and existing account/directory tests; save observed commands/counts. Root checkpoints task source after review.
+
+### Task2: School Core's narrow immutable order context
+
+**Files:** Modify `api/internal/CatalogTrackerMachineController.java` and its owner repository/service; existing machine-caller filter. Add focused machine-context tests and boundary inventory.
+
+**Interfaces:** GET `/api/v1/internal/catalog-orders/{id}/whatsapp-context`, Operations caller only, returns `{orderId,schoolId,schoolName,contactPhone,requiredByDate,status}` for the exact order. Missing order404; no student/guardian fields. Existing id/name identity-directory remains unchanged. Operations `SchoolCoreCatalogClient.whatsappContext(String orderId)` consumes it outside locked mutations.
+
+- [ ] Read current internal tracker routes and draft required-date editing guards.
+- [ ] Write/observe failing exact owner/caller/context/404 tests; cover international/missing historical phones without broadening existing validation.
+- [ ] Implement read-only bounded context under owner bypass/RLS pattern; no new public contact read and no status mutation.
+- [ ] Run focused context and existing tracker-machine security tests. Save results and reviewed symbols.
+
+### Task3: Operations date facts, consent, policy and reliable relay
+
+**Files:** Add focused `application/whatsapp/` policy/event classes, persistence outbox/consent repositories and workflow V26 migration. Modify `OrderWorkflowService.saveStepData`, `OutboxRelayTriggerController`, `OperatorDirectoryClient`, `SchoolCoreCatalogClient`, internal/public workflow controllers, applicable machine filter and order-workflow contract. Add integration/policy/peer/HTTP tests.
+
+**Interfaces:** Event `{eventId,orderId,schoolId,categoryCode,stepOrder,stepTitle,workflowVersion,oldDate,newDate,actorId,occurredAt}`; dates ISO local-date nullable and immutable, stable UUID event id. Internal GET `/api/v1/internal/order-workflows/{orderId}/date-alerts/{eventId}/policy` called by Platform returns event rendering context, catalog cancellation/missing outcome, fixed logical recipient candidates plus current phone/consent/version/eligibility. Public scoped order alert status and school-consent GET/PUT under `/workflows/item-orders/{orderId}/whatsapp...`; use current canSetContacts/read scope. School consent PUT includes enabled, expectedPhone, expectedVersion and consentConfirmed; hash/validate against current effective contact, never trust arbitrary destination input.
+
+- [ ] Read date merge/version/permission and contacts paths, current tracker locks and relay tests. Wait for the user's date-trigger answer before writing the dependent comparison; record it in spec/ledger.
+- [ ] Add failing tests for changed vs unchanged/stale/rollback, confirmed precedence/first entry, contact consent binding/version, unauthorized read/write and per-order event isolation.
+- [ ] Implement pure date comparison plus atomic immutable outbox append. If required, fetch immutable placed catalog fallback after authorization preflight and before the locked mutation; repeat normal authorization/version in the transaction.
+- [ ] Implement school consent/policy and fresh Identity recipient resolution outside SQL locks. Bind the logical recipient set once; suppress missing/cancelled/retired/changed assignments and contacts on rechecks without adding new people to old events.
+- [ ] Implement the Platform event-enqueue client with fixed purpose and signed caller; extend existing relay with batch10, bounded retries/expiry and same-event replay after lost enqueue response. No provider HTTP in Operations.
+- [ ] Run focused real-DB transactional/policy/peer/relay tests and relevant workflow cases, save exact results.
+
+### Task4: Platform ledger, spending, Meta transport and receipts
+
+**Files:** Create focused `application/whatsapp/`, `persistence/whatsapp/`, `infrastructure/whatsapp/` classes and public/internal controllers; notification V19 operational-alert migration and ACL. Modify async drain, config, exact machine admissions and notification contract. Reuse existing bounded raw-body helper/JSON and native HTTP patterns; keep the generic guardian pipeline unchanged.
+
+**Interfaces:** Internal POST `/api/v1/internal/notifications/order-date-alerts` with Task3 event; idempotent replay returns `{eventId,status}`, conflict409 on different content. Internal exact event GET for Operations returns bounded status/counts/recipients with masked phones/reasons. OSA settings GET/PUT `/api/v1/notifications/order-date-alerts/settings` exposes mode DISABLED/DRY_RUN/LIVE, caps, estimated usage and human-readable configuration checks, never secrets. Actual public Meta callback is defined in Task5. Operations policy client consumes Task3 route using Platform identity.
+
+- [ ] Add failing real-DB replay/conflict/reservation/concurrent-drain tests. Reserve global daily attempts and monthly estimated fee atomically before provider HTTP. INR100/month, 100/day defaults, fixed-point money and configured INR0.1150 estimate; unknown attempts retain possible-charge reservation.
+- [ ] Implement durable event/recipient/attempt/counter/settings records, bounded claims, current-policy rechecks and expiry. Distinguish blocked/disabled/dry-run/submitting/accepted/delivered/read/failed/unknown/suppressed states. Live activation boundary excludes old events.
+- [ ] Add failing HTTP transport tests for six-parameter approved-template payload, fixed Graph host/v26.0, bounded calls/JSON, acceptance id parsing, explicit rejection vs ambiguous timeout/5xx, no automatic unknown retry. Implement native Meta client without new SDK/dependency; max5 safe rejected-rate-limit retries.
+- [ ] Add failing signed webhook tests: GET challenge, invalid HMAC, strict/bounded JSON, sender/account/recipient/attempt binding, unknown receipt, duplicate/out-of-order/early callbacks and READ monotonicity. Implement raw-body HMAC verification and idempotent durable receipt recording. Missing DB returns retryable503, no false acknowledgement.
+- [ ] Add activation/configuration tests: disabled startup without secrets, dry-run no external HTTP/budget, admission flag required for LIVE, complete approved Utility template/account readiness required, zero/invalid limits rejected, no late activation replay.
+- [ ] Integrate batch10 into existing async drain; run focused new suites and relevant existing drain/security tests. Save results and state transitions.
+
+### Task5: Gateway and frontend integration
+
+**Files:** Modify gateway `authentication.js`, `transport.js`, actual HTTP/routing tests and inventory. Create `frontend/src/features/whatsapp/` contacts/settings components and tests; extend `UnifiedWorkspacePage`, workspace config/panel wiring, `SchoolVendorTab` and workflow alert status. Add/extend canonical client contracts and regenerate clients/inventory with existing scripts.
+
+**Interfaces:** Exact public GET/POST `/api/v1/notifications/provider-reports/meta/whatsapp`; preserve HMAC header/raw bytes, normal injected Platform credential and existing Cloud Run auth. Public UI uses only Task1/3/4 APIs; no arbitrary destination/template/URL/secret send endpoint.
+
+- [ ] Add failing gateway tests for exact callback methods/path, aliases/siblings/encoded paths, streamed size limit and signature preservation; ensure internal routes remain unreachable through public/diagnostic prefixes. Implement the smallest policy change and check application request logging avoids verify-token query data.
+- [ ] Regenerate typed clients/controller inventory; verify Java record-binding/type consistency before consuming new fields.
+- [ ] Add failing frontend tests for own preference dialog, OSA-only admin/settings access, protected primary-role paths, stale-version reread, missing provider/consent/budget/unknown states and current-order status isolation.
+- [ ] Implement existing-component UI with explicit opt-in/attestation and international phone labels. Preserve item-only Operator workspace restrictions while exposing their own contact dialog. Never label accepted/dry-run as delivered.
+- [ ] Add desktop/mobile Playwright fixtures and inspect representative screenshots/overflow once; no real Meta request. Run focused tests/typecheck/build, then final full frontend/browser suites once stable.
+
+### Task6: Deployment configuration, evidence and dev release
+
+**Files:** Existing Cloud Run manifests/targets/local configuration, runtime invoker matrix, machine-boundary audits/tests, docs/codebase notes/index, new Meta setup runbook and this execution ledger. No workflow redesign or production application promotion.
+
+- [ ] Add necessary Operations→Platform peer invocation (Platform→Operations already present), exact route caller envs and local fixture settings. Keep live admission false and avoid references to uncreated Meta secrets. Test rendered dev/prod manifests and disabled startup.
+- [ ] Document setup: business sender/account, INR billing, approved template/language, system-user token/app secret/verify token stored via existing secret controls, callback registration and designated authorized acceptance recipient. Record any platform-managed handshake query logging limitation/setup requirement; do not claim app code controls upstream logs.
+- [ ] Run each affected Java owner full suite once after focused passes; gateway, contracts/inventory/audits, frontend build/unit/browser, deployment config/boundary checks. Record original failures and scoped fixes; no duplicate suites without changes/failures.
+- [ ] Independently review whole branch, fix material findings, then publish one concrete dev PR. Require passing scoped CI, merge exact reviewed head, monitor changed-owner migrations/scans/rollout/health/signing and verify production unchanged.
+- [ ] Perform authorized hosted read-only/dry-run checks only; no paid/provider send. Refresh guide with exact source/release evidence, sync primary preserving .vscode/settings.json, preserve ignored artifacts and remove only this owned clean merged worktree.
+
+## Execution ledger
+
+- 12 December: provider choice confirmed; full design saved at5493061b. Fresh builder review's recipient-snapshot/cancellation questions resolved explicitly in design. User approved written design and proposed spending defaults. Date-trigger choice remains pending; other tasks can proceed.
+- Planning scope self-check: all spec sections map to Tasks1–6. Review-focus races/policy/callback/routing/activation have explicit owning tests. Proposed APIs above are new and must be added to contracts/inventory, not assumed to exist. Baseline application checks come from successful CD48961044892; no current product-code test or Meta send is claimed at this checkpoint.
