@@ -624,6 +624,21 @@ class OrderWorkflowServiceIntegrationTest {
         assertEquals(new CatalogOrderGateway.WorkflowStep(NB, 5, "Production Planning", 9, 1), PUSHED_STEPS.getLast());
     }
 
+    @Test void anUpgradedNotebookCanReopenPlanningWithoutChangingRetiredEvidence() {
+        String order=create(NB,false,10L,OP_A);advance(order,5);
+        long id=instanceId(order);
+        owner.sql("INSERT INTO workflow.workflow_instance_steps(instance_id,school_id,definition_id,step_order,status,started_at,completed_at,retired_at,retired_reason) "
+                + "SELECT id,school_id,definition_id,n,CASE WHEN n=7 THEN 'ACTIVE' ELSE 'COMPLETED' END,now()-interval '1 hour',CASE WHEN n<>7 THEN now() ELSE NULL END,now(),'V27 fixture' FROM workflow.workflow_instances CROSS JOIN generate_series(6,9) n WHERE id=:id")
+                .param("id",id).update();
+        String query="SELECT jsonb_agg(to_jsonb(s) ORDER BY step_order)::text FROM workflow.workflow_instance_steps s WHERE instance_id=:id AND retired_at IS NOT NULL";
+        String before=owner.sql(query).param("id",id).query(String.class).single();
+        asSetup();
+        var view=service.reopenStep(order,5,"Recheck notebook availability",version(order,5));
+        assertEquals(5,view.progress().currentStep());assertEquals(5,view.progress().total());
+        assertEquals(before,owner.sql(query).param("id",id).query(String.class).single());
+        assertEquals(new CatalogOrderGateway.WorkflowStep(NB,5,"Production Planning",5,1),PUSHED_STEPS.getLast());
+    }
+
     /** A school-core deployed before this service sends only the notebook fields (the alias path, D6). */
     @Test
     void aCreateThatNamesNoItemIsANotebookOrder() {
@@ -2085,7 +2100,8 @@ class OrderWorkflowServiceIntegrationTest {
     void aStatusDeadLettersAfterItsLastAttemptAndANewerVersionRevivesIt() {
         String order = atPlanning(true);
         long version = queued(order).orElseThrow().trackerVersion();
-        owner.sql("UPDATE workflow.workflow_tracker_status_outbox SET attempts = 47 WHERE order_id = :order").param("order", order).update();
+        owner.sql("WITH compatible_relay AS (SELECT set_config('app.workflow_path_version','27',true)) "
+                + "UPDATE workflow.workflow_tracker_status_outbox SET attempts = 47 FROM compatible_relay WHERE order_id = :order").param("order", order).update();
         due(order);
         var logs = capture(TrackerStatusOutbox.class);
         try {

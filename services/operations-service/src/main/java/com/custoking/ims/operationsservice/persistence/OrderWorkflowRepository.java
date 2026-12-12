@@ -611,7 +611,7 @@ public class OrderWorkflowRepository {
     /** Later steps revert to not reached when a step is reopened; their saved data and notes are kept. */
     public void lockStepsAfter(long instanceId, int stepOrder) {
         jdbc.sql("UPDATE " + instanceSteps + " SET status = 'LOCKED', started_at = NULL, due_at = NULL, completed_at = NULL, "
-                        + "completed_by = NULL, version = version + 1 WHERE instance_id = :id AND step_order > :step AND status <> 'LOCKED'")
+                        + "completed_by = NULL, version = version + 1 WHERE instance_id = :id AND step_order > :step AND status <> 'LOCKED' AND retired_at IS NULL")
                 .param("id", instanceId).param("step", stepOrder).update();
     }
 

@@ -183,13 +183,14 @@ final class WorkflowExtrasDatabase {
 
     /**
      * Seeds an order workflow: its instance, tracker row and one stage row per stage on its path (a wholesale notebook has
-     * no Steps 2-4). Stages before {@code activeStep} are completed, it is active, later ones locked; 0 finishes them all.
+     * only Steps 1/5/10/11/12). Stages before {@code activeStep} are completed, it is active, later ones locked; 0 finishes them all.
      */
     Order order(long school, String definitionId, String category, String itemCode, String noun, boolean customised, int activeStep,
                 Long assignee) {
         String orderId = "CK-" + orders.incrementAndGet();
-        List<Integer> stepOrders = owner.sql("SELECT step_order FROM workflow.workflow_steps WHERE definition_id = :d ORDER BY step_order")
-                .param("d", definitionId).query(Integer.class).list();
+        List<Integer> stepOrders = owner.sql("SELECT step_order FROM workflow.workflow_steps WHERE definition_id = :d "
+                        + "AND (:customised OR NOT customised_only) ORDER BY step_order")
+                .param("d", definitionId).param("customised",customised).query(Integer.class).list();
         long instanceId = owner.sql("INSERT INTO workflow.workflow_instances (definition_id, entity_type, entity_id, school_id, "
                         + "current_step, status, completed_at) VALUES (:d, 'ITEM_ORDER', :order, :school, :step, :status, "
                         + (activeStep == 0 ? "now()" : "NULL") + ") RETURNING id")
@@ -202,7 +203,6 @@ final class WorkflowExtrasDatabase {
                 .param("schoolName", "School " + school).param("d", definitionId).param("category", category)
                 .param("item", itemCode).param("noun", noun).update();
         for (int step : stepOrders) {
-            if (!customised && WorkflowTemplates.NOTEBOOK.equals(definitionId) && step >= 2 && step <= 4) continue;
             String started = "timestamptz '2026-11-10T05:00:00Z' + make_interval(hours => " + step + ")";
             String values;
             if (activeStep == 0 || step < activeStep) values = "'COMPLETED', " + started + ", NULL, " + started + " + interval '30 minutes', 1";

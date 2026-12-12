@@ -1,4 +1,5 @@
 -- New keys retain the old checklist meanings. No existing terminal order is reopened or rewritten.
+SET LOCAL app.bypass_rls = 'on';
 SET LOCAL lock_timeout = '15s';
 LOCK TABLE workflow.workflow_instances, workflow.workflow_notebook_trackers, workflow.workflow_instance_steps IN ACCESS EXCLUSIVE MODE;
 

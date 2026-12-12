@@ -1,4 +1,5 @@
 -- Generic printing/finishing indexes do not attest the five belt-specific meanings.
+SET LOCAL app.bypass_rls = 'on';
 SET LOCAL lock_timeout = '15s';
 LOCK TABLE workflow.workflow_instances, workflow.workflow_notebook_trackers, workflow.workflow_instance_steps IN ACCESS EXCLUSIVE MODE;
 

@@ -1,7 +1,9 @@
 -- Preserve retired stages verbatim. They are historical evidence, outside the current path/active uniqueness.
+SET LOCAL app.bypass_rls = 'on';
 SET LOCAL lock_timeout = '15s';
 SET LOCAL statement_timeout = '90s';
-LOCK TABLE workflow.workflow_instances, workflow.workflow_notebook_trackers, workflow.workflow_instance_steps IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE workflow.workflow_instances, workflow.workflow_notebook_trackers, workflow.workflow_instance_steps,
+    workflow.workflow_tracker_status_outbox IN ACCESS EXCLUSIVE MODE;
 
 ALTER TABLE workflow.workflow_instance_steps ADD COLUMN IF NOT EXISTS retired_at TIMESTAMPTZ;
 ALTER TABLE workflow.workflow_instance_steps ADD COLUMN IF NOT EXISTS retired_reason TEXT;
@@ -121,3 +123,56 @@ END $$;
 REVOKE ALL ON FUNCTION workflow.guard_retired_notebook_step() FROM PUBLIC;
 CREATE TRIGGER guard_retired_notebook_step BEFORE UPDATE OR DELETE ON workflow.workflow_instance_steps
 FOR EACH ROW WHEN (OLD.retired_at IS NOT NULL) EXECUTE FUNCTION workflow.guard_retired_notebook_step();
+
+-- An old creator starting after this migration must roll back, rather than create another historical-looking path.
+-- A creator committed before the table locks was included in the backfill. Closed imported history stays admissible.
+CREATE FUNCTION workflow.guard_compact_notebook_creation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM workflow.workflow_notebook_trackers t JOIN workflow.workflow_instances i ON i.id=t.instance_id
+               WHERE t.instance_id=NEW.instance_id AND NOT t.customised AND i.status='IN_PROGRESS') THEN
+        RAISE EXCEPTION USING ERRCODE='55000', MESSAGE='This non-custom notebook uses the compact path; retry on the current owner';
+    END IF;
+    RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION workflow.guard_compact_notebook_creation() FROM PUBLIC;
+CREATE TRIGGER guard_compact_notebook_creation BEFORE INSERT ON workflow.workflow_instance_steps
+FOR EACH ROW WHEN (NEW.definition_id='NOTEBOOK_ORDER_TRACKER' AND NEW.step_order BETWEEN 6 AND 9 AND NEW.retired_at IS NULL)
+EXECUTE FUNCTION workflow.guard_compact_notebook_creation();
+
+-- The old relay leases a row before its HTTP call. Reject that lease before it can publish the new version as 6/9.
+-- Pre-lock in-flight claims have older versions: their acknowledgement cannot remove the replacement row above.
+CREATE FUNCTION workflow.guard_notebook_status_relay_version() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF current_setting('app.workflow_path_version',true) IS DISTINCT FROM '27'
+       AND EXISTS (SELECT 1 FROM workflow.workflow_notebook_trackers t WHERE t.order_id=OLD.order_id
+                   AND t.definition_id='NOTEBOOK_ORDER_TRACKER' AND NOT t.customised) THEN
+        RAISE EXCEPTION USING ERRCODE='55000', MESSAGE='This notebook status requires a path-aware relay';
+    END IF;
+    RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION workflow.guard_notebook_status_relay_version() FROM PUBLIC;
+CREATE TRIGGER guard_notebook_status_relay_version BEFORE UPDATE OF attempts ON workflow.workflow_tracker_status_outbox
+FOR EACH ROW WHEN (NEW.attempts>OLD.attempts) EXECUTE FUNCTION workflow.guard_notebook_status_relay_version();
+
+-- Current compact paths require current checklist meanings even while an older owner is still serving requests.
+CREATE FUNCTION workflow.guard_compact_notebook_checks() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE old_key TEXT; new_key TEXT; required JSONB;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM workflow.workflow_notebook_trackers t WHERE t.instance_id=OLD.instance_id AND NOT t.customised)
+       OR EXISTS (SELECT 1 FROM workflow.workflow_instance_steps s WHERE s.instance_id=OLD.instance_id
+                  AND s.step_order BETWEEN 6 AND 9 AND s.retired_at IS NULL) THEN RETURN NEW; END IF;
+    old_key:=CASE WHEN OLD.step_order=5 THEN 'planningChecks' ELSE 'productionChecks' END;
+    new_key:=CASE WHEN OLD.step_order=5 THEN 'nonCustomPlanningChecks' ELSE 'nonCustomProductionChecks' END;
+    required:=CASE WHEN OLD.step_order=5 THEN '[0,1,2]'::jsonb ELSE '[0,1,2,3,4,5,6]'::jsonb END;
+    IF COALESCE(OLD.data->old_key,'null'::jsonb) IS DISTINCT FROM COALESCE(NEW.data->old_key,'null'::jsonb) THEN
+        RAISE EXCEPTION USING ERRCODE='55000', MESSAGE='These notebook checklist meanings changed; reload the current workflow';
+    END IF;
+    IF OLD.status<>'COMPLETED' AND NEW.status='COMPLETED' AND NOT COALESCE(NEW.data->new_key,'[]'::jsonb) @> required THEN
+        RAISE EXCEPTION USING ERRCODE='55000', MESSAGE='Complete the current notebook checklist before continuing';
+    END IF;
+    RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION workflow.guard_compact_notebook_checks() FROM PUBLIC;
+CREATE TRIGGER guard_compact_notebook_checks BEFORE UPDATE OF data,status ON workflow.workflow_instance_steps
+FOR EACH ROW WHEN (OLD.definition_id='NOTEBOOK_ORDER_TRACKER' AND OLD.step_order IN (5,10) AND OLD.retired_at IS NULL)
+EXECUTE FUNCTION workflow.guard_compact_notebook_checks();

@@ -163,6 +163,8 @@ public class TrackerStatusOutbox implements QueueBacklog {
     private Optional<Claim> claim(String orderId, List<String> claimed) {
         Optional<Claim> result = step.execute(status -> {
             jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
+            // V27 fences older relays before their peer call; this transaction understands compact and historical paths.
+            jdbc.sql("SELECT set_config('app.workflow_path_version', '27', true)").query(String.class).single();
             Optional<Claim> due;
             try {
                 var select = jdbc.sql("SELECT o.order_id, o.school_id, o.status, o.tracker_version, t.definition_id, t.category_code, t.customised, "

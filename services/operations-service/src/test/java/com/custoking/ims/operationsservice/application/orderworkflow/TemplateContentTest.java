@@ -149,8 +149,8 @@ class TemplateContentTest {
                 "Validation Count", "Delivery & Invoicing"), column(NB, "title"));
         assertEquals(List.of("INTAKE", "INTAKE", "INTAKE", "INTAKE", "PLANNING", "PLANNING", "PRODUCTION", "PRODUCTION",
                 "PRODUCTION", "PRODUCTION", "VERIFICATION", "DELIVERY"), column(NB, "phase"));
-        // Wholesale notebooks skip Design, CDR and Head Approval (D7).
-        assertEquals(List.of(false, true, true, true, false, false, false, false, false, false, false, false),
+        // Non-custom notebooks skip artwork and title-board production (13 December requirement).
+        assertEquals(List.of(false, true, true, true, false, true, true, true, true, false, false, false),
                 column(NB, "customisedOnly"));
     }
 
@@ -270,8 +270,8 @@ class TemplateContentTest {
         for (String id : NINE_STEP) {
             assertEquals(List.of("Introduction message sent in the school group"), items(id, 1, "introChecks"), id);
             assertEquals(List.of("Fonts outlined", "Colours checked", "Artwork matches approved version"), items(id, 3, "cdrChecks"), id);
-            assertEquals(FOLLOW_UP_ITEMS, items(id, 7, "followUpChecks"), id);
-            assertEquals(List.of("Finished items checked against approved specifications"), items(id, 8, "finalChecks"), id);
+            assertEquals(id.equals(BBK) ? List.of("PAPER PROCURED", "PAPER SENT FOR PRINTING", "COMPLETION OF PRINTING", "BINDING COMPLETED") : FOLLOW_UP_ITEMS, items(id, 7, id.equals(BBK) ? "billBookFollowUpChecks" : "followUpChecks"), id);
+            assertEquals(id.equals(BBK) ? List.of("Verified the order of first page and copy pages", "Verified the numbering in bill books", "Verified the size of bill books", "Verified the Perforation") : List.of("Finished items checked against approved specifications"), items(id, 8, id.equals(BBK) ? "billBookFinalChecks" : "finalChecks"), id);
         }
     }
 
@@ -289,8 +289,8 @@ class TemplateContentTest {
         for (String id : NINE_STEP) {
             expected.put(id + "/1/introChecks", "ours");
             expected.put(id + "/3/cdrChecks", "note");
-            expected.put(id + "/7/followUpChecks", "ours");
-            expected.put(id + "/8/finalChecks", "note");
+            expected.put(id + (id.equals(BBK) ? "/7/billBookFollowUpChecks" : "/7/followUpChecks"), id.equals(BBK) ? "note" : "ours");
+            expected.put(id + (id.equals(BBK) ? "/8/billBookFinalChecks" : "/8/finalChecks"), "note");
         }
         expected.put(FE + "/6/qcChecks", "prototype");
         expected.put(FX + "/6/qcChecks", "note");
@@ -359,8 +359,8 @@ class TemplateContentTest {
                     List.of("HEAD_APPROVED"),
                     List.of("VENDORS_SELECTED:any"),
                     List.of(id.equals(BBK) ? "ALL_CHECKED:billBookQcChecks" : "ALL_CHECKED:qcChecks"),
-                    List.of("ALL_CHECKED:followUpChecks"),
-                    List.of("ALL_CHECKED:finalChecks", "FIELDS_PRESENT:finalValidationNotes", "SIGNED_OFF"),
+                    List.of(id.equals(BBK) ? "ALL_CHECKED:billBookFollowUpChecks" : "ALL_CHECKED:followUpChecks"),
+                    List.of(id.equals(BBK) ? "ALL_CHECKED:billBookFinalChecks" : "ALL_CHECKED:finalChecks", "FIELDS_PRESENT:finalValidationNotes", "SIGNED_OFF"),
                     List.of("FIELDS_PRESENT:transporter,dispatchDate,proofLink", "CHOICE_IN:deliveryStatus=DELIVERED", "SIGNED_OFF")),
                     gates(id), id);
         }
