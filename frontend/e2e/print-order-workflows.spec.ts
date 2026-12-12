@@ -15,9 +15,9 @@ const templates: Record<string, WorkflowTemplate> = {
   BELTS: effective('BELTS'), TIES: effective('TIES'), FLUTE_BOARDS: effective('FLUTE_BOARDS'),
 };
 
-async function openProduct(page: Page, summary: OrderWorkflowSummary, template = templates[summary.category], quoteAccess = false) {
-  await signInAs(page, { role: quoteAccess ? 'SUPERADMIN' : 'OPERATIONS', branchId: 81, fullName: 'Asha Operator', modules: ['SUPPLY_OS'],
-    permissions: ['workspace:access', 'order:read', 'notebook-tracker:read', 'notebook-tracker:act', ...(quoteAccess ? ['catalog:quote'] : [])] });
+async function openProduct(page: Page, summary: OrderWorkflowSummary, template = templates[summary.category], quoteRole?: 'SUPERADMIN' | 'OPERATOR_SUPERADMIN') {
+  await signInAs(page, { role: quoteRole ?? 'OPERATIONS', branchId: 81, fullName: 'Asha Operator', modules: ['SUPPLY_OS'],
+    permissions: ['workspace:access', 'order:read', 'notebook-tracker:read', 'notebook-tracker:act', ...(quoteRole ? ['catalog:quote'] : [])] });
   const view = makeView(template, { active: 1, orderId: summary.orderId, orderNumber: summary.orderNumber,
     itemCode: summary.itemCode ?? 'ITEM', itemNoun: summary.category === 'FLIERS' ? 'flier' : 'item', categoryCode: summary.category,
     steps: { 1: { data: { orderPdfLink: 'https://legacy.example.test/retained-pdf', introChecks: [0], introText: 'Already sent' } } },
@@ -130,10 +130,11 @@ for (const width of [1440, 390]) {
     await expectNoPageOverflow(page);
   });
 
-  test(`authorized Superadmin reaches the existing managed tie quote and returns at ${width}px`, async ({ page }, info) => {
+  for (const role of ['SUPERADMIN', 'OPERATOR_SUPERADMIN'] as const) {
+  test(`authorized ${role} reaches the existing managed tie quote and returns at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1000 });
     const summary = makeProductSummary('TIES');
-    await openProduct(page, summary, templates.TIES, true);
+    await openProduct(page, summary, templates.TIES, role);
     const base = savedNotebook('ORDER_DETAILS', false);
     const detail = { ...base, formDefinition: tieDefinition, orderSelections: {},
       order: { ...base.order, id: summary.orderId, trackerManaged: true, orderNumber: summary.orderNumber },
@@ -159,4 +160,5 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'Open order workflow', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Step 1: Order Details', exact: true })).toBeVisible();
   });
+  }
 }

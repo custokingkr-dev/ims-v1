@@ -31,7 +31,8 @@ function setup(category = 'TIES', orderId = 'CK-TIES') {
 }
 
 describe('managed tie commercial access', () => {
-  it('keeps the existing quote screen reachable for an authorized Superadmin and returns to its workflow', async () => {
+  it.each(['SUPERADMIN', 'OPERATOR_SUPERADMIN'])('keeps the existing quote screen reachable for authorized %s and returns to its workflow', async (role) => {
+    auth.user.role = role;
     setup();
     const onBack = vi.fn();
     render(<OrderDetailEntry orderId="CK-TIES" trackerManaged onBack={onBack} />);
@@ -52,8 +53,9 @@ describe('managed tie commercial access', () => {
   });
 
   it.each([
-    ['SUPERADMIN', [], 'TIES'], ['OPERATOR_SUPERADMIN', ['catalog:quote'], 'TIES'],
+    ['SUPERADMIN', [], 'TIES'], ['OPERATOR_SUPERADMIN', [], 'TIES'],
     ['OPERATIONS', ['catalog:quote'], 'TIES'], ['SUPERADMIN', ['catalog:quote'], 'NOTEBOOKS'],
+    ['OPERATOR_SUPERADMIN', ['catalog:quote'], 'NOTEBOOKS'],
   ])('offers no tie quote entry for %s with %j on %s', async (role, permissions, category) => {
     auth.user.role = role as string;
     auth.user.permissions = permissions as string[];
@@ -64,7 +66,11 @@ describe('managed tie commercial access', () => {
     expect(screen.queryByRole('button', { name: 'Save quote' })).not.toBeInTheDocument();
   });
 
-  it.each(['permission', 'role'])('closes the commercial screen when the current principal loses its %s', async (loss) => {
+  it.each([
+    ['SUPERADMIN', 'permission'], ['SUPERADMIN', 'role'],
+    ['OPERATOR_SUPERADMIN', 'permission'], ['OPERATOR_SUPERADMIN', 'role'],
+  ])('closes the commercial screen when %s loses its %s', async (role, loss) => {
+    auth.user.role = role;
     setup();
     const { rerender } = render(<OrderDetailEntry orderId="CK-TIES" trackerManaged onBack={vi.fn()} />);
     await screen.findByRole('heading', { name: 'Step 5: Production Planning' });

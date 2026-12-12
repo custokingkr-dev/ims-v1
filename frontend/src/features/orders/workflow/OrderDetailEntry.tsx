@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { isPlatformRole } from '../../../types/auth';
 import { ProductOrderDetail } from '../../catalog/ProductOrderDetail';
 import { isNotFound, workflowApi, workflowError } from './api';
 import { OrderWorkflowPage } from './OrderWorkflowPage';
@@ -40,7 +41,7 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
   const [startError, setStartError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [quoteOrderId, setQuoteOrderId] = useState<string | null>(null);
-  const canViewTieQuote = user?.role === 'SUPERADMIN' && can('catalog:quote')
+  const canViewTieQuote = isPlatformRole(user?.role) && can('catalog:quote')
     && state.kind === 'workflow' && state.view.orderId === orderId && state.view.categoryCode === 'TIES';
 
   useEffect(() => {
