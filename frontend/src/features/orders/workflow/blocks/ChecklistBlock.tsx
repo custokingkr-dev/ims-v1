@@ -1,8 +1,9 @@
 import { useId } from 'react';
 import { useWorkflow } from '../context';
-import { checkedItems, checklistProgress } from '../model';
+import { checkedItems, checklistProgress, valueText } from '../model';
 import type { BlockSpec, ChecklistSpec } from '../types';
 import { Badge, BlockCard, blockTitle, useStage } from './shared';
+import { FieldInput, fieldError } from './FieldsBlock';
 
 /** A checklist's "N/M complete" badge and, for four or more items, its bar and percentage. */
 export function ChecklistMeter({ spec, checked, signedOff, label }: { spec: ChecklistSpec; checked: number[]; signedOff: boolean; label: string }) {
@@ -27,7 +28,7 @@ export function ChecklistMeter({ spec, checked, signedOff, label }: { spec: Chec
  * in a toast. The item only a sign-off may tick is read-only and shows who ticked it that way.
  */
 export function ChecklistBlock({ block }: { block: BlockSpec }) {
-  const { stage, editable, saveData } = useStage();
+  const { stage, editable, draft, saveData, saveFields } = useStage();
   const { busy } = useWorkflow();
   const key = block.checklist ?? '';
   const spec = stage.spec.checklists[key];
@@ -36,13 +37,16 @@ export function ChecklistBlock({ block }: { block: BlockSpec }) {
   const title = blockTitle(block) ?? 'Checklist';
   const checked = checkedItems(stage.view.data, key).filter((index) => index !== spec.signOffItem);
   const signedOff = !!stage.view.signOff;
+  const comments = (block.fields ?? []).filter(field => stage.spec.fields[field] && !stage.spec.fields[field].legacy);
+  const changedComments = comments.filter(field => field in draft && draft[field] !== valueText(stage.view.data[field]));
+  const invalidComment = comments.some(field => fieldError(stage.spec.fields[field], draft[field] ?? valueText(stage.view.data[field])));
   const toggle = (index: number, on: boolean) => {
     const next = on ? [...checked, index].sort((a, b) => a - b) : checked.filter((item) => item !== index);
     void saveData({ [key]: next }, `${title} updated`);
   };
   return (
     <BlockCard title={null}>
-      <fieldset className="ck-wf-checklist" aria-describedby={meter}>
+      <fieldset className="ck-wf-checklist" aria-describedby={meter} disabled={busy}>
         <legend className="ck-wf-checklist-legend">{title}</legend>
         <div id={meter} className="ck-wf-checklist-meter"><ChecklistMeter spec={spec} checked={checked} signedOff={signedOff} label={title} /></div>
         <ul>
@@ -56,11 +60,20 @@ export function ChecklistBlock({ block }: { block: BlockSpec }) {
                   <span>{item}</span>
                 </label>
                 {bySignOff && <span className="ck-wf-muted">{signedOff ? 'Ticked by reviewer sign-off' : 'Set only by the reviewer sign-off'}</span>}
+                {block.fields?.[index] && stage.spec.fields[block.fields[index]] && (
+                  <div className="ck-wf-checklist-comment"><FieldInput name={block.fields[index]} spec={stage.spec.fields[block.fields[index]]} /></div>
+                )}
               </li>
             );
           })}
         </ul>
       </fieldset>
+      {editable && comments.length > 0 && (
+        <div className="ck-wf-block-actions">
+          <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || !changedComments.length || invalidComment}
+            onClick={() => void saveFields(changedComments, `${title} comments saved`)}>{block.save?.trim() || 'Save comments'}</button>
+        </div>
+      )}
     </BlockCard>
   );
 }

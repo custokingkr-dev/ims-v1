@@ -37,16 +37,16 @@
 
 ## Task2: Bill-book custom pages and checklist content
 
-**Read/change:** `ProductFormRuleEngine`, `BillBookDetails`, `ProductFormBuilder`, current custom-slip tests and catalog migration fixtures; new catalog V43; `BILL_BOOK_ORDER_WORKFLOW.json`, optional comment fields and semantic checklist mapping in workflow V27.
+**Read/change:** `ProductFormRuleEngine`, `BillBookDetails`, `ProductFormBuilder`, current custom-slip tests and catalog migration fixtures; new catalog V43; `BILL_BOOK_ORDER_WORKFLOW.json`, optional comment fields and semantic checklist mapping in new workflow V28.
 
-- [ ] Write/run failing custom-page domain/real-catalog/summary/UI tests and bill-book checklist/approval tests.
-- [ ] Add Custom PAGES/PAGES_CUSTOM using current frozen-form and positive-integer rules; render actual saved value and remove obsolete hidden values.
-- [ ] Implement four follow-up items/comments and four final checks under new keys; preserve old data and map only exact semantic matches.
-- [ ] Run focused owner/form/bill-book/migration/browser checks and commit this deliverable.
+- [x] Write/run failing custom-page domain/real-catalog/summary/UI tests and bill-book checklist/approval tests.
+- [x] Add Custom PAGES/PAGES_CUSTOM using current frozen-form and positive-integer rules; render actual saved value and remove obsolete hidden values.
+- [x] Implement four follow-up items/comments and four final checks under new keys; preserve old data and map only exact semantic matches.
+- [x] Run focused owner/form/bill-book/migration/browser checks and commit this deliverable.
 
 ## Task3: Belt checklist and actual intake boundary
 
-**Read/change:** `EffectiveWorkflowTemplate`, generated workflow HTTP client, workflow API/cache and browser rendering/tests; category-scoped migration mapping in V27 if needed.
+**Read/change:** `EffectiveWorkflowTemplate`, generated workflow HTTP client, workflow API/cache and browser rendering/tests; category-scoped migration mapping in new workflow V29.
 
 - [x] Inspect ten new-section screenshots; authenticated dev GET confirms current BELTS/TIES have no PDF field and school QC group, while CERTIFICATES retains PDF. Read-only helper logout confirmed.
 - [ ] Reproduce/test generated-client category query and fresh browser intake; fix only an evidenced mismatch. Test save/complete excludes orderPdfLink and shows saved table/group behavior.
@@ -66,3 +66,5 @@
 
 - Task1: path RED observed9vs5; missing variant API compile RED; policy3green. Real PG migration RED active7not10; intermediate green-run fixture nullable JdbcClient.single() corrected; final populated test1green covers hours/weekdays/disabled clocks, original row preservation/guard, callbacks, versions and closed/customized preservation. Service RED Board Supplier accepted; first focused6green. Broader100 tests found5 obsolete expected9/BOARD_PROCUREMENT assertions; updated to required5/PRODUCTION_FOLLOW_UP. Final affected service+loader76green; preceding controller17/templateDB4/policy3/migration1green. ActualAxios cache1failure/1categorypass →2green; both UI load branches4RED → full workflow/cache86green. Generated19domains178ops/528endpoints.
 - Ruling: choose retained historical path from persisted non-retired rows, including after reopen, rather than terminal status alone; otherwise reopening a closed legacy notebook would make its nine saved rows disagree with a five-stage template. Historical reopen and callback test passes. Catalog NotebookTrackerCreationQueue.withImportedProgress explicitly excludes NOTEBOOKS, so the other-product V36 import path needs no notebook change. Pre-V27 Operations cannot serve new five-row instances; record compatible rollback requirement.
+
+- Ruling: give independent bill-book and belt checklist upgrades their own V28/V29 migrations, preserving the now-committed V27 notebook checkpoint. All execute inside the same existing owner migration job, with no additional CI/CD workflow steps. This keeps independent deliverables and historical checksums clear.

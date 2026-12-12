@@ -35,12 +35,18 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   // own quantity (notebook rulings, belt lengths), or a builder that adds one line at a time.
   const matrixGroup = lineGroups.find((g) => renderOf(g) === 'MATRIX');
   const contextGroups = lineGroups.filter((g) => g !== matrixGroup);
-  // Current definitions append the companion field; keep it beside the choice it explains.
-  const customSlipsGroup = definition.category.code === 'BILLBOOKS'
-    ? contextGroups.find((group) => group.code === 'SLIPS_PER_PAGE_CUSTOM') : undefined;
-  if (customSlipsGroup && contextGroups.some((group) => group.code === 'SLIPS_PER_PAGE')) {
-    contextGroups.splice(contextGroups.indexOf(customSlipsGroup), 1);
-    contextGroups.splice(contextGroups.findIndex((group) => group.code === 'SLIPS_PER_PAGE') + 1, 0, customSlipsGroup);
+  const billBook = definition.category.code === 'BILLBOOKS';
+  const customNumbers = [
+    { selection: 'SLIPS_PER_PAGE', field: 'SLIPS_PER_PAGE_CUSTOM', description: 'custom slips per page' },
+    { selection: 'PAGES', field: 'PAGES_CUSTOM', description: 'custom pages per book' },
+  ];
+  // Current definitions append companions; each belongs beside the choice it explains.
+  if (billBook) for (const { selection, field } of customNumbers) {
+    const companion = contextGroups.find(group => group.code === field);
+    if (companion && contextGroups.some(group => group.code === selection)) {
+      contextGroups.splice(contextGroups.indexOf(companion), 1);
+      contextGroups.splice(contextGroups.findIndex(group => group.code === selection) + 1, 0, companion);
+    }
   }
   // Notebooks count books and printed pages; every other category counts units and has no pages.
   const paged = definition.category.paged !== false;
@@ -49,19 +55,24 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   // The prototypes call this Quantity on the notebook form and Count everywhere else.
   const countLabel = paged ? 'Quantity' : 'Count';
   const defaultPageCount = paged ? 196 : 1;
-  const customSlips = definition.category.code === 'BILLBOOKS';
-  const applicableGroup = (group: ProductGroup, selections: Record<string, string>) =>
-    !customSlips || group.code !== 'SLIPS_PER_PAGE_CUSTOM' || selections.SLIPS_PER_PAGE === 'CUSTOM';
+  const applicableGroup = (group: ProductGroup, selections: Record<string, string>) => {
+    const companion = billBook ? customNumbers.find(item => item.field === group.code) : undefined;
+    return !companion || selections[companion.selection] === 'CUSTOM';
+  };
   const cleanSelections = (selections: Record<string, string>) => {
     const result = { ...selections };
-    if (customSlips && result.SLIPS_PER_PAGE !== 'CUSTOM') delete result.SLIPS_PER_PAGE_CUSTOM;
+    if (billBook) for (const { selection, field } of customNumbers) if (result[selection] !== 'CUSTOM') delete result[field];
     return result;
   };
-  const customSlipsError = (selections: Record<string, string>) => {
-    if (!customSlips || selections.SLIPS_PER_PAGE !== 'CUSTOM') return null;
-    const value = Number(selections.SLIPS_PER_PAGE_CUSTOM);
-    return Number.isInteger(value) && value > 0 && value <= 2147483647
-      ? null : 'Enter a positive whole number of custom slips per page (up to 2147483647).';
+  const customValueError = (selections: Record<string, string>) => {
+    if (!billBook) return null;
+    for (const { selection, field, description } of customNumbers) {
+      if (selections[selection] !== 'CUSTOM') continue;
+      const value = Number(selections[field]);
+      if (!Number.isInteger(value) || value <= 0 || value > 2147483647)
+        return { field, message: `Enter a positive whole number of ${description} (up to 2147483647).` };
+    }
+    return null;
   };
 
   const [input, setInput] = useState<FormInput>(() => initialOrder ? {
@@ -145,8 +156,8 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   const removeLine = (index: number) => setInput((current) => ({ ...current, lines: current.lines.filter((_, i) => i !== index) }));
 
   const addMatrixRows = () => {
-    const customError = customSlipsError(context);
-    if (customError) { setErrors({ context: customError }); return; }
+    const customError = customValueError(context);
+    if (customError) { setErrors({ context: customError.message }); return; }
     const missing = contextGroups.find((g) => g.required && applicableGroup(g, context) && !context[g.code]);
     if (missing) { setErrors({ context: `Select ${missing.label.toLowerCase()}.` }); return; }
     const additions: FormLine[] = activeOptions(matrixGroup!)
@@ -172,8 +183,8 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   };
 
   const addSingleLine = () => {
-    const customError = customSlipsError(context);
-    if (customError) { setErrors({ context: customError }); return; }
+    const customError = customValueError(context);
+    if (customError) { setErrors({ context: customError.message }); return; }
     const missing = contextGroups.find((g) => g.required && applicableGroup(g, context) && !context[g.code]);
     if (missing) { setErrors({ context: `Enter ${missing.label.toLowerCase()}.` }); return; }
     if (!(Number(draftCount) > 0)) { setErrors({ context: `Enter a ${countLabel.toLowerCase()}.` }); return; }
@@ -204,8 +215,8 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
     if (Object.values(files).some(Boolean) && !can('order:update')) validation.assets = 'You do not have permission to upload attachments.';
     if (!input.lines.length) validation.lines = 'Add at least one line to the order.';
     input.lines.forEach((line, index) => {
-      const customError = customSlipsError(line.selections);
-      if (customError) validation[`lines[${index}].SLIPS_PER_PAGE_CUSTOM`] = customError;
+      const customError = customValueError(line.selections);
+      if (customError) validation[`lines[${index}].${customError.field}`] = customError.message;
     });
     for (const group of orderGroups.filter((g) => g.required)) {
       if (!input.orderSelections[group.code]) {

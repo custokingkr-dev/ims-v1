@@ -58,4 +58,33 @@ class BillBookTemplateRequirementsTest {
         assertEquals(List.of(0, 1, 2), edited.get("qcChecks"), "Historical evidence stays unchanged");
         assertEquals(Set.of(0, 1, 7), StepDataRules.ticked(edited, "billBookQcChecks"));
     }
+
+    @Test void followUpUsesTheFourRequestedProductionChecksAndOptionalPerItemComments() {
+        var step = bill("PRODUCTION_FOLLOW_UP");
+        assertTrue(step.checklists().containsKey("billBookFollowUpChecks"));
+        assertEquals(List.of("PAPER PROCURED", "PAPER SENT FOR PRINTING", "COMPLETION OF PRINTING", "BINDING COMPLETED"),
+                step.checklists().get("billBookFollowUpChecks").items());
+        var block = step.blocks().stream().filter(b -> b.type() == BlockType.CHECKLIST).findFirst().orElseThrow();
+        assertEquals(List.of("paperProcurementComment", "printingDispatchComment", "printingCompletionComment", "bindingCompletionComment"), block.fields());
+        assertFalse(step.checklists().containsKey("followUpChecks"));
+        assertTrue(block.fields().stream().allMatch(key -> step.fields().get(key).kind() == FieldKind.WORDS));
+    }
+
+    @Test void finalApprovalNamesAllFourSpecificBillBookChecks() {
+        var step = bill("FINAL_APPROVAL");
+        assertTrue(step.checklists().containsKey("billBookFinalChecks"));
+        assertEquals(List.of("Verified the order of first page and copy pages", "Verified the numbering in bill books",
+                "Verified the size of bill books", "Verified the Perforation"), step.checklists().get("billBookFinalChecks").items());
+        assertFalse(step.checklists().containsKey("finalChecks"));assertTrue(step.hasGate(GateType.SIGNED_OFF));
+        assertTrue(step.fields().containsKey("finalValidationNotes"));
+    }
+
+    @Test void newFinalEvidenceInvalidatesOldSignOffAndCannotBeAttestedThroughOldIndexes() {
+        var step = bill("FINAL_APPROVAL");
+        var saved = Map.<String,Object>of("finalChecks",List.of(0),"billBookFinalChecks",List.of(),
+                "signOff",StepDataRules.signOff(100,java.time.Instant.parse("2026-12-12T10:00:00Z")));
+        var edited = StepDataRules.merge(step,saved,Map.of("billBookFinalChecks",List.of(0)));
+        assertFalse(StepDataRules.signedOff(edited));assertEquals(List.of(0),edited.get("finalChecks"));
+        assertThrows(WorkflowRuleViolation.class,()->StepDataRules.merge(step,saved,Map.of("finalChecks",List.of(0))));
+    }
 }

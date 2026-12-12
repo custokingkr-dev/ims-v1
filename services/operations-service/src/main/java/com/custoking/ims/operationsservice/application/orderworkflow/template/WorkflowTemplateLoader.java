@@ -83,7 +83,7 @@ public final class WorkflowTemplateLoader {
         BLOCK_KEYS.put(BlockType.FIELDS, Set.of("fields", "save"));
         BLOCK_KEYS.put(BlockType.ORDER_PDF_LINK, Set.of("fields", "save"));
         BLOCK_KEYS.put(BlockType.LEGACY_DETAILS, Set.of("fields"));
-        BLOCK_KEYS.put(BlockType.CHECKLIST, Set.of("checklist"));
+        BLOCK_KEYS.put(BlockType.CHECKLIST, Set.of("checklist", "fields", "save"));
         // The introduction card's one TEXT field keeps the message as sent, saved with the tick (D28).
         BLOCK_KEYS.put(BlockType.INTRO_MESSAGE, Set.of("checklist", "fields"));
         BLOCK_KEYS.put(BlockType.VENDOR_DIRECTORY, Set.of("categories"));
@@ -554,6 +554,14 @@ public final class WorkflowTemplateLoader {
             String checklist = string(raw, "checklist", path, type == BlockType.CHECKLIST);
             if (checklist != null && !step.checklists.containsKey(checklist)) {
                 problem(path + ".checklist", "names undeclared checklist " + checklist);
+            }
+            if (type == BlockType.CHECKLIST && fields != null && step.checklists.containsKey(checklist)) {
+                if (fields.size() != step.checklists.get(checklist).size()) {
+                    problem(path + ".fields", "must name one comment field per checklist item");
+                }
+                if (new HashSet<>(fields).size() != fields.size()) {
+                    problem(path + ".fields", "must name a different comment field for each checklist item");
+                }
             }
 
             List<String> categories = strings(raw, "categories", path, false);

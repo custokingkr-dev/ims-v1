@@ -654,6 +654,37 @@ class ProductOrderWorkflowIntegrationTest {
 
     @SuppressWarnings("unchecked")
     @Test
+    void customBillBookPagesSurviveDraftReopeningEditingAndPlacement() {
+        String id = draft("BILLBOOKS");
+        var forms = context.getBean(CatalogOrderFormService.class);
+        var data = new LinkedHashMap<>(ProductOrderFixtures.orderData("BILLBOOKS"));
+        var line = new LinkedHashMap<>(((List<Map<String, Object>>) data.get("lines")).getFirst());
+        var selections = new LinkedHashMap<>((Map<String, Object>) line.get("selections"));
+        selections.put("PAGES", "CUSTOM");
+        selections.put("PAGES_CUSTOM", "72");
+        line.put("selections", selections);
+        data.put("lines", List.of(line));
+        TenantContext.set(context(SCHOOL_ADMIN));
+        try {
+            forms.updateDraft(id, Map.of("version", 0, "orderData", data));
+            var saved = forms.detail(id);
+            var savedLine = ((List<Map<String, Object>>) saved.get("lines")).getFirst();
+            assertThat((Map<String, Object>) savedLine.get("attributes")).containsEntry("PAGES_CUSTOM", 72);
+            assertThat((Map<String, Object>) ((Map<String, Object>) savedLine.get("optionSelections")).get("PAGES"))
+                    .containsEntry("code", "CUSTOM");
+            selections.put("PAGES_CUSTOM", "96");
+            forms.updateDraft(id, Map.of("version", saved.get("version"), "orderData", data));
+            assertThat(orders.placeOrder(id, SCHOOL_ADMIN.userId()).status()).isEqualTo("ORDER_DETAILS");
+        } finally { TenantContext.clear(); }
+        TenantContext.set(context(OPERATOR_SUPERADMIN));
+        try {
+            var details = (com.custoking.ims.schoolcoreservice.catalog.domain.BillBookDetails) forms.trackerSummary(id).get("billBookDetails");
+            assertThat(details.lines().getFirst().pagesPerBook()).isEqualTo(96);
+        } finally { TenantContext.clear(); }
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
     void anOldDraftKeepsItsRetiredNumberingChoiceAndDoesNotAcquireNewSlipChoices() {
         String id = draft("BILLBOOKS");
         var forms = context.getBean(CatalogOrderFormService.class);

@@ -38,14 +38,16 @@ public class ProductFormRuleEngine {
             int pages = Boolean.FALSE.equals(map(definition.get("category")).get("paged"))
                     ? 1 : positiveInt(raw.get("pageCount"), path + ".pageCount");
             boolean billBook = "BILLBOOKS".equals(map(definition.get("category")).get("code"));
-            boolean customSlips = billBook && "CUSTOM".equals(selectedCode(selected.get("SLIPS_PER_PAGE")));
-            // The companion value is meaningful only for Custom. A stale hidden input must neither reject a fixed
-            // choice nor become part of its saved specification. Old frozen forms have no companion group at all.
-            var typedGroups = billBook && !customSlips
-                    ? groups.stream().filter(group -> !"SLIPS_PER_PAGE_CUSTOM".equals(group.get("code"))).toList() : groups;
+            // Companions matter only for Custom. Hidden stale values neither reject fixed choices nor enter attributes.
+            var customChoices = billBook ? List.of("SLIPS_PER_PAGE", "PAGES") : List.<String>of();
+            var typedGroups = groups.stream().filter(group -> customChoices.stream().noneMatch(choice ->
+                    (choice + "_CUSTOM").equals(group.get("code")) && !"CUSTOM".equals(selectedCode(selected.get(choice))))).toList();
             var attributes = typedValues(typedGroups, map(raw.get("selections")), "LINE", path + ".selections");
-            if (customSlips && !attributes.containsKey("SLIPS_PER_PAGE_CUSTOM")) {
-                throw error(path + ".selections.SLIPS_PER_PAGE_CUSTOM", "Enter custom slips per page");
+            for (String choice : customChoices) {
+                String companion = choice + "_CUSTOM";
+                if ("CUSTOM".equals(selectedCode(selected.get(choice))) && !attributes.containsKey(companion)) {
+                    throw error(path + ".selections." + companion, "Enter custom " + ("PAGES".equals(choice) ? "pages per book" : "slips per page"));
+                }
             }
             var line = new LinkedHashMap<String, Object>();
             line.put("lineNo", index + 1);

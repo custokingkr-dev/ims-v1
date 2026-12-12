@@ -141,8 +141,8 @@ class TemplateLoaderTest {
                 minimalWith("{\"type\": \"ALL_CHECKED\", \"checklist\": \"checks\"}", "{\"type\": \"ALL_CHECKED\", \"checklist\": \"checks\", \"exept\": [1]}"));
         assertProblem("$.steps[0].gates[0].checklist: is not a known key here",
                 minimalWith("{\"type\": \"FIELDS_PRESENT\", \"fields\": [\"link\"]}", "{\"type\": \"FIELDS_PRESENT\", \"fields\": [\"link\"], \"checklist\": \"checks\"}"));
-        assertProblem("$.steps[0].blocks[1].save: is not a known key here",
-                minimalWith("{\"type\": \"CHECKLIST\", \"checklist\": \"checks\"}", "{\"type\": \"CHECKLIST\", \"checklist\": \"checks\", \"save\": \"Save\"}"));
+        assertProblem("$.steps[0].blocks[1].savee: is not a known key here",
+                minimalWith("{\"type\": \"CHECKLIST\", \"checklist\": \"checks\"}", "{\"type\": \"CHECKLIST\", \"checklist\": \"checks\", \"savee\": \"Save\"}"));
         assertProblem("$.steps[0].requiredFields: is not a known key here", minimalWith("\"order\": 1,", "\"order\": 1, \"requiredFields\": [],"));
         assertProblem("$.steps[0].fields.copies.maximum: is not a known key here", minimalWith("\"max\": 500", "\"maximum\": 500"));
         WorkflowTemplate commented = WorkflowTemplateLoader.parse(minimalWith("\"order\": 1,", "\"order\": 1, \"_note\": \"why\", \"$comment\": \"x\","), SOURCE);
