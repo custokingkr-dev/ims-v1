@@ -11,11 +11,11 @@
   ],
   "summary": {
     "services": 5,
-    "controllers": 61,
-    "endpoints": 508,
-    "canonicalEndpoints": 396,
+    "controllers": 63,
+    "endpoints": 513,
+    "canonicalEndpoints": 400,
     "compatibilityEndpoints": 91,
-    "internalEndpoints": 21,
+    "internalEndpoints": 22,
     "diagnosticAliases": 12,
     "gatewayRoutes": 73,
     "frontendCompatibilityCalls": 0,
@@ -1112,6 +1112,26 @@
     },
     {
       "service": "identity-service",
+      "controller": "StaffWhatsappContactController",
+      "classification": "canonical",
+      "basePaths": [
+        "/api/v1/users"
+      ],
+      "endpointCount": 4,
+      "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java"
+    },
+    {
+      "service": "identity-service",
+      "controller": "StaffWhatsappRecipientController",
+      "classification": "internal",
+      "basePaths": [
+        "/api/v1/internal/operator-directory"
+      ],
+      "endpointCount": 1,
+      "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/internal/StaffWhatsappRecipientController.java"
+    },
+    {
+      "service": "identity-service",
       "controller": "UserDirectoryController",
       "classification": "canonical",
       "basePaths": [
@@ -1885,6 +1905,15 @@
     },
     {
       "service": "identity-service",
+      "controller": "StaffWhatsappRecipientController",
+      "method": "POST",
+      "path": "/api/v1/internal/operator-directory/whatsapp-recipients",
+      "classification": "internal",
+      "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/internal/StaffWhatsappRecipientController.java",
+      "line": 15
+    },
+    {
+      "service": "identity-service",
       "controller": "PasswordResetDrainController",
       "method": "POST",
       "path": "/api/v1/internal/password-reset/drain",
@@ -2119,6 +2148,24 @@
     },
     {
       "service": "identity-service",
+      "controller": "StaffWhatsappContactController",
+      "method": "GET",
+      "path": "/api/v1/users/me/whatsapp-contact",
+      "classification": "canonical",
+      "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java",
+      "line": 21
+    },
+    {
+      "service": "identity-service",
+      "controller": "StaffWhatsappContactController",
+      "method": "PUT",
+      "path": "/api/v1/users/me/whatsapp-contact",
+      "classification": "canonical",
+      "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java",
+      "line": 23
+    },
+    {
+      "service": "identity-service",
       "controller": "IdentityProvisioningController",
       "method": "POST",
       "path": "/api/v1/users/provisioning/platform/operator-superadmin",
@@ -2143,6 +2190,24 @@
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/IdentityProvisioningController.java",
       "line": 52
+    },
+    {
+      "service": "identity-service",
+      "controller": "StaffWhatsappContactController",
+      "method": "GET",
+      "path": "/api/v1/users/whatsapp-contacts",
+      "classification": "canonical",
+      "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java",
+      "line": 27
+    },
+    {
+      "service": "identity-service",
+      "controller": "StaffWhatsappContactController",
+      "method": "PUT",
+      "path": "/api/v1/users/whatsapp-contacts/{userId}",
+      "classification": "canonical",
+      "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java",
+      "line": 31
     },
     {
       "service": "identity-service",

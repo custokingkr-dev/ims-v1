@@ -1,6 +1,6 @@
 # Direct Meta WhatsApp date-change alerts
 
-Status: design for review; no product implementation or live sends yet.
+Status: user approved the design and proposed defaults on 12 December 2026; date-trigger answer pending. No live sends authorized.
 
 ## Intent and authorization
 
