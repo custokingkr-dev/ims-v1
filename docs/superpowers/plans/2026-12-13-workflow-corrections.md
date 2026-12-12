@@ -55,10 +55,10 @@
 
 ## Task4: Integrated verification, evidence and dev release
 
-- [ ] Run final affected Operations/School Core full suites, frontend unit/build/browser, generation/inventory, gateway query/boundary checks and migration/runtime-role audits appropriate to changed source. Avoid duplicate full runs without new changes/failures.
-- [ ] Obtain one fresh whole-branch review; fix findings in one pass and recheck fixes. Publish one dev PR after local gates, require scoped CI, merge exact checked head and monitor migration/scan/health/signing evidence.
-- [ ] Run owned synthetic hosted notebook/bill-book/belt acceptance with cleanup and no provider send. Verify all dev services ready/100%, production serving records unchanged and exact release artifact bindings.
-- [ ] Update linked guide/index with commit, execution traces, observed checks and unresolved external conditions. Publish docs-only evidence follow-up if needed, sync primary, preserve artifacts and clean only owned merged worktree.
+- [x] Run final affected Operations/School Core full suites, frontend unit/build/browser, generation/inventory, gateway query/boundary checks and migration/runtime-role audits appropriate to changed source. Avoid duplicate full runs without new changes/failures.
+- [x] Obtain one fresh whole-branch review; fix findings in one pass and recheck fixes. Publish one dev PR after local gates, require scoped CI, merge exact checked head and monitor migration/scan/health/signing evidence.
+- [x] Run owned synthetic hosted notebook/bill-book/belt acceptance with cleanup and no provider send. Verify all dev services ready/100%, production serving records unchanged and exact release artifact bindings.
+- [x] Update linked guide/index with commit, execution traces, observed checks and unresolved external conditions. Prepare the documentation-only evidence follow-up. After its merge, the final workspace handoff fast-forwards primary, preserves artifacts and cleans only this owned worktree; its observed completion is recorded privately in `workspace-completion.json`.
 
 ## Execution ledger
 
@@ -72,3 +72,5 @@
 Task3: clean behavioral RED missing belt key/generic ticks/upgrade -> policy2 + migration1 + existing service57 pass. Fresh fixture-backed browser1440/390 both pass, actual generated request excludes retired PDF. Original screenshot cause remains unknown; no speculative product fix. Additional specific five-check owner regression pending collection; full suites/release follow.
 
 Final review:3 Important,0 Critical/Minor. Populated ordinary-owner RED -> RLS mappings/old claim/old create/reopen guarded regressions pass; service reopen RED55000 -> green. One existing last-attempt fixture needed the compatible relay marker. Final owner suite rerunning. FullSchoolCore1302total1skip success; Frontend1020/build success; browser160pass; historical fixture46pass; contract33/audits pass. Database fencing preserves release step count. Private ledger records rulings and remaining release work.
+
+Final release: PR441/d094b694, exact CI49033142014 attempt2 verified, Operations685/SchoolCore1302 allpass noskipLinux. AutomaticCD49034121146 success, four exact images signed/approved/ready; workflow29/catalog43. HostedCK1062/1063/1064 allpass; fixture188 disabled/loginrejected, sessionslogout, DISABLED/no-cost preserved. Production8unchanged/dev7traffic100. Documentation-only handoff follows; private workspace-completion records primary sync/preservation/owned cleanup. No deferred minors.
