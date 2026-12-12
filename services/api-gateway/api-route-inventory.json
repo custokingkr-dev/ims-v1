@@ -11,11 +11,11 @@
   ],
   "summary": {
     "services": 5,
-    "controllers": 65,
-    "endpoints": 519,
-    "canonicalEndpoints": 404,
+    "controllers": 67,
+    "endpoints": 525,
+    "canonicalEndpoints": 406,
     "compatibilityEndpoints": 91,
-    "internalEndpoints": 24,
+    "internalEndpoints": 28,
     "diagnosticAliases": 12,
     "gatewayRoutes": 73,
     "frontendCompatibilityCalls": 0,
@@ -1379,6 +1379,26 @@
       ],
       "endpointCount": 1,
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/NotificationStatusController.java"
+    },
+    {
+      "service": "platform-service",
+      "controller": "OperationalWhatsappSettingsController",
+      "classification": "canonical",
+      "basePaths": [
+        "/api/v1/notifications/order-date-alerts/settings"
+      ],
+      "endpointCount": 2,
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/OperationalWhatsappSettingsController.java"
+    },
+    {
+      "service": "platform-service",
+      "controller": "OrderDateAlertCommandController",
+      "classification": "internal",
+      "basePaths": [
+        "/api/v1/internal/notifications/order-date-alerts"
+      ],
+      "endpointCount": 4,
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java"
     },
     {
       "service": "platform-service",
@@ -3239,6 +3259,42 @@
     },
     {
       "service": "platform-service",
+      "controller": "OrderDateAlertCommandController",
+      "method": "POST",
+      "path": "/api/v1/internal/notifications/order-date-alerts",
+      "classification": "internal",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java",
+      "line": 18
+    },
+    {
+      "service": "platform-service",
+      "controller": "OrderDateAlertCommandController",
+      "method": "GET",
+      "path": "/api/v1/internal/notifications/order-date-alerts/{eventId}",
+      "classification": "internal",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java",
+      "line": 25
+    },
+    {
+      "service": "platform-service",
+      "controller": "OrderDateAlertCommandController",
+      "method": "POST",
+      "path": "/api/v1/internal/notifications/order-date-alerts/{eventId}/retry",
+      "classification": "internal",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java",
+      "line": 27
+    },
+    {
+      "service": "platform-service",
+      "controller": "OrderDateAlertCommandController",
+      "method": "POST",
+      "path": "/api/v1/internal/notifications/order-date-alerts/status",
+      "classification": "internal",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java",
+      "line": 20
+    },
+    {
+      "service": "platform-service",
       "controller": "GenericNotificationReportController",
       "method": "POST",
       "path": "/api/v1/internal/notifications/reports/reconcile",
@@ -3326,6 +3382,24 @@
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/NotificationBroadcastCommandController.java",
       "line": 67
+    },
+    {
+      "service": "platform-service",
+      "controller": "OperationalWhatsappSettingsController",
+      "method": "GET",
+      "path": "/api/v1/notifications/order-date-alerts/settings",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/OperationalWhatsappSettingsController.java",
+      "line": 19
+    },
+    {
+      "service": "platform-service",
+      "controller": "OperationalWhatsappSettingsController",
+      "method": "PUT",
+      "path": "/api/v1/notifications/order-date-alerts/settings",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/OperationalWhatsappSettingsController.java",
+      "line": 23
     },
     {
       "service": "platform-service",

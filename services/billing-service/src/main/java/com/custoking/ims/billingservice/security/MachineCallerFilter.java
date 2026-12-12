@@ -48,6 +48,7 @@ public class MachineCallerFilter extends OncePerRequestFilter {
     }
     static String callerProperty(String path) {
         if(path.equals("/api/v1/internal/async/drain")) return "ASYNC_DRAIN_CALLER_SERVICE_ACCOUNTS";
+        if(path.equals("/api/v1/internal/notifications/order-date-alerts") || path.equals("/api/v1/internal/notifications/order-date-alerts/status") || path.matches("/api/v1/internal/notifications/order-date-alerts/[0-9a-fA-F-]{36}(?:/retry)?")) return "ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS";
         if(path.equals("/api/v1/internal/notifications/deliveries")) return "NOTIFICATION_DELIVERY_CALLER_SERVICE_ACCOUNTS";
         if(path.equals("/api/v1/internal/notifications/reports/reconcile")) return "NOTIFICATION_REPORT_CALLER_SERVICE_ACCOUNTS";
         if(path.equals("/api/v1/internal/outbox/relay")) return "OUTBOX_RELAY_CALLER_SERVICE_ACCOUNTS";

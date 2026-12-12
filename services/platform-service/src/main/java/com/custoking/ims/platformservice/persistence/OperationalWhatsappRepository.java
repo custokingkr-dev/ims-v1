@@ -249,6 +249,59 @@ public class OperationalWhatsappRepository {
                         rs.getString("reason"),rs.getInt("attempts"),rs.getObject("updated_at",OffsetDateTime.class).toInstant())).list();
         return new EventStatus(event,order,state,recipients);
     }
+    public DateAlertEvent event(UUID id,String order) {
+        transaction();
+        return jdbc.sql("SELECT payload FROM "+P+"events WHERE event_id=:id AND order_id=:order").param("id",id).param("order",order)
+                .query((rs,n)->json.readValue(rs.getString(1),DateAlertEvent.class)).optional()
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Date alert not found"));
+    }
+    private record RetryGate(Mode admitted,Instant activation,Instant occurred,Instant lease,boolean prepared) { }
+    /** Repeated inside the final retry transaction after the peer check. No mode/history promotion is possible. */
+    public DateAlertEvent retryable(UUID id,String order) {
+        SettingsState current=settings(true);
+        RetryGate row=jdbc.sql("SELECT * FROM "+P+"events WHERE event_id=:id AND order_id=:order FOR UPDATE").param("id",id).param("order",order)
+                .query((rs,n)->new RetryGate(Mode.valueOf(rs.getString("admitted_mode")),instant(rs.getObject("live_since",OffsetDateTime.class)),
+                        instant(rs.getObject("occurred_at",OffsetDateTime.class)),instant(rs.getObject("claim_until",OffsetDateTime.class)),rs.getBoolean("recipients_prepared")))
+                .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Date alert not found"));
+        if(current.mode()!=Mode.LIVE || row.admitted()!=Mode.LIVE || row.activation()==null || !Objects.equals(current.liveSince(),row.activation())
+                || !row.occurred().isAfter(clock.instant().minus(Duration.ofHours(24))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This event cannot acquire live sending or be retried after expiry");
+        if(row.lease()!=null && row.lease().isAfter(clock.instant())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Alert is processing; reread its status");
+        List<Bound> recipients=bound(id);
+        if(row.prepared() && recipients.stream().noneMatch(r->Set.of("BLOCKED","SUPPRESSED").contains(r.state())))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"No unsubmitted blocked recipients can be retried");
+        if(jdbc.sql("SELECT EXISTS(SELECT 1 FROM "+P+"attempts WHERE event_id=:id AND state='SUBMITTING')").param("id",id).query(Boolean.class).single())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Submission is processing; reread its status");
+        return event(id,order);
+    }
+    public RetryResult retry(UUID id,String order,DateAlertPolicy policy) {
+        DateAlertEvent facts=retryable(id,order);validatePolicy(facts,policy);
+        if("SUPPRESSED".equals(policy.disposition())) {suppress(id,"ORDER_CLOSED");return new RetryResult(id,0,status(id));}
+        UUID token=UUID.randomUUID();
+        jdbc.sql("UPDATE "+P+"events SET claim_token=:token,claim_until=:until,next_attempt_at=:now,policy_failures=0,reason=NULL WHERE event_id=:id")
+                .param("token",token).param("until",now().plusSeconds(90)).param("now",now()).param("id",id).update();
+        EventClaim claim=new EventClaim(facts,Mode.LIVE,token);
+        prepare(claim,policy); // Only a never-prepared event may establish its first recipient set.
+        int queued=0;
+        for(Bound binding:bound(id)) {
+            if(!Set.of("BLOCKED","SUPPRESSED").contains(binding.state())) continue;
+            Recipient fresh=policy.recipients().stream().filter(r->r.key().equals(binding.key()) && r.role().equals(binding.role()) && Objects.equals(r.userId(),binding.userId())).findFirst().orElse(null);
+            if(fresh==null || !eligible(fresh)) continue;
+            boolean submitted=jdbc.sql("SELECT EXISTS(SELECT 1 FROM "+P+"attempts WHERE event_id=:id AND (phone=:before OR phone=:after) AND state<>'REJECTED')")
+                    .param("id",id).param("before",binding.phone()).param("after",fresh.phone()).query(Boolean.class).single();
+            int attempts=jdbc.sql("SELECT count(*) FROM "+P+"attempts WHERE event_id=:id AND phone=:phone").param("id",id).param("phone",fresh.phone()).query(Integer.class).single();
+            String state=submitted?"SUPPRESSED":attempts>=5?"BLOCKED":"QUEUED";
+            String reason=submitted?"DESTINATION_ALREADY_SUBMITTED":attempts>=5?"RETRY_LIMIT":null;
+            // Existing identity/role columns are immutable. Only a safe explicit pre-submission retry may rebind a contact.
+            jdbc.sql("UPDATE "+P+"recipients SET phone=:phone,contact_version=:version,state=:state,reason=:reason,updated_at=:now WHERE event_id=:id AND recipient_key=:key")
+                    .param("phone",submitted && binding.phone()!=null?binding.phone():fresh.phone()).param("version",submitted?binding.version():fresh.contactVersion())
+                    .param("state",state).param("reason",reason).param("now",now()).param("id",id).param("key",binding.key()).update();
+            if("QUEUED".equals(state)) queued++;
+        }
+        // First-time preparation can already have eligible queued rows.
+        queued=Math.max(queued,(int)bound(id).stream().filter(r->"QUEUED".equals(r.state())).count());
+        aggregate(id);release(claim);return new RetryResult(id,queued,status(id));
+    }
     private void recipientsForPhone(UUID event,String phone,String state,String reason) {
         jdbc.sql("UPDATE "+P+"recipients SET state=:state,reason=:reason,updated_at=:now WHERE event_id=:id AND phone=:phone AND state NOT IN ('SUPPRESSED','EXPIRED','DISABLED','DRY_RUN','BLOCKED')")
                 .param("state",state).param("reason",reason).param("now",now()).param("id",event).param("phone",phone).update();

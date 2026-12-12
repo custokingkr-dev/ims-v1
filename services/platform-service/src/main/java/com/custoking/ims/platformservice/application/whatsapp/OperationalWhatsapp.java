@@ -21,4 +21,5 @@ public final class OperationalWhatsapp {
     public record Outcome(String kind,String providerId,String reason) { }
     public record RecipientStatus(String key,String role,String state,String maskedPhone,String reason,int attempts,Instant updatedAt) { }
     public record EventStatus(UUID eventId,String orderId,String status,List<RecipientStatus> recipients) { }
+    public record RetryResult(UUID eventId,int queued,EventStatus status) { }
 }

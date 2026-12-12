@@ -38,9 +38,11 @@ class OperationalWhatsappRepositoryIntegrationTest {
     }
     @AfterAll static void close() {if(pg!=null) pg.stop();}
     @BeforeEach void clean() {
+        com.custoking.ims.platformservice.security.TenantContext.clear();
         owner.sql("TRUNCATE notification.order_date_alert_attempts,notification.order_date_alert_recipients,notification.order_date_alert_events,notification.order_date_alert_usage CASCADE").update();
         owner.sql("UPDATE notification.order_date_alert_settings SET mode='DISABLED',daily_limit=100,monthly_budget_units=1000000,version=0,live_since=NULL").update();
     }
+    @AfterEach void clearActor() {com.custoking.ims.platformservice.security.TenantContext.clear();}
     <T>T db(Supplier<T> action) {return tx.execute(status->{app.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();return action.get();});}
     DateAlertEvent event(UUID id) {return new DateAlertEvent(id,"CK-"+id,1,"TIES",5,"Production Planning",1,"2026-12-15","2026-12-18",99,NOW);}
     DateAlertPolicy policy(DateAlertEvent event) {return new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",
@@ -188,6 +190,7 @@ class OperationalWhatsappRepositoryIntegrationTest {
         final com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappClient provider=org.mockito.Mockito.mock(com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappClient.class);
         final java.util.concurrent.atomic.AtomicInteger sent=new java.util.concurrent.atomic.AtomicInteger();
         final com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappWorker worker;
+        final com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappConfiguration configuration;
         WorkerFixture(boolean ready) {
             var env=new org.springframework.mock.env.MockEnvironment();
             if(ready) env.withProperty("notification.meta.live-admission","true").withProperty("notification.meta.business-account-id","123")
@@ -201,8 +204,8 @@ class OperationalWhatsappRepositoryIntegrationTest {
                 Attempt attempt=call.getArgument(0);assertEquals("SUBMITTING",owner.sql("SELECT state FROM notification.order_date_alert_attempts WHERE attempt_id=:id").param("id",attempt.attemptId()).query(String.class).single());
                 sent.incrementAndGet();return new Outcome("ACCEPTED","wamid."+attempt.attemptId(),"PROVIDER_ACCEPTED");
             });
-            worker=new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappWorker(ledger,app,manager,policy,provider,
-                    new com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappConfiguration(env));
+            configuration=new com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappConfiguration(env);
+            worker=new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappWorker(ledger,app,manager,policy,provider,configuration);
         }
     }
     @Test void workerDisabledHistoryUsesNoPeerOrProvider() {
@@ -296,5 +299,73 @@ class OperationalWhatsappRepositoryIntegrationTest {
         org.mockito.Mockito.doReturn(new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",
                 List.of(new Recipient("SCHOOL","SCHOOL",null,null,false,0,"MISSING_PHONE")),"ACTIVE")).when(fixture.policy).resolve(event);
         assertEquals(0,fixture.worker.drainBatch());assertEquals("MISSING_PHONE",db(()->ledger.status(event.eventId())).recipients().getFirst().reason());
+    }
+
+    private void osa() {com.custoking.ims.platformservice.security.TenantContext.set(new com.custoking.ims.platformservice.security.TenantContext(99L,"staff@example.test","OPERATOR_SUPERADMIN",null,null,Set.of("notification:read","notification:send")));}
+    private com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappAdministration administration() {
+        return new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappAdministration(ledger,app,manager,new WorkerFixture(false).configuration);
+    }
+    @Test void administrationExposesDefaultsAndVersionedDryRunWithoutSecrets() {
+        osa();var admin=administration();var view=admin.settings();
+        assertEquals(100,view.dailyAttemptLimit());assertEquals(0,new java.math.BigDecimal("100").compareTo(view.monthlyBudgetInr()));assertFalse(view.readiness().isEmpty());
+        var change=new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappAdministration.SettingsChange(Mode.DRY_RUN,10,new java.math.BigDecimal("25"),0L);
+        var saved=admin.update(change);assertEquals(Mode.DRY_RUN,saved.mode());assertEquals(1,saved.version());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->admin.update(change));
+        assertFalse(new ObjectMapper().writeValueAsString(saved).contains("synthetic-system-token"));
+    }
+    @Test void administrationCannotEnableLiveWithoutProviderAndDeploymentReadiness() {
+        osa();var admin=administration();
+        var failure=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->admin.update(
+                new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappAdministration.SettingsChange(Mode.LIVE,100,new java.math.BigDecimal("100"),0L)));
+        assertEquals(409,failure.getStatusCode().value());assertEquals(Mode.DISABLED,admin.settings().mode());
+    }
+    @Test void administrationRequiresOperatorSuperadminAndItsCurrentGrant() {
+        var admin=administration();
+        for(String role:List.of("SUPERADMIN","OPERATIONS","ADMIN")) {
+            com.custoking.ims.platformservice.security.TenantContext.set(new com.custoking.ims.platformservice.security.TenantContext(50L,"other@example.test",role,null,null,Set.of("notification:read","notification:send")));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,admin::settings);
+        }
+        com.custoking.ims.platformservice.security.TenantContext.set(new com.custoking.ims.platformservice.security.TenantContext(99L,"staff@example.test","OPERATOR_SUPERADMIN",null,null));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,admin::settings);
+    }
+    private com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappCommands commands(WorkerFixture fixture) {
+        return new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappCommands(ledger,app,manager,fixture.policy,fixture.configuration);
+    }
+    @Test void commandStatusBatchCannotCrossOrdersOrExposeFullPhones() {
+        live(100,1000000);var event=event(UUID.randomUUID());queued(event,policy(event));var fixture=new WorkerFixture(true);var commands=commands(fixture);
+        var status=commands.statuses(event.orderId(),List.of(event.eventId()));assertEquals(1,status.size());
+        assertTrue(status.getFirst().recipients().getFirst().maskedPhone().endsWith("3210"));assertFalse(new ObjectMapper().writeValueAsString(status).contains("919876543210"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->commands.statuses("OTHER",List.of(event.eventId())));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->commands.statuses(event.orderId(),Collections.nCopies(21,event.eventId())));
+    }
+    @Test void retryCorrectsOnlyExistingUnsubmittedLogicalRecipients() {
+        live(100,1000000);var event=event(UUID.randomUUID());
+        var missing=new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",List.of(new Recipient("SCHOOL","SCHOOL",null,null,false,0,"MISSING_PHONE")),"ACTIVE");
+        var claim=queued(event,missing);db(()->{ledger.release(claim);return null;});var fixture=new WorkerFixture(true);var commands=commands(fixture);
+        var extra=new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",List.of(policy(event).recipients().getFirst(),
+                new Recipient("OPERATOR_SUPERADMIN:100","OPERATOR_SUPERADMIN",100L,"+919876543219",true,1,null)),"ACTIVE");
+        org.mockito.Mockito.doReturn(extra).when(fixture.policy).resolve(event);
+        var retried=commands.retry(event.eventId(),event.orderId());assertEquals(1,retried.queued());assertEquals(1,retried.status().recipients().size());assertEquals(0,db(()->ledger.usage()).attempts());
+        assertEquals(1,fixture.worker.drainBatch());assertThrows(org.springframework.web.server.ResponseStatusException.class,()->commands.retry(event.eventId(),event.orderId()));
+    }
+    @Test void uncertainSubmissionsAndDisabledHistoryCannotBeRetriedIntoAnotherSend() {
+        live(100,1000000);var event=event(UUID.randomUUID());var claim=queued(event,policy(event));
+        var attempt=db(()->ledger.reserve(claim,"SCHOOL",policy(event),1150,"123","456")).orElseThrow();db(()->{ledger.complete(attempt.attemptId(),new Outcome("UNKNOWN",null,"TIMEOUT"));ledger.release(claim);return null;});
+        var fixture=new WorkerFixture(true);assertThrows(org.springframework.web.server.ResponseStatusException.class,()->commands(fixture).retry(event.eventId(),event.orderId()));
+        assertEquals(1,db(()->ledger.usage()).attempts());
+        db(()->ledger.changeSettings(Mode.DISABLED,100,1000000,1L,99));var old=event(UUID.randomUUID());db(()->ledger.enqueue(old));
+        db(()->ledger.changeSettings(Mode.LIVE,100,1000000,2L,99));assertThrows(org.springframework.web.server.ResponseStatusException.class,()->commands(fixture).retry(old.eventId(),old.orderId()));
+        org.mockito.Mockito.verifyNoInteractions(fixture.provider);
+    }
+    @Test void correctingAMissingContactCannotResendToAnAlreadySubmittedPhone() {
+        live(100,1000000);var event=event(UUID.randomUUID());var first=policy(event);
+        var missing=new DateAlertPolicy(event.eventId(),event.orderId(),1,first.orderNumber(),first.schoolName(),first.actorName(),List.of(first.recipients().getFirst(),
+                new Recipient("OPERATOR_SUPERADMIN:99","OPERATOR_SUPERADMIN",99L,null,false,0,"MISSING_PHONE")),"ACTIVE");
+        var claim=queued(event,missing);var attempt=db(()->ledger.reserve(claim,"SCHOOL",missing,1150,"123","456")).orElseThrow();
+        db(()->{ledger.complete(attempt.attemptId(),new Outcome("ACCEPTED","wamid.synthetic","PROVIDER_ACCEPTED"));ledger.release(claim);return null;});
+        var fixture=new WorkerFixture(true);var now=new DateAlertPolicy(event.eventId(),event.orderId(),1,first.orderNumber(),first.schoolName(),first.actorName(),List.of(first.recipients().getFirst(),
+                new Recipient("OPERATOR_SUPERADMIN:99","OPERATOR_SUPERADMIN",99L,"+919876543210",true,1,null)),"ACTIVE");
+        org.mockito.Mockito.doReturn(now).when(fixture.policy).resolve(event);var result=commands(fixture).retry(event.eventId(),event.orderId());
+        assertEquals(0,result.queued());assertEquals(1,db(()->ledger.usage()).attempts());org.mockito.Mockito.verifyNoInteractions(fixture.provider);
     }
 }
