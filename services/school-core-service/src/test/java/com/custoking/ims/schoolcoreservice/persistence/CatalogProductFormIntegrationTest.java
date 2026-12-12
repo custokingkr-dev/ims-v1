@@ -203,7 +203,7 @@ class CatalogProductFormIntegrationTest {
                 maps(group(certificates, "SIZE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
         assertEquals(List.of("250", "300"),
                 maps(group(certificates, "GSM").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
-        assertEquals(List.of("Slips", "Pages", "Slips and pages"),
+        assertEquals(List.of("Slips", "Pages"),
                 maps(group(repository.form("BILLBOOKS", false), "NUMBERING_BASED_ON").get("options")).stream()
                         .map(o -> String.valueOf(o.get("label"))).toList());
 
@@ -309,12 +309,12 @@ class CatalogProductFormIntegrationTest {
         var billBook = repository.form("BILLBOOKS", false);
         assertTrue(Boolean.TRUE.equals(billBook.get("enabled")));
         // Existing choices and the additional client order-sheet fields use the same generic form path.
-        assertEquals(16, maps(billBook.get("groups")).size());
+        assertEquals(17, maps(billBook.get("groups")).size());
         assertEquals(List.of("A3", "A4", "A5"),
                 maps(group(billBook, "SIZE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
         assertEquals(List.of("50", "100", "200"),
                 maps(group(billBook, "PAGES").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
-        assertEquals(List.of("1", "2", "4", "8"),
+        assertEquals(List.of("1", "2", "4", "6", "8", "Custom"),
                 maps(group(billBook, "SLIPS_PER_PAGE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
         assertEquals("INTEGER", group(billBook, "PAGE_COPIES").get("inputType"));
         assertEquals("TEXT", group(billBook, "COLOR_SECOND_COPY_PAGE").get("inputType"));
@@ -330,7 +330,7 @@ class CatalogProductFormIntegrationTest {
         assertEquals(3, maps(belt.get("groups")).size());
         assertEquals(List.of("Cloth Belt", "Satin Belt"),
                 maps(group(belt, "BELT_TYPE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
-        assertEquals(List.of("Bronze", "Plastic"),
+        assertEquals(List.of("Bronze", "Plastic", "PC"),
                 maps(group(belt, "BUCKLE_TYPE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
         assertEquals(6, maps(group(belt, "LENGTH").get("options")).size());
         // Belts carry no quantity rule; the only rule is the optional belt image the prototype offers.

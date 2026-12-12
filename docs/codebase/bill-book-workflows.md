@@ -1,5 +1,7 @@
 # Bill-book details and 12 December workflow changes
 
+The later [printed-item tables and form corrections](print-order-details.md) extends saved details to fliers, belts, ties, flex and flute boards; it narrows their PDF policy, adds custom bill-book slips and PC buckles, and enrolls eligible open ties. Read its current verification/release checkpoint before treating source registration as hosted behavior. [WhatsApp target-date alerts](whatsapp-date-alerts.md) are preparation only and remain unimplemented/blocked.
+
 [Feature index](INDEX.md) · [Previous review/category release](workflow-review-controls.md) · [Design](../superpowers/specs/2026-12-12-bill-book-workflows-design.md) · [Execution ledger](../superpowers/plans/2026-12-12-bill-book-workflows.md)
 
 Reviewed from dev `143e68d815a4fa90e912cce04ef971f5003e626a`. The only pre-existing primary-workspace edit is `.vscode/settings.json`, excluded from this change. Refresh this note from that baseline and the working tree, then follow only the affected paths below. Implementation source `e15745c09f43e1f12b1d75f05b6ed025bbe2ac95`, merged in [PR #431](https://github.com/custokingkr-dev/ims-v1/pull/431) as `d730c286ca89954dfd876f37587dd41bc853957a` with an identical tree. [Dev adoption and immutable release evidence](deployment-evidence.md#bill-book-and-workflow-changes-in-dev) are verified separately.

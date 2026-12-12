@@ -19,6 +19,10 @@
       "tabs": ["WORK", "CHECKLIST", "ACTIVITY"],
       "blocks": [
         {
+          "type": "ITEM_QUANTITIES",
+          "title": "Flier order details"
+        },
+        {
           "type": "ORDER_PDF_LINK",
           "title": "School order PDF link",
           "fields": ["orderPdfLink"],

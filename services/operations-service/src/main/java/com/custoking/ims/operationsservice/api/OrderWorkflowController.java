@@ -116,9 +116,9 @@ public class OrderWorkflowController {
 
     @GetMapping("/item-orders/templates/{definitionId}")
     public WorkflowTemplate template(@RequestHeader(value = "X-Workflow-Service-Token", required = false) String token,
-                                     @PathVariable String definitionId) {
+                                     @PathVariable String definitionId, @RequestParam(required = false) String categoryCode) {
         requireToken(token, "workflow:read");
-        return workflows.template(definitionId);
+        return workflows.template(definitionId, categoryCode);
     }
 
     @PutMapping("/item-orders/templates/{definitionId}/steps/{step}/sla")

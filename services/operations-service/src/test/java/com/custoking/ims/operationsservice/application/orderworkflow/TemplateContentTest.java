@@ -120,7 +120,7 @@ class TemplateContentTest {
             assertEquals(List.of("introText"), card.get("fields"), id);
             assertEquals("introChecks", card.get("checklist"), id);
             assertEquals(Map.of("kind", "TEXT", "max", 1000), kindAndMax(field(id, 1, "introText")), id);
-            assertEquals(id.equals(BBK) ? List.of("ALL_CHECKED:introChecks")
+            assertEquals(List.of(BBK, FX).contains(id) ? List.of("ALL_CHECKED:introChecks")
                     : List.of("FIELDS_PRESENT:orderPdfLink", "ALL_CHECKED:introChecks"), gates(id).getFirst(), id);
         }
     }
@@ -131,7 +131,7 @@ class TemplateContentTest {
         assertFalse(blocks(step(NB, 5), "ITEM_QUANTITIES").isEmpty(), "Notebook planning must show persisted source lines");
         assertEquals("Placed notebook specifications", blocks(step(NB, 5), "ITEM_QUANTITIES").getFirst().get("title"));
         assertEquals("Flier quantities", blocks(step(FE, 5), "ITEM_QUANTITIES").getFirst().get("title"));
-        assertEquals("Flex quantities", blocks(step(FX, 5), "ITEM_QUANTITIES").getFirst().get("title"));
+        assertEquals("Flex order details", blocks(step(FX, 5), "ITEM_QUANTITIES").getFirst().get("title"));
         assertEquals("Bill book order details", blocks(step(BBK, 5), "ITEM_QUANTITIES").getFirst().get("title"));
         // The general template serves several items, so the card takes the order's noun on screen instead of a fixed title.
         assertNull(blocks(step(GENERAL, 5), "ITEM_QUANTITIES").getFirst().get("title"));
@@ -352,7 +352,7 @@ class TemplateContentTest {
     void nineStepGatesAreTheDecidedOnes() {
         for (String id : NINE_STEP) {
             assertEquals(List.of(
-                    id.equals(BBK) ? List.of("ALL_CHECKED:introChecks")
+                    List.of(BBK, FX).contains(id) ? List.of("ALL_CHECKED:introChecks")
                             : List.of("FIELDS_PRESENT:orderPdfLink", "ALL_CHECKED:introChecks"),
                     List.of("DESIGN_FILES_PRESENT"),
                     List.of("FIELDS_PRESENT:cdrLink", "ALL_CHECKED:cdrChecks"),
@@ -411,7 +411,7 @@ class TemplateContentTest {
             assertEquals("URL", field(NB, Integer.parseInt(parts[0]), parts[1]).get("kind"), entry);
         }
         for (String id : NINE_STEP) {
-            for (String entry : id.equals(BBK) ? List.of("3/cdrLink", "9/proofLink")
+            for (String entry : List.of(BBK, FX).contains(id) ? List.of("3/cdrLink", "9/proofLink")
                     : List.of("1/orderPdfLink", "3/cdrLink", "9/proofLink")) {
                 String[] parts = entry.split("/");
                 assertEquals("URL", field(id, Integer.parseInt(parts[0]), parts[1]).get("kind"), id + " " + entry);

@@ -1,5 +1,7 @@
 # School Core feature guide
 
+The later [printed-item tables and form corrections](print-order-details.md) extends saved details to fliers, belts, ties, flex and flute boards; it narrows their PDF policy, adds custom bill-book slips and PC buckles, and enrolls eligible open ties. Read its current verification/release checkpoint before treating source registration as hosted behavior. [WhatsApp target-date alerts](whatsapp-date-alerts.md) are preparation only and remain unimplemented/blocked.
+
 The [12 December bill-book and workflow trace](bill-book-workflows.md) supersedes final notebook QC authority: **Operator Superadmin only**. It also traces assigned Operator completion after current Head Approval, delivery binder links, saved bill-book fields, PDF removal and the eight-check migration.
 
 Current platform-role behavior is described in [Operator Superadmin and notebook corrections](operator-superadmin.md). It supersedes the older unrestricted Superadmin authority described in the original survey below; consult its verification/deployment status before treating source registration as a hosted result.

@@ -143,7 +143,26 @@ describe('the workflow client', () => {
     await expect(workflowApi.template('FLIER_ORDER_WORKFLOW')).resolves.toMatchObject({ definitionId: 'FLIER_ORDER_WORKFLOW' });
     await workflowApi.template('FLIER_ORDER_WORKFLOW');
     expect(api.get).toHaveBeenCalledTimes(2);
-    expect(api.get).toHaveBeenLastCalledWith('/workflows/item-orders/templates/FLIER_ORDER_WORKFLOW');
+    expect(api.get).toHaveBeenLastCalledWith('/workflows/item-orders/templates/FLIER_ORDER_WORKFLOW', { params: { categoryCode: undefined } });
+  });
+
+  it('isolates shared definition templates by order category and retains the base template', async () => {
+    clearWorkflowCaches();
+    vi.mocked(api.get).mockClear().mockImplementation(async (_url, config) => {
+      const category = (config?.params as { categoryCode?: string } | undefined)?.categoryCode;
+      return { data: { ...TEMPLATE, definitionId: 'GENERAL_ITEM_ORDER_WORKFLOW',
+        title: category === 'BELTS' ? 'Belt details' : category === 'TIES' ? 'Tie details' : 'School order PDF' } };
+    });
+    const belts = await workflowApi.template('GENERAL_ITEM_ORDER_WORKFLOW', 'BELTS');
+    const ties = await workflowApi.template('GENERAL_ITEM_ORDER_WORKFLOW', 'TIES');
+    const base = await workflowApi.template('GENERAL_ITEM_ORDER_WORKFLOW');
+    expect(belts.title).toBe('Belt details');
+    expect(ties.title).toBe('Tie details');
+    expect(base.title).toBe('School order PDF');
+    expect(await workflowApi.template('GENERAL_ITEM_ORDER_WORKFLOW', 'BELTS')).toBe(belts);
+    expect(api.get).toHaveBeenCalledTimes(3);
+    expect(api.get).toHaveBeenCalledWith('/workflows/item-orders/templates/GENERAL_ITEM_ORDER_WORKFLOW', { params: { categoryCode: 'BELTS' } });
+    expect(api.get).toHaveBeenCalledWith('/workflows/item-orders/templates/GENERAL_ITEM_ORDER_WORKFLOW', { params: { categoryCode: 'TIES' } });
   });
 
   it('lists only design files, oldest first, and only operators eligible for the order', async () => {

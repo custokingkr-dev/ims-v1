@@ -33,11 +33,11 @@
 
 **Interfaces:** required nullable `productDetails` and nested ProductOrderDetails/ProductLine/ProductField records exactly as the spec; `SLIPS_PER_PAGE_CUSTOM` typed field; current choices S6/CUSTOM/PC. Keep `billBookDetails` wire stable.
 
-- [ ] Read frozen form normalization and callers/tests, V38 enrollment and current queue facts.
-- [ ] Add fail-first persisted projection/choice/custom/adoption tests; observe failures.
-- [ ] Implement fixed category whitelist, saved labels/specs/typed dimensions, custom resolution/validation, additive current choices and narrow current combined-option deactivation.
-- [ ] Follow V38 for TIES mapping/open-v2 enrollment and durable deduped queueing; cover populated migration/repeat and preservation.
-- [ ] Run smallest focused checks, then full School Core once stable; report exact totals/skips and paths.
+- [x] Read frozen form normalization and callers/tests, V38 enrollment and current queue facts.
+- [x] Add fail-first persisted projection/choice/custom/adoption tests; observe failures.
+- [x] Implement fixed category whitelist, saved labels/specs/typed dimensions, custom resolution/validation, additive current choices and narrow current combined-option deactivation.
+- [x] Follow V38 for TIES mapping/open-v2 enrollment and durable deduped queueing; cover populated migration/repeat and preservation.
+- [x] Run smallest focused checks, then full School Core once stable; report exact totals/skips and paths.
 
 ### 2. Effective workflow templates
 
@@ -45,10 +45,10 @@
 
 **Interfaces:** category-scoped pure resolver; `OrderWorkflowService.template(String definitionId,String categoryCode)` (preserve existing no-category overload where needed); optional `categoryCode` request param in existing GET template.
 
-- [ ] Add failing category-isolation/template/capability/completion/controller cases.
-- [ ] Implement allowlisted GENERAL overlays and dedicated-template changes; wire create, tracker template, reportAgain and list reads; preserve shared SLA/stage identity.
-- [ ] Add school-group QC for belts/ties only. Preserve legacy stored PDF data and unrelated categories' requirements.
-- [ ] Run focused template/controller/service tests; then full Operations once stable. Report actual results.
+- [x] Add failing category-isolation/template/capability/completion/controller cases.
+- [x] Implement allowlisted GENERAL overlays and dedicated-template changes; wire create, tracker template, reportAgain and list reads; preserve shared SLA/stage identity.
+- [x] Add school-group QC for belts/ties only. Preserve legacy stored PDF data and unrelated categories' requirements.
+- [x] Run focused template/controller/service tests; then full Operations once stable. Report actual results.
 
 ### 3. Browser forms and saved details
 
@@ -56,17 +56,17 @@
 
 **Interfaces:** `productDetails` as above; `workflowApi.template(definitionId,categoryCode?)`; tuple cache identity. Root will generate types after contracts settle.
 
-- [ ] Add fail-first form tests for 6/custom/PC/retired option and custom visibility/validation.
-- [ ] Implement conditional custom field, preserve saved historical choices, show shared tables in affected first/planning blocks, safe design links and per-line specifications.
-- [ ] Add flier compact tiles with saved size/GSM and total quantity, mixed/missing behavior; pass category on both template load paths and test cache isolation.
-- [ ] Add real-template desktop/mobile browser coverage, including shared-category PDF/group isolation and existing OSA/Operator boundaries. Inspect screenshots in one review round.
-- [ ] Run relevant frontend tests/type/build checks. Report observed RED/GREEN and any temporary shared-type integration failures accurately.
+- [x] Add fail-first form tests for 6/custom/PC/retired option and custom visibility/validation.
+- [x] Implement conditional custom field, preserve saved historical choices, show shared tables in affected first/planning blocks, safe design links and per-line specifications.
+- [x] Add flier compact tiles with saved size/GSM and total quantity, mixed/missing behavior; pass category on both template load paths and test cache isolation.
+- [x] Add real-template desktop/mobile browser coverage, including shared-category PDF/group isolation and existing OSA/Operator boundaries. Inspect screenshots in one review round.
+- [x] Run relevant frontend tests/type/build checks. Report observed RED/GREEN and any temporary shared-type integration failures accurately.
 
 ### 4. Root integration, WhatsApp preparation and release
 
-- [ ] Save utility-template draft and exact MSG91 bulk-template sample/configuration; document missing sender/template, staff destinations and future outbox/receipt requirements. No claims of sending.
-- [ ] Regenerate inventory/clients, run contract/generator and source-boundary checks. Inspect each owned diff; independent review and meaningful corrections.
-- [ ] Complete full affected suites/build/browser checks, reconcile all ten proposals, refresh feature note/index with source and precise verification scope.
+- [x] Save utility-template draft and exact MSG91 bulk-template sample/configuration; document missing sender/template, staff destinations and future outbox/receipt requirements. No claims of sending.
+- [x] Regenerate inventory/clients, run contract/generator and source-boundary checks. Inspect each owned diff; independent review and meaningful corrections.
+- [x] Complete full affected suites/build/browser checks, reconcile all ten proposals, refresh feature note/index with source and precise verification scope.
 - [ ] Commit/publish once, require passing CI, merge exact reviewed head into dev, monitor scoped release/migrations/health/signing and independent inventory. Production unchanged.
 - [ ] Publish documentation-only release evidence, sync primary workspace preserving settings, preserve private artifacts and remove only this task's clean merged worktree.
 
@@ -74,3 +74,16 @@
 
 - Public exports HTTP 200; 19 prior images unchanged, 12 new images inspected. User confirmed WhatsApp/three recipient groups/no provider setup and both existing open/new tie adoption. Read-only source investigations complete; no application changes/tests at plan creation.
 - Source corrections: screenshot Paper GSM maps to `GSM`, flex saved dimensions are `LENGTH_FT/BREADTH_FT`, and screenshot 29 reuses an old bill-book table. Remove only combined Slips and pages. TIES has no seeded workflow and requires enrollment; shared GENERAL cannot be changed globally.
+
+- Root saved `docs/codebase/whatsapp-date-alerts.md` and a synthetic bulk-template JSON example. Verified local source links and JSON parsing only; no template submission, credential access, external send or automatic date-alert implementation is claimed. Official MSG91 template/report documentation checked; existing generic live guard remains.
+- Operations RED: two intended missing FLIER/FLEX intake-table assertions observed; database-backed cases still awaiting completion at this checkpoint. Frontend RED: intended custom/detail/cache failures observed; two nonspecific test queries need correction rather than product changes. Exact final counts/commands will be recorded from agent results, not inferred from partial output.
+- Design/plan-only commit `da45f846`; no publication yet. Implementation checkpoint note and index links saved. Remaining: finalize source, generated contracts, service/browser verification, independent review, dev release and evidence.
+
+- Generated route inventory remains 508 endpoints and clients 16 domains / 167 operations. The record-binding gate caught `productDetails` mistakenly attached to legacy StageView; moved it to OrderWorkflowSummary before generation. Final generator/inventory checks and all 31 generator/routing tests passed. Guarded-class consistency, service-authorization and contract-coverage audits passed.
+- Operations: 4 intended RED assertions; 73 focused GREEN; full suite **618 passed**, zero failures/errors/skips. Final tightened no-PDF/endpoint/template fixture rerun **4 passed**. Production implementation unchanged after full run. Logs: operations-red.log, operations-focused.log, operations-full.log, operations-final-focused.log under artifacts/print-order-details.
+- School Core focused **70 passed**, zero failures/errors/skips; full suite running. It covers field whitelist/frozen/missing/mixed values, custom counts and full save/edit/place, retired frozen numbering, and populated V42 replay/terminal/custom/managed/queue preservation. Windows symbolic-link privilege skip observed in the full run; await final counts.
+- Frontend focused **151 passed**, TypeScript exit 0 and source browser **14 passed** before final quote-access correction. Review found that automatic TIES adoption would route staff away from the existing ProductOrderDetail quote screen; a narrow protected path is being added, with separate fail-first verification. Final complete frontend/browser run still required after that correction.
+
+- Final local verification: School Core full run **1293 tests: 1291 passed, one outdated exact-key assertion failed, one Windows symlink-privilege skip**. Corrected only that assertion/null expectation, then reran **NotebookTrackerIntegrationTest: 47 passed**, zero failures/errors/skips. Final combined reports contain zero failures/errors and one skip; no production changes followed the full run. Fresh full Linux PR CI is still required before merge.
+- `npm.cmd test -- --reporter=dot`: exit 0, **981 tests / 122 files passed**. `npm.cmd run build`: exit 0; existing chunk-size advisory. `PLAYWRIGHT_USE_PREBUILT=1 npx.cmd playwright test --workers=2`: exit 0, **154 passed**. Agent focused final **186 passed**, TSC exit 0, source browser **14 product + 2 quote cases passed**. Root inspected final production screenshots (flier desktop, belt mobile, tie quote mobile, flute board desktop); no correction needed. Requests are fixture-backed.
+- Independent review of all changed/new source/tests and the final custom-input layout found **no open Critical/Important issue**. It verified current principal/capability/order isolation for managed-tie quote access. Review did not claim provider sends or hosted adoption. New local guide links, JSON example and `git diff --check` passed. No dependencies changed.

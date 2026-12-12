@@ -280,6 +280,15 @@
                 "GENERAL_ITEM_ORDER_WORKFLOW"
               ]
             }
+          },
+          {
+            "name": "categoryCode",
+            "in": "query",
+            "required": false,
+            "description": "The order's catalogue category; applies the same category-specific blocks and gates used by its owner.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

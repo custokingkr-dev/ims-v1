@@ -17,10 +17,11 @@ import { matches } from './productFormRules';
 import './product-form.css';
 
 /** The deep link to an order's workflow screen (design section 4.1); inside the app it navigates without a reload. */
-function OrderWorkflowLink({ orderId }: { orderId: string }) {
+function OrderWorkflowLink({ orderId, onOpenWorkflow }: { orderId: string; onOpenWorkflow?: () => void }) {
   const inRouter = useInRouterContext();
   const search = `?panel=nb-work&order=${encodeURIComponent(orderId)}`;
   const content = <>Open order workflow <ArrowRight size={16} aria-hidden="true" /></>;
+  if (onOpenWorkflow) return <button type="button" className="ck-btn ck-btn-g" onClick={onOpenWorkflow}>{content}</button>;
   return inRouter
     ? <Link className="ck-btn ck-btn-g" to={{ search }}>{content}</Link>
     : <a className="ck-btn ck-btn-g" href={search}>{content}</a>;
@@ -30,8 +31,8 @@ function OrderWorkflowLink({ orderId }: { orderId: string }) {
  * `onTrackerManaged` is called whenever the loaded order says an order workflow runs it, so a host that opened this screen
  * from a stale list row (an order placed after the list loaded, or placed here) can open the workflow instead.
  */
-export function ProductOrderDetail({ orderId, onBack, onChanged, onTrackerManaged }: {
-  orderId: string; onBack: () => void; onChanged?: () => void; onTrackerManaged?: () => void;
+export function ProductOrderDetail({ orderId, onBack, onChanged, onTrackerManaged, onOpenWorkflow }: {
+  orderId: string; onBack: () => void; onChanged?: () => void; onTrackerManaged?: () => void; onOpenWorkflow?: () => void;
 }) {
   const { can } = usePermissions();
   const { user } = useAuth();
@@ -151,7 +152,7 @@ export function ProductOrderDetail({ orderId, onBack, onChanged, onTrackerManage
           <h2 id={workflowHeadingId}>Order workflow</h2>
           <p className="ck-product-muted">{[workflowStep.stage, workflowStep.progress].filter(Boolean).join(' · ')}</p>
         </div>
-        <OrderWorkflowLink orderId={orderId} />
+        <OrderWorkflowLink orderId={orderId} onOpenWorkflow={onOpenWorkflow} />
       </section>}
     </>)}
   </div></div>;

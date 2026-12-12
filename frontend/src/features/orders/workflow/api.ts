@@ -92,12 +92,13 @@ export const workflowApi = {
     return templatesCache;
   },
   /** Templates change only with a deploy (their SLAs aside), so each is fetched once per page load. */
-  template: (definitionId: DefinitionId): Promise<WorkflowTemplate> => {
-    let cached = templateCache.get(definitionId);
+  template: (definitionId: DefinitionId, categoryCode?: string): Promise<WorkflowTemplate> => {
+    const key = JSON.stringify([definitionId, categoryCode ?? null]);
+    let cached = templateCache.get(key);
     if (!cached) {
-      cached = workflows.getWorkflowTemplate({ definitionId }).then(parseTemplate);
-      cached.catch(() => templateCache.delete(definitionId));
-      templateCache.set(definitionId, cached);
+      cached = workflows.getWorkflowTemplate({ definitionId, ...(categoryCode ? { categoryCode } : {}) }).then(parseTemplate);
+      cached.catch(() => templateCache.delete(key));
+      templateCache.set(key, cached);
     }
     return cached;
   },

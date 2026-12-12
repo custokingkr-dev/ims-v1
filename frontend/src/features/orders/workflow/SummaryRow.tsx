@@ -24,6 +24,21 @@ function Tile({ label, value, sub, wide }: { label: string; value: string; sub: 
 /** The quantity tiles (section 4.3): notebook sizes for notebooks, otherwise the total and up to four order lines. */
 function QuantityTiles() {
   const { view, summary } = useWorkflow();
+  if (view.categoryCode === 'FLIERS') {
+    const lines = summary?.productDetails?.lines ?? [];
+    const common = (code: string) => {
+      const values = lines.map((line) => {
+        const field = line.fields.find((item) => item.code === code);
+        return field?.value?.trim() ? `${field.value}${field.unit ? ` ${field.unit}` : ''}` : 'Not provided';
+      });
+      return new Set(values).size > 1 ? 'Varies by line' : values[0] ?? 'Not provided';
+    };
+    return <>
+      <Tile label="Size" value={common('SIZE')} sub="Saved order form" />
+      <Tile label="Paper GSM" value={common('GSM')} sub="Saved order form" />
+      <Tile label="Total fliers" value={count(lines.length ? lines.reduce((total, line) => total + line.quantity, 0) : summary?.orderedCount ?? view.orderedCount)} sub="All fliers on the order" />
+    </>;
+  }
   if (view.categoryCode === 'BILLBOOKS' || view.definitionId === 'BILL_BOOK_ORDER_WORKFLOW') {
     const lines = summary?.billBookDetails?.lines ?? [];
     const common = (field: 'size' | 'pagesPerBook' | 'pageCopies' | 'slipsPerPage') => {

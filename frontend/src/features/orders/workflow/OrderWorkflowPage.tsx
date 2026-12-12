@@ -22,12 +22,14 @@ interface Notice { text: string; unmet: GateFailure[] }
  * server's template, and the sidebar widgets. The server decides everything that may be done (each step's `can` and
  * `unmet`); this page only shows it and sends what the user does.
  */
-export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, backLabel = 'Order workflows' }: {
+export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQuote, backLabel = 'Order workflows' }: {
   orderId: string;
   initial?: OrderWorkflowView;
   onBack: () => void;
   /** Told after any change, so the list behind can refresh. */
   onChanged?: () => void;
+  /** Opens the existing commercial record when the entry host authorizes it. */
+  onViewQuote?: () => void;
   backLabel?: string;
 }) {
   const { user } = useAuth();
@@ -61,7 +63,7 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, backLab
     setLoadError('');
     try {
       const next = await workflowApi.view(orderId);
-      const nextTemplate = await workflowApi.template(next.definitionId);
+      const nextTemplate = await workflowApi.template(next.definitionId, next.categoryCode);
       setView(next); setTemplate(nextTemplate);
     } catch (e) {
       setLoadError(workflowError(e, 'This order’s workflow could not be loaded.'));
@@ -71,7 +73,7 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, backLab
   useEffect(() => {
     let active = true;
     if (initial && initial.orderId === orderId) {
-      workflowApi.template(initial.definitionId).then((next) => { if (active) setTemplate(next); },
+      workflowApi.template(initial.definitionId, initial.categoryCode).then((next) => { if (active) setTemplate(next); },
         (e: unknown) => { if (active) setLoadError(workflowError(e, 'The workflow template could not be loaded.')); });
     } else {
       setView(null); setTemplate(null); setViewing(null);
@@ -183,6 +185,7 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, backLab
           <li aria-current="page">{headline}</li>
         </ol>
       </nav>
+      {onViewQuote && <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" onClick={onViewQuote}>View tie quote</button>}
       <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={busy} onClick={refresh}>
         <RefreshCw size={14} aria-hidden="true" /> Refresh
       </button>

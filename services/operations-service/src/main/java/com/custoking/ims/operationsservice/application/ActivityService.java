@@ -121,7 +121,7 @@ public class ActivityService {
         ActivityPage page = tx.execute(status -> {
             scope.applyOperatorScope();
             AccessibleOrder order = access.require(orderId, false);
-            Integer followUpStep = templates.find(order.definitionId())
+            Integer followUpStep = templates.find(order.definitionId(), order.categoryCode())
                     .flatMap(template -> template.stepByCode(FOLLOW_UP_STEP_CODE)).map(StepSpec::order).orElse(null);
             return page(cursor -> repo.batch(order.instanceId(), cursor, step, followUpStep, BATCH), before, max, BATCH, this::entry);
         });

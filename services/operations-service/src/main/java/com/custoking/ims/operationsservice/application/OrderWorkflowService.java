@@ -36,6 +36,7 @@ import com.custoking.ims.operationsservice.application.orderworkflow.rules.Workf
 import com.custoking.ims.operationsservice.application.orderworkflow.template.BlockSpec;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.BlockType;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.ChecklistSpec;
+import com.custoking.ims.operationsservice.application.orderworkflow.template.EffectiveWorkflowTemplate;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.GateType;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.StepSpec;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.WorkflowTemplate;
@@ -259,12 +260,13 @@ public class OrderWorkflowService {
     private Item item(CreateWorkflow cmd) {
         boolean legacy = blank(cmd.definitionId());
         String definitionId = legacy ? WorkflowTemplates.NOTEBOOK : cmd.definitionId().strip();
-        WorkflowTemplate template = templates.find(definitionId).orElseThrow(() -> bad("Unknown workflow definition " + definitionId));
         boolean notebook = WorkflowTemplates.NOTEBOOK.equals(definitionId);
         String category = blank(cmd.categoryCode()) ? (notebook ? "NOTEBOOKS" : null) : cmd.categoryCode().strip();
         if (category == null || !CATEGORY.matcher(category).matches()) {
             throw bad("categoryCode is required: the catalogue category, such as FLIERS");
         }
+        WorkflowTemplate template = templates.find(definitionId, category)
+                .orElseThrow(() -> bad("Unknown workflow definition " + definitionId));
         String code = blank(cmd.itemCode()) ? (notebook ? "NB" : null) : cmd.itemCode().strip();
         if (code == null || !ITEM_CODE.matcher(code).matches()) {
             throw bad("itemCode is required: the category's 2-4 letter order code, such as FE");
@@ -377,7 +379,7 @@ public class OrderWorkflowService {
      * its template is left as it is: its number still fills.
      */
     private boolean reportAgain(TrackerRow t) {
-        WorkflowTemplate template = templates.find(t.definitionId()).orElse(null);
+        WorkflowTemplate template = templates.find(t.definitionId(), t.categoryCode()).orElse(null);
         if (template == null) return false;
         String current;
         try {
@@ -523,7 +525,7 @@ public class OrderWorkflowService {
     }
 
     private OrderWorkflowListItem listItem(ListRow row, OffsetDateTime now) {
-        WorkflowTemplate template = templates.find(row.definitionId()).orElse(null);
+        WorkflowTemplate template = templates.find(row.definitionId(), row.categoryCode()).orElse(null);
         boolean finished = row.activeStep() == null;
         StepSpec current = finished || template == null ? null : template.step(row.activeStep()).orElse(null);
         String status = finished ? WorkflowProgress.COMPLETED : current != null ? current.code() : row.stepCode();
@@ -564,9 +566,15 @@ public class OrderWorkflowService {
     }
 
     public WorkflowTemplate template(String definitionId) {
+        return template(definitionId, null);
+    }
+
+    public WorkflowTemplate template(String definitionId, String categoryCode) {
         return tx.execute(status -> {
             OrderWorkflowAccess.role(false);
-            return withCurrentSlas(knownTemplate(definitionId));
+            String category = blank(categoryCode) ? null : categoryCode.strip();
+            if (category != null && !CATEGORY.matcher(category).matches()) throw bad("categoryCode must be a catalogue category code");
+            return withCurrentSlas(EffectiveWorkflowTemplate.resolve(knownTemplate(definitionId), category));
         });
     }
 
@@ -1433,7 +1441,7 @@ public class OrderWorkflowService {
     // ==== rules over the stored state ====================================================================================
 
     private WorkflowTemplate template(TrackerRow t) {
-        return templates.find(t.definitionId())
+        return templates.find(t.definitionId(), t.categoryCode())
                 .orElseThrow(() -> new IllegalStateException("Order " + t.orderId() + " runs unknown template " + t.definitionId()));
     }
 

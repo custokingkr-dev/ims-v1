@@ -36,4 +36,9 @@ public interface WorkflowTemplates {
     default Optional<WorkflowTemplate> find(String definitionId) {
         return all().stream().filter(template -> template.definitionId().equals(definitionId)).findFirst();
     }
+
+    /** The same category policy used by an order's owner checks and its browser template. */
+    default Optional<WorkflowTemplate> find(String definitionId, String categoryCode) {
+        return find(definitionId).map(template -> EffectiveWorkflowTemplate.resolve(template, categoryCode));
+    }
 }
