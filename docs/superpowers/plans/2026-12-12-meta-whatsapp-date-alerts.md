@@ -116,3 +116,5 @@
 
 - Task3 full Operations passed657 tests,0 failures/errors/skips,exit0 at a8bd819f. Public status/retry integration is deferred into Task4/5 after the owner ledger API exists; Task3 is not declared complete yet.
 - Task4 ledger checkpoint: API-missing compilation RED, then10 real runtime-role database tests passed. Added monthly race, rollback, max5 rejected-rate retry and per-order ordering cases:13 passed/1 expected ordering failure. Database enqueue sequence/predecessor fencing corrected it;14 passed0 skipped (platform-ledger-order-green.log). Provider/worker/controllers/configuration/signature tests remain pending.
+
+- Task4 adapter checkpoint: missing-API RED then10 local HTTP/configuration checks passed. Stronger contradictory-response, internal-error400 and wrong-destination tests observed3 failures; corrected classifications/bindings. Combined13 adapter/configuration +14 ledger tests passed27/0 skips (meta-client-binding-green.log). Worker, HTTP endpoints, HMAC receipts, settings and runtime mappings remain pending.
