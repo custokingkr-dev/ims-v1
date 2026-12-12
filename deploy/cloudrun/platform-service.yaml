@@ -65,6 +65,17 @@ spec:
               value: ""
             - name: NOTIFICATION_DELIVERY_CALLER_SERVICE_ACCOUNTS
               value: ims-school-core-dev@custoking-dev.iam.gserviceaccount.com # from-param: ${notification_delivery_caller_service_accounts}
+            - name: ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS
+              value: ims-operations-dev@custoking-dev.iam.gserviceaccount.com # from-param: ims-operations-${env}@${project_id}.iam.gserviceaccount.com
+            # Direct Meta is independently off; missing credentials do not prevent startup.
+            - name: META_WHATSAPP_LIVE_ADMISSION
+              value: "false"
+            - name: META_WHATSAPP_TEMPLATE_APPROVED
+              value: "false"
+            - name: META_WHATSAPP_GRAPH_VERSION
+              value: v26.0
+            - name: META_WHATSAPP_ESTIMATED_UNIT_FEE_INR
+              value: "0.1150"
             - name: SPRING_PROFILES_ACTIVE
               value: prod
             - name: SPRING_DATASOURCE_URL

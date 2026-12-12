@@ -1,0 +1,265 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Staff WhatsApp contact settings",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "x-ims-service": "identity-service",
+  "x-ims-gateway-service": "identity",
+  "x-ims-controller": "StaffWhatsappContactController",
+  "x-ims-audience": "browser",
+  "x-ims-client-name": "StaffWhatsappContactClient",
+  "x-ims-client-file": "staffWhatsappContactClient.ts",
+  "x-ims-client-base-path": "/api/v1",
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/users/me/whatsapp-contact": {
+      "get": {
+        "operationId": "getOwnWhatsappContact",
+        "responses": {
+          "200": {
+            "description": "Current contact settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffWhatsappContact"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateOwnWhatsappContact",
+        "responses": {
+          "200": {
+            "description": "Current contact settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffWhatsappContact"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffWhatsappContactChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/whatsapp-contacts": {
+      "get": {
+        "operationId": "listStaffWhatsappContacts",
+        "responses": {
+          "200": {
+            "description": "Current contact settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffWhatsappContact"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/users/whatsapp-contacts/{userId}": {
+      "put": {
+        "operationId": "updateStaffWhatsappContact",
+        "responses": {
+          "200": {
+            "description": "Current contact settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffWhatsappContact"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffWhatsappContactChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/whatsapp-contacts/summary": {
+      "get": {
+        "operationId": "getStaffWhatsappContactSummary",
+        "responses": {
+          "200": {
+            "description": "Active opted-in primary Operator Superadmin audience count; no personal contacts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffWhatsappContactSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "StaffWhatsappContact": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userId",
+          "fullName",
+          "role",
+          "phone",
+          "enabled",
+          "version",
+          "consentedAt"
+        ],
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "consentedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/persistence/StaffWhatsappContactRepository.java",
+          "name": "Contact",
+          "requireAll": true
+        }
+      },
+      "StaffWhatsappContactChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "phone",
+          "enabled",
+          "expectedVersion",
+          "consentConfirmed"
+        ],
+        "properties": {
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "consentConfirmed": {
+            "type": "boolean"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/application/StaffWhatsappContacts.java",
+          "name": "Change",
+          "requireAll": true
+        }
+      },
+      "StaffWhatsappContactSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "activeOptedInOperatorSuperadminCount"
+        ],
+        "properties": {
+          "activeOptedInOperatorSuperadminCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/application/StaffWhatsappContacts.java",
+          "name": "Summary",
+          "requireAll": true
+        }
+      }
+    }
+  }
+}

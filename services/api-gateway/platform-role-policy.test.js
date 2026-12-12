@@ -1,6 +1,13 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+test('Superadmin retains scoped order WhatsApp consent, history and retry but not sender or staff administration', () => {
+  const { platformRoleAllowed } = require('./platform-role-policy');
+  for (const [method, suffix] of [['GET', 'whatsapp-consent'], ['PUT', 'whatsapp-consent'], ['GET', 'whatsapp-alerts'], ['POST', 'whatsapp-alerts/00000000-0000-0000-0000-000000000001/retry']])
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'workflow', method, '/api/v1/workflows/item-orders/CK-7/' + suffix), true, method + ' ' + suffix);
+  for (const [service, method, path] of [['identity', 'GET', '/api/v1/users/me/whatsapp-contact'], ['identity', 'PUT', '/api/v1/users/whatsapp-contacts/7'], ['notification', 'GET', '/api/v1/notifications/order-date-alerts/settings'], ['notification', 'PUT', '/api/v1/notifications/order-date-alerts/settings'], ['workflow', 'DELETE', '/api/v1/workflows/item-orders/CK-7/whatsapp-consent'], ['workflow', 'POST', '/api/v1/workflows/item-orders/CK-7/whatsapp-alerts/arbitrary/retry']])
+    assert.equal(platformRoleAllowed('SUPERADMIN', service, method, path), false, method + ' ' + path);
+});
 
 test('Superadmin category management and review requests stay within exact workflow operations', () => {
   const { platformRoleAllowed: allowed } = require('./platform-role-policy');

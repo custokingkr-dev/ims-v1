@@ -1,5 +1,9 @@
 package com.custoking.ims.operationsservice.application;
 
+import com.custoking.ims.operationsservice.application.whatsapp.CompletionDate;
+import com.custoking.ims.operationsservice.application.whatsapp.OrderDateAlertEvent;
+import com.custoking.ims.operationsservice.persistence.OrderDateAlertRepository;
+
 import com.custoking.ims.operationsservice.application.OrderWorkflowAccess.Cleared;
 import com.custoking.ims.operationsservice.application.orderworkflow.CallbackSource;
 import com.custoking.ims.operationsservice.application.orderworkflow.CallbackSource.OpenCallback;
@@ -144,6 +148,15 @@ public class OrderWorkflowService {
     private final GroupLinkResolver groups;
     private final CallbackSource callbacks;
     private final ObjectMapper json;
+    private OrderDateAlertRepository dateAlerts;
+    private com.custoking.ims.operationsservice.persistence.OrderWhatsappConsentRepository whatsappConsents;
+
+    /** Runtime wiring is required; manual legacy fixtures configure the feature explicitly when testing it. */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureDateAlerts(OrderDateAlertRepository dateAlerts) { this.dateAlerts=dateAlerts; }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureWhatsappConsent(com.custoking.ims.operationsservice.persistence.OrderWhatsappConsentRepository consents) {this.whatsappConsents=consents;}
 
     public OrderWorkflowService(OrderWorkflowRepository repo, OrderWorkflowAccess access, WorkflowTemplates templates,
                                 TransactionTemplate tx, Clock clock, OperatorEligibility eligibility, CatalogOrderGateway catalog,
@@ -613,6 +626,7 @@ public class OrderWorkflowService {
      */
     public OrderWorkflowView saveStepData(String orderId, int step, Map<String, Object> data, long expectedVersion) {
         if (data == null) throw bad("data is required");
+        PreparedDate preparedDate=prepareDateSave(orderId,step,data,expectedVersion);
         return mutate(orderId, work -> {
             StepRow row = work.row(step);
             StepSpec spec = work.progress.step(step);
@@ -621,9 +635,19 @@ public class OrderWorkflowService {
             // A finished stage keeps its sign-off for changes no gate reads, such as the invoice moving on after delivery.
             Map<String, Object> merged = StepDataRules.merge(spec, row.data(), data, work.progress.status(step) == StepStatus.COMPLETED);
             requireVersion(row, expectedVersion);
+            if (preparedDate!=null && (repo.instanceVersion(work.t.instanceId())!=preparedDate.workflowVersion()
+                    || !stepVersions(work).equals(preparedDate.stepVersions())))
+                throw new WorkflowRuleViolation(VERSION_CONFLICT,STAGE_CHANGED);
             // A save of the values already saved (an autosave repeating itself) changes nothing and records nothing.
             if (StepDataRules.sameValues(row.data(), merged) && StepDataRules.signedOff(row.data()) == StepDataRules.signedOff(merged)) return;
             requireSaved(repo.saveStepData(work.t.instanceId(), step, merged, work.userId, expectedVersion));
+            if (preparedDate!=null) {
+                String oldDate=CompletionDate.resolve(dateData(work,-1,null),preparedDate.requiredByDate());
+                String newDate=CompletionDate.resolve(dateData(work,step,merged),preparedDate.requiredByDate());
+                if (!Objects.equals(oldDate,newDate)) dateAlerts.record(work.t.instanceId(),new OrderDateAlertEvent(
+                        java.util.UUID.randomUUID(),work.t.orderId(),work.t.schoolId(),work.t.categoryCode(),step,spec.title(),
+                        row.version()+1,oldDate,newDate,work.userId,clock.instant()));
+            }
             Map<String, Object> before = StepDataRules.visible(row.data());
             Map<String, Object> after = StepDataRules.visible(merged);
             List<String> changed = changedKeys(before, after);
@@ -645,6 +669,51 @@ public class OrderWorkflowService {
                                 StepDataRules.clearReviewRequest(work.byOrder.get(approval.order()).data())));
             }
         });
+    }
+
+    private record DatePreflight(long workflowVersion,Map<Integer,Long> stepVersions,long schoolId,boolean needsFallback) { }
+    private record PreparedDate(long workflowVersion,Map<Integer,Long> stepVersions,String requiredByDate) { }
+
+    /** A changed date uses the same authorization/schema/version checks before any private catalog lookup. */
+    private PreparedDate prepareDateSave(String orderId,int step,Map<String,Object> data,long expectedVersion) {
+        if (dateAlerts==null || !data.containsKey("targetCompletion") && !data.containsKey("revisedCompletion")) return null;
+        DatePreflight before=tx.execute(status->{
+            Work work=new Work(access.clear(orderId,true,true));
+            StepRow row=work.row(step);StepSpec spec=work.progress.step(step);
+            requireWorker(work,row,spec);work.progress.requireEditable(work.role,step);
+            Map<String,Object> merged=StepDataRules.merge(spec,row.data(),data,work.progress.status(step)==StepStatus.COMPLETED);
+            requireVersion(row,expectedVersion);
+            if (Objects.equals(row.data().get("targetCompletion"),merged.get("targetCompletion"))
+                    && Objects.equals(row.data().get("revisedCompletion"),merged.get("revisedCompletion"))) return null;
+            String oldDate=CompletionDate.resolve(dateData(work,-1,null),null);
+            String newDate=CompletionDate.resolve(dateData(work,step,merged),null);
+            return new DatePreflight(repo.instanceVersion(work.t.instanceId()),stepVersions(work),work.t.schoolId(),(oldDate==null)!=(newDate==null));
+        });
+        if (before==null) return null;
+        String required=null;
+        if(before.needsFallback()) {
+            try {
+                var context=catalog.whatsappContext(orderId);
+                if(!orderId.equals(context.orderId()) || context.schoolId()!=before.schoolId()) throw new IllegalStateException("Catalog context mismatch");
+                required=context.requiredByDate();
+            } catch(IllegalStateException unavailable) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"The order's completion date could not be verified; retry before saving");
+            }
+        }
+        return new PreparedDate(before.workflowVersion(),before.stepVersions(),required);
+    }
+
+    private static Map<Integer,Long> stepVersions(Work work) {
+        Map<Integer,Long> versions=new TreeMap<>();
+        for(StepRow row:work.rows) versions.put(row.stepOrder(),row.version());
+        return Map.copyOf(versions);
+    }
+
+    /** The browser receives only the applicable path; hidden/off-path legacy fields cannot change its date. */
+    private static Map<Integer,Map<String,Object>> dateData(Work work,int changedStep,Map<String,Object> changedData) {
+        Map<Integer,Map<String,Object>> result=new TreeMap<>();
+        for(StepSpec spec:work.progress.path()) result.put(spec.order(),spec.order()==changedStep?changedData:work.byOrder.get(spec.order()).data());
+        return result;
     }
 
     /**
@@ -1065,6 +1134,73 @@ public class OrderWorkflowService {
      * The order's school contact and factory contact (D36), by the current stage's assignee or superadmin. A factory
      * contact has a name and a phone or neither.
      */
+    public record SchoolWhatsappConsentChange(Boolean enabled,String expectedPhone,Long expectedVersion,Boolean consentConfirmed) { }
+    public record SchoolWhatsappConsentView(boolean enabled,String phone,long version,OffsetDateTime consentedAt,boolean canEdit) { }
+
+    /** A scoped retry intent, not evidence of submission; the peer call happens after this transaction commits. */
+    public OrderDateAlertEvent authorizeDateAlertRetry(String orderId,java.util.UUID eventId) {
+        return tx.execute(status->{
+            Work work=new Work(access.clear(orderId,true,true));requireCurrentWorker(work,"retry an order WhatsApp alert");
+            var entry=dateAlerts.entry(orderId,eventId).orElseThrow(OrderWorkflowAccess::notFound);
+            if(!"RELAYED".equals(entry.handoffStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Wait for the alert relay before retrying delivery");
+            repo.recordAction(work.t.instanceId(),work.t.schoolId(),work.progress.current().orElse(work.progress.path().getLast()).order(),
+                    "DATE_ALERT_RETRY_REQUESTED",facts(Map.of("eventId",eventId.toString())));
+            return entry.event();
+        });
+    }
+
+    public SchoolWhatsappConsentView whatsappConsent(String orderId) {
+        TrackerRow first=tx.execute(status->access.clear(orderId,false,false).tracker());
+        String fallback=consentFallback(first);
+        return tx.execute(status->{
+            Work work=new Work(access.clear(orderId,false,false));
+            return consentView(work,fallback);
+        });
+    }
+
+    public SchoolWhatsappConsentView setWhatsappConsent(String orderId,SchoolWhatsappConsentChange change) {
+        if(change==null || change.enabled()==null) throw bad("enabled is required");
+        if(change.expectedVersion()==null) throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,"Read the school consent and supply expectedVersion");
+        TrackerRow first=tx.execute(status->{
+            Work work=new Work(access.clear(orderId,true,true));requireCurrentWorker(work,"change school WhatsApp consent");return work.t;
+        });
+        String fallback=consentFallback(first);
+        return tx.execute(status->{
+            Work work=new Work(access.clear(orderId,true,true));requireCurrentWorker(work,"change school WhatsApp consent");
+            if(first.version()!=work.t.version()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Contacts changed; reread before saving consent");
+            SchoolWhatsappConsentView before=consentView(work,fallback);
+            if(before.version()!=change.expectedVersion() || !Objects.equals(before.phone(),com.custoking.ims.operationsservice.application.whatsapp.WhatsappNumbers.canonical(change.expectedPhone())))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Contact or consent changed; reread before saving");
+            if(change.enabled() && before.phone()==null) throw bad("A valid international school contact number is required");
+            if(change.enabled() && !before.enabled() && !Boolean.TRUE.equals(change.consentConfirmed())) throw bad("Confirm the school contact agreed to order notifications");
+            if(before.enabled()!=change.enabled() || !change.enabled() && whatsappConsents.find(work.t.instanceId()).enabled()) {
+                whatsappConsents.save(work.t.instanceId(),work.t.schoolId(),change.enabled(),
+                        com.custoking.ims.operationsservice.application.whatsapp.WhatsappNumbers.hash(before.phone()),work.userId);
+                repo.recordAction(work.t.instanceId(),work.t.schoolId(),work.progress.current().orElse(work.progress.path().getLast()).order(),
+                        "SCHOOL_WHATSAPP_CONSENT_CHANGED",facts(Map.of("enabled",change.enabled())));
+            }
+            return consentView(work,fallback);
+        });
+    }
+
+    private String consentFallback(TrackerRow t) {
+        if(!blank(t.schoolContactPhone())) return null;
+        try {
+            var context=catalog.whatsappContext(t.orderId());
+            if(context==null || !t.orderId().equals(context.orderId()) || context.schoolId()!=t.schoolId()) throw new IllegalStateException("Catalog context mismatch");
+            return context.contactPhone();
+        } catch(IllegalStateException unavailable) {throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"School contact unavailable; retry after rereading");}
+    }
+
+    private SchoolWhatsappConsentView consentView(Work work,String fallback) {
+        String phone=com.custoking.ims.operationsservice.application.whatsapp.WhatsappNumbers.canonical(blank(work.t.schoolContactPhone())?fallback:work.t.schoolContactPhone());
+        var saved=whatsappConsents.find(work.t.instanceId());
+        boolean enabled=saved.enabled() && phone!=null && Objects.equals(saved.phoneHash(),com.custoking.ims.operationsservice.application.whatsapp.WhatsappNumbers.hash(phone));
+        boolean canEdit=OrderWorkflowAccess.canAct() && (work.role==Role.SUPERADMIN || work.progress.current()
+                .map(step->Objects.equals(work.userId,work.byOrder.get(step.order()).assigneeUserId())).orElse(false));
+        return new SchoolWhatsappConsentView(enabled,phone,saved.version(),saved.consentedAt(),canEdit);
+    }
+
     public OrderWorkflowView setContacts(String orderId, ContactsChange change) {
         if (change == null) throw bad("The contacts are required");
         String schoolName = text(change.schoolContactName(), 200, "The school contact's name");
@@ -1082,6 +1218,7 @@ public class OrderWorkflowService {
             if (!Objects.equals(factoryPhone, t.vendorPhone())) changed.add("factoryContactPhone");
             if (changed.isEmpty()) return;
             repo.setContacts(t.instanceId(), schoolName, schoolPhone, factoryName, factoryPhone);
+            if(whatsappConsents!=null && !Objects.equals(schoolPhone,t.schoolContactPhone())) whatsappConsents.invalidate(t.instanceId());
             repo.recordAction(t.instanceId(), t.schoolId(), currentOrLast(work), "CONTACTS_SAVED", facts(Map.of("fields", changed)));
         });
     }

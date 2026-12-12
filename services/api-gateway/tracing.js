@@ -10,6 +10,13 @@ const { GoogleAuth } = require('google-auth-library');
 let sdk = null;
 let spanProcessor = null;
 
+// Meta sends its verification secret in the URL. Keep only the existing safe
+// gateway boundary span, and suppress automatic URL-bearing spans for that URL.
+function hasMetaVerificationToken(request) {
+  try { return new URL(request.url || request.path || '/', request.origin || 'http://gateway.local').searchParams.has('hub.verify_token'); }
+  catch { return false; }
+}
+
 function projectId() {
   return process.env.GCP_PROJECT
     || process.env.GOOGLE_CLOUD_PROJECT
@@ -80,6 +87,8 @@ function startTracing() {
     instrumentations: [
       getNodeAutoInstrumentations({
         '@opentelemetry/instrumentation-fs': { enabled: false },
+        '@opentelemetry/instrumentation-http': { ignoreIncomingRequestHook: hasMetaVerificationToken, ignoreOutgoingRequestHook: hasMetaVerificationToken },
+        '@opentelemetry/instrumentation-undici': { ignoreRequestHook: hasMetaVerificationToken },
       }),
     ],
   });
@@ -128,6 +137,7 @@ process.once('SIGTERM', () => {
 });
 
 module.exports = {
+  hasMetaVerificationToken,
   startTracing,
   flushTracing,
   shutdownTracing,

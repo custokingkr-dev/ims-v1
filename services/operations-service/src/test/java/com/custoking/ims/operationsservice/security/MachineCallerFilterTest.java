@@ -5,6 +5,16 @@ import org.springframework.mock.web.*;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 class MachineCallerFilterTest {
+ @Test void datePolicyRequiresItsDedicatedPlatformCallerNotTheCatalogCaller() throws Exception {
+  var env=new MockEnvironment().withProperty("ORDER_DATE_ALERT_POLICY_CALLER_SERVICE_ACCOUNTS","platform@project.iam.gserviceaccount.com")
+      .withProperty("NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS","catalog@project.iam.gserviceaccount.com");
+  String path="/api/v1/internal/order-workflows/CK-1/date-alerts/00000000-0000-0000-0000-000000000001/policy";
+  var filter=new MachineCallerFilter(env,Optional::of);
+  var request=new MockHttpServletRequest("GET",path);request.addHeader("Authorization","Bearer platform@project.iam.gserviceaccount.com");
+  var response=new MockHttpServletResponse();var chain=new MockFilterChain();filter.doFilter(request,response,chain);assertNotNull(chain.getRequest());
+  request=new MockHttpServletRequest("GET",path);request.addHeader("Authorization","Bearer catalog@project.iam.gserviceaccount.com");
+  response=new MockHttpServletResponse();filter.doFilter(request,response,new MockFilterChain());assertEquals(403,response.getStatus());
+ }
  @Test void sharedTokenAndForgedPrincipalCannotAuthorizeMachineRoute() throws Exception {
   var env=new MockEnvironment().withProperty("OUTBOX_RELAY_CALLER_SERVICE_ACCOUNTS","scheduler@project.iam.gserviceaccount.com");
   var filter=new MachineCallerFilter(env, token->Optional.of("gateway@project.iam.gserviceaccount.com"));

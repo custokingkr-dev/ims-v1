@@ -60,6 +60,7 @@ class MachineCallerFilterTest {
    "POST /api/v1/internal/order-workflows","school-core",
    "POST /api/v1/internal/order-workflows/CK-2026_0001/design-file-access","school-core",
    "GET /api/v1/internal/catalog-orders/CK-2026_0001/draft-images","operations",
+   "GET /api/v1/internal/catalog-orders/CK-2026_0001/whatsapp-context","operations",
    "PUT /api/v1/internal/catalog-orders/CK-2026_0001/tracker-status","operations",
    "GET /api/v1/internal/operator-directory/resolve","school-core",
    "GET /api/v1/internal/operator-directory/eligible","operations",

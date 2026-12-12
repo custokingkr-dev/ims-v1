@@ -260,7 +260,7 @@ const server = http.createServer(async (req, res) => {
         gatewaySpan.setAttribute('ims.api.compatibility_route', compatibility.id);
         gatewaySpan.setAttribute('ims.api.compatibility_kind', compatibility.kind);
       }
-      if (requiresUserAuth(parsed.pathname) && AUTH_MODE !== 'permissive') {
+      if (requiresUserAuth(parsed.pathname, req.method, String(req.url || '').split('?')[0]) && AUTH_MODE !== 'permissive') {
         const principal = await authenticate(req, requestId);
         if (!principal) {
           forgetVerifiedRatePrincipal(req);

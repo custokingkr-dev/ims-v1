@@ -97,6 +97,19 @@ internal:
     service-accounts: ${INTERNAL_OIDC_SERVICE_ACCOUNTS:}
 
 notification:
+  meta:
+    live-admission: ${META_WHATSAPP_LIVE_ADMISSION:false}
+    graph-version: ${META_WHATSAPP_GRAPH_VERSION:v26.0}
+    business-account-id: ${META_WHATSAPP_BUSINESS_ACCOUNT_ID:}
+    phone-number-id: ${META_WHATSAPP_PHONE_NUMBER_ID:}
+    template-name: ${META_WHATSAPP_TEMPLATE_NAME:workflow_target_date_changed_v1}
+    template-language: ${META_WHATSAPP_TEMPLATE_LANGUAGE:en}
+    template-category: ${META_WHATSAPP_TEMPLATE_CATEGORY:UTILITY}
+    template-approved: ${META_WHATSAPP_TEMPLATE_APPROVED:false}
+    access-token: ${META_WHATSAPP_ACCESS_TOKEN:}
+    app-secret: ${META_WHATSAPP_APP_SECRET:}
+    verify-token: ${META_WHATSAPP_VERIFY_TOKEN:}
+    estimated-unit-fee-inr: ${META_WHATSAPP_ESTIMATED_UNIT_FEE_INR:0.1150}
   report-reconciliation:
     enabled: ${NOTIFICATION_REPORT_RECONCILIATION_ENABLED:false}
     token: ${NOTIFICATION_REPORT_RECONCILIATION_TOKEN:}

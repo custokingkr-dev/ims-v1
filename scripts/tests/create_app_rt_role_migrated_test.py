@@ -663,6 +663,13 @@ class CreateAppRtRoleMigratedInvariantTests(unittest.TestCase):
                                 AND a.attname = g.column_name AND NOT a.attisdropped);''')
         self.assertEqual(missing, '')
 
+    def test_fixed_date_alert_identities_are_not_runtime_mutable_after_fresh_migration(self):
+        actual = self.pg.sql('ims_template', "SELECT has_table_privilege('app_rt','workflow.order_date_alert_identities','UPDATE'), "
+            "has_table_privilege('app_rt','workflow.order_date_alert_identities','DELETE'), "
+            "has_table_privilege('ims_operations_rt','workflow.order_date_alert_identities','UPDATE'), "
+            "has_table_privilege('ims_operations_rt','workflow.order_date_alert_identities','DELETE');")
+        self.assertEqual(actual, 'f|f|f|f')
+
     def test_the_column_grants_are_exactly_the_ones_the_migrations_make(self):
         # Where the list bars a table-level privilege, the column grants app_rt holds after the migrations must be the
         # ones the list names: a migration that grants another column needs a row, and a row must not grant a column
@@ -680,7 +687,7 @@ class CreateAppRtRoleMigratedInvariantTests(unittest.TestCase):
             ORDER BY 1;''')
         # Sorted here: attname is a name (collation C), so the two queries order differently.
         self.assertEqual(sorted(declared.splitlines()), sorted(migrated.splitlines()))
-        self.assertEqual(len(declared.splitlines()), 46)
+        self.assertEqual(len(declared.splitlines()), 82)
 
     def test_rerun_leaves_every_migration_grant_and_only_takes_back_the_flyway_history_tables(self):
         database = self.clone()

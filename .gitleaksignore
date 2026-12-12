@@ -42,3 +42,12 @@ f185f3e923b73d01b5b32b87a15482667b591e42:tools/live-dashboard/server.test.mjs:ge
 # exclude only these observed historical commit/file/rule/lines.
 c13b59acbb4488514f1bc625863ec2e21cb95065:docs/security-remediation/acceptance-execution-boundary-release-tests.json:generic-api-key:482
 c13b59acbb4488514f1bc625863ec2e21cb95065:docs/security-remediation/acceptance-execution-boundary-release-tests.json:generic-api-key:492
+
+# Verified synthetic Meta HMAC fixtures: these historical tests used the same
+# deterministic example hex string, never a provider credential. Current tests
+# generate their test-only HMAC key at runtime. Exclude only the four observed
+# historical commit/file/rule/line findings; preserve every scan rule and path.
+f2bf2c8a649b20617b74e3aff981390a14a9be5d:services/platform-service/src/test/java/com/custoking/ims/platformservice/api/MetaWhatsappReportHttpIntegrationTest.java:generic-api-key:24
+f2bf2c8a649b20617b74e3aff981390a14a9be5d:services/platform-service/src/test/java/com/custoking/ims/platformservice/infrastructure/whatsapp/MetaWhatsappReportsTest.java:generic-api-key:12
+94453f004f7842948f9c26811bae9c3477d4e0ff:services/platform-service/src/test/java/com/custoking/ims/platformservice/persistence/OperationalWhatsappRepositoryIntegrationTest.java:generic-api-key:196
+ad31be006f689a5c3ba7b5bf058ffb215bad4e38:services/platform-service/src/test/java/com/custoking/ims/platformservice/infrastructure/whatsapp/MetaWhatsappClientTest.java:generic-api-key:26

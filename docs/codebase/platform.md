@@ -1,5 +1,7 @@
 # Platform service
 
+The [direct Meta order date-alert trace](whatsapp-date-alerts.md) covers the new contacts/consent, transactional date facts, signed peer handoff/policy, bounded delivery/settings, public receipt and browser paths across these subsystems. Check its current source/release evidence before relying on deployment.
+
 Current platform-role behavior is described in [Operator Superadmin and notebook corrections](operator-superadmin.md). It supersedes the older unrestricted Superadmin authority described in the original survey below; consult its verification/deployment status before treating source registration as a hosted result.
 
 At `f687339f`, Platform owns reporting projections and dashboards, notification inboxes and broadcast dispatch, sender settings and audit telemetry. Its PostgreSQL schemas are `reporting`, `notification` and `audit`. The HTTP index lists service registrations. Deployment settings and downstream state determine which features can produce a result. This guide follows source, migrations, deployment inputs and test code. The [deployment readback](deployment-evidence.md) records serving revisions, broadcast modes, push acknowledgements and drain responses. Owner writes and queue state have separate local database checks. [Application](../../services/platform-service/src/main/java/com/custoking/ims/platformservice/PlatformServiceApplication.java) · [Defaults](../../services/platform-service/src/main/resources/application.yml) · [Cloud Run template](../../deploy/cloudrun/platform-service.yaml)

@@ -1,5 +1,7 @@
 # Background work and business events
 
+The [direct Meta order date-alert trace](whatsapp-date-alerts.md) covers the new contacts/consent, transactional date facts, signed peer handoff/policy, bounded delivery/settings, public receipt and browser paths across these subsystems. Check its current source/release evidence before relying on deployment.
+
 At `f687339f`, five Spring services register 18 scheduled methods. Three of those services write business events to PostgreSQL outboxes. The tables below identify the component that schedules work, the owner that emits each event, and the local code that consumes it. Cadences are source defaults. The [deployed evidence](deployment-evidence.md#storage-scheduler-and-messaging) identifies enabled jobs, observed drain invocations, reporting push acknowledgements and configured notification subscriptions for dev and prod. Individual queued messages and provider receipts need attempt-level evidence. [System map](system.md) · [HTTP routes](gateway.md) · [Operational and CI schedules](tooling.md)
 
 ## Scheduled application work

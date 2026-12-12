@@ -20,6 +20,10 @@ public class OutboxRelayTriggerController {
     private final OutboxRelay relay;
     private final QuotationDocumentService documents;
     private final TrackerStatusOutbox statuses;
+    private com.custoking.ims.operationsservice.application.OrderDateAlertRelay dateAlerts;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureDateAlerts(com.custoking.ims.operationsservice.application.OrderDateAlertRelay dateAlerts) {this.dateAlerts=dateAlerts;}
 
     public OutboxRelayTriggerController(OutboxRelay relay, QuotationDocumentService documents, TrackerStatusOutbox statuses) {
         this.relay = relay;
@@ -33,6 +37,7 @@ public class OutboxRelayTriggerController {
         int checked = documents.cleanup();
         // Last, so slow catalogue calls never delay the outbox.
         int delivered = statuses.drain(TRACKER_STATUSES_PER_TRIGGER);
-        return Map.of("published", published, "quotationDocumentsChecked", checked, "trackerStatusesDelivered", delivered);
+        int dateEvents=dateAlerts==null?0:dateAlerts.drain(10);
+        return Map.of("published", published, "quotationDocumentsChecked", checked, "trackerStatusesDelivered", delivered,"orderDateAlertsRelayed",dateEvents);
     }
 }

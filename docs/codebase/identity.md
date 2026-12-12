@@ -1,5 +1,7 @@
 # Identity, sessions and access assignments
 
+The [direct Meta order date-alert trace](whatsapp-date-alerts.md) covers the new contacts/consent, transactional date facts, signed peer handoff/policy, bounded delivery/settings, public receipt and browser paths across these subsystems. Check its current source/release evidence before relying on deployment.
+
 Current platform-role behavior is described in [Operator Superadmin and notebook corrections](operator-superadmin.md). It supersedes the older unrestricted Superadmin authority described in the original survey below; consult its verification/deployment status before treating source registration as a hosted result.
 
 [Codebase guide](INDEX.md) · [Controller register](#controller-register) · [Contracts](#contract-reconciliation) · [School Core](school-core.md)

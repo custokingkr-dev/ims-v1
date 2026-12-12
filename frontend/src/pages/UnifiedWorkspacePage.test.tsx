@@ -37,6 +37,11 @@ beforeEach(() => {
 });
 
 describe('task-addressable workspace navigation', () => {
+  it('exposes own WhatsApp preferences in the Operator header', async () => {
+    state.user.role = 'OPERATIONS';state.permissions = ['notebook-tracker:read'];
+    mount('/dashboard?panel=nb-work');
+    expect(await screen.findByRole('button', { name: 'My WhatsApp' })).toBeInTheDocument();
+  });
   const platformGrants = ['platform:admin', 'order:read', 'notebook-tracker:read', 'workflow:setup', 'order:create', 'invoice:read', 'report:read', 'student:photo-import', 'student:export', 'school:read', 'catalog:manage', 'firefighting:read'];
   const archivedGroups = JSON.stringify({ Operations: true, Schools: true, Analytics: true, 'Urgent Procurement': true });
 

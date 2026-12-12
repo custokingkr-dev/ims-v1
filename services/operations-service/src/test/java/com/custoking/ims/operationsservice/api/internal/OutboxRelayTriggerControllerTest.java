@@ -11,6 +11,13 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
 class OutboxRelayTriggerControllerTest {
+    @Test void relayDrainsOperationalDateEventsWithABoundedBatch() {
+        var dates=mock(com.custoking.ims.operationsservice.application.OrderDateAlertRelay.class);
+        when(dates.drain(10)).thenReturn(2);
+        var controller=new OutboxRelayTriggerController(mock(OutboxRelay.class),mock(QuotationDocumentService.class),mock(TrackerStatusOutbox.class));
+        controller.configureDateAlerts(dates);
+        assertThat(controller.relay()).containsEntry("orderDateAlertsRelayed",2);verify(dates).drain(10);
+    }
     @Test
     void relay_returnsPublishedCount() {
         OutboxRelay relay = mock(OutboxRelay.class);

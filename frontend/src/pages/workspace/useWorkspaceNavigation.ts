@@ -111,6 +111,7 @@ export function useWorkspaceNavigation({ role, activeModules, can, canAny, itemO
       case 'sa-all-orders': return ['order:read'];
       case 'sa-nb-admin': return ['workflow:setup'];
       case 'vendor-categories': return ['vendor-category:manage'];
+      case 'whatsapp-alerts': return ['notification:read'];
       case 'sa-new-order': return ['order:create'];
       case 'sa-invoices': return ['invoice:read'];
       case 'sa-schools': return ['school:read'];

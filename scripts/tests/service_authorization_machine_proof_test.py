@@ -21,7 +21,10 @@ class MachineProofAuditTest(unittest.TestCase):
         for path in ROOT.glob("services/*-service/src/main/java/**/MachineCallerFilter.java"):
             self.copy(path)
         names = {"OutboxRelayTriggerController.java", "AsyncWorkTriggerController.java", "PasswordResetDrainController.java", "IdentityDirectoryController.java", "TenantSchoolClient.java", "GenericNotificationReportController.java", "NotificationReportAuthority.java", "GoogleIdentityTokenVerifier.java",
-                 "OrderWorkflowMachineController.java", "CatalogTrackerMachineController.java", "OperatorDirectoryController.java"}
+                 "OrderWorkflowMachineController.java", "CatalogTrackerMachineController.java", "OperatorDirectoryController.java",
+                 "StaffWhatsappContactController.java", "StaffWhatsappContacts.java", "StaffWhatsappRecipientController.java", "OrderDateAlertPolicyController.java",
+                 "OrderDateAlertCommandController.java", "MetaWhatsappReportController.java", "MetaWhatsappConfiguration.java",
+                 "OperationalWhatsappSettingsController.java", "OperationalWhatsappAdministration.java"}
         for path in ROOT.glob("services/*-service/src/main/java/**/*.java"):
             if path.name in names: self.copy(path)
     def tearDown(self): self.temp.cleanup()
@@ -41,6 +44,12 @@ class MachineProofAuditTest(unittest.TestCase):
         path.write_text(path.read_text().replace(before, after))
     def test_reviewed_exact_machine_capabilities_pass(self):
         result = self.audit(); self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+    def test_meta_receipt_requires_its_own_raw_signature_proof(self):
+        self.alter('MetaWhatsappReportController.java', '!configuration.verifySignature(signature,bytes)', 'false', service='platform-service')
+        result = self.audit(); self.assertNotEqual(0, result.returncode); self.assertIn('guard drifted', result.stdout)
+    def test_date_alert_settings_cannot_lose_the_primary_role_guard(self):
+        self.alter('OperationalWhatsappAdministration.java', 'TenantScope.requireOperatorSuperAdmin();', '', service='platform-service')
+        result = self.audit(); self.assertNotEqual(0, result.returncode); self.assertIn('guard drifted', result.stdout)
     def test_internal_routes_added_to_routing_module_cannot_bypass_gateway_audit(self):
         path = self.root / "services/api-gateway/routing.js"
         original = path.read_text(encoding="utf-8")

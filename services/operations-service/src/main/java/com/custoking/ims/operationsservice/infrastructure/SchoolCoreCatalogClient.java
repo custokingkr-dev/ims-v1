@@ -37,6 +37,24 @@ public class SchoolCoreCatalogClient implements CatalogOrderGateway {
     }
 
     @Override
+    public WhatsappContext whatsappContext(String orderId) {
+        requireConfigured();
+        try {
+            WhatsappContext context=http.client.get().uri("/api/v1/internal/catalog-orders/{id}/whatsapp-context",orderId)
+                    .headers(http::authorize).retrieve().body(WhatsappContext.class);
+            if (context==null || !orderId.equals(context.orderId()) || context.schoolId()<=0 || context.status()==null)
+                throw new IllegalStateException("the order catalogue returned an invalid operational context");
+            return context;
+        } catch(RestClientResponseException refused) {
+            int code=refused.getStatusCode().value();
+            if(code==404) throw new OrderClosedException("the order catalogue answered HTTP 404",404,null);
+            throw new IllegalStateException("the order catalogue answered HTTP "+code);
+        } catch(RestClientException unavailable) {
+            throw new IllegalStateException("the order catalogue is unavailable");
+        }
+    }
+
+    @Override
     public List<DraftImage> draftImages(String orderId) {
         requireConfigured();
         try {

@@ -56,6 +56,10 @@ public class OrderWorkflowController {
 
     private final OrderWorkflowService workflows;
     private final String workflowToken;
+    private com.custoking.ims.operationsservice.application.OrderDateAlertQueries dateAlerts;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureDateAlertQueries(com.custoking.ims.operationsservice.application.OrderDateAlertQueries dateAlerts) {this.dateAlerts=dateAlerts;}
 
     public OrderWorkflowController(OrderWorkflowService workflows, @Value("${workflow.read-token:}") String workflowToken) {
         this.workflows = workflows;
@@ -248,6 +252,31 @@ public class OrderWorkflowController {
         if (request == null) throw bad("The contacts are required");
         return workflows.setContacts(orderId(orderId), new ContactsChange(request.schoolContactName(), request.schoolContactPhone(),
                 request.factoryContactName(), request.factoryContactPhone()));
+    }
+
+    @GetMapping("/item-orders/{orderId}/whatsapp-consent")
+    public OrderWorkflowService.SchoolWhatsappConsentView whatsappConsent(
+            @RequestHeader(value="X-Workflow-Service-Token",required=false) String token,@PathVariable String orderId) {
+        requireToken(token,"workflow:read");return workflows.whatsappConsent(orderId(orderId));
+    }
+
+    @GetMapping("/item-orders/{orderId}/whatsapp-alerts")
+    public java.util.List<com.custoking.ims.operationsservice.application.OrderDateAlertQueries.AlertView> whatsappAlerts(
+            @RequestHeader(value="X-Workflow-Service-Token",required=false) String token,@PathVariable String orderId) {
+        requireToken(token,"workflow:read");return dateAlerts.history(orderId(orderId));
+    }
+
+    @PostMapping("/item-orders/{orderId}/whatsapp-alerts/{eventId}/retry")
+    public com.custoking.ims.operationsservice.infrastructure.PlatformDateAlertClient.RetryResult retryWhatsappAlert(
+            @RequestHeader(value="X-Workflow-Service-Token",required=false) String token,@PathVariable String orderId,@PathVariable java.util.UUID eventId) {
+        requireToken(token,"workflow:write");return dateAlerts.retry(orderId(orderId),eventId);
+    }
+
+    @PutMapping("/item-orders/{orderId}/whatsapp-consent")
+    public OrderWorkflowService.SchoolWhatsappConsentView setWhatsappConsent(
+            @RequestHeader(value="X-Workflow-Service-Token",required=false) String token,@PathVariable String orderId,
+            @RequestBody(required=false) OrderWorkflowService.SchoolWhatsappConsentChange change) {
+        requireToken(token,"workflow:write");return workflows.setWhatsappConsent(orderId(orderId),change);
     }
 
     @PostMapping("/item-orders/{orderId}/notes")

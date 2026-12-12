@@ -41,6 +41,11 @@ public class CatalogTrackerMachineController {
         return forms.draftImagesForTracker(orderId);
     }
 
+    @GetMapping("/{orderId}/whatsapp-context")
+    public CatalogOrderFormService.WhatsappContext whatsappContext(@PathVariable String orderId) {
+        return forms.whatsappContextForTracker(orderId);
+    }
+
     @PutMapping("/{orderId}/tracker-status")
     public ResponseEntity<Void> trackerStatus(@PathVariable String orderId, @RequestBody TrackerStatusRequest request) {
         if (request == null) {
