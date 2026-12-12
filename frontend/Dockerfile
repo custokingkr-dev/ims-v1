@@ -9,7 +9,7 @@ COPY src ./src
 COPY public ./public
 RUN npm run build
 
-FROM nginx:1.31.8-alpine3.24@sha256:fed7e14be83cbd2661a75cdc5b872d936cf155d46c327084d30b8df19ae88d72
+FROM nginx:1.31.10-alpine3.24@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 ENV API_UPSTREAM=http://api-gateway:8080
 ENV FRONTEND_CSP_HEADER=Content-Security-Policy
 ENV NGINX_RESOLVER="127.0.0.11 valid=10s ipv6=off"
