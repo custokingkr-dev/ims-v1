@@ -62,9 +62,9 @@ Dedicated envs: `ORDER_DATE_ALERT_POLICY_CALLER_SERVICE_ACCOUNTS` (Platform → 
 Private logs live under ignored `artifacts/meta-whatsapp-date-alerts/`:
 
 - Full Identity: **264**, zero failures/errors, one optional `AuthoritativeAuthLocalBenchmarkTest` skip at contact checkpoint; final machine mapping gets focused/CI checks.
-- Full Operations: **666**, zero failures/errors/skips. Full Platform: **643**, zero failures/errors/skips; subsequent private-header refinement: **9** callback HTTP tests passed.
+- Full School Core: **1,296**, zero failures/errors, one Windows symlink-privilege skip (`CatalogOrderAssetStorageTest.rejectsSymbolicParentsAndEncodedTraversal`). Full Operations: **666**, zero failures/errors/skips. Full Platform: **643**, zero failures/errors/skips; subsequent private-header refinement: **9** callback HTTP tests passed.
 - Gateway full: **144 passed**. Frontend full: **1,001 passed** before the final malformed-history regression; final focused: **53 passed**. Production TypeScript/Vite build passed.
 - New production-bundle Playwright: **2 passed**, desktop 1280/mobile 390 screenshots inspected, no horizontal page overflow. Stream-limit, malformed-history and mobile-checkbox failures were reproduced/corrected.
-- Canonical generation: **527 endpoints, 19 domains, 177 operations**. Deployment/runtime/authorization audits passed; authorization mutation/runtime-secret tests: **26 passed**. Remaining full owner/browser/release results go in the execution ledger when observed.
+- Canonical generation: **527 endpoints, 19 domains, 177 operations**. Deployment/runtime/authorization audits passed; authorization mutation/runtime-secret tests: **26 passed**. Full browser suite: **158 passed**; rendered dev/prod target regression suite: **10 passed**; contract tests: **31 passed**; final Identity/Billing machine tests: **12/11 passed**. CI/release evidence remains pending.
 
 Local PostgreSQL/fake HTTP/browser fixtures establish implementation, not live delivery. Actual account/sender, approved template, credentials, designated consented acceptance number and signed provider delivery receipt remain external activation evidence. Dev publication/rollout and hosted synthetic evidence are pending at this checkpoint.

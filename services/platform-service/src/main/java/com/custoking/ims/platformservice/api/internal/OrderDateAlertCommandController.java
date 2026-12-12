@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.*;
 
-/** MachineCallerFilter has a dedicated Operations-only allowlist, independent of generic guardian delivery. */
+/** Cloud Run IAM and MachineCallerFilter use a dedicated Operations-only allowlist, independent of generic guardian delivery. */
 @RestController
 @RequestMapping("/api/v1/internal/notifications/order-date-alerts")
 public class OrderDateAlertCommandController {

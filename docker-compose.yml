@@ -121,6 +121,8 @@ services:
       OPERATIONS_TENANT_SCHOOL_TOKEN: local-dev-tenant-school-token
       OPERATIONS_TENANT_SCHOOL_CLOUD_RUN_AUTH: never
       OPERATIONS_IDENTITY_BASE_URL: http://identity-service:8080
+      OPERATIONS_PLATFORM_BASE_URL: http://platform-service:8080
+      OPERATIONS_PLATFORM_CLOUD_RUN_AUTH: never
       WORKFLOW_READ_TOKEN: local-dev-workflow-token
       FIREFIGHTING_READ_TOKEN: local-dev-firefighting-token
     ports:
@@ -163,6 +165,8 @@ services:
       NOTIFICATION_INBOX_RETRY_FIXED_DELAY_MS: "5000"
       NOTIFICATION_PUBSUB_PUSH_TOKEN: local-dev-notification-token
       NOTIFICATION_STATUS_TOKEN: local-dev-notification-status-token
+      OPERATIONS_URL: http://operations-service:8080
+      META_WHATSAPP_LIVE_ADMISSION: "false"
     ports:
       - "8091:8080"
     depends_on:
