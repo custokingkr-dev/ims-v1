@@ -159,7 +159,35 @@ public class OperationalWhatsappRepository {
                 .param("id",id).param("event",event).param("phone",selected.phone()).param("number",number).param("fee",fee).param("month",month)
                 .param("account",account).param("sender",sender).param("now",now()).update();
         recipientsForPhone(event,selected.phone(),"SUBMITTING",null);aggregate(event);
+        jdbc.sql("UPDATE "+P+"events SET claim_until=:until WHERE event_id=:id AND claim_token=:token")
+                .param("until",now().plusSeconds(30)).param("id",event).param("token",claim.token()).update();
         return Optional.of(new Attempt(id,event,selected.phone(),number,fee,account,sender));
+    }
+    public Optional<String> nextQueued(EventClaim claim) {
+        var event=locked(claim);if(event.isEmpty() || !event.get().due()) return Optional.empty();
+        return bound(claim.event().eventId()).stream().filter(r->"QUEUED".equals(r.state())).map(Bound::key).findFirst();
+    }
+    public void block(EventClaim claim,String reason) {
+        if(locked(claim).isEmpty()) return;
+        pending(claim.event().eventId(),"BLOCKED",safeReason(reason,"PROVIDER_NOT_READY"));
+        jdbc.sql("UPDATE "+P+"events SET state='BLOCKED',reason=:reason,updated_at=:now WHERE event_id=:id")
+                .param("reason",safeReason(reason,"PROVIDER_NOT_READY")).param("now",now()).param("id",claim.event().eventId()).update();
+        aggregate(claim.event().eventId());
+    }
+    public void release(EventClaim claim) {
+        transaction();jdbc.sql("UPDATE "+P+"events e SET claim_token=NULL,claim_until=NULL,policy_failures=0 WHERE event_id=:id AND claim_token=:token "
+                +"AND NOT EXISTS(SELECT 1 FROM "+P+"attempts a WHERE a.event_id=e.event_id AND a.state='SUBMITTING')")
+                .param("id",claim.event().eventId()).param("token",claim.token()).update();
+    }
+    public void defer(EventClaim claim) {
+        if(locked(claim).isEmpty()) return;
+        int failures=jdbc.sql("UPDATE "+P+"events SET policy_failures=policy_failures+1,claim_token=NULL,claim_until=NULL,reason='POLICY_UNAVAILABLE', "
+                +"next_attempt_at=:now+make_interval(secs=>LEAST(900,CAST(power(2,LEAST(policy_failures,8)) AS integer)*30)),updated_at=:now "
+                +"WHERE event_id=:id RETURNING policy_failures").param("now",now()).param("id",claim.event().eventId()).query(Integer.class).single();
+        if(failures>=48) {
+            pending(claim.event().eventId(),"BLOCKED","POLICY_RETRY_LIMIT");
+            jdbc.sql("UPDATE "+P+"events SET state='BLOCKED',reason='POLICY_RETRY_LIMIT' WHERE event_id=:id").param("id",claim.event().eventId()).update();
+        }
     }
     public Usage usage() {
         transaction();LocalDate day=clock.instant().atZone(CALENDAR).toLocalDate();
@@ -178,8 +206,11 @@ public class OperationalWhatsappRepository {
                         rs.getObject("budget_month",LocalDate.class),rs.getString("account_id"),rs.getString("sender_id"),rs.getString("state"),rs.getString("provider_id"))).optional();
     }
     public void complete(UUID id,Outcome outcome) {
-        var stored=attempt(id);if(stored.isEmpty() || !"SUBMITTING".equals(stored.get().state())) return;
+        var stored=attempt(id);if(stored.isEmpty()) return;
         StoredAttempt a=stored.get();
+        boolean knownLateAcceptance="UNKNOWN".equals(a.state()) && "ACCEPTED".equals(outcome.kind()) && providerId(outcome.providerId())
+                && (a.providerId()==null || a.providerId().equals(outcome.providerId()));
+        if(!"SUBMITTING".equals(a.state()) && !knownLateAcceptance) return;
         boolean accepted="ACCEPTED".equals(outcome.kind()) && providerId(outcome.providerId());
         boolean rejected="RATE_LIMIT".equals(outcome.kind()) || "REJECTED".equals(outcome.kind());
         String state=accepted?"ACCEPTED":rejected?"REJECTED":"UNKNOWN";
@@ -225,7 +256,8 @@ public class OperationalWhatsappRepository {
     private void suppress(UUID event,String reason) {pending(event,"SUPPRESSED",reason);jdbc.sql("UPDATE "+P+"events SET state='SUPPRESSED',reason=:reason,updated_at=:now WHERE event_id=:id")
             .param("reason",reason).param("now",now()).param("id",event).update();}
     private void pending(UUID event,String state,String reason) {
-        jdbc.sql("UPDATE "+P+"recipients SET state=:state,reason=:reason,updated_at=:now WHERE event_id=:id AND state IN ('QUEUED','BLOCKED')")
+        jdbc.sql("UPDATE "+P+"recipients SET state=:state,reason=:reason,updated_at=:now WHERE event_id=:id "
+                +"AND (state='QUEUED' OR (state='BLOCKED' AND :state IN ('SUPPRESSED','EXPIRED','DISABLED')))")
                 .param("state",state).param("reason",reason).param("now",now()).param("id",event).update();
     }
     private void aggregate(UUID event) {

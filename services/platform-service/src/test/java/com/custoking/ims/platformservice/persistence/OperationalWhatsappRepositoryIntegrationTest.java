@@ -182,4 +182,119 @@ class OperationalWhatsappRepositoryIntegrationTest {
         assertEquals("READ",db(()->ledger.status(event.eventId())).status());
         assertEquals(0,app.sql("SELECT count(*) FROM notification.order_date_alert_attempts").query(Integer.class).single());
     }
+
+    private final class WorkerFixture {
+        final com.custoking.ims.platformservice.infrastructure.whatsapp.OperationsDateAlertPolicyClient policy=org.mockito.Mockito.mock(com.custoking.ims.platformservice.infrastructure.whatsapp.OperationsDateAlertPolicyClient.class);
+        final com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappClient provider=org.mockito.Mockito.mock(com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappClient.class);
+        final java.util.concurrent.atomic.AtomicInteger sent=new java.util.concurrent.atomic.AtomicInteger();
+        final com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappWorker worker;
+        WorkerFixture(boolean ready) {
+            var env=new org.springframework.mock.env.MockEnvironment();
+            if(ready) env.withProperty("notification.meta.live-admission","true").withProperty("notification.meta.business-account-id","123")
+                    .withProperty("notification.meta.phone-number-id","456").withProperty("notification.meta.template-approved","true")
+                    .withProperty("notification.meta.access-token","synthetic-system-token-for-local-fixture-only")
+                    .withProperty("notification.meta.app-secret","abcdef0123456789abcdef0123456789")
+                    .withProperty("notification.meta.verify-token","synthetic-verify-token-for-local-fixture-only");
+            org.mockito.Mockito.when(policy.resolve(org.mockito.ArgumentMatchers.any())).thenAnswer(call->OperationalWhatsappRepositoryIntegrationTest.this.policy(call.getArgument(0)));
+            org.mockito.Mockito.when(provider.submit(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any())).thenAnswer(call->{
+                assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive(),"Provider HTTP must be outside SQL transactions");
+                Attempt attempt=call.getArgument(0);assertEquals("SUBMITTING",owner.sql("SELECT state FROM notification.order_date_alert_attempts WHERE attempt_id=:id").param("id",attempt.attemptId()).query(String.class).single());
+                sent.incrementAndGet();return new Outcome("ACCEPTED","wamid."+attempt.attemptId(),"PROVIDER_ACCEPTED");
+            });
+            worker=new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappWorker(ledger,app,manager,policy,provider,
+                    new com.custoking.ims.platformservice.infrastructure.whatsapp.MetaWhatsappConfiguration(env));
+        }
+    }
+    @Test void workerDisabledHistoryUsesNoPeerOrProvider() {
+        var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));var fixture=new WorkerFixture(false);
+        assertEquals(0,fixture.worker.drainBatch());org.mockito.Mockito.verifyNoInteractions(fixture.policy,fixture.provider);
+    }
+    @Test void workerDryRunPreparesPolicyWithoutAPaidReservation() {
+        db(()->ledger.changeSettings(Mode.DRY_RUN,100,1000000,0L,99));var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));
+        var fixture=new WorkerFixture(false);assertEquals(0,fixture.worker.drainBatch());
+        assertEquals("DRY_RUN",db(()->ledger.status(event.eventId())).status());assertEquals(0,db(()->ledger.usage()).attempts());org.mockito.Mockito.verifyNoInteractions(fixture.provider);
+    }
+    @Test void workerCommitsBeforeHttpAndRechecksPolicyBeforeASubmission() {
+        live(100,1000000);var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));var fixture=new WorkerFixture(true);
+        assertEquals(1,fixture.worker.drainBatch());assertEquals(1,fixture.sent.get());
+        org.mockito.Mockito.verify(fixture.policy,org.mockito.Mockito.times(2)).resolve(event);
+        assertEquals("ACCEPTED",db(()->ledger.status(event.eventId())).status());assertEquals(1150,db(()->ledger.usage()).reservedUnits());
+    }
+    @Test void workerMissingConfigurationBlocksWithoutAnySubmission() {
+        live(100,1000000);var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));var fixture=new WorkerFixture(false);
+        assertEquals(0,fixture.worker.drainBatch());assertEquals("BLOCKED",db(()->ledger.status(event.eventId())).status());org.mockito.Mockito.verifyNoInteractions(fixture.provider);
+        assertEquals(0,db(()->ledger.usage()).attempts());
+    }
+    @Test void workerRecheckSuppressesAChangedDestination() {
+        live(100,1000000);var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));var fixture=new WorkerFixture(true);
+        var changed=new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",
+                List.of(new Recipient("SCHOOL","SCHOOL",null,"+919876543219",true,2,null)),"ACTIVE");
+        org.mockito.Mockito.when(fixture.policy.resolve(event)).thenReturn(policy(event),changed);
+        assertEquals(0,fixture.worker.drainBatch());assertEquals("SUPPRESSED",db(()->ledger.status(event.eventId())).status());org.mockito.Mockito.verifyNoInteractions(fixture.provider);
+    }
+    @Test void workerPeerFailuresRemainQueuedForABoundedLaterRetry() {
+        live(100,1000000);var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));var fixture=new WorkerFixture(true);
+        org.mockito.Mockito.when(fixture.policy.resolve(event)).thenThrow(new IllegalStateException("synthetic unavailable"));
+        assertEquals(0,fixture.worker.drainBatch());assertEquals("QUEUED",db(()->ledger.status(event.eventId())).status());
+        org.mockito.Mockito.verify(fixture.policy,org.mockito.Mockito.times(1)).resolve(event);org.mockito.Mockito.verifyNoInteractions(fixture.provider);
+        owner.sql("UPDATE notification.order_date_alert_events SET next_attempt_at=:now WHERE event_id=:id").param("now",NOW.atOffset(ZoneOffset.UTC)).param("id",event.eventId()).update();
+        org.mockito.Mockito.doReturn(policy(event)).when(fixture.policy).resolve(event);assertEquals(1,fixture.worker.drainBatch());
+    }
+    @Test void anUncertainProviderResultCannotCauseASecondWorkerSubmission() {
+        live(100,1000000);var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));var fixture=new WorkerFixture(true);
+        org.mockito.Mockito.doReturn(new Outcome("UNKNOWN",null,"TIMEOUT")).when(fixture.provider).submit(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any());
+        assertEquals(1,fixture.worker.drainBatch());assertEquals(0,fixture.worker.drainBatch());
+        assertEquals("UNKNOWN",db(()->ledger.status(event.eventId())).status());assertEquals(1,db(()->ledger.usage()).attempts());
+        org.mockito.Mockito.verify(fixture.provider,org.mockito.Mockito.times(1)).submit(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any());
+    }
+    @Test void workerBatchIsTenTotalAttemptsAcrossEvents() {
+        live(100,1000000);for(int i=0;i<12;i++) db(()->ledger.enqueue(event(UUID.randomUUID())));var fixture=new WorkerFixture(true);
+        assertEquals(10,fixture.worker.drainBatch());assertEquals(10,fixture.sent.get());assertEquals(2,fixture.worker.drainBatch());assertEquals(12,fixture.sent.get());
+    }
+    @Test void workerBatchIsAlsoTenForOneLargeRecipientSet() {
+        live(100,1000000);var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));var fixture=new WorkerFixture(true);
+        List<Recipient> recipients=new ArrayList<>();for(int i=0;i<12;i++) recipients.add(new Recipient("OPERATOR_SUPERADMIN:"+(100+i),"OPERATOR_SUPERADMIN",100L+i,
+                "+9198765"+String.format(Locale.ROOT,"%05d",i),true,1,null));
+        org.mockito.Mockito.when(fixture.policy.resolve(event)).thenReturn(new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",recipients,"ACTIVE"));
+        assertEquals(10,fixture.worker.drainBatch());assertEquals(10,fixture.sent.get());assertEquals(2,fixture.worker.drainBatch());assertEquals(12,fixture.sent.get());
+    }
+    @Test void knownLateAcceptanceCanResolveCrashRecoveryUncertaintyWithoutResubmitting() {
+        live(100,1000000);var event=event(UUID.randomUUID());var claim=queued(event,policy(event));
+        var attempt=db(()->ledger.reserve(claim,"SCHOOL",policy(event),1150,"123","456")).orElseThrow();
+        owner.sql("UPDATE notification.order_date_alert_events SET claim_until=:past WHERE event_id=:id").param("past",NOW.minusSeconds(1).atOffset(ZoneOffset.UTC)).param("id",event.eventId()).update();
+        db(()->ledger.claim());assertEquals("UNKNOWN",db(()->ledger.status(event.eventId())).status());
+        db(()->{ledger.complete(attempt.attemptId(),new Outcome("ACCEPTED","wamid.synthetic","PROVIDER_ACCEPTED"));return null;});
+        assertEquals("ACCEPTED",db(()->ledger.status(event.eventId())).status());assertEquals(1,db(()->ledger.usage()).attempts());
+    }
+    @Test void releasingWorkCannotRemoveTheRecoveryLeaseOfAnUnfinishedSubmission() {
+        live(100,1000000);var event=event(UUID.randomUUID());var claim=queued(event,policy(event));
+        db(()->ledger.reserve(claim,"SCHOOL",policy(event),1150,"123","456")).orElseThrow();db(()->{ledger.release(claim);return null;});
+        assertTrue(owner.sql("SELECT claim_until IS NOT NULL FROM notification.order_date_alert_events WHERE event_id=:id").param("id",event.eventId()).query(Boolean.class).single());
+        owner.sql("UPDATE notification.order_date_alert_events SET claim_until=:past WHERE event_id=:id").param("past",NOW.minusSeconds(1).atOffset(ZoneOffset.UTC)).param("id",event.eventId()).update();
+        db(()->ledger.claim());assertEquals("UNKNOWN",db(()->ledger.status(event.eventId())).status());
+    }
+    @Test void cancelledOrdersStaySuppressedEvenWhenProviderSetupIsMissing() {
+        live(100,1000000);var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));var fixture=new WorkerFixture(false);
+        org.mockito.Mockito.doReturn(new DateAlertPolicy(event.eventId(),event.orderId(),1,null,null,null,List.of(),"SUPPRESSED")).when(fixture.policy).resolve(event);
+        assertEquals(0,fixture.worker.drainBatch());assertEquals("SUPPRESSED",db(()->ledger.status(event.eventId())).status());org.mockito.Mockito.verifyNoInteractions(fixture.provider);
+    }
+    @Test void repeatedPolicySuppressionAlsoConsumesTheTenItemWorkBudget() {
+        live(100,1000000);var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));var fixture=new WorkerFixture(true);
+        List<Recipient> before=new ArrayList<>(),after=new ArrayList<>();
+        for(int i=0;i<12;i++) {
+            before.add(new Recipient("OPERATOR_SUPERADMIN:"+(100+i),"OPERATOR_SUPERADMIN",100L+i,"+9198765"+String.format(Locale.ROOT,"%05d",i),true,1,null));
+            after.add(new Recipient("OPERATOR_SUPERADMIN:"+(100+i),"OPERATOR_SUPERADMIN",100L+i,null,false,2,"NO_LONGER_ELIGIBLE"));
+        }
+        var first=new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",before,"ACTIVE");
+        var changed=new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",after,"ACTIVE");
+        org.mockito.Mockito.doReturn(first,changed).when(fixture.policy).resolve(event);
+        assertEquals(0,fixture.worker.drainBatch());
+        org.mockito.Mockito.verify(fixture.policy,org.mockito.Mockito.atMost(11)).resolve(event);org.mockito.Mockito.verifyNoInteractions(fixture.provider);
+    }
+    @Test void incompleteProviderSetupDoesNotEraseAMissingContactReason() {
+        live(100,1000000);var event=event(UUID.randomUUID());db(()->ledger.enqueue(event));var fixture=new WorkerFixture(false);
+        org.mockito.Mockito.doReturn(new DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-SYNTHETIC","Synthetic School","Synthetic Operator",
+                List.of(new Recipient("SCHOOL","SCHOOL",null,null,false,0,"MISSING_PHONE")),"ACTIVE")).when(fixture.policy).resolve(event);
+        assertEquals(0,fixture.worker.drainBatch());assertEquals("MISSING_PHONE",db(()->ledger.status(event.eventId())).recipients().getFirst().reason());
+    }
 }

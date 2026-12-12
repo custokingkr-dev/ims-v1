@@ -31,6 +31,7 @@ CREATE TABLE notification.order_date_alert_events (
     live_since TIMESTAMPTZ,
     state VARCHAR(20) NOT NULL,
     recipients_prepared BOOLEAN NOT NULL DEFAULT false,
+    policy_failures INTEGER NOT NULL DEFAULT 0 CHECK(policy_failures>=0),
     claim_token UUID,
     claim_until TIMESTAMPTZ,
     next_attempt_at TIMESTAMPTZ NOT NULL,
@@ -96,7 +97,7 @@ DO $$ DECLARE name text; BEGIN
             notification.order_date_alert_usage,notification.order_date_alert_attempts TO app_rt;
         GRANT USAGE,SELECT ON SEQUENCE notification.order_date_alert_settings_audit_id_seq TO app_rt;
         GRANT USAGE,SELECT ON SEQUENCE notification.order_date_alert_events_event_sequence_seq TO app_rt;
-        GRANT UPDATE(state,recipients_prepared,claim_token,claim_until,next_attempt_at,reason,updated_at) ON notification.order_date_alert_events TO app_rt;
+        GRANT UPDATE(state,recipients_prepared,policy_failures,claim_token,claim_until,next_attempt_at,reason,updated_at) ON notification.order_date_alert_events TO app_rt;
         GRANT UPDATE(phone,contact_version,state,reason,updated_at) ON notification.order_date_alert_recipients TO app_rt;
         GRANT UPDATE(attempts,reserved_units) ON notification.order_date_alert_usage TO app_rt;
         GRANT UPDATE(state,provider_id,provider_at,reason,fee_released,updated_at) ON notification.order_date_alert_attempts TO app_rt;
