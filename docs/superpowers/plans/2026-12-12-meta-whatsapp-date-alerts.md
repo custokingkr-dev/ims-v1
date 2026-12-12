@@ -85,11 +85,11 @@
 
 **Interfaces:** Exact public GET/POST `/api/v1/notifications/provider-reports/meta/whatsapp`; preserve HMAC header/raw bytes, normal injected Platform credential and existing Cloud Run auth. Public UI uses only Task1/3/4 APIs; no arbitrary destination/template/URL/secret send endpoint.
 
-- [ ] Add failing gateway tests for exact callback methods/path, aliases/siblings/encoded paths, streamed size limit and signature preservation; ensure internal routes remain unreachable through public/diagnostic prefixes. Implement the smallest policy change and check application request logging avoids verify-token query data.
-- [ ] Regenerate typed clients/controller inventory; verify Java record-binding/type consistency before consuming new fields.
-- [ ] Add failing frontend tests for own preference dialog, OSA-only admin/settings access, protected primary-role paths, stale-version reread, missing provider/consent/budget/unknown states and current-order status isolation.
-- [ ] Implement existing-component UI with explicit opt-in/attestation and international phone labels. Preserve item-only Operator workspace restrictions while exposing their own contact dialog. Never label accepted/dry-run as delivered.
-- [ ] Add desktop/mobile Playwright fixtures and inspect representative screenshots/overflow once; no real Meta request. Run focused tests/typecheck/build, then final full frontend/browser suites once stable.
+- [x] Add failing gateway tests for exact callback methods/path, aliases/siblings/encoded paths, streamed size limit and signature preservation; ensure internal routes remain unreachable through public/diagnostic prefixes. Implement the smallest policy change and check application request logging avoids verify-token query data.
+- [x] Regenerate typed clients/controller inventory; verify Java record-binding/type consistency before consuming new fields.
+- [x] Add failing frontend tests for own preference dialog, OSA-only admin/settings access, protected primary-role paths, stale-version reread, missing provider/consent/budget/unknown states and current-order status isolation.
+- [x] Implement existing-component UI with explicit opt-in/attestation and international phone labels. Preserve item-only Operator workspace restrictions while exposing their own contact dialog. Never label accepted/dry-run as delivered.
+- [x] Add desktop/mobile Playwright fixtures and inspect representative screenshots/overflow once; no real Meta request. Run focused tests/typecheck/build, then final full frontend/browser suites once stable.
 
 ### Task 6: Deployment configuration, evidence and dev release
 
@@ -133,3 +133,6 @@
 - Task4 complete: known configuration failures now atomically pause the current activation with SYSTEM actor0 audit and non-secret failure code. Recipient-only/old/unbound/READ-contradicting failures do not pause. Mixed-batch lock-order check reproduced missing prelock, then passed. Large error-code probe already passed (no product fix); documented200-299 error range failed then fixed. Final100 focused tests passed0 skips (meta-platform-final-focused.log). Canonical settings contract generated;19 domains177 operations. Latest full Platform suite running before Task5 integration.
 
 - Settings client generation initially rejected a missing notification gateway-owner declaration; corrected before commit/publication. Generation and inventory checks then passed19 domains177 operations/527 endpoints.
+
+- Task5 complete: gateway144 passed; private-header callback9 passed; frontend full1001 passed, then final focused53 passed after malformed-history/mobile fixes; production build passed; full production/source browser158 passed, including new desktop/mobile fixtures and inspected screenshots. Inventory527/client19domains177ops current. Platform full643 and Operations full666 passed. School Core full1296 passed, one skip (exact case pending extraction). Runtime config, exact authorization audit contracts and invoker matrix prepared; authorization/runtime-secret26 tests and deployment/runtime audits passed. No provider request or publication.
+- Ruling: move Meta verify token into a stripped/re-injected private header before upstream proxy and exclude verification URLs from automatic HTTP/Undici spans. This avoids application URL traces; managed ingress query logs still need explicit handling before real callback registration. Bound-buffer only Meta callbacks (2MiB) so native fetch can return an owner401 for a non-replayable incoming stream. Stream iterator preserves the response socket for413.

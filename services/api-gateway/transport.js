@@ -5,6 +5,7 @@ const { context: otelContext } = require('@opentelemetry/api');
 const { approvalRequest, commitApproval } = require('./approval-dispatch');
 const { applyDeprecationHeaders } = require('./api-contract');
 const { platformRoleAllowed } = require('./platform-role-policy');
+const { META_REPORT_MAX_BYTES, META_VERIFY_HEADER, isCanonicalMetaReport } = require('./provider-report-policy');
 const NOTEBOOK_WORKBOOK_MAX_BODY_BYTES = 11 * 1024 * 1024;
 
 function boundedMilliseconds(value, fallback) {
@@ -43,21 +44,33 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
     }
     // An older Platform cannot resolve a stage-bound decision. Never send it the legacy mutation path.
     const resolverPath = approval?.source === 'firefighting' ? pathname + '/resolve-stage' : pathname;
-    const target = buildUpstreamTarget(upstream, resolverPath, parsed.search);
+    const meta = isCanonicalMetaReport(parsed.pathname, req.method, String(req.url || '').split('?')[0]);
+    const query = new URLSearchParams(parsed.search);
+    let verificationToken;
+    if (meta && query.has('hub.verify_token')) {
+      const values = query.getAll('hub.verify_token');
+      if (req.method === 'GET' && (values.length !== 1 || !/^[\x21-\x7E]{1,256}$/.test(values[0]))) return sendJson(res, 400, { message: 'Invalid verification request' });
+      if (req.method === 'GET') verificationToken = values[0];
+      query.delete('hub.verify_token');
+    }
+    const target = buildUpstreamTarget(upstream, resolverPath, meta ? (query.size ? '?' + query.toString() : '') : parsed.search);
     const report = parsed.pathname === '/api/v1/notifications/provider-reports/msg91/email';
+    const reportLimit = meta && req.method === 'POST' ? META_REPORT_MAX_BYTES : report ? 32768 : null;
     const designDraftUpload = req.method === 'POST'
       && /^\/api\/v1\/(?:supply|catalog)\/orders\/[^/]+\/assets$/.test(parsed.pathname)
       && String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
     const notebookWorkbookUpload = req.method === 'POST'
       && /^\/api\/v1\/catalog\/orders\/[^/]+\/workbook-preview$/.test(parsed.pathname)
       && String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
-    if (report && Number(req.headers['content-length']) > 32768) {
+    if (reportLimit !== null && Number(req.headers['content-length']) > reportLimit) {
       return sendJson(res, 413, { error: 'Provider report is too large' });
     }
     await proxyToUrl(req, res, target, requestId, matched.service, principal, {
       compatibility,
       approval,
-      ...(report ? { maxBodyBytes: 32768 } : {}),
+      ...(reportLimit !== null ? { maxBodyBytes: reportLimit } : {}),
+      ...(meta && req.method === 'POST' ? { bufferBody: true } : {}),
+      ...(verificationToken ? { verificationToken } : {}),
       ...(designDraftUpload ? { maxBodyBytes: 27 * 1024 * 1024 } : {}),
       ...(notebookWorkbookUpload ? { maxBodyBytes: NOTEBOOK_WORKBOOK_MAX_BODY_BYTES } : {}),
     });
@@ -71,6 +84,7 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
       return sendJson(res, 403, { message: 'Superadmin required' });
     }
     const headers = await serviceHeaders(outboundHeaders(req, requestId), target, service, principal);
+    if (opts.verificationToken) headers[META_VERIFY_HEADER] = opts.verificationToken;
     if (original) headers['x-authenticated-approval-dispatch'] = 'v1';
     const init = {
       method: req.method,
@@ -80,7 +94,11 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
     };
     if (!['GET', 'HEAD'].includes(req.method)) {
       const maxBodyBytes = opts.maxBodyBytes !== undefined ? opts.maxBodyBytes : MAX_BODY_BYTES;
-      init.body = boundedRequestBody(req, maxBodyBytes);
+      if (opts.bufferBody) {
+        const chunks = [];
+        for await (const chunk of boundedRequestBody(req, maxBodyBytes)) chunks.push(Buffer.from(chunk));
+        init.body = Buffer.concat(chunks);
+      } else init.body = boundedRequestBody(req, maxBodyBytes);
       init.duplex = 'half';
     }
 
@@ -187,7 +205,7 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
   // x-authenticated-step-up-expires-at, so a client can never supply one that a downstream might trust.
   function isClientSpoofableHeader(name) {
     const n = name.toLowerCase();
-    return n.startsWith('x-authenticated-') || n.endsWith('-service-token') || n === 'x-ims-principal-carrier-token';
+    return n.startsWith('x-authenticated-') || n.endsWith('-service-token') || n === 'x-ims-principal-carrier-token' || n === META_VERIFY_HEADER;
   }
 
   async function addCloudRunAuthorization(headers, target, principalCarrier = false) {
@@ -252,14 +270,17 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
   }
 
   function bodyTooLarge(req) {
-    if (!MAX_BODY_BYTES || MAX_BODY_BYTES <= 0) return false;
+    const rawPath = String(req.url || '').split('?')[0];
+    const limit = req.method === 'POST' && isCanonicalMetaReport(rawPath, req.method, rawPath) ? META_REPORT_MAX_BYTES : MAX_BODY_BYTES;
+    if (!limit || limit <= 0) return false;
     const length = Number(req.headers['content-length']);
-    return Number.isFinite(length) && length > MAX_BODY_BYTES;
+    return Number.isFinite(length) && length > limit;
   }
 
   async function* boundedRequestBody(req, maxBytes = MAX_BODY_BYTES) {
     let received = 0;
-    for await (const chunk of req) {
+    // Keep the incoming socket usable for the 413 response when the iterator exits early.
+    for await (const chunk of req.iterator({ destroyOnReturn: false })) {
       if (maxBytes && maxBytes > 0) {
         received += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk);
         if (received > maxBytes) throw new PayloadTooLargeError();

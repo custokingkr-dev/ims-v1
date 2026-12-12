@@ -6,6 +6,7 @@ import { workflowApi, workflowError } from './api';
 import { useWorkflow } from './context';
 import { useServerDraft } from './hooks';
 import type { DesignerRow, Stage } from './types';
+import { OrderWhatsappPanel } from '../../whatsapp/OrderWhatsappPanel';
 
 function CallLink({ phone, who }: { phone: string | null | undefined; who: string }) {
   const number = phone?.trim();
@@ -107,6 +108,7 @@ export function SchoolVendorTab({ stage }: { stage: Stage }) {
   return (
     <>
       <ContactsCard />
+      <OrderWhatsappPanel orderId={view.orderId} canEdit={view.can.canSetContacts} contactRevision={JSON.stringify(view.contacts)} />
       {/* Not keyed by the preset: the panel applies a new preset itself, and a remount when the preset clears after a
           call is logged would drop its "Call logged" confirmation. */}
       <CallLogPanel

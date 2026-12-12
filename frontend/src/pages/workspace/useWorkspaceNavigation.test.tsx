@@ -44,6 +44,16 @@ function PlatformNav({ role, granted }: { role: Role; granted: string[] }) {
 }
 
 describe('platform role boundaries', () => {
+  it.each(['OPERATOR_SUPERADMIN', 'SUPERADMIN', 'OPERATIONS'] as Role[])('limits WhatsApp settings to Operator Superadmin: %s', async role => {
+    render(<MemoryRouter initialEntries={['/dashboard?panel=whatsapp-alerts']}><PlatformNav role={role} granted={['notebook-tracker:read', 'order:read', 'notification:read']} /></MemoryRouter>);
+    if (role === 'OPERATOR_SUPERADMIN') {
+      expect(screen.getByLabelText('Panels').textContent?.split(',')).toContain('whatsapp-alerts');
+      expect(screen.getByLabelText('Task URL')).toHaveTextContent('panel=whatsapp-alerts');
+    } else {
+      expect(screen.getByLabelText('Panels').textContent?.split(',')).not.toContain('whatsapp-alerts');
+      await waitFor(() => expect(screen.getByLabelText('Task URL')).not.toHaveTextContent('whatsapp-alerts'));
+    }
+  });
   const grants = ['platform:admin', 'order:read', 'notebook-tracker:read', 'workflow:setup', 'student:photo-import', 'student:export'];
   it.each(['SUPERADMIN', 'OPERATOR_SUPERADMIN'] as const)('%s reaches vendor categories with the narrow capability', async role => {
     render(<MemoryRouter initialEntries={['/dashboard?panel=vendor-categories']}><PlatformNav role={role} granted={['order:read', 'notebook-tracker:read', 'vendor-category:manage']} /></MemoryRouter>);

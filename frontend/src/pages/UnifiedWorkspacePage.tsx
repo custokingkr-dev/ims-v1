@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
@@ -14,6 +14,7 @@ import { NavIcon } from '../shared/display/icons';
 import { ModuleShell } from './workspace/ui';
 import { WorkspaceDraftProvider, useConfirmWorkspaceExit } from './workspace/WorkspaceDrafts';
 import { CreateOperatorSuperadminAction } from '../features/platform/CreateOperatorSuperadminAction';
+const OwnWhatsappContactAction = lazy(() => import('../features/whatsapp/StaffWhatsappContacts').then(module => ({ default: module.OwnWhatsappContactAction })));
 
 export default function UnifiedWorkspacePage() {
   const { user } = useAuth();
@@ -197,6 +198,7 @@ function WorkspaceContent() {
             ☰
           </button>
           {!isFire && <div className="ck-topbar-title">{currentTitle}</div>}
+          {(isOperations || isOperatorSuperadmin) && <span className="ck-wa-own"><Suspense fallback={null}><OwnWhatsappContactAction /></Suspense></span>}
           {isPlatformAdmin && (
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginRight: 'auto', marginLeft: 12, minWidth: 0 }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--g)', background: 'var(--g1)', padding: '4px 10px', borderRadius: 8 }}>

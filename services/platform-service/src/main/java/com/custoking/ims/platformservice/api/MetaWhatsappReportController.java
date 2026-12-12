@@ -28,9 +28,10 @@ public class MetaWhatsappReportController {
     @GetMapping(produces=MediaType.TEXT_PLAIN_VALUE)
     public ResponseEntity<String> challenge(@RequestHeader(value="X-Notification-Service-Token",required=false) String token,
             @RequestParam(value="hub.mode",required=false) String mode,@RequestParam(value="hub.verify_token",required=false) String verifyToken,
-            @RequestParam(value="hub.challenge",required=false) String challenge) {
+            @RequestParam(value="hub.challenge",required=false) String challenge,
+            @RequestHeader(value="X-Meta-Webhook-Verify-Token",required=false) String forwardedVerifyToken) {
         requireGateway(token);
-        return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).cacheControl(CacheControl.noStore()).body(configuration.challenge(mode,verifyToken,challenge));
+        return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).cacheControl(CacheControl.noStore()).body(configuration.challenge(mode,forwardedVerifyToken==null?verifyToken:forwardedVerifyToken,challenge));
     }
     @PostMapping
     public void report(@RequestHeader(value="X-Notification-Service-Token",required=false) String token,

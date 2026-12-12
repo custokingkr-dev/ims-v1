@@ -1,5 +1,7 @@
 # Browser workspace
 
+The [direct Meta order date-alert trace](whatsapp-date-alerts.md) covers the new contacts/consent, transactional date facts, signed peer handoff/policy, bounded delivery/settings, public receipt and browser paths across these subsystems. Check its current source/release evidence before relying on deployment.
+
 The Superadmin header action creates a distinct Operator Superadmin login; it retains the three order panels and creator session. See [Separate platform accounts](separate-platform-accounts.md) for creation, uncertainty and authority rules.
 
 Current platform-role behavior is described in [Operator Superadmin and notebook corrections](operator-superadmin.md). It supersedes the older unrestricted Superadmin authority described in the original survey below; consult its verification/deployment status before treating source registration as a hosted result.

@@ -1,5 +1,7 @@
 # Gateway, HTTP contracts and ingress
 
+The [direct Meta order date-alert trace](whatsapp-date-alerts.md) covers the new contacts/consent, transactional date facts, signed peer handoff/policy, bounded delivery/settings, public receipt and browser paths across these subsystems. Check its current source/release evidence before relying on deployment.
+
 **Active in source.** The gateway container starts [`server.js`](../../services/api-gateway/server.js) with Node. `upstreams`, `serviceTokens` and `tokenHeaders` map twelve logical services to five JVMs. Startup requires the domain service credentials, even when the local Compose profile omits some upstreams. The nginx template and render helper in this package are separate from the [active Docker CMD](../../services/api-gateway/Dockerfile). The frontend image uses its own [nginx configuration](../../frontend/nginx.conf).
 
 ## Follow a request

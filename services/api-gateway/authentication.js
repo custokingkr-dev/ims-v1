@@ -1,16 +1,18 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { isCanonicalMetaReport } = require('./provider-report-policy');
 const HMAC_JWT_ALGORITHMS = { HS256: 'sha256', HS384: 'sha384', HS512: 'sha512' };
 
 // Identity remains authoritative on every request; local verification only adds rejection.
 function createAuthentication({ LOCAL_JWT_VERIFY, APP_JWT_SECRET, upstreams, tokenHeaders, serviceTokens, parseBearerToken, addCloudRunAuthorization, fetchFn = (...args) => fetch(...args) }) {
   let warnedMissingJwtSecret = false;
 
-  function requiresUserAuth(pathname) {
+  function requiresUserAuth(pathname, method = 'GET', rawPath = pathname) {
     // Exact provider callback only. Platform verifies both the injected service identity
     // and its dedicated callback secret; sibling paths and compatibility aliases stay private.
     if (pathname === '/api/v1/notifications/provider-reports/msg91/email') return false;
+    if (isCanonicalMetaReport(pathname, method, rawPath)) return false;
     if (!pathname.startsWith('/api/v1/') && !/^\/[a-z-]+-api\/v1\//.test(pathname)) {
       return false;
     }

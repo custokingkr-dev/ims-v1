@@ -32,7 +32,7 @@ class MetaWhatsappReportHttpIntegrationTest {
         var servlet=Tomcat.addServlet(context,"meta",new HttpServlet(){
             @Override protected void doGet(HttpServletRequest request,HttpServletResponse response) throws IOException {
                 try {
-                    var result=controller.challenge(request.getHeader("X-Notification-Service-Token"),request.getParameter("hub.mode"),request.getParameter("hub.verify_token"),request.getParameter("hub.challenge"));
+                    var result=controller.challenge(request.getHeader("X-Notification-Service-Token"),request.getParameter("hub.mode"),request.getParameter("hub.verify_token"),request.getParameter("hub.challenge"),request.getHeader("X-Meta-Webhook-Verify-Token"));
                     response.setStatus(result.getStatusCode().value());result.getHeaders().forEach((key,values)->values.forEach(value->response.addHeader(key,value)));response.getWriter().write(result.getBody());
                 }catch(ResponseStatusException rejected) {response.sendError(rejected.getStatusCode().value(),"Verification rejected");}
             }
@@ -66,6 +66,13 @@ class MetaWhatsappReportHttpIntegrationTest {
         assertEquals(200,result.statusCode());assertEquals("123456",result.body());assertTrue(result.headers().firstValue("content-type").orElse("").startsWith("text/plain"));
         assertEquals("no-store",result.headers().firstValue("cache-control").orElse(""));
         assertEquals(401,http.send(HttpRequest.newBuilder(challenge).GET().build(),HttpResponse.BodyHandlers.ofString()).statusCode());verifyNoInteractions(receipts);
+    }
+    @Test void forwardedChallengeTokenIsKeptOutOfTheUpstreamUrl() throws Exception {
+        URI challenge=URI.create(uri+"?hub.mode=subscribe&hub.challenge=123456");
+        assertEquals(200,http.send(HttpRequest.newBuilder(challenge).header("X-Notification-Service-Token",TOKEN)
+                .header("X-Meta-Webhook-Verify-Token",VERIFY).GET().build(),HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(401,http.send(HttpRequest.newBuilder(challenge).header("X-Meta-Webhook-Verify-Token",VERIFY).GET().build(),HttpResponse.BodyHandlers.ofString()).statusCode());
+        verifyNoInteractions(receipts);
     }
     @Test void signedRawUtf8ReportsArePersistedBeforeHttp200() throws Exception {
         byte[] payload=bytes(body(status()));assertEquals(200,post(payload,signed(payload)).statusCode());
