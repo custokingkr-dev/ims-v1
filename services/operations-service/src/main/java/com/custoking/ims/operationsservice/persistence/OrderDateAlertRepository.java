@@ -26,10 +26,21 @@ public class OrderDateAlertRepository {
                 .param("actor",event.actorId()).param("at",event.occurredAt().atOffset(ZoneOffset.UTC)).update();
     }
     public java.util.Optional<OrderDateAlertEvent> find(String order,java.util.UUID event) {
+        return entry(order,event).map(Entry::event);
+    }
+    public record Entry(OrderDateAlertEvent event,String handoffStatus,String reason) { }
+    public java.util.Optional<Entry> entry(String order,java.util.UUID event) {
         return jdbc.sql("SELECT * FROM "+table+" WHERE order_id=:order AND event_id=:event").param("order",order).param("event",event)
-                .query((rs,n)->new OrderDateAlertEvent(rs.getObject("event_id",java.util.UUID.class),rs.getString("order_id"),rs.getLong("school_id"),
-                        rs.getString("category_code"),rs.getInt("step_order"),rs.getString("step_title"),rs.getLong("step_version"),
-                        rs.getString("old_date"),rs.getString("new_date"),rs.getLong("actor_id"),rs.getObject("occurred_at",java.time.OffsetDateTime.class).toInstant())).optional();
+                .query((rs,n)->new Entry(facts(rs),rs.getString("status"),rs.getString("last_error_code"))).optional();
+    }
+    public java.util.List<Entry> history(String order) {
+        return jdbc.sql("SELECT * FROM "+table+" WHERE order_id=:order ORDER BY event_sequence DESC LIMIT 20").param("order",order)
+                .query((rs,n)->new Entry(facts(rs),rs.getString("status"),rs.getString("last_error_code"))).list();
+    }
+    private static OrderDateAlertEvent facts(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new OrderDateAlertEvent(rs.getObject("event_id",java.util.UUID.class),rs.getString("order_id"),rs.getLong("school_id"),
+                rs.getString("category_code"),rs.getInt("step_order"),rs.getString("step_title"),rs.getLong("step_version"),
+                rs.getString("old_date"),rs.getString("new_date"),rs.getLong("actor_id"),rs.getObject("occurred_at",java.time.OffsetDateTime.class).toInstant());
     }
     public record Claim(OrderDateAlertEvent event,java.util.UUID token) { }
     /** Caller applies transaction-local machine bypass; one pending predecessor blocks its order's later changes. */
@@ -42,9 +53,7 @@ public class OrderDateAlertRepository {
                 +"WHERE prior.order_id=a.order_id AND prior.status='PENDING' AND prior.event_sequence<a.event_sequence) "
                 +"ORDER BY a.event_sequence LIMIT 1 FOR UPDATE OF a SKIP LOCKED) UPDATE "+table+" a "
                 +"SET claim_token=:token,claim_until=now()+interval '60 seconds',attempts=attempts+1 FROM due WHERE a.event_id=due.event_id RETURNING a.*")
-                .param("token",token).query((rs,n)->new Claim(new OrderDateAlertEvent(rs.getObject("event_id",java.util.UUID.class),rs.getString("order_id"),rs.getLong("school_id"),
-                        rs.getString("category_code"),rs.getInt("step_order"),rs.getString("step_title"),rs.getLong("step_version"),
-                        rs.getString("old_date"),rs.getString("new_date"),rs.getLong("actor_id"),rs.getObject("occurred_at",java.time.OffsetDateTime.class).toInstant()),token)).optional();
+                .param("token",token).query((rs,n)->new Claim(facts(rs),token)).optional();
     }
     public void finish(Claim claim,boolean accepted) {
         jdbc.sql("UPDATE "+table+" SET status=CASE WHEN :accepted THEN 'RELAYED' WHEN attempts>=48 THEN 'EXPIRED' ELSE 'PENDING' END, "

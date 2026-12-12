@@ -57,4 +57,25 @@ class OperationalWhatsappPeerClientsTest {
         var client=new OperatorDirectoryClient(serve("[{\"userId\":99,\"role\":\"OPERATOR_SUPERADMIN\"},{\"userId\":99,\"role\":\"OPERATOR_SUPERADMIN\"}]"),"never",1000,1000);
         assertThrows(IllegalStateException.class,()->client.whatsappRecipients(1,"TIES",42L));
     }
+    String statusJson(String order,String phone,String reason) {
+        return "{\"eventId\":\""+id+"\",\"orderId\":\""+order+"\",\"recordedMode\":\"LIVE\",\"status\":\"BLOCKED\",\"recipients\":[{\"key\":\"SCHOOL\",\"role\":\"SCHOOL\",\"state\":\"BLOCKED\",\"maskedPhone\":\""+phone+"\",\"reason\":\""+reason+"\",\"attempts\":0,\"updatedAt\":\"2026-12-12T10:00:00Z\"}]}";
+    }
+    @Test void statusesUseOneOrderScopedBatchAndReturnMaskedDestinations() throws Exception {
+        var client=new PlatformDateAlertClient(serve("["+statusJson("CK-1","+********3210","CONSENT_REQUIRED")+"]"),"never",1000,1000);
+        assertEquals("LIVE",client.statuses("CK-1",List.of(id)).getFirst().recordedMode());
+        assertEquals("POST /api/v1/internal/notifications/order-date-alerts/status",requestPath);assertTrue(body.contains("\"orderId\":\"CK-1\""));
+    }
+    @Test void statusCannotExposeAnOwnerResponseForAnotherOrderOrAnUnmaskedPhone() throws Exception {
+        var client=new PlatformDateAlertClient(serve("["+statusJson("OTHER","+919876543210","CONSENT_REQUIRED")+"]"),"never",1000,1000);
+        assertThrows(IllegalStateException.class,()->client.statuses("CK-1",List.of(id)));
+    }
+    @Test void rawProviderErrorsCannotPassAsARecipientReason() throws Exception {
+        var client=new PlatformDateAlertClient(serve("["+statusJson("CK-1","+********3210","Bearer synthetic-provider-secret")+"]"),"never",1000,1000);
+        assertThrows(IllegalStateException.class,()->client.statuses("CK-1",List.of(id)));
+    }
+    @Test void explicitRetryCanTargetOnlyItsOwnEventAndOrder() throws Exception {
+        var client=new PlatformDateAlertClient(serve("{\"eventId\":\""+id+"\",\"queued\":1,\"status\":"+statusJson("CK-1","+********3210","CONSENT_REQUIRED")+"}"),"never",1000,1000);
+        assertEquals(1,client.retry("CK-1",id).queued());assertEquals("POST /api/v1/internal/notifications/order-date-alerts/"+id+"/retry",requestPath);
+        assertEquals("{\"orderId\":\"CK-1\"}",body);
+    }
 }

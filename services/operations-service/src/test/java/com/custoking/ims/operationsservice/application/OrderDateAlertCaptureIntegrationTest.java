@@ -39,6 +39,7 @@ class OrderDateAlertCaptureIntegrationTest {
     @Autowired JdbcClient jdbc;
     @Autowired OrderDateAlertPolicy policy;
     @Autowired OrderDateAlertRelay alertRelay;
+    @Autowired OrderDateAlertQueries alertQueries;
     @MockitoBean PlatformDateAlertClient platformAlerts;
     final AtomicInteger contextCalls=new AtomicInteger();
     String order;
@@ -254,6 +255,38 @@ class OrderDateAlertCaptureIntegrationTest {
         jdbc.sql("UPDATE workflow.order_date_alerts SET occurred_at=now()-interval '25 hours' WHERE order_id=:id").param("id",order).update();
         assertEquals(0,alertRelay.drain(10));org.mockito.Mockito.verifyNoInteractions(platformAlerts);
         assertEquals("EXPIRED",jdbc.sql("SELECT status FROM workflow.order_date_alerts WHERE order_id=:id").param("id",order).query(String.class).single());
+    }
+    @Test void statusReadsBatchOnlyRelayedEventsAndPreserveRecordedMode() {
+        save(5,Map.of("targetCompletion","2026-12-18"));UUID id=eventId();
+        assertEquals("PENDING",alertQueries.history(order).getFirst().handoffStatus());org.mockito.Mockito.verifyNoInteractions(platformAlerts);
+        jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
+        when(platformAlerts.statuses(order,List.of(id))).thenAnswer(call->{
+            assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+            return List.of(new PlatformDateAlertClient.EventStatus(id,order,"DRY_RUN","BLOCKED",List.of()));
+        });
+        var view=alertQueries.history(order).getFirst();assertEquals("DRY_RUN",view.delivery().recordedMode());assertEquals("BLOCKED",view.delivery().status());
+    }
+    @Test void statusOwnerFailureIsVisibleAndDoesNotEraseTheSavedDateFact() {
+        save(5,Map.of("targetCompletion","2026-12-18"));UUID id=eventId();jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
+        when(platformAlerts.statuses(order,List.of(id))).thenThrow(new IllegalStateException("synthetic unavailable"));
+        var view=alertQueries.history(order).getFirst();assertEquals("2026-12-18",view.newDate());assertEquals("STATUS_UNAVAILABLE",view.handoffReason());assertNull(view.delivery());
+    }
+    @Test void unrelatedOrderRolesCannotReadStatusOrInvokeARetry() {
+        save(5,Map.of("targetCompletion","2026-12-18"));UUID id=eventId();
+        TenantContext.set(new TenantContext(70L,"school@example.test","ADMIN",1L,null,Set.of("notebook-tracker:read","notebook-tracker:act"),Set.of()));
+        assertThrows(RuntimeException.class,()->alertQueries.history(order));assertThrows(RuntimeException.class,()->alertQueries.retry(order,id));org.mockito.Mockito.verifyNoInteractions(platformAlerts);
+    }
+    @Test void aRetryRequiresTheCurrentWorkerAndItsOwnRelayedEvent() {
+        save(5,Map.of("targetCompletion","2026-12-18"));UUID id=eventId();jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
+        var status=new PlatformDateAlertClient.EventStatus(id,order,"LIVE","QUEUED",List.of());
+        when(platformAlerts.retry(order,id)).thenAnswer(call->{assertFalse(TransactionSynchronizationManager.isActualTransactionActive());return new PlatformDateAlertClient.RetryResult(id,1,status);});
+        assertEquals(1,alertQueries.retry(order,id).queued());
+        assertEquals(1,jdbc.sql("SELECT count(*) FROM workflow.workflow_actions WHERE instance_id=:instance AND action='DATE_ALERT_RETRY_REQUESTED'")
+                .param("instance",instance()).query(Integer.class).single());
+        org.mockito.Mockito.reset(platformAlerts);
+        assertThrows(RuntimeException.class,()->alertQueries.retry("OTHER",id));org.mockito.Mockito.verifyNoInteractions(platformAlerts);
+        TenantContext.set(new TenantContext(60L,"operator@example.test","OPERATIONS",null,null,Set.of("notebook-tracker:read","notebook-tracker:act"),Set.of(1L)));
+        assertThrows(RuntimeException.class,()->alertQueries.retry(order,id));org.mockito.Mockito.verifyNoInteractions(platformAlerts);
     }
 
     private void save(int step,Map<String,Object> value) { service.saveStepData(order,step,value,version(step)); }

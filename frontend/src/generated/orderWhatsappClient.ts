@@ -8,9 +8,19 @@ export type SchoolWhatsappConsentView = { "enabled": boolean; "phone": string | 
 
 export type SchoolWhatsappConsentChange = { "enabled": boolean; "expectedPhone": string | null; "expectedVersion": number; "consentConfirmed": boolean; };
 
+export type OrderWhatsappRecipientStatus = { "key": string; "role": "SCHOOL" | "OPERATOR" | "OPERATOR_SUPERADMIN"; "state": "QUEUED" | "BLOCKED" | "DISABLED" | "DRY_RUN" | "SUBMITTING" | "ACCEPTED" | "DELIVERED" | "READ" | "DELIVERY_FAILED" | "UNKNOWN" | "SUPPRESSED" | "EXPIRED"; "maskedPhone": string | null; "reason": string | null; "attempts": number; "updatedAt": string; };
+
+export type OrderWhatsappEventStatus = { "eventId": string; "orderId": string; "recordedMode": "DISABLED" | "DRY_RUN" | "LIVE"; "status": "QUEUED" | "BLOCKED" | "DISABLED" | "DRY_RUN" | "SUBMITTING" | "ACCEPTED" | "DELIVERED" | "READ" | "DELIVERY_FAILED" | "UNKNOWN" | "SUPPRESSED" | "EXPIRED"; "recipients": Array<OrderWhatsappRecipientStatus>; };
+
+export type OrderWhatsappAlertView = { "eventId": string; "orderId": string; "stepOrder": number; "stepTitle": string; "stepVersion": number; "oldDate": string | null; "newDate": string | null; "occurredAt": string; "handoffStatus": "PENDING" | "RELAYED" | "EXPIRED"; "handoffReason": string | null; "delivery": (OrderWhatsappEventStatus | null); };
+
+export type OrderWhatsappRetryResult = { "eventId": string; "queued": number; "status": OrderWhatsappEventStatus; };
+
 export interface OrderWhatsappClient {
   getOrderWhatsappConsent(parameters: { orderId: string; }): Promise<SchoolWhatsappConsentView>;
   updateOrderWhatsappConsent(parameters: { orderId: string; }, request: SchoolWhatsappConsentChange): Promise<SchoolWhatsappConsentView>;
+  listOrderWhatsappAlerts(parameters: { orderId: string; }): Promise<Array<OrderWhatsappAlertView>>;
+  retryOrderWhatsappAlert(parameters: { orderId: string; eventId: string; }): Promise<OrderWhatsappRetryResult>;
 }
 
 export function createOrderWhatsappClient(http: AxiosInstance): OrderWhatsappClient {
@@ -21,6 +31,14 @@ export function createOrderWhatsappClient(http: AxiosInstance): OrderWhatsappCli
     },
     async updateOrderWhatsappConsent(parameters: { orderId: string; }, request: SchoolWhatsappConsentChange) {
       const response = await http.put<SchoolWhatsappConsentView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/whatsapp-consent`, request);
+      return response.data;
+    },
+    async listOrderWhatsappAlerts(parameters: { orderId: string; }) {
+      const response = await http.get<Array<OrderWhatsappAlertView>>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/whatsapp-alerts`);
+      return response.data;
+    },
+    async retryOrderWhatsappAlert(parameters: { orderId: string; eventId: string; }) {
+      const response = await http.post<OrderWhatsappRetryResult>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/whatsapp-alerts/${encodeURIComponent(String(parameters.eventId))}/retry`);
       return response.data;
     },
   };

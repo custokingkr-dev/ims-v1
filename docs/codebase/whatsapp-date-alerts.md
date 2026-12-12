@@ -78,6 +78,16 @@ Observed **53 focused tests passed, zero failures/errors/skips**, exit0 (`meta-a
 
 `OperationalWhatsapp.EventStatus` now includes `recordedMode`, so a BLOCKED event captured in dry run is distinguishable from live work. `status` reads mode/state/order in one scoped head query; batch status avoids rereading full event payloads just to verify order scope. The missing-field contract assertion failed compilation before implementation, then **42 database/controller tests passed**, zero failures/errors/skips (`meta-status-mode-green.log`). Browser consumers and typed contracts must use this five-field status shape. No deployment/provider activation occurred.
 
+## Operations delivery view and retry (unreleased)
+
+[OrderDateAlertQueries.history](../../services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/OrderDateAlertQueries.java) checks normal workflow read scope, then reads the latest20 local immutable facts. Only RELAYED events go to one order-scoped Platform batch request outside SQL transactions. Pending/expired relay state stays visible; unavailable owner status returns STATUS_UNAVAILABLE without erasing the date fact. Responses expose recorded mode and masked destinations only. `PlatformDateAlertClient` checks every event/order binding, mode/state, masked phone and bounded reason code; raw provider error strings are rejected.
+
+GET `/api/v1/workflows/item-orders/{orderId}/whatsapp-alerts` and POST `/{eventId}/retry` keep the workflow service-token boundary. `OrderWorkflowService.authorizeDateAlertRetry` reuses the current contact-edit worker rule, checks its own relayed event and commits DATE_ALERT_RETRY_REQUESTED with the authenticated actor. It records intent, not a successful send. Only after that transaction commits does the query service call the fixed Platform retry endpoint. No recipient/body/template is supplied by the browser.
+
+Observed **50 focused Operations tests passed**, zero failures/errors/skips (`ops-status-api-green.log`):24 transactional/policy/relay/status cases,16 controller cases,10 real peer-client cases. Missing APIs failed compilation first; a later wire guard test reproduced raw error text being accepted as a reason, then strict code validation corrected it. Contracts/inventory pass:527 endpoints,18 client domains,175 operations. `orderWhatsappClient` now covers consent, status and explicit retry; its UI is still pending. The preceding full Operations657 run predates these latest query/controller changes; final full owner verification remains to run.
+
+The full Platform suite passed634 tests, zero failures/errors/skips (`platform-full.log`) at bf41b73c. A subsequent targeted review identified an unclosed global failure path:41 database tests included2 expected failures because known provider configuration rejection did not yet pause other automatic submissions, including an asynchronous template failure. That fix is in progress; the634 result must not be used as proof of the changed pause behavior.
+
 ## Utility-template draft
 
 Proposed provider name: **`workflow_target_date_changed_v1`**. Proposed language: **English (`en`)**, subject to the actual approved account language. Intended category: operational utility; actual provider approval remains external.

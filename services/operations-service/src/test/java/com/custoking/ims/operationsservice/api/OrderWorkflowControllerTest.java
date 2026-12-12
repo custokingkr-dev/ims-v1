@@ -70,6 +70,16 @@ class OrderWorkflowControllerTest {
                 .andExpect(status().isOk());
         verify(service).setWhatsappConsent("CK-1",new OrderWorkflowService.SchoolWhatsappConsentChange(true,"+919876543210",2L,true));
     }
+    @Test void whatsappStatusAndRetryRoutesRequireTheWorkflowToken() throws Exception {
+        var queries=mock(com.custoking.ims.operationsservice.application.OrderDateAlertQueries.class);
+        var controller=new OrderWorkflowController(service,"workflow-token");controller.configureDateAlertQueries(queries);
+        mvc=MockMvcBuilders.standaloneSetup(controller).build();String route="/api/v1/workflows/item-orders/CK-1/whatsapp-alerts";
+        mvc.perform(get(route)).andExpect(status().isUnauthorized());
+        when(queries.history("CK-1")).thenReturn(List.of());mvc.perform(get(route).header(TOKEN,"workflow-token")).andExpect(status().isOk());
+        var id=java.util.UUID.fromString("00000000-0000-0000-0000-000000000001");
+        mvc.perform(post(route+"/"+id+"/retry")).andExpect(status().isUnauthorized());
+        mvc.perform(post(route+"/"+id+"/retry").header(TOKEN,"workflow-token")).andExpect(status().isOk());verify(queries).retry("CK-1",id);
+    }
 
     @Test void theOldNotebookOrderRoutesAreGone() throws Exception {
         mvc.perform(get("/api/v1/workflows/notebook-orders").header(TOKEN, "workflow-token")).andExpect(status().isNotFound());

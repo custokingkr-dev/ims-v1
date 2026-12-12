@@ -83,6 +83,72 @@
           }
         }
       }
+    },
+    "/api/v1/workflows/item-orders/{orderId}/whatsapp-alerts": {
+      "get": {
+        "operationId": "listOrderWhatsappAlerts",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped order alert state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderWhatsappAlertView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/item-orders/{orderId}/whatsapp-alerts/{eventId}/retry": {
+      "post": {
+        "operationId": "retryOrderWhatsappAlert",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped order alert state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWhatsappRetryResult"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -164,6 +230,236 @@
         "x-ims-java-record": {
           "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/OrderWorkflowService.java",
           "name": "SchoolWhatsappConsentChange",
+          "requireAll": true
+        }
+      },
+      "OrderWhatsappRecipientStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "role",
+          "state",
+          "maskedPhone",
+          "reason",
+          "attempts",
+          "updatedAt"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "SCHOOL",
+              "OPERATOR",
+              "OPERATOR_SUPERADMIN"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "BLOCKED",
+              "DISABLED",
+              "DRY_RUN",
+              "SUBMITTING",
+              "ACCEPTED",
+              "DELIVERED",
+              "READ",
+              "DELIVERY_FAILED",
+              "UNKNOWN",
+              "SUPPRESSED",
+              "EXPIRED"
+            ]
+          },
+          "maskedPhone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/infrastructure/PlatformDateAlertClient.java",
+          "name": "RecipientStatus",
+          "requireAll": true
+        }
+      },
+      "OrderWhatsappEventStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "orderId",
+          "recordedMode",
+          "status",
+          "recipients"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "recordedMode": {
+            "type": "string",
+            "enum": [
+              "DISABLED",
+              "DRY_RUN",
+              "LIVE"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "BLOCKED",
+              "DISABLED",
+              "DRY_RUN",
+              "SUBMITTING",
+              "ACCEPTED",
+              "DELIVERED",
+              "READ",
+              "DELIVERY_FAILED",
+              "UNKNOWN",
+              "SUPPRESSED",
+              "EXPIRED"
+            ]
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderWhatsappRecipientStatus"
+            }
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/infrastructure/PlatformDateAlertClient.java",
+          "name": "EventStatus",
+          "requireAll": true
+        }
+      },
+      "OrderWhatsappAlertView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "orderId",
+          "stepOrder",
+          "stepTitle",
+          "stepVersion",
+          "oldDate",
+          "newDate",
+          "occurredAt",
+          "handoffStatus",
+          "handoffReason",
+          "delivery"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "stepOrder": {
+            "type": "integer"
+          },
+          "stepTitle": {
+            "type": "string"
+          },
+          "stepVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "oldDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "newDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "handoffStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "RELAYED",
+              "EXPIRED"
+            ]
+          },
+          "handoffReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderWhatsappEventStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/OrderDateAlertQueries.java",
+          "name": "AlertView",
+          "requireAll": true
+        }
+      },
+      "OrderWhatsappRetryResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "queued",
+          "status"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "queued": {
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderWhatsappEventStatus"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/infrastructure/PlatformDateAlertClient.java",
+          "name": "RetryResult",
           "requireAll": true
         }
       }

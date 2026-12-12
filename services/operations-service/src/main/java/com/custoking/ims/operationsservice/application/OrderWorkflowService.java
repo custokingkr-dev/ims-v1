@@ -1137,6 +1137,18 @@ public class OrderWorkflowService {
     public record SchoolWhatsappConsentChange(Boolean enabled,String expectedPhone,Long expectedVersion,Boolean consentConfirmed) { }
     public record SchoolWhatsappConsentView(boolean enabled,String phone,long version,OffsetDateTime consentedAt,boolean canEdit) { }
 
+    /** A scoped retry intent, not evidence of submission; the peer call happens after this transaction commits. */
+    public OrderDateAlertEvent authorizeDateAlertRetry(String orderId,java.util.UUID eventId) {
+        return tx.execute(status->{
+            Work work=new Work(access.clear(orderId,true,true));requireCurrentWorker(work,"retry an order WhatsApp alert");
+            var entry=dateAlerts.entry(orderId,eventId).orElseThrow(OrderWorkflowAccess::notFound);
+            if(!"RELAYED".equals(entry.handoffStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Wait for the alert relay before retrying delivery");
+            repo.recordAction(work.t.instanceId(),work.t.schoolId(),work.progress.current().orElse(work.progress.path().getLast()).order(),
+                    "DATE_ALERT_RETRY_REQUESTED",facts(Map.of("eventId",eventId.toString())));
+            return entry.event();
+        });
+    }
+
     public SchoolWhatsappConsentView whatsappConsent(String orderId) {
         TrackerRow first=tx.execute(status->access.clear(orderId,false,false).tracker());
         String fallback=consentFallback(first);

@@ -60,11 +60,11 @@
 **Interfaces:** Event `{eventId,orderId,schoolId,categoryCode,stepOrder,stepTitle,stepVersion,oldDate,newDate,actorId,occurredAt}`; dates ISO local-date nullable and immutable, stable UUID event id. Internal GET `/api/v1/internal/order-workflows/{orderId}/date-alerts/{eventId}/policy` called by Platform returns event rendering context, catalog cancellation/missing outcome, fixed logical recipient candidates plus current phone/consent/version/eligibility. Public scoped order alert status and school-consent GET/PUT under `/workflows/item-orders/{orderId}/whatsapp...`; use current canSetContacts/read scope. School consent PUT includes enabled, expectedPhone, expectedVersion and consentConfirmed; hash/validate against current effective contact, never trust arbitrary destination input.
 
 - [x] Read date merge/version/permission and contacts paths, current tracker locks and relay tests. Wait for the user's date-trigger answer before writing the dependent comparison; record it in spec/ledger.
-- [ ] Add failing tests for changed vs unchanged/stale/rollback, confirmed precedence/first entry, contact consent binding/version, unauthorized read/write and per-order event isolation.
+- [x] Add failing tests for changed vs unchanged/stale/rollback, confirmed precedence/first entry, contact consent binding/version, unauthorized read/write and per-order event isolation.
 - [x] Implement pure date comparison plus atomic immutable outbox append. If required, fetch immutable placed catalog fallback after authorization preflight and before the locked mutation; repeat normal authorization/version in the transaction.
-- [ ] Implement school consent/policy and fresh Identity recipient resolution outside SQL locks. Bind the logical recipient set once; suppress missing/cancelled/retired/changed assignments and contacts on rechecks without adding new people to old events.
-- [ ] Implement the Platform event-enqueue client with fixed purpose and signed caller; extend existing relay with batch10, bounded retries/expiry and same-event replay after lost enqueue response. No provider HTTP in Operations.
-- [ ] Run focused real-DB transactional/policy/peer/relay tests and relevant workflow cases, save exact results.
+- [x] Implement school consent/policy and fresh Identity recipient resolution outside SQL locks. Bind the logical recipient set once; suppress missing/cancelled/retired/changed assignments and contacts on rechecks without adding new people to old events.
+- [x] Implement the Platform event-enqueue client with fixed purpose and signed caller; extend existing relay with batch10, bounded retries/expiry and same-event replay after lost enqueue response. No provider HTTP in Operations.
+- [x] Run focused real-DB transactional/policy/peer/relay tests and relevant workflow cases, save exact results.
 
 ### Task 4: Platform ledger, spending, Meta transport and receipts
 
@@ -126,3 +126,6 @@
 - Task4 APIs checkpoint: missing-service/controller RED; initial36 administration/command/ledger tests had1 failure/2 errors from untyped JDBC TIMESTAMPTZ casts. Explicit row mapping fixed them;36 passed. HTTP/caller/real-DB combined53 passed0 skipped (meta-api-green.log). Dedicated Ops-only purpose mapping updated in all5 shared machine filters. Runtime wiring, generated browser settings contract and Operations scoped status/retry remain pending.
 
 - Task4 final interface refinement: a fixed-clock activation replay regression failed, then UUID activation fencing passed37 DB tests. Missing recordedMode assertion RED followed by42 passing DB/controller checks; status wire is now(eventId,orderId,recordedMode,status,recipients). Runtime/full suite/consumers remain to verify.
+
+- Task3 complete: scoped status/retry+peer+controller50 tests passed0 skipped, with pending/unavailable status, recorded mode, authorization and intent audit covered. Strict reason-code guard reproduced/fixed one wire failure. Contracts527 endpoints/18 domains/175 operations current. Full Operations rerun remains for final stable integration.
+- Platform full suite at bf41b73c passed634/0 failures/errors/skips. Follow-up global configuration-pause tests found2 expected failures out41 DB cases; synchronous bad configuration still allowed another event submission and asynchronous known template failure did not pause. Fix remains in progress; no release/provider send has occurred.
