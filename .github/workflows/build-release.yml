@@ -31,6 +31,10 @@ on:
         description: Commit SHA to release. Must belong to the selected environment branch.
         required: false
         type: string
+      comparison_base_sha:
+        description: Dev recovery only. Compare the current dev head with this prior release SHA; leave commit_sha, force_full_deploy and finalize_run_id unset.
+        required: false
+        type: string
       force_full_deploy:
         description: Deploy every service even if its source did not change.
         required: false
@@ -77,7 +81,7 @@ env:
 
 jobs:
   resolve-target:
-    if: ${{ inputs.finalize_run_id == '' }}
+    if: ${{ inputs.finalize_run_id == '' || inputs.comparison_base_sha != '' }}
     runs-on: ubuntu-latest
     outputs:
       target_env: ${{ steps.resolve.outputs.target_env }}
@@ -85,13 +89,30 @@ jobs:
       commit_sha: ${{ steps.resolve.outputs.commit_sha }}
       base_ref: ${{ steps.resolve.outputs.base_ref }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: ${{ inputs.comparison_base_sha != '' }}
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
       - id: resolve
         shell: pwsh
+        env:
+          RELEASE_EVENT_NAME: ${{ github.event_name }}
+          RELEASE_REF_NAME: ${{ github.ref_name }}
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_HEAD_SHA: ${{ github.sha }}
+          RELEASE_BEFORE_SHA: ${{ github.event.before }}
+          INPUT_TARGET_ENV: ${{ inputs.target_environment }}
+          INPUT_COMMIT_SHA: ${{ inputs.commit_sha }}
+          INPUT_COMPARISON_BASE_SHA: ${{ inputs.comparison_base_sha }}
+          INPUT_FORCE_FULL_DEPLOY: ${{ inputs.force_full_deploy }}
+          INPUT_FINALIZE_RUN_ID: ${{ inputs.finalize_run_id }}
         run: |
           $ErrorActionPreference = "Stop"
-          $eventName = "${{ github.event_name }}"
-          $refName = "${{ github.ref_name }}"
-          $targetEnv = "${{ inputs.target_environment || '' }}"
+          $eventName = $env:RELEASE_EVENT_NAME
+          $refName = $env:RELEASE_REF_NAME
+          $targetEnv = $env:INPUT_TARGET_ENV
 
           if ($eventName -ne "workflow_dispatch") {
             if ($refName -eq "dev") {
@@ -111,13 +132,18 @@ jobs:
             throw "Environment '$targetEnv' deploys only from branch '$deployBranch'. Current branch is '$refName'."
           }
 
-          $sha = "${{ inputs.commit_sha || github.sha }}"
-          $before = "${{ github.event.before || '' }}"
+          $sha = if ($env:INPUT_COMMIT_SHA) { $env:INPUT_COMMIT_SHA } else { $env:RELEASE_HEAD_SHA }
+          $before = [string]$env:RELEASE_BEFORE_SHA
           $allZero = $before -match "^0+$"
           $baseRef = if ($eventName -eq "push" -and -not [string]::IsNullOrWhiteSpace($before) -and -not $allZero) {
             $before
           } else {
             "$sha^"
+          }
+          if (-not [string]::IsNullOrEmpty($env:INPUT_COMPARISON_BASE_SHA)) {
+            $comparisonBase = & python3 scripts/ci/release_comparison_base.py
+            if ($LASTEXITCODE -ne 0) { throw 'Invalid cumulative dev release comparison base.' }
+            $baseRef = ([string]$comparisonBase).Trim()
           }
 
           "target_env=$targetEnv" >> $env:GITHUB_OUTPUT
@@ -1122,7 +1148,7 @@ jobs:
 
   finalize-dev:
     name: Resume verified dev signing and approval
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.finalize_run_id != '' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.finalize_run_id != '' && inputs.comparison_base_sha == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: dev
