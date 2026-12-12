@@ -1,6 +1,8 @@
 # Printed-item details, custom slips and tie workflows
 
-[Feature index](INDEX.md) · [Earlier bill-book change](bill-book-workflows.md) · [Design](../superpowers/specs/2026-12-12-print-order-details-design.md) · [Execution ledger](../superpowers/plans/2026-12-12-print-order-details.md) · [WhatsApp preparation and blocks](whatsapp-date-alerts.md)
+The [13 December workflow corrections](workflow-corrections-2026-12-13.md) supersede the earlier non-custom notebook path and add Binder-only planning, custom bill-book pages/comments/final checks and five belt production checks. Read that note for current execution paths, existing-data upgrades and verified dev status.
+
+[Feature index](INDEX.md) · [Earlier bill-book change](bill-book-workflows.md) · [Design](../superpowers/specs/2026-12-12-print-order-details-design.md) · [Execution ledger](../superpowers/plans/2026-12-12-print-order-details.md) · [WhatsApp implementation and activation](whatsapp-date-alerts.md)
 
 Reviewed baseline `3d85f36a39ae84bd61ef72279aebb53cf24466dc`. Reviewed source head `c5818a610b534422db0fcf3ca9b5f12226d35ad4` merged as `f51848968e478d47e82ac448320ac8fe89ec6e2a` in [PR #435](https://github.com/custokingkr-dev/ims-v1/pull/435), with an identical tree. The [Docker packaging/cumulative recovery correction](https://github.com/custokingkr-dev/ims-v1/pull/436), reviewed at `e64337d44170a3d8edaf4074e8160162a9b748d4`, merged as **`74f49a7e5f42ed3b55fcaf8249fdbd9126fd5ec9`** and is deployed in dev. [Release evidence](deployment-evidence.md#printed-item-details-and-tie-workflows-in-dev) records its exact verification scope. The primary workspace's pre-existing `.vscode/settings.json` edit is excluded. Refresh from this release/current working tree and read the paths below.
 

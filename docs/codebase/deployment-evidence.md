@@ -310,3 +310,27 @@ Run the Maven wrapper from the repository root with `-o -f services/<service>/po
    ```
 
 3. For infrastructure readback, use `gcloud sql instances list`, `gcloud storage buckets describe gs://BUCKET`, `gcloud pubsub subscriptions describe SUBSCRIPTION` or `gcloud scheduler jobs describe JOB --location=asia-south1` against the same project. For a delivery question, select the subscription and response class in Monitoring, or select the service, method, path and HTTP status in request logs. A provider delivery claim needs a receipt associated with that attempt. [Release evidence runbook](../runbooks/deployment-evidence.md)
+
+
+## Notebook bill-book and belt corrections in dev
+
+Observed **13 December 2026, Asia/Kolkata**. [PR #441](https://github.com/custokingkr-dev/ims-v1/pull/441) released application **`d094b694ee8c2d535d43e923b2d087f9e0a8ccbe`**, from head `c905119724f223509c5563391705de0784c140b6` and base `333412ce12df5be2719795e4075481a03278e31f`; merged/tested tree `aa4b60364ec941da14a6066bfa3633dd6ba9ddda` matched. [Feature trace](workflow-corrections-2026-12-13.md) records notebook retirement/old-revision fencing, custom pages/comments and category-scoped belt checks.
+
+[CI run 49033142014](https://github.com/custokingkr-dev/ims-v1/actions/runs/49033142014) passed, attempt2. Evidence artifact **16642058238**, SHA-256 `93c4d2aa75fcfce0505a79e2bec579ee35d21e97940044193c4491903f5fe765`, binds exact head/base/tree and required jobs. Linux Operations **685** and School Core **1302** passed with zero skips/failures/errors; frontend/gateway, role invariants, privacy, static audits and both CodeQL jobs passed. Local frontend **1020**, production build, full browser **160** and contract tests **33** passed. One Maven bootstrap download failed before privacy tests; retry ran only that job and dependent summary. No successful service suite was restarted.
+
+[Automatic dev CD run 49034121146](https://github.com/custokingkr-dev/ims-v1/actions/runs/49034121146) reused CI, skipped duplicate validation and built/deployed the four affected images. Release artifact **16643130591**, SHA-256 `ef5561b3ed3405436aba3564f4611af8a93b5f53a58be7a4f72a07a19d836e2c`, binds immutable/runtime digests, exact-image HIGH/CRITICAL scan success, GitHub OIDC signatures, dev approval tags, migration/health evidence and source IDs. The private verifier downloaded/hash-checked the archive and compared serving inventories.
+
+| Updated service | Ready revision | Runtime digest |
+| --- | --- | --- |
+| api-gateway | `custoking-api-gateway-dev-00066-r2x` | `sha256:2e6ce105b12bdaa7ac047edb5c0896924abb92b6e0aeae11b93fd625fa94505d` |
+| frontend | `custoking-frontend-dev-00085-xvg` | `sha256:45f6a68b1d2972fa478a6660850c269196e51929843005cf20872b06c3de0a43` |
+| operations-service | `custoking-operations-service-dev-00055-bxr` | `sha256:5385fe70cd10f6a074279c0e9a005a6acd465f1bed94f58514a26a952f5925dd` |
+| school-core-service | `custoking-school-core-service-dev-00106-zjp` | `sha256:190b06664854eb7fa223f195a7a4e7bb305c0b00efc1f62985788ea2353a1a7a` |
+
+Owner evidence: workflow **V29**, three migrations applied; firefighting V14 unchanged. School Core catalog **V43**, one applied; tenant_school V31/student V39/attendance V11/fee V11 unchanged. All seven dev services served 100% traffic. All eight production image/revision/traffic tuples were unchanged, compared with the saved pre-release inventory. Production application code was not promoted.
+
+Hosted fixtures under Local Demo School (ID 1): **CK-1062** verified five-stage non-custom notebook/Binder-only policy, three/seven replacement checks and old-key HTTP400; **CK-1063** verified custom pages 72?96 through reload/edit/place/summary and four/four replacement checklists; **CK-1064** used a fresh actual hosted browser to save/complete intake with no PDF, inspect its saved table/school QC group and read all five belt checks. Hosted screenshot inspected. Complete lifecycle, permission, ordinary-owner/mixed-revision migration and asynchronous callback coverage comes from owner tests; no full hosted multi-stage production lifecycle is claimed.
+
+Synthetic Operator Superadmin **188** was disabled and its login rejected; browser/staff/root logouts were confirmed. Marked managed orders remain for audit because no cancellation API exists. Live WhatsApp remained DISABLED; provider attempts and reserved INR cost had zero delta. External Meta activation and a designated real receipt remain separate prerequisites.
+
+Private retained evidence: `artifacts/dec13-workflow-corrections/` (CI/release bindings and archives, before/after inventories, hosted journal/screenshot, exact commands/logs and local reports). `workspace-completion.json` records the final primary-workspace sync/artifact-preservation handoff. The original screenshot session's precise cause remains unknown; the current fresh hosted path passed. Primary `.vscode/settings.json` remains excluded.

@@ -1,5 +1,7 @@
 # Bill-book details and 12 December workflow changes
 
+The [13 December workflow corrections](workflow-corrections-2026-12-13.md) supersede the earlier non-custom notebook path and add Binder-only planning, custom bill-book pages/comments/final checks and five belt production checks. Read that note for current execution paths, existing-data upgrades and verified dev status.
+
 The later [printed-item tables and form corrections](print-order-details.md) extends saved details to fliers, belts, ties, flex and flute boards; it narrows their PDF policy, adds custom bill-book slips and PC buckles, and enrolls eligible open ties. Read its current verification/release checkpoint before treating source registration as hosted behavior. [WhatsApp target-date alerts](whatsapp-date-alerts.md) now have a separate direct Meta implementation; its trace distinguishes source, deployment and external live-activation evidence.
 
 [Feature index](INDEX.md) · [Previous review/category release](workflow-review-controls.md) · [Design](../superpowers/specs/2026-12-12-bill-book-workflows-design.md) · [Execution ledger](../superpowers/plans/2026-12-12-bill-book-workflows.md)
