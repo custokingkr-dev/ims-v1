@@ -1,0 +1,65 @@
+# 13 December workflow corrections implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax for tracking. Implementation stays with the root agent; one independent final review follows stable verification.
+
+**Goal:** Implement the 13 December proposal for non-customized notebooks, bill-book custom pages/checklists and belt follow-up/intake verification.
+
+**Architecture:** Extend existing workflow/template and catalog form mechanisms. Retire obsolete open-notebook steps without deleting evidence; preserve semantic checklist values under new keys. Browser template variants and owner policy must agree.
+
+**Tech Stack:** Existing Java/Spring/JDBC/Flyway/PostgreSQL, React/TypeScript/Vitest/Playwright and Node gateway. No new dependencies.
+
+**Spec:** [Requirements and design](../specs/2026-12-13-workflow-corrections-design.md).
+
+## Global constraints
+
+- Baseline `333412ce12df5be2719795e4075481a03278e31f`; preserve primary `.vscode/settings.json`.
+- Dev-only release, synthetic fixtures, live WhatsApp DISABLED, no production promotion.
+- Non-custom notebook path 1/5/10/11/12, BINDERS only; customized and terminal history preserved.
+- New checklist keys; exact positive custom INTEGER up to 2147483647; frozen forms unchanged.
+- Read actual implementation/callers/tests before editing. Record failing and passing checks precisely.
+
+## Review focus
+
+1. Existing non-custom orders active in retired stages must have one visible active stage, correct configured SLA and ordered callback; test populated migration and list/read/write paths in Task1.
+2. Old checklist indices and stale browser variants must not attest different work; test new keys, migration mapping and cache isolation in Tasks1–3.
+3. Historical terminal/customized workflows and unrelated GENERAL categories retain their path/evidence; test positive/negative fixtures in Tasks1–3.
+4. Custom pages must survive save/reload/summary while hidden or malformed integers cannot leak into fixed choices; test rule engine, mapper, real catalog and UI in Task2.
+5. Screenshot belt error is a hypothesis until fresh-client reproduction; test actual HTTP query serialization and fresh browser intake before deciding a fix in Task3.
+
+## Task1: Non-custom notebook path and compatible upgrade
+
+**Read/change:** `WorkflowTemplate`, `EffectiveWorkflowTemplate`, `WorkflowTemplates`, `NOTEBOOK_ORDER_TRACKER.json`, `OrderWorkflowService`, `OrderWorkflowRepository`, `OrderWorkflowController`; browser `workflow/api.ts`, `OrderWorkflowPage.tsx`, generated `orderWorkflowClient` contract; new workflow V27 migration and populated regression.
+
+- [ ] Write/run failing template/path/planning/follow-up tests and a populated migration regression. Include customized, new compact, open legacy, closed legacy, school SLA/disabled-clock, callback version and stale keys.
+- [ ] Implement effective customization/historical variants, retired step metadata/query filtering and migration transition with audited/versioned status handoff. Preserve original row evidence and terminal workflows.
+- [ ] Update optional template query parameters, both browser load paths/cache keys and generation; verify actual request serialization and cache isolation.
+- [ ] Run focused workflow rules/service/repository/controller/migration/browser tests; record results and commit this deliverable.
+
+## Task2: Bill-book custom pages and checklist content
+
+**Read/change:** `ProductFormRuleEngine`, `BillBookDetails`, `ProductFormBuilder`, current custom-slip tests and catalog migration fixtures; new catalog V43; `BILL_BOOK_ORDER_WORKFLOW.json`, optional comment fields and semantic checklist mapping in workflow V27.
+
+- [ ] Write/run failing custom-page domain/real-catalog/summary/UI tests and bill-book checklist/approval tests.
+- [ ] Add Custom PAGES/PAGES_CUSTOM using current frozen-form and positive-integer rules; render actual saved value and remove obsolete hidden values.
+- [ ] Implement four follow-up items/comments and four final checks under new keys; preserve old data and map only exact semantic matches.
+- [ ] Run focused owner/form/bill-book/migration/browser checks and commit this deliverable.
+
+## Task3: Belt checklist and actual intake boundary
+
+**Read/change:** `EffectiveWorkflowTemplate`, generated workflow HTTP client, workflow API/cache and browser rendering/tests; category-scoped migration mapping in V27 if needed.
+
+- [x] Inspect ten new-section screenshots; authenticated dev GET confirms current BELTS/TIES have no PDF field and school QC group, while CERTIFICATES retains PDF. Read-only helper logout confirmed.
+- [ ] Reproduce/test generated-client category query and fresh browser intake; fix only an evidenced mismatch. Test save/complete excludes orderPdfLink and shows saved table/group behavior.
+- [ ] Add BELTS-only five-item follow-up/new key. Test TIES/other categories and historical generic values remain separate.
+- [ ] Run focused owner/client/browser regressions and commit this deliverable.
+
+## Task4: Integrated verification, evidence and dev release
+
+- [ ] Run final affected Operations/School Core full suites, frontend unit/build/browser, generation/inventory, gateway query/boundary checks and migration/runtime-role audits appropriate to changed source. Avoid duplicate full runs without new changes/failures.
+- [ ] Obtain one fresh whole-branch review; fix findings in one pass and recheck fixes. Publish one dev PR after local gates, require scoped CI, merge exact checked head and monitor migration/scan/health/signing evidence.
+- [ ] Run owned synthetic hosted notebook/bill-book/belt acceptance with cleanup and no provider send. Verify all dev services ready/100%, production serving records unchanged and exact release artifact bindings.
+- [ ] Update linked guide/index with commit, execution traces, observed checks and unresolved external conditions. Publish docs-only evidence follow-up if needed, sync primary, preserve artifacts and clean only owned merged worktree.
+
+## Execution ledger
+
+- 13 December: public export captured text6065bytes SHA256969a0e6599be7c0515988e942eda74bb9ce58104b86089ec83c792380bbc40c0; ten new screenshots inspected. User explicitly chose BINDERS only. Baseline333412ce current; isolated `feat/dec13-workflow-corrections` at `D:/Projects/ims-wt/dec13-workflow-corrections`. npm ci succeeded. No implementation edited yet. Hosted read-only templates confirm belt PDF/table/group registration; exact screenshot cause still unverified. Private progress at `.superpowers/sdd/2026-12-13-workflow-corrections/` and `artifacts/dec13-workflow-corrections/`.
