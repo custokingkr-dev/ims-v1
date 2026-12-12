@@ -11,6 +11,7 @@ async function fixture(page: Page) {
   await signInAs(page, { role: 'OPERATOR_SUPERADMIN', branchId: null, permissions: ['notebook-tracker:read', 'order:read', 'notification:read', 'notification:send', 'user:read', 'user:update'] });
   const values: Record<string, unknown> = {
     '/notifications/order-date-alerts/settings': settings, '/users/me/whatsapp-contact': own, '/users/whatsapp-contacts': [own],
+    '/users/whatsapp-contacts/summary': { activeOptedInOperatorSuperadminCount: 0 },
     '/workflows/item-orders/templates': [template], '/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER': template,
     '/workflows/item-orders/CK-1015': makeView(template, { active: 5, superadmin: true }),
     '/catalog/orders/CK-1015/tracker-summary': makeSummary(), '/catalog/orders/CK-1015/assets': [],
@@ -35,6 +36,7 @@ test('Operator Superadmin settings and own consent work at desktop and mobile wi
   await page.addStyleTag({ content: '*,*::before,*::after{transition:none !important;animation:none !important}' });
   await expect(page.getByLabel('Daily attempt limit')).toHaveValue('100');
   await expect(page.getByText('Template not approved', { exact: true })).toBeVisible();
+  await expect(page.getByText('Active opted-in Operator Superadmins: 0', { exact: true })).toBeVisible();
   await expect(page.getByRole('option', { name: 'Live', exact: true })).toBeDisabled();
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });await noOverflow(page);

@@ -131,6 +131,23 @@
           }
         }
       }
+    },
+    "/api/v1/users/whatsapp-contacts/summary": {
+      "get": {
+        "operationId": "getStaffWhatsappContactSummary",
+        "responses": {
+          "200": {
+            "description": "Active opted-in primary Operator Superadmin audience count; no personal contacts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffWhatsappContactSummary"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -221,6 +238,25 @@
         "x-ims-java-record": {
           "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/application/StaffWhatsappContacts.java",
           "name": "Change",
+          "requireAll": true
+        }
+      },
+      "StaffWhatsappContactSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "activeOptedInOperatorSuperadminCount"
+        ],
+        "properties": {
+          "activeOptedInOperatorSuperadminCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/application/StaffWhatsappContacts.java",
+          "name": "Summary",
           "requireAll": true
         }
       }

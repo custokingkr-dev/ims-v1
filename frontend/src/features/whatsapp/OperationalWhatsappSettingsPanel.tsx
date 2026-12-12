@@ -3,7 +3,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Field } from '../../pages/workspace/ui';
 import type { OperationalWhatsappSettings } from '../../generated/operationalWhatsappSettingsClient';
-import { httpStatus, readable, whatsappSettings, workflowError } from './api';
+import { httpStatus, readable, staffWhatsapp, whatsappSettings, workflowError } from './api';
 import { StaffWhatsappContacts } from './StaffWhatsappContacts';
 import './whatsapp.css';
 
@@ -40,6 +40,7 @@ function SettingsEditor({ canEdit }: { canEdit: boolean }) {
       <Field label="Daily attempt limit"><input type="number" min={1} max={10000} step={1} value={daily} disabled={busy || !canEdit} onChange={e => setDaily(e.target.value)} /></Field>
       <Field label="Monthly estimated fee budget (INR)"><input type="number" min={.01} max={10000} step={.01} value={budget} disabled={busy || !canEdit} onChange={e => setBudget(e.target.value)} /></Field>
       <p>Estimated Meta fees: ₹{current.estimatedReservedThisMonthInr.toFixed(2)} reserved this month; {current.attemptsToday} attempts today. Fee estimate: ₹{current.estimatedUnitFeeInr ?? 'unknown'} per message. Limits use India time. Taxes and other charges are excluded.</p>
+      <AudienceSummary revision={revision} />
       <p>Dry run records eligibility without contacting Meta. Disabled and dry-run history stays unsent after enabling Live.</p>
       {!current.liveAdmission && <p>Live sending is disabled by deployment configuration.</p>}
       {current.readiness.length > 0 && <div><h3>Setup needed</h3><ul>{current.readiness.map(r => <li key={r}>{readable(r)}</li>)}</ul></div>}
@@ -48,4 +49,20 @@ function SettingsEditor({ canEdit }: { canEdit: boolean }) {
     </div></div>}
     <StaffWhatsappContacts />
   </section>;
+}
+
+function AudienceSummary({ revision }: { revision: number }) {
+  const [count, setCount] = useState<number | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let active = true;setCount(null);setError(false);
+    staffWhatsapp.getStaffWhatsappContactSummary().then(summary => {
+      if (!active) return;
+      if (!Number.isSafeInteger(summary?.activeOptedInOperatorSuperadminCount) || summary.activeOptedInOperatorSuperadminCount < 0) {setError(true);return;}
+      setCount(summary.activeOptedInOperatorSuperadminCount);
+    }, () => {if (active) setError(true);});
+    return () => {active = false;};
+  }, [revision]);
+  return <div>{count !== null ? <p>Active opted-in Operator Superadmins: {count}</p> : <p role="status">{error ? 'Operator Superadmin recipient count unavailable. Refresh delivery settings to retry.' : 'Loading recipient count…'}</p>}
+    <p>Missing consent and inactive accounts are excluded. This is an account count before phone deduplication; the school and assigned Operator can add recipients.</p></div>;
 }

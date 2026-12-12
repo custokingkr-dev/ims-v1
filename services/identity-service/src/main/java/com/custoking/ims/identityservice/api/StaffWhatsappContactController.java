@@ -28,6 +28,10 @@ public class StaffWhatsappContactController {
     public List<Contact> list(@RequestHeader(value="X-Identity-Service-Token",required=false) String token,@RequestParam(defaultValue="100") int limit) {
         require(token);return contacts.managed(limit);
     }
+    @GetMapping("/whatsapp-contacts/summary")
+    public StaffWhatsappContacts.Summary summary(@RequestHeader(value="X-Identity-Service-Token",required=false) String token) {
+        require(token);return contacts.summary();
+    }
     @PutMapping("/whatsapp-contacts/{userId}")
     public Contact update(@RequestHeader(value="X-Identity-Service-Token",required=false) String token,@PathVariable long userId,@RequestBody StaffWhatsappContacts.Change change) {
         require(token);return contacts.updateManaged(userId,change);

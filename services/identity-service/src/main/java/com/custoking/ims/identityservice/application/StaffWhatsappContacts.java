@@ -21,6 +21,11 @@ public class StaffWhatsappContacts {
         this.contacts=contacts; this.operators=operators;
     }
     public record Change(String phone, Boolean enabled, Long expectedVersion, Boolean consentConfirmed) { }
+    public record Summary(long activeOptedInOperatorSuperadminCount) { }
+    public Summary summary() {
+        requireManager("notification:read");
+        return new Summary(contacts.activeOptedInOperatorSuperadminCount());
+    }
     public Contact own() {
         TenantContext actor=requireStaff();
         Contact current=active(actor.userId());

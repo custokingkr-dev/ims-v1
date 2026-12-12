@@ -12,8 +12,8 @@
   "summary": {
     "services": 5,
     "controllers": 67,
-    "endpoints": 527,
-    "canonicalEndpoints": 408,
+    "endpoints": 528,
+    "canonicalEndpoints": 409,
     "compatibilityEndpoints": 91,
     "internalEndpoints": 28,
     "diagnosticAliases": 12,
@@ -1117,7 +1117,7 @@
       "basePaths": [
         "/api/v1/users"
       ],
-      "endpointCount": 4,
+      "endpointCount": 5,
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java"
     },
     {
@@ -2245,6 +2245,15 @@
       "controller": "StaffWhatsappContactController",
       "method": "PUT",
       "path": "/api/v1/users/whatsapp-contacts/{userId}",
+      "classification": "canonical",
+      "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java",
+      "line": 35
+    },
+    {
+      "service": "identity-service",
+      "controller": "StaffWhatsappContactController",
+      "method": "GET",
+      "path": "/api/v1/users/whatsapp-contacts/summary",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java",
       "line": 31

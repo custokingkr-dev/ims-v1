@@ -8,11 +8,14 @@ export type StaffWhatsappContact = { "userId": number; "fullName": string; "role
 
 export type StaffWhatsappContactChange = { "phone": string | null; "enabled": boolean; "expectedVersion": number; "consentConfirmed": boolean; };
 
+export type StaffWhatsappContactSummary = { "activeOptedInOperatorSuperadminCount": number; };
+
 export interface StaffWhatsappContactClient {
   getOwnWhatsappContact(): Promise<StaffWhatsappContact>;
   updateOwnWhatsappContact(request: StaffWhatsappContactChange): Promise<StaffWhatsappContact>;
   listStaffWhatsappContacts(parameters?: { limit?: number; }): Promise<Array<StaffWhatsappContact>>;
   updateStaffWhatsappContact(parameters: { userId: number; }, request: StaffWhatsappContactChange): Promise<StaffWhatsappContact>;
+  getStaffWhatsappContactSummary(): Promise<StaffWhatsappContactSummary>;
 }
 
 export function createStaffWhatsappContactClient(http: AxiosInstance): StaffWhatsappContactClient {
@@ -31,6 +34,10 @@ export function createStaffWhatsappContactClient(http: AxiosInstance): StaffWhat
     },
     async updateStaffWhatsappContact(parameters: { userId: number; }, request: StaffWhatsappContactChange) {
       const response = await http.put<StaffWhatsappContact>(`/users/whatsapp-contacts/${encodeURIComponent(String(parameters.userId))}`, request);
+      return response.data;
+    },
+    async getStaffWhatsappContactSummary() {
+      const response = await http.get<StaffWhatsappContactSummary>("/users/whatsapp-contacts/summary");
       return response.data;
     },
   };

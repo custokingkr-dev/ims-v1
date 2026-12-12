@@ -20,6 +20,13 @@ beforeEach(() => { vi.clearAllMocks();auth.role = 'OPERATIONS';auth.permissions 
   vi.mocked(api.get).mockImplementation(async path => ({ data: String(path).endsWith('whatsapp-contact') ? contact : String(path).endsWith('/settings') ? settings : String(path).endsWith('/whatsapp-consent') ? consent : String(path).endsWith('whatsapp-contacts') ? [contact] : [] }));
 });
 afterEach(cleanup);
+it('shows the active opted-in Operator Superadmin count separately from blocked history', async () => {
+  auth.role = 'OPERATOR_SUPERADMIN';auth.permissions = ['notification:read'];
+  vi.mocked(api.get).mockImplementation(async path => ({ data: String(path).endsWith('/summary') ? { activeOptedInOperatorSuperadminCount: 3 } : settings }));
+  render(<OperationalWhatsappSettingsPanel />);
+  expect(await screen.findByText('Active opted-in Operator Superadmins: 3')).toBeInTheDocument();
+  expect(screen.getByText(/Missing consent and inactive accounts are excluded/i)).toBeInTheDocument();
+});
 it('shows malformed history as unavailable instead of an empty history or broken screen', async () => {
   vi.mocked(api.get).mockResolvedValue({ data: {} });
   render(<OrderWhatsappPanel orderId="CK-1" canEdit={true} contactRevision="one" />);

@@ -105,12 +105,12 @@ $iamOnlyControllerContracts["services/identity-service/src/main/java/com/custoki
 # continue to fail closed on the service token, actor role, and dedicated permission.
 $centralizedScopedGuardContracts = @{
     "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java" = @{
-        MappedMethodCount = 4; Invocation = 'require(token);'
+        MappedMethodCount = 5; Invocation = 'require(token);'
         RequiredSources = @('services/identity-service/src/main/java/com/custoking/ims/identityservice/application/StaffWhatsappContacts.java')
         RequiredPatterns = @('serviceToken\.isBlank\(\) \|\| token==null \|\| !MessageDigest\.isEqual',
             'Contact own\(\)\s*\{\s*TenantContext actor=requireStaff\(\);',
             'updateOwn\(Change change\) \{ return update\(requireStaff\(\)\.userId\(\),change,false\);',
-            'requireManager\("user:read"\)', 'requireManager\("user:update"\)',
+            'requireManager\("user:read"\)', 'requireManager\("user:update"\)', 'requireManager\("notification:read"\)',
             '!actor\.isOperatorSuperAdmin\(\) \|\| !actor\.hasPermission\(permission\)',
             '"OPERATIONS"\.equalsIgnoreCase\(role\) \|\| "OPERATOR_SUPERADMIN"\.equalsIgnoreCase\(role\)')
     }

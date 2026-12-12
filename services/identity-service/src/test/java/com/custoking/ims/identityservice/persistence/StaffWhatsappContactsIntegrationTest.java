@@ -62,6 +62,19 @@ class StaffWhatsappContactsIntegrationTest {
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
     }
 
+    @Test void audienceSummaryCountsOnlyActiveConsentingPrimaryOperatorSuperadmins() throws Exception {
+        long actor=user("OPERATOR_SUPERADMIN"), active=user("OPERATOR_SUPERADMIN"), expired=user("OPERATOR_SUPERADMIN"), operator=user("OPERATIONS");
+        assign(active,"OPERATOR_SUPERADMIN",null,null);assign(expired,"OPERATOR_SUPERADMIN",null,null);
+        for(long id:new long[]{active,expired,operator}) mvc.perform(as(put("/api/v1/users/me/whatsapp-contact"),id,id==operator?"OPERATIONS":"OPERATOR_SUPERADMIN")
+                .content(body("+919876543210",true,0,true))).andExpect(status().isOk());
+        jdbc.sql("UPDATE identity.user_role_assignments SET valid_until=now()-interval '1 hour' WHERE user_id=:id").param("id",expired).update();
+        mvc.perform(as(get("/api/v1/users/whatsapp-contacts/summary"),actor,"OPERATOR_SUPERADMIN"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.activeOptedInOperatorSuperadminCount").value(1))
+                .andExpect(jsonPath("$.phone").doesNotExist());
+        mvc.perform(as(get("/api/v1/users/whatsapp-contacts/summary"),operator,"OPERATIONS")).andExpect(status().isForbidden());
+        mvc.perform(as(get("/api/v1/users/whatsapp-contacts/summary"),user("SUPERADMIN"),"SUPERADMIN")).andExpect(status().isForbidden());
+    }
+
     @Test void consentedInternationalContactIsSavedWithoutChangingCredentials() throws Exception {
         long user = user("OPERATIONS");
         mvc.perform(as(put("/api/v1/users/me/whatsapp-contact"), user, "OPERATIONS")
@@ -209,7 +222,7 @@ class StaffWhatsappContactsIntegrationTest {
     private MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder request, long user, String role) {
         return request.header("X-Identity-Service-Token", "it-token")
                 .header("X-Authenticated-User-Id", Long.toString(user)).header("X-Authenticated-Role", role)
-                .header("X-Authenticated-Permissions", "user:read,user:update,operator:read")
+                .header("X-Authenticated-Permissions", "user:read,user:update,operator:read,notification:read")
                 .contentType(MediaType.APPLICATION_JSON);
     }
     private static String body(String phone, boolean enabled, long version, boolean consent) {

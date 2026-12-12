@@ -31,8 +31,7 @@ public class StaffWhatsappContactRepository {
         return jdbc.sql(SELECT+" AND (upper(u.role)='OPERATIONS' OR u.id=:actor) ORDER BY u.full_name,u.id LIMIT :limit")
                 .param("actor",actorId).param("limit",limit).query(Contact.class).list();
     }
-    public List<Long> activeOperatorSuperadmins() {
-        return jdbc.sql("""
+    private static final String ACTIVE_OPERATOR_SUPERADMINS = """
                 SELECT u.id FROM identity.app_users u
                 WHERE u.deleted_at IS NULL AND upper(u.role)='OPERATOR_SUPERADMIN'
                   AND EXISTS (SELECT 1 FROM identity.user_role_assignments a JOIN identity.roles r ON r.id=a.role_id
@@ -40,8 +39,13 @@ public class StaffWhatsappContactRepository {
                                 AND a.active AND a.revoked_at IS NULL
                                 AND (a.valid_from IS NULL OR a.valid_from<=now())
                                 AND (a.valid_until IS NULL OR a.valid_until>=now()))
-                ORDER BY u.id LIMIT 201
-                """).query(Long.class).list();
+                """;
+    public List<Long> activeOperatorSuperadmins() {
+        return jdbc.sql(ACTIVE_OPERATOR_SUPERADMINS+" ORDER BY u.id LIMIT 201").query(Long.class).list();
+    }
+    public long activeOptedInOperatorSuperadminCount() {
+        return jdbc.sql("SELECT count(*) FROM ("+ACTIVE_OPERATOR_SUPERADMINS+") a JOIN identity.staff_whatsapp_contacts c ON c.user_id=a.id "
+                +"WHERE c.enabled AND c.consented_at IS NOT NULL AND c.phone ~ '^[+][1-9][0-9]{7,14}$'").query(Long.class).single();
     }
     public Contact save(long userId, String phone, boolean enabled, long nextVersion, Long actor) {
         jdbc.sql("""
