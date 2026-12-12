@@ -9,7 +9,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MetaWhatsappReportsTest {
-    static final String SECRET="abcdef0123456789abcdef0123456789",VERIFY="synthetic-independent-verification-token";
+    static final String SECRET="ab".repeat(16),VERIFY="synthetic-independent-verification-token";
     static final UUID ATTEMPT=UUID.fromString("00000000-0000-0000-0000-000000000001");
     MetaWhatsappConfiguration config() {return new MetaWhatsappConfiguration(new MockEnvironment().withProperty("notification.meta.app-secret",SECRET).withProperty("notification.meta.verify-token",VERIFY));}
     static String sign(byte[] bytes) throws Exception {

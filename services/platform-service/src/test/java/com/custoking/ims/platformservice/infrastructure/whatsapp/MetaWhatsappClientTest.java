@@ -23,7 +23,7 @@ class MetaWhatsappClientTest {
         return new MockEnvironment().withProperty("notification.meta.live-admission","true")
                 .withProperty("notification.meta.business-account-id","123").withProperty("notification.meta.phone-number-id","456")
                 .withProperty("notification.meta.access-token","synthetic-system-token-for-local-fixture-only")
-                .withProperty("notification.meta.app-secret","abcdef0123456789abcdef0123456789")
+                .withProperty("notification.meta.app-secret","ab".repeat(16))
                 .withProperty("notification.meta.verify-token","synthetic-verify-token-for-local-fixture-only")
                 .withProperty("notification.meta.template-approved","true");
     }

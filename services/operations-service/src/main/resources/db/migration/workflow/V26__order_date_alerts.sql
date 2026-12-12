@@ -80,6 +80,7 @@ CREATE POLICY tenant_isolation ON workflow.order_date_alert_identities
         OR school_id=ANY(string_to_array(nullif(current_setting('app.operator_schools',true),''),',')::bigint[]));
 DO $$ BEGIN
     IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='app_rt') THEN
+        REVOKE ALL ON workflow.order_school_whatsapp_consent,workflow.order_date_alert_identities FROM app_rt;
         GRANT SELECT,INSERT,UPDATE ON workflow.order_school_whatsapp_consent TO app_rt;
         GRANT SELECT,INSERT ON workflow.order_date_alert_identities TO app_rt;
     END IF;

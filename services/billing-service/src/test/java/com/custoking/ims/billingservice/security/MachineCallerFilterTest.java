@@ -50,10 +50,12 @@ class MachineCallerFilterTest {
    "POST /api/v1/internal/order-workflows","school-core",
    "POST /api/v1/internal/order-workflows/CK-2026_0001/design-file-access","school-core",
    "GET /api/v1/internal/catalog-orders/CK-2026_0001/draft-images","operations",
+   "GET /api/v1/internal/catalog-orders/CK-2026_0001/whatsapp-context","operations",
    "PUT /api/v1/internal/catalog-orders/CK-2026_0001/tracker-status","operations",
    "GET /api/v1/internal/operator-directory/resolve","school-core",
    "GET /api/v1/internal/operator-directory/eligible","operations",
-   "POST /api/v1/internal/operator-directory/names","operations");
+   "POST /api/v1/internal/operator-directory/names","operations",
+   "POST /api/v1/internal/operator-directory/whatsapp-recipients","operations");
  private static MockEnvironment trackerAllowLists() {
   return new MockEnvironment().withProperty("NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS","school-core@project.iam.gserviceaccount.com")
     .withProperty("CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS","operations@project.iam.gserviceaccount.com")

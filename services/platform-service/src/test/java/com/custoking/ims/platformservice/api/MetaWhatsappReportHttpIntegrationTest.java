@@ -21,7 +21,7 @@ import static org.mockito.Mockito.*;
 
 /** Real async servlet, exact raw signature bytes and HTTP200 acknowledgement; no provider traffic. */
 class MetaWhatsappReportHttpIntegrationTest {
-    static final String PATH="/api/v1/notifications/provider-reports/meta/whatsapp",TOKEN="s".repeat(40),SECRET="abcdef0123456789abcdef0123456789",VERIFY="synthetic-independent-verification-token";
+    static final String PATH="/api/v1/notifications/provider-reports/meta/whatsapp",TOKEN="s".repeat(40),SECRET="ab".repeat(16),VERIFY="synthetic-independent-verification-token";
     static Tomcat tomcat;static Path directory;static URI uri;static HttpClient http;
     static OperationalWhatsappReceiptService receipts;
     static volatile MetaWhatsappReportController controller;

@@ -196,7 +196,7 @@ class OperationalWhatsappRepositoryIntegrationTest {
             if(ready) env.withProperty("notification.meta.live-admission","true").withProperty("notification.meta.business-account-id","123")
                     .withProperty("notification.meta.phone-number-id","456").withProperty("notification.meta.template-approved","true")
                     .withProperty("notification.meta.access-token","synthetic-system-token-for-local-fixture-only")
-                    .withProperty("notification.meta.app-secret","abcdef0123456789abcdef0123456789")
+                    .withProperty("notification.meta.app-secret","ab".repeat(16))
                     .withProperty("notification.meta.verify-token","synthetic-verify-token-for-local-fixture-only");
             org.mockito.Mockito.when(policy.resolve(org.mockito.ArgumentMatchers.any())).thenAnswer(call->OperationalWhatsappRepositoryIntegrationTest.this.policy(call.getArgument(0)));
             org.mockito.Mockito.when(provider.submit(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any())).thenAnswer(call->{
