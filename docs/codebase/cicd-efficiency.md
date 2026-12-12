@@ -26,6 +26,8 @@ The docs PR plus merge consumed approximately **21.46 runner minutes**. App PRs 
 4. CodeQL language checks are in PR CI. Unaffected languages keep a cheap explicit success context for existing governance consumers; they are not analyzed. Changed languages use the pinned security-extended queries. [Standalone CodeQL](../../.github/workflows/codeql-analysis.yml) retains weekly/manual full default-branch analysis. Default-branch alert baseline refresh is weekly; exact-tree PR analysis remains a release gate. Direct pushes/missing proof run scoped CodeQL in CD rather than silently losing coverage.
 5. [promotion.allowed](../../scripts/ci/promotion.py) keeps application promotion to main restricted to same-repository dev. An internal `ci/*` branch may change only the explicit automation allowlist. Renames include deleted application paths, so moving source into a permitted directory cannot qualify.
 
+Documentation samples must use a known documentation format. On 12 December, a standalone `docs/codebase/*.example.json` in [PR #435](https://github.com/custokingkr-dev/ims-v1/pull/435) selected conservative full validation: `documentation()` deliberately does not classify JSON as inert documentation. A targeted classifier check reproduced the expansion. The identical payload moved into a [fenced Markdown example](whatsapp-date-alerts-request.example.md); final CI48957973748 selected only the three changed applications and skipped wrapper/Windows/Terraform work. Keep the unknown-file fallback intact; check scope locally before publishing unusual documentation artifacts. The superseded broad run was cancelled.
+
 ## Exact-tree reuse and trusted release
 
 [evidence.record](../../scripts/ci/evidence.py) enforces expected results before writing a small `ci-validation-evidence` artifact. It records the actual checked-out Git tree/parent, PR head, repository, run/attempt, scope, service names and check results. An expected test or analysis cannot become an unnoticed skip. The artifact has seven-day retention and contains no credentials.
@@ -35,6 +37,16 @@ On a release, `evidence.reuse / validate` verifies an exact merged PR associatio
 [CD](../../.github/workflows/build-release.yml) builds images once after verified validation. It retains source/digest resolution, exact-digest admission, owner migration ordering, readiness/profile checks, smoke, keyless signing and dev approval. Its push paths exclude documentation and automation-only commits. A separately prepared main patch must also pass an application-tree equality check before merge.
 
 [scan_release_images.scan_manifest](../../scripts/ci/scan_release_images.py) replaces repeated setup/scans with one pinned Trivy installation and one full JSON scan per uncached immutable digest. Table and SARIF come from that same report. Both vulnerabilities and secrets, including unfixed HIGH/CRITICAL findings, remain gates. Cache reuse binds service, exact immutable reference, scanner fingerprint and TTL; failed scans/gates invalidate old verdicts. All-cached releases skip tool setup. The aggregate `exact-digest-scan.json` contract remains. Secret matches, source excerpts, image environment and layer commands are redacted before retained evidence.
+
+## Cumulative dev recovery after a failed rollout
+
+A push normally compares against `github.event.before`. If an earlier release failed before rollout, a later frontend-only fix would omit still-undeployed owner changes from that earlier merge. Use the optional manual **`comparison_base_sha`** on `build-release.yml` to compare the current dev head with the last verified successful application release; do not infer that baseline from a failed merge or a docs-only success.
+
+[release_comparison_base.comparison_base](../../scripts/ci/release_comparison_base.py) requires manual execution on `refs/heads/dev` with target dev, an exact existing lowercase 40-character commit SHA, a proper ancestor of the selected head, and that head reachable from `origin/dev`. `commit_sha`, `finalize_run_id` and `force_full_deploy` must remain empty/false. Inputs enter through environment variables; Git calls are read-only. Checkout happens only for the override. A mixed signing-recovery request is rejected before it can enter signing/cloud work.
+
+The override changes the comparison range, not admission policy. The unchanged detector and evidence verifier can reject a narrower PR proof and run the ordinary selected-owner/static/security checks for the cumulative range. Immutable-image resolution, scans, migrations, rollout, smoke, signatures and approvals still run. Use `finalize_run_id` separately when only signing failed after a successful rollout.
+
+The 12 December print-order recovery baseline is `d730c286ca89954dfd876f37587dd41bc853957a`; its cumulative diff selects Frontend, Operations and School Core. The normal frontend-only hotfix deployment must be cancelled before that explicit cumulative retry. The exact hosted dispatch/result is recorded in the print-order release evidence after completion.
 
 ## Signing-only finalization
 
