@@ -10,7 +10,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -169,19 +168,18 @@ class StageNoteRetirementMigrationTest {
                         + "ORDER BY t.order_id, n.step_order"));
     }
 
-    /** The serving revision's step reads and writes (explicit column lists, never stage_note) work on the new shape. */
+    /** V22-era explicit step columns still work as runtime after stage_note removal. Current repository requires V27. */
     @Test
-    void theServingRevisionsStepQueriesStillWorkAsTheRuntimeRole() {
+    void theV22StepQueriesStillWorkAsTheRuntimeRole() {
         var dataSource = new SingleConnectionDataSource(PG.getJdbcUrl(), "app_rt", "app_rt", true);
         try {
             var jdbc = JdbcClient.create(dataSource);
             jdbc.sql("SELECT set_config('app.current_school_id', '10', false)").query().singleRow();
-            var repository = new OrderWorkflowRepository(jdbc, JsonMapper.builder().build(), "workflow");
-            long instance = repository.findByOrder("CK-401", false).orElseThrow().instanceId();
+            long instance = jdbc.sql("SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id='CK-401'").query(Long.class).single();
             assertEquals(INSTANCE.get("CK-401"), instance);
-            var steps = repository.steps(instance);
+            var steps = jdbc.sql("SELECT step_order,status,assignee_user_id,assigned_at,started_at,due_at,completed_at,completed_by,data,data_saved_at,data_saved_by,version FROM workflow.workflow_instance_steps WHERE instance_id=:id ORDER BY step_order").param("id",instance).query().listOfRows();
             assertEquals(12, steps.size());
-            assertEquals(1, repository.saveStepData(instance, 1, Map.of("note", "x"), 8L, 0L));
+            assertEquals(1, jdbc.sql("UPDATE workflow.workflow_instance_steps SET data=CAST(:data AS jsonb),data_saved_at=now(),data_saved_by=8,version=version+1 WHERE instance_id=:id AND step_order=1 AND version=0").param("data","{\"note\":\"x\"}").param("id",instance).update());
         } finally {
             dataSource.destroy();
         }

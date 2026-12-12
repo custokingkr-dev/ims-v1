@@ -41,4 +41,8 @@ public interface WorkflowTemplates {
     default Optional<WorkflowTemplate> find(String definitionId, String categoryCode) {
         return find(definitionId).map(template -> EffectiveWorkflowTemplate.resolve(template, categoryCode));
     }
+
+    default Optional<WorkflowTemplate> find(String definitionId, String categoryCode, Boolean customised, boolean legacyNotebookPath) {
+        return find(definitionId).map(template -> EffectiveWorkflowTemplate.resolve(template, categoryCode, customised, legacyNotebookPath));
+    }
 }

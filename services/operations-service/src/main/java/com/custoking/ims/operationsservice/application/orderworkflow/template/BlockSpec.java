@@ -12,9 +12,10 @@ import java.util.Map;
  * @param type            the card
  * @param title           the card title, or null for the block type's default
  * @param fields          {@code FIELDS}, {@code ORDER_PDF_LINK}, {@code LEGACY_DETAILS}: the stage fields the card shows, in
- *                        order; {@code INTRO_MESSAGE}: the one {@code TEXT} field the tick saves the message as sent into
+ *                        order; {@code INTRO_MESSAGE}: the one {@code TEXT} field the tick saves the message as sent into;
+ *                        {@code CHECKLIST}: optional distinct comment fields, one per checklist item in item order
  * @param checklist       {@code CHECKLIST}, {@code INTRO_MESSAGE}: the checklist key
- * @param save            {@code FIELDS}, {@code ORDER_PDF_LINK}: the card's save button label, e.g. "Save QC evidence"
+ * @param save            {@code FIELDS}, {@code ORDER_PDF_LINK}, {@code CHECKLIST}: the fields/comments save button label
  * @param categories      {@code VENDOR_DIRECTORY}, {@code VENDOR_SELECTION}, {@code VENDOR_GROUPS}: the vendor categories
  *                        shown; null means all (selection: every category; groups: every selected vendor)
  * @param suggestedByItem {@code VENDOR_SELECTION}: item code to the categories listed first and expanded

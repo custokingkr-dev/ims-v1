@@ -309,13 +309,14 @@ class CatalogProductFormIntegrationTest {
         var billBook = repository.form("BILLBOOKS", false);
         assertTrue(Boolean.TRUE.equals(billBook.get("enabled")));
         // Existing choices and the additional client order-sheet fields use the same generic form path.
-        assertEquals(17, maps(billBook.get("groups")).size());
+        assertEquals(18, maps(billBook.get("groups")).size());
         assertEquals(List.of("A3", "A4", "A5"),
                 maps(group(billBook, "SIZE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
-        assertEquals(List.of("50", "100", "200"),
+        assertEquals(List.of("50", "100", "200", "Custom"),
                 maps(group(billBook, "PAGES").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
         assertEquals(List.of("1", "2", "4", "6", "8", "Custom"),
                 maps(group(billBook, "SLIPS_PER_PAGE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
+        assertEquals("INTEGER", group(billBook, "PAGES_CUSTOM").get("inputType"));
         assertEquals("INTEGER", group(billBook, "PAGE_COPIES").get("inputType"));
         assertEquals("TEXT", group(billBook, "COLOR_SECOND_COPY_PAGE").get("inputType"));
         assertEquals("ORDER", group(billBook, "DESIGN_FILE_LINK").get("scope"));

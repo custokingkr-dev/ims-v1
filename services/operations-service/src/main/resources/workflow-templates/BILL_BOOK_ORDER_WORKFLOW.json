@@ -16,7 +16,11 @@
       "customisedOnly": false,
       "superadminCompletes": false,
       "icon": "ClipboardList",
-      "tabs": ["WORK", "CHECKLIST", "ACTIVITY"],
+      "tabs": [
+        "WORK",
+        "CHECKLIST",
+        "ACTIVITY"
+      ],
       "blocks": [
         {
           "type": "ITEM_QUANTITIES",
@@ -26,7 +30,9 @@
           "type": "INTRO_MESSAGE",
           "title": "School Group Chat & Introduction Message",
           "checklist": "introChecks",
-          "fields": ["introText"]
+          "fields": [
+            "introText"
+          ]
         }
       ],
       "fields": {
@@ -38,7 +44,9 @@
       },
       "checklists": {
         "introChecks": {
-          "items": ["Introduction message sent in the school group"],
+          "items": [
+            "Introduction message sent in the school group"
+          ],
           "source": "ours"
         }
       },
@@ -62,7 +70,12 @@
       "customisedOnly": false,
       "superadminCompletes": false,
       "icon": "PenTool",
-      "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
+      "tabs": [
+        "WORK",
+        "SCHOOL_VENDOR",
+        "CHECKLIST",
+        "ACTIVITY"
+      ],
       "blocks": [
         {
           "type": "SCHOOL_GROUP",
@@ -74,7 +87,9 @@
         },
         {
           "type": "FIELDS",
-          "fields": ["designNotes"],
+          "fields": [
+            "designNotes"
+          ],
           "save": "Save design details"
         }
       ],
@@ -105,11 +120,19 @@
       "customisedOnly": false,
       "superadminCompletes": false,
       "icon": "Layers",
-      "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
+      "tabs": [
+        "WORK",
+        "SCHOOL_VENDOR",
+        "CHECKLIST",
+        "ACTIVITY"
+      ],
       "blocks": [
         {
           "type": "FIELDS",
-          "fields": ["cdrLink", "cdrNotes"],
+          "fields": [
+            "cdrLink",
+            "cdrNotes"
+          ],
           "save": "Save CDR details"
         },
         {
@@ -133,14 +156,20 @@
       },
       "checklists": {
         "cdrChecks": {
-          "items": ["Fonts outlined", "Colours checked", "Artwork matches approved version"],
+          "items": [
+            "Fonts outlined",
+            "Colours checked",
+            "Artwork matches approved version"
+          ],
           "source": "note"
         }
       },
       "gates": [
         {
           "type": "FIELDS_PRESENT",
-          "fields": ["cdrLink"]
+          "fields": [
+            "cdrLink"
+          ]
         },
         {
           "type": "ALL_CHECKED",
@@ -161,7 +190,12 @@
       "customisedOnly": false,
       "superadminCompletes": true,
       "icon": "BadgeCheck",
-      "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
+      "tabs": [
+        "WORK",
+        "SCHOOL_VENDOR",
+        "CHECKLIST",
+        "ACTIVITY"
+      ],
       "blocks": [
         {
           "type": "CDR_FOR_APPROVAL",
@@ -192,7 +226,12 @@
       "customisedOnly": false,
       "superadminCompletes": false,
       "icon": "ListChecks",
-      "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
+      "tabs": [
+        "WORK",
+        "SCHOOL_VENDOR",
+        "CHECKLIST",
+        "ACTIVITY"
+      ],
       "blocks": [
         {
           "type": "ITEM_QUANTITIES",
@@ -206,12 +245,18 @@
           "type": "VENDOR_SELECTION",
           "title": "Select Vendors for This Order",
           "suggestedByItem": {
-            "BBK": ["BILL_BOOK_MAKERS", "OFFSET_PRINTERS", "DIGITAL_PRINTERS"]
+            "BBK": [
+              "BILL_BOOK_MAKERS",
+              "OFFSET_PRINTERS",
+              "DIGITAL_PRINTERS"
+            ]
           }
         },
         {
           "type": "FIELDS",
-          "fields": ["targetCompletion"],
+          "fields": [
+            "targetCompletion"
+          ],
           "save": "Save target date"
         }
       ],
@@ -241,7 +286,12 @@
       "customisedOnly": false,
       "superadminCompletes": false,
       "icon": "ShieldCheck",
-      "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
+      "tabs": [
+        "WORK",
+        "SCHOOL_VENDOR",
+        "CHECKLIST",
+        "ACTIVITY"
+      ],
       "blocks": [
         {
           "type": "VENDOR_GROUPS",
@@ -253,7 +303,9 @@
         },
         {
           "type": "FIELDS",
-          "fields": ["qcNotes"],
+          "fields": [
+            "qcNotes"
+          ],
           "save": "Save pre-print quality check"
         },
         {
@@ -305,7 +357,12 @@
       "customisedOnly": false,
       "superadminCompletes": false,
       "icon": "PhoneCall",
-      "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
+      "tabs": [
+        "WORK",
+        "SCHOOL_VENDOR",
+        "CHECKLIST",
+        "ACTIVITY"
+      ],
       "blocks": [
         {
           "type": "VENDOR_GROUPS",
@@ -314,11 +371,20 @@
         {
           "type": "CHECKLIST",
           "title": "Production Follow-up Checklist",
-          "checklist": "followUpChecks"
+          "checklist": "billBookFollowUpChecks",
+          "fields": [
+            "paperProcurementComment",
+            "printingDispatchComment",
+            "printingCompletionComment",
+            "bindingCompletionComment"
+          ],
+          "save": "Save follow-up comments"
         },
         {
           "type": "FIELDS",
-          "fields": ["revisedCompletion"],
+          "fields": [
+            "revisedCompletion"
+          ],
           "save": "Save revised date"
         }
       ],
@@ -326,23 +392,47 @@
         "revisedCompletion": {
           "kind": "DATE",
           "label": "Revised completion date"
+        },
+        "paperProcurementComment": {
+          "kind": "WORDS",
+          "label": "Paper procurement comment",
+          "placeholder": "Optional production update",
+          "max": 100
+        },
+        "printingDispatchComment": {
+          "kind": "WORDS",
+          "label": "Printing dispatch comment",
+          "placeholder": "Optional production update",
+          "max": 100
+        },
+        "printingCompletionComment": {
+          "kind": "WORDS",
+          "label": "Printing completion comment",
+          "placeholder": "Optional production update",
+          "max": 100
+        },
+        "bindingCompletionComment": {
+          "kind": "WORDS",
+          "label": "Binding completion comment",
+          "placeholder": "Optional production update",
+          "max": 100
         }
       },
       "checklists": {
-        "followUpChecks": {
+        "billBookFollowUpChecks": {
           "items": [
-            "Print job confirmed with the vendor and schedule agreed",
-            "Printing completed",
-            "Finishing completed (cutting, lamination or binding as applicable)",
-            "Finished items counted, packed and ready for dispatch"
+            "PAPER PROCURED",
+            "PAPER SENT FOR PRINTING",
+            "COMPLETION OF PRINTING",
+            "BINDING COMPLETED"
           ],
-          "source": "ours"
+          "source": "note"
         }
       },
       "gates": [
         {
           "type": "ALL_CHECKED",
-          "checklist": "followUpChecks"
+          "checklist": "billBookFollowUpChecks"
         }
       ]
     },
@@ -359,7 +449,12 @@
       "customisedOnly": false,
       "superadminCompletes": false,
       "icon": "ClipboardCheck",
-      "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
+      "tabs": [
+        "WORK",
+        "SCHOOL_VENDOR",
+        "CHECKLIST",
+        "ACTIVITY"
+      ],
       "blocks": [
         {
           "type": "VENDOR_GROUPS",
@@ -372,11 +467,13 @@
         {
           "type": "CHECKLIST",
           "title": "Final approval checklist",
-          "checklist": "finalChecks"
+          "checklist": "billBookFinalChecks"
         },
         {
           "type": "FIELDS",
-          "fields": ["finalValidationNotes"],
+          "fields": [
+            "finalValidationNotes"
+          ],
           "save": "Save validation notes"
         },
         {
@@ -393,19 +490,26 @@
         }
       },
       "checklists": {
-        "finalChecks": {
-          "items": ["Finished items checked against approved specifications"],
+        "billBookFinalChecks": {
+          "items": [
+            "Verified the order of first page and copy pages",
+            "Verified the numbering in bill books",
+            "Verified the size of bill books",
+            "Verified the Perforation"
+          ],
           "source": "note"
         }
       },
       "gates": [
         {
           "type": "ALL_CHECKED",
-          "checklist": "finalChecks"
+          "checklist": "billBookFinalChecks"
         },
         {
           "type": "FIELDS_PRESENT",
-          "fields": ["finalValidationNotes"]
+          "fields": [
+            "finalValidationNotes"
+          ]
         },
         {
           "type": "SIGNED_OFF"
@@ -430,7 +534,12 @@
       "customisedOnly": false,
       "superadminCompletes": false,
       "icon": "Truck",
-      "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
+      "tabs": [
+        "WORK",
+        "SCHOOL_VENDOR",
+        "CHECKLIST",
+        "ACTIVITY"
+      ],
       "blocks": [
         {
           "type": "FIELDS",
@@ -483,18 +592,36 @@
           "kind": "CHOICE",
           "label": "Delivery status",
           "choices": [
-            ["PENDING", "Pending"],
-            ["DELIVERED", "Delivered"]
+            [
+              "PENDING",
+              "Pending"
+            ],
+            [
+              "DELIVERED",
+              "Delivered"
+            ]
           ]
         },
         "invoiceStatus": {
           "kind": "CHOICE",
           "label": "Invoice status",
           "choices": [
-            ["NOT_INITIATED", "Not initiated"],
-            ["INITIATED", "Initiated"],
-            ["SENT", "Sent"],
-            ["PAID", "Paid"]
+            [
+              "NOT_INITIATED",
+              "Not initiated"
+            ],
+            [
+              "INITIATED",
+              "Initiated"
+            ],
+            [
+              "SENT",
+              "Sent"
+            ],
+            [
+              "PAID",
+              "Paid"
+            ]
           ]
         },
         "invoiceNumber": {
@@ -507,12 +634,18 @@
       "gates": [
         {
           "type": "FIELDS_PRESENT",
-          "fields": ["transporter", "dispatchDate", "proofLink"]
+          "fields": [
+            "transporter",
+            "dispatchDate",
+            "proofLink"
+          ]
         },
         {
           "type": "CHOICE_IN",
           "field": "deliveryStatus",
-          "values": ["DELIVERED"]
+          "values": [
+            "DELIVERED"
+          ]
         },
         {
           "type": "SIGNED_OFF"

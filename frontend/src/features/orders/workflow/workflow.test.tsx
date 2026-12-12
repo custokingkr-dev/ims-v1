@@ -97,7 +97,16 @@ describe('the notebook workflow page', () => {
     api.view.mockResolvedValue(view);
     render(<OrderWorkflowPage orderId={view.orderId} initial={withInitial ? view : undefined} onBack={() => undefined} />);
     await heading('Step 1: Order Details');
-    expect(api.template).toHaveBeenCalledWith('FLIER_ORDER_WORKFLOW', 'FLIERS');
+    expect(api.template).toHaveBeenCalledWith('FLIER_ORDER_WORKFLOW', 'FLIERS', view.customised, false);
+  });
+
+  it.each([true, false])('loads the historical notebook template with initial view %s', async (withInitial) => {
+    const legacy = { ...NB, steps: NB.steps.map(step => step.order >= 6 && step.order <= 9 ? { ...step, customisedOnly: false } : step) };
+    const view = makeView(legacy, { customised: false, active: null });
+    api.view.mockResolvedValue(view);api.template.mockResolvedValue(legacy);
+    render(<OrderWorkflowPage orderId={view.orderId} initial={withInitial ? view : undefined} onBack={() => undefined} />);
+    await heading('Step 12: Delivery & Invoicing');
+    expect(api.template).toHaveBeenCalledWith('NOTEBOOK_ORDER_TRACKER', 'NOTEBOOKS', false, true);
   });
 
   it('shows the order number, school, quantities, progress and every stage of the template', async () => {
@@ -477,6 +486,45 @@ describe('bill-book workflow stages use the saved form', () => {
     expect(within(qc).getByRole('checkbox', { name: /design file/i })).toBeChecked();
     expect(within(qc).getByRole('checkbox', { name: /color of first page/i })).not.toBeChecked();
     expect(within(qc).getAllByRole('checkbox').filter(checkbox => (checkbox as HTMLInputElement).checked)).toHaveLength(3);
+  });
+
+  it('saves bill-book production comments separately and preserves their drafts while a checkbox saves', async () => {
+    const old = { followUpChecks: [0, 1, 2, 3] };
+    const view = bb({ active: 7, steps: { 7: { data: old } } });
+    const checked = bb({ active: 7, steps: { 7: { data: { ...old, billBookFollowUpChecks: [0] } } } });
+    const saved = bb({ active: 7, steps: { 7: { data: { ...old, billBookFollowUpChecks: [0], paperProcurementComment: 'Paper arrived.' } } } });
+    api.saveStepData.mockResolvedValueOnce(checked).mockResolvedValueOnce(saved);
+    renderPage(view);await heading('Step 7: Production Follow-up');
+    const checklist = screen.getByRole('group', { name: 'Production Follow-up Checklist' });
+    expect(within(checklist).getAllByRole('checkbox')).toHaveLength(4);
+    expect(within(checklist).getAllByRole('checkbox').every(box => !(box as HTMLInputElement).checked)).toBe(true);
+    fireEvent.change(screen.getByLabelText('Paper procurement comment'), { target: { value: 'Paper arrived.' } });
+    fireEvent.click(within(checklist).getByRole('checkbox', { name: 'PAPER PROCURED' }));
+    await waitFor(() => expect(api.saveStepData).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText('Paper procurement comment')).toHaveValue('Paper arrived.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save follow-up comments' }));
+    await waitFor(() => expect(api.saveStepData).toHaveBeenCalledTimes(2));
+    expect(api.saveStepData.mock.calls[0][2]).toEqual({ billBookFollowUpChecks: [0] });
+    expect(api.saveStepData.mock.calls[1][2]).toEqual({ paperProcurementComment: 'Paper arrived.' });
+  });
+
+  it('keeps oversized bill-book production comments out of the save command', async () => {
+    renderPage(bb({ active: 7 }));await heading('Step 7: Production Follow-up');
+    fireEvent.change(screen.getByLabelText('Paper procurement comment'), { target: { value: Array(101).fill('word').join(' ') } });
+    expect(screen.getByRole('button', { name: 'Save follow-up comments' })).toBeDisabled();
+    expect(screen.getByText('Use at most 100 words.')).toBeInTheDocument();expect(api.saveStepData).not.toHaveBeenCalled();
+  });
+
+  it('uses all four bill-book final approval checks and cannot reuse the generic old tick', async () => {
+    const view = bb({ active: 8, steps: { 8: { data: { finalChecks: [0] } } } });
+    api.saveStepData.mockResolvedValue(bb({ active: 8, steps: { 8: { data: { finalChecks: [0], billBookFinalChecks: [0] } } } }));
+    renderPage(view);await heading('Step 8: Final Approval');
+    const checklist = screen.getByRole('group', { name: 'Final approval checklist' });
+    expect(within(checklist).getAllByRole('checkbox')).toHaveLength(4);
+    expect(within(checklist).getAllByRole('checkbox').every(box => !(box as HTMLInputElement).checked)).toBe(true);
+    fireEvent.click(within(checklist).getByRole('checkbox', { name: 'Verified the order of first page and copy pages' }));
+    await waitFor(() => expect(api.saveStepData).toHaveBeenCalled());
+    expect(api.saveStepData.mock.calls[0][2]).toEqual({ billBookFinalChecks: [0] });
   });
 });
 

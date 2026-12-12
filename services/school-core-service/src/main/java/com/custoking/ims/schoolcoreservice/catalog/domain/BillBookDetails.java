@@ -16,9 +16,9 @@ public record BillBookDetails(String designFileLink, List<BillBookLine> lines) {
             Map<?, ?> selections = map(line.get("optionSelections"));
             Map<?, ?> typed = map(line.get("attributes"));
             return new BillBookLine(((Number) line.get("lineNo")).intValue(), label(selections.get("SIZE")),
-                    selectedInteger(selections.get("PAGES")), integer(typed.get("PAGE_COPIES")),
+                    numberChoice(selections.get("PAGES"), typed, "PAGES_CUSTOM"), integer(typed.get("PAGE_COPIES")),
                     text(typed.get("COLOR_FIRST_PAGE")), text(typed.get("COLOR_FIRST_COPY_PAGE")),
-                    text(typed.get("COLOR_SECOND_COPY_PAGE")), slips(selections.get("SLIPS_PER_PAGE"), typed),
+                    text(typed.get("COLOR_SECOND_COPY_PAGE")), numberChoice(selections.get("SLIPS_PER_PAGE"), typed, "SLIPS_PER_PAGE_CUSTOM"),
                     text(typed.get("PRINT_COLOR_FIRST_PAGE")), text(typed.get("PRINT_COLOR_FIRST_COPY_PAGE")),
                     text(typed.get("PRINT_COLOR_SECOND_COPY_PAGE")), ((Number) line.get("bookCount")).intValue(),
                     numbering(selections.get("NUMBERING_REQUIRED")), integer(typed.get("NUMBERING_START")),
@@ -30,10 +30,10 @@ public record BillBookDetails(String designFileLink, List<BillBookLine> lines) {
         return text(selection instanceof Map<?, ?> snapshot ? snapshot.get("label") : selection);
     }
 
-    private static Integer slips(Object selection, Map<?, ?> typed) {
+    private static Integer numberChoice(Object selection, Map<?, ?> typed, String companion) {
         Object code = selection instanceof Map<?, ?> snapshot ? snapshot.get("code") : selection;
         if (!"CUSTOM".equals(code)) return selectedInteger(selection);
-        Integer value = integer(typed.get("SLIPS_PER_PAGE_CUSTOM"));
+        Integer value = integer(typed.get(companion));
         return value != null && value > 0 ? value : null;
     }
 

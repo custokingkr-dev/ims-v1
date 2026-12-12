@@ -168,6 +168,8 @@
 .ck-wf-checklist label, .ck-wf-options label { display: flex; gap: var(--ck-space-2); align-items: flex-start; font-size: var(--ck-text-sm); cursor: pointer; }
 .ck-wf-checklist input[type='checkbox'], .ck-wf-options input[type='checkbox'] { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--ck-color-primary); flex: 0 0 auto; }
 .ck-wf-checklist li.is-done span { color: var(--ck-text-primary); }
+.ck-wf-checklist-comment { margin: var(--ck-space-1) 0 var(--ck-space-1) 24px; min-width: 0; }
+.ck-wf-checklist .ck-wf-checklist-comment label { display: grid; gap: var(--ck-space-1); cursor: default; }
 .ck-wf-meter { display: flex; gap: var(--ck-space-2); align-items: center; flex: 1 1 200px; }
 .ck-wf-meter-bar { flex: 1 1 auto; height: 6px; border-radius: var(--ck-radius-pill); background: var(--ck-border-subtle); overflow: hidden; }
 .ck-wf-meter-bar span { display: block; height: 100%; background: var(--ck-color-primary); transition: width var(--ck-duration-base) var(--ck-ease-out); }

@@ -174,7 +174,7 @@ class OrderWorkflowMigrationTest {
     // ---- definitions and steps -------------------------------------------------------------------------------------
 
     @Test
-    void definitionsAndStepsEqualTheJsonTemplates() throws Exception {
+    void definitionsAndStepsEqualTheHistoricalV20TemplatePolicy() throws Exception {
         JsonMapper json = JsonMapper.builder().build();
         for (String id : TEMPLATES) {
             Map<String, Object> template;
@@ -189,7 +189,7 @@ class OrderWorkflowMigrationTest {
                 Map<String, Object> step = map(raw);
                 Map<String, Object> sla = map(step.get("sla"));
                 expected.add(step.get("order") + "|" + step.get("code") + "|" + step.get("title") + "|" + step.get("phase") + "|"
-                        + sla.get("value") + "|" + sla.get("unit") + "|" + step.get("customisedOnly") + "|"
+                        + sla.get("value") + "|" + sla.get("unit") + "|" + (id.equals("NOTEBOOK_ORDER_TRACKER") && ((Number) step.get("order")).intValue() >= 6 && ((Number) step.get("order")).intValue() <= 9 ? false : step.get("customisedOnly")) + "|"
                         + (Boolean.TRUE.equals(step.get("superadminCompletes")) ? "SUPERADMIN" : "null"));
             }
             assertEquals(expected, rows("SELECT step_order, step_code, step_name, phase, default_sla_value, default_sla_unit, "

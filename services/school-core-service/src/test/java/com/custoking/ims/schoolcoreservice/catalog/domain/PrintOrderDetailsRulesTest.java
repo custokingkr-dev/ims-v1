@@ -65,4 +65,48 @@ class PrintOrderDetailsRulesTest {
         return rules.normalise(definition, Map.of(), List.of(row("selections", selected, "bookCount", 3, "pageCount", 1)))
                 .lines().getFirst();
     }
+
+    @Test void customPagesAreRequiredAndValidatedAsTheirOwnCompanionValue() {
+        for (Object absent : new Object[]{null, "", "  "}) {
+            var selected = row("PAGES", "CUSTOM");
+            if (absent != null) selected.put("PAGES_CUSTOM", absent);
+            assertThatThrownBy(() -> normalizePages(selected)).isInstanceOfSatisfying(ProductFormValidationException.class,
+                    refusal -> assertThat(refusal.fieldErrors()).containsKey("lines[0].selections.PAGES_CUSTOM"));
+        }
+    }
+
+    @Test void customPagesPersistAnExactIntegerAndResolveInSavedBillBookDetails() {
+        for (Object value : List.of("72", 72, "2147483647")) {
+            var line = normalizePages(row("PAGES", "CUSTOM", "PAGES_CUSTOM", value));
+            assertThat(map(line.get("attributes"))).containsEntry("PAGES_CUSTOM", Integer.parseInt(value.toString()));
+            assertThat(BillBookDetails.from(Map.of(), List.of(line)).lines().getFirst().pagesPerBook()).isEqualTo(Integer.parseInt(value.toString()));
+            assertThat(line.get("pageCount")).as("The non-paged line count is not the printed pages per bill book").isEqualTo(1);
+        }
+    }
+
+    @Test void customPagesRejectZeroFractionsNegativesNonNumbersAndOverflow() {
+        for (Object value : List.of("0", "-1", "1.5", "lots", "2147483648", 0, -1, 1.5)) {
+            assertThatThrownBy(() -> normalizePages(row("PAGES", "CUSTOM", "PAGES_CUSTOM", value)))
+                    .isInstanceOfSatisfying(ProductFormValidationException.class,
+                            refusal -> assertThat(refusal.fieldErrors()).containsKey("lines[0].selections.PAGES_CUSTOM"));
+        }
+    }
+
+    @Test void fixedAndHistoricalPagesIgnoreObsoleteCustomInput() {
+        var line = normalizePages(row("PAGES", "P50", "PAGES_CUSTOM", "obsolete input"));
+        assertThat(map(line.get("attributes"))).doesNotContainKey("PAGES_CUSTOM");
+        assertThat(BillBookDetails.from(Map.of(), List.of(line)).lines().getFirst().pagesPerBook()).isEqualTo(50);
+        var historical = row("lineNo", 1, "bookCount", 3, "attributes", row("PAGES_CUSTOM", 99),
+                "optionSelections", row("PAGES", row("code", "P100", "label", "100")));
+        assertThat(BillBookDetails.from(Map.of(), List.of(historical)).lines().getFirst().pagesPerBook()).isEqualTo(100);
+    }
+
+    private Map<String, Object> normalizePages(Map<String, Object> selected) {
+        var definition = row("category", row("code", "BILLBOOKS", "paged", false), "groups", List.of(
+                row("categoryCode", "BILLBOOKS", "code", "PAGES", "label", "Pages", "scope", "LINE", "inputType", "SELECT", "required", true,
+                        "options", List.of(row("code", "P50", "label", "50", "specStatus", "CONFIRMED"), row("code", "CUSTOM", "label", "Custom", "specStatus", "CONFIRMED"))),
+                row("categoryCode", "BILLBOOKS", "code", "PAGES_CUSTOM", "label", "Custom pages per book", "scope", "LINE", "inputType", "INTEGER", "required", false, "options", List.of())),
+                "rules", List.of(), "dependencies", List.of());
+        return rules.normalise(definition, Map.of(), List.of(row("selections", selected, "bookCount", 3, "pageCount", 1))).lines().getFirst();
+    }
 }

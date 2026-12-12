@@ -425,7 +425,7 @@
       "type" : "CHECKLIST",
       "title" : "Production Follow-up Checklist",
       "fields" : null,
-      "checklist" : "followUpChecks",
+      "checklist" : "beltFollowUpChecks",
       "save" : null,
       "categories" : null,
       "suggestedByItem" : null
@@ -450,10 +450,10 @@
       }
     },
     "checklists" : {
-      "followUpChecks" : {
-        "items" : [ "Print job confirmed with the vendor and schedule agreed", "Printing completed", "Finishing completed (cutting, lamination or binding as applicable)", "Finished items counted, packed and ready for dispatch" ],
+      "beltFollowUpChecks" : {
+        "items" : [ "BUCKLE DESIGN PRINTED", "NIWAR PRINTED", "BUCKLE READY FOR STITCHING", "STITCHING COMPLETED", "PACKED" ],
         "signOffItem" : null,
-        "source" : "ours"
+        "source" : "note"
       }
     },
     "gates" : [ {
@@ -461,7 +461,7 @@
       "fields" : null,
       "field" : null,
       "values" : null,
-      "checklist" : "followUpChecks",
+      "checklist" : "beltFollowUpChecks",
       "except" : null,
       "categories" : null
     } ],

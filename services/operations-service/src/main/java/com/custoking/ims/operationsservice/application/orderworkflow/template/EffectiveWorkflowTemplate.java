@@ -12,6 +12,11 @@ public final class EffectiveWorkflowTemplate {
 
     private EffectiveWorkflowTemplate() { }
 
+    /** Presentation variants use the same persisted order facts as the owner; they confer no write authority. */
+    public static WorkflowTemplate resolve(WorkflowTemplate base, String categoryCode, Boolean customised, boolean legacyNotebookPath) {
+        return NotebookWorkflowTemplate.resolve(resolve(base, categoryCode), customised, legacyNotebookPath);
+    }
+
     /** The base remains immutable; categories without an explicit policy keep exactly the installed template. */
     public static WorkflowTemplate resolve(WorkflowTemplate base, String categoryCode) {
         String title = categoryCode == null ? null : DETAIL_TITLES.get(categoryCode);
@@ -21,6 +26,7 @@ public final class EffectiveWorkflowTemplate {
             case "ORDER_DETAILS" -> intake(step, title);
             case "PRODUCTION_PLANNING" -> planning(step, title);
             case "PRE_PRINT_QUALITY_CHECK" -> schoolQc ? schoolGroup(step) : step;
+            case "PRODUCTION_FOLLOW_UP" -> "BELTS".equals(categoryCode) ? beltFollowUp(step) : step;
             default -> step;
         }).toList();
         return new WorkflowTemplate(base.definitionId(), base.title(), base.introMessage(), steps);
@@ -61,6 +67,21 @@ public final class EffectiveWorkflowTemplate {
 
     private static BlockSpec details(String title) {
         return new BlockSpec(BlockType.ITEM_QUANTITIES, title, null, null, null, null, null);
+    }
+
+    private static StepSpec beltFollowUp(StepSpec step) {
+        String key = "beltFollowUpChecks";
+        var blocks = step.blocks().stream().map(block -> "followUpChecks".equals(block.checklist())
+                ? new BlockSpec(block.type(), block.title(), block.fields(), key, block.save(), block.categories(), block.suggestedByItem())
+                : block).toList();
+        var gates = step.gates().stream().map(gate -> gate.type() == GateType.ALL_CHECKED && "followUpChecks".equals(gate.checklist())
+                ? GateSpec.allChecked(key, null) : gate).toList();
+        var checks = new LinkedHashMap<>(step.checklists());
+        checks.remove("followUpChecks");
+        checks.put(key, new ChecklistSpec(List.of("BUCKLE DESIGN PRINTED", "NIWAR PRINTED", "BUCKLE READY FOR STITCHING",
+                "STITCHING COMPLETED", "PACKED"), null, "note"));
+        return new StepSpec(step.order(), step.code(), step.title(), step.description(), step.phase(), step.defaultSla(),
+                step.customisedOnly(), step.icon(), step.tabs(), blocks, step.fields(), checks, gates, step.signOff(), step.superadminCompletes());
     }
 
     private static StepSpec withContent(StepSpec step, List<BlockSpec> blocks, Map<String, FieldSpec> fields, List<GateSpec> gates) {

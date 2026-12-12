@@ -278,7 +278,7 @@ public class OrderWorkflowService {
         if (category == null || !CATEGORY.matcher(category).matches()) {
             throw bad("categoryCode is required: the catalogue category, such as FLIERS");
         }
-        WorkflowTemplate template = templates.find(definitionId, category)
+        WorkflowTemplate template = templates.find(definitionId, category, cmd.customised(), false)
                 .orElseThrow(() -> bad("Unknown workflow definition " + definitionId));
         String code = blank(cmd.itemCode()) ? (notebook ? "NB" : null) : cmd.itemCode().strip();
         if (code == null || !ITEM_CODE.matcher(code).matches()) {
@@ -392,7 +392,7 @@ public class OrderWorkflowService {
      * its template is left as it is: its number still fills.
      */
     private boolean reportAgain(TrackerRow t) {
-        WorkflowTemplate template = templates.find(t.definitionId(), t.categoryCode()).orElse(null);
+        WorkflowTemplate template = templates.find(t.definitionId(), t.categoryCode(), t.customised(), legacyNotebookPath(t)).orElse(null);
         if (template == null) return false;
         String current;
         try {
@@ -538,7 +538,8 @@ public class OrderWorkflowService {
     }
 
     private OrderWorkflowListItem listItem(ListRow row, OffsetDateTime now) {
-        WorkflowTemplate template = templates.find(row.definitionId(), row.categoryCode()).orElse(null);
+        WorkflowTemplate template = templates.find(row.definitionId(), row.categoryCode(), row.customised(),
+                !row.customised() && row.total() == 9).orElse(null);
         boolean finished = row.activeStep() == null;
         StepSpec current = finished || template == null ? null : template.step(row.activeStep()).orElse(null);
         String status = finished ? WorkflowProgress.COMPLETED : current != null ? current.code() : row.stepCode();
@@ -583,11 +584,15 @@ public class OrderWorkflowService {
     }
 
     public WorkflowTemplate template(String definitionId, String categoryCode) {
+        return template(definitionId, categoryCode, null, false);
+    }
+
+    public WorkflowTemplate template(String definitionId, String categoryCode, Boolean customised, boolean legacyNotebookPath) {
         return tx.execute(status -> {
             OrderWorkflowAccess.role(false);
             String category = blank(categoryCode) ? null : categoryCode.strip();
             if (category != null && !CATEGORY.matcher(category).matches()) throw bad("categoryCode must be a catalogue category code");
-            return withCurrentSlas(EffectiveWorkflowTemplate.resolve(knownTemplate(definitionId), category));
+            return withCurrentSlas(EffectiveWorkflowTemplate.resolve(knownTemplate(definitionId), category, customised, legacyNotebookPath));
         });
     }
 
@@ -1577,8 +1582,13 @@ public class OrderWorkflowService {
 
     // ==== rules over the stored state ====================================================================================
 
+    private boolean legacyNotebookPath(TrackerRow tracker) {
+        return WorkflowTemplates.NOTEBOOK.equals(tracker.definitionId()) && !tracker.customised()
+                && repo.steps(tracker.instanceId()).stream().anyMatch(step -> step.stepOrder() >= 6 && step.stepOrder() <= 9);
+    }
+
     private WorkflowTemplate template(TrackerRow t) {
-        return templates.find(t.definitionId(), t.categoryCode())
+        return templates.find(t.definitionId(), t.categoryCode(), t.customised(), legacyNotebookPath(t))
                 .orElseThrow(() -> new IllegalStateException("Order " + t.orderId() + " runs unknown template " + t.definitionId()));
     }
 
