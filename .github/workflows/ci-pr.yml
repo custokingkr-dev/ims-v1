@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
       - name: Test CI scopes, promotion policy and exact-tree evidence
@@ -332,7 +332,7 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: ${{ matrix.tool != 'maven' }}
         with:
           node-version: "24"
@@ -395,13 +395,13 @@ jobs:
         run: echo "No relevant source or dependency changes; analysis is not required."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: needs.detect.outputs.check_java == 'true'
-      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
         if: needs.detect.outputs.check_java == 'true'
         with:
           languages: java-kotlin
           build-mode: none
           queries: security-extended
-      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
         if: needs.detect.outputs.check_java == 'true'
         with:
           category: /language:java-kotlin
@@ -422,13 +422,13 @@ jobs:
         run: echo "No relevant source or dependency changes; analysis is not required."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: needs.detect.outputs.check_javascript == 'true'
-      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
         if: needs.detect.outputs.check_javascript == 'true'
         with:
           languages: javascript-typescript
           build-mode: none
           queries: security-extended
-      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
         if: needs.detect.outputs.check_javascript == 'true'
         with:
           category: /language:javascript-typescript

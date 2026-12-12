@@ -47,7 +47,7 @@ jobs:
       - name: Authenticate only the allowlisted image registry host
         run: gcloud auth configure-docker asia-south2-docker.pkg.dev --quiet
       - name: Install Trivy once
-        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: v0.70.0
           cache: true
@@ -74,7 +74,7 @@ jobs:
       # cannot overwrite a complete code-scanning analysis with a partial inventory.
       - name: Upload complete deployed-image SARIF
         if: always() && steps.scan.outputs.sarif_complete == 'true'
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           sarif_file: deployed-image-scan/deployed-images.sarif
           category: deployed-images
