@@ -18,6 +18,10 @@ public class WorkflowConfigurationService {
     private final WorkflowConfigurationRepository repo;private final CatalogOrderGateway catalog;private final TransactionTemplate tx;
     private final WorkflowConfigurationCompiler compiler=new WorkflowConfigurationCompiler();
     public WorkflowConfigurationService(WorkflowConfigurationRepository repo,CatalogOrderGateway catalog,TransactionTemplate tx){this.repo=repo;this.catalog=catalog;this.tx=tx;}
+    public Palette palette(Scope scope,Protection protection){
+        OrderWorkflowAccess.requireSetup();var policy=new WorkflowConfigurationPolicy();var seed=compiler.seed(scope,protection);
+        return new Palette(scope,compiler.seed(scope).stages(),policy.required(scope,protection,seed.stages()).stream().map(code->"sys:"+code).toList(),List.of("ASSIGNED_OPERATOR","OPERATOR_SUPERADMIN","SUPERADMIN"),30,50,100);
+    }
     public List<DraftView> list(Scope s){OrderWorkflowAccess.requireSetup();return tx.execute(x->repo.list(s));}
     public DraftView get(UUID id){OrderWorkflowAccess.requireSetup();return tx.execute(x->repo.get(id,false));}
     public DraftView create(Scope s,String name,UUID copyRevisionId,boolean minimum){

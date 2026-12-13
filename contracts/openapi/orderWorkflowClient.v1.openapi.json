@@ -546,6 +546,17 @@
               "minimum": 1,
               "maximum": 99
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -635,6 +646,17 @@
               "minimum": 1,
               "maximum": 99
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -724,6 +746,17 @@
               "minimum": 1,
               "maximum": 99
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -813,6 +846,17 @@
               "minimum": 1,
               "maximum": 99
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -891,6 +935,17 @@
               "maxLength": 255,
               "pattern": "^[A-Za-z0-9_-]{1,255}$"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -969,6 +1024,17 @@
               "maxLength": 255,
               "pattern": "^[A-Za-z0-9_-]{1,255}$"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -1058,6 +1124,17 @@
               "minimum": 1,
               "maximum": 99
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -1136,6 +1213,17 @@
               "maxLength": 255,
               "pattern": "^[A-Za-z0-9_-]{1,255}$"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -1214,6 +1302,17 @@
               "maxLength": 255,
               "pattern": "^[A-Za-z0-9_-]{1,255}$"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "responses": {
@@ -1282,6 +1381,17 @@
               "maxLength": 255,
               "pattern": "^[A-Za-z0-9_-]{1,255}$"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -1360,6 +1470,17 @@
               "maxLength": 255,
               "pattern": "^[A-Za-z0-9_-]{1,255}$"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -1438,6 +1559,17 @@
               "maxLength": 255,
               "pattern": "^[A-Za-z0-9_-]{1,255}$"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -1516,6 +1648,17 @@
               "maxLength": 255,
               "pattern": "^[A-Za-z0-9_-]{1,255}$"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -1676,6 +1819,17 @@
               "maxLength": 255,
               "pattern": "^[A-Za-z0-9_-]{1,255}$"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -1925,6 +2079,17 @@
               "maxLength": 255,
               "pattern": "^[A-Za-z0-9_-]{1,255}$"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -3019,6 +3184,17 @@
               "minimum": 1,
               "maximum": 99
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "requestBody": {
@@ -3625,6 +3801,145 @@
           }
         }
       }
+    },
+    "/api/v1/workflows/item-orders/{orderId}/runtime": {
+      "get": {
+        "operationId": "getOrderWorkflowRuntime",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRuntime"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/item-orders/{orderId}/steps/{step}/approval": {
+      "post": {
+        "operationId": "approveStage",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowView"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageApprovalRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/item-orders/{orderId}/steps/{step}/request-changes": {
+      "post": {
+        "operationId": "requestStageChanges",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowView"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageApprovalRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4065,28 +4380,38 @@
         ],
         "properties": {
           "label": {
-            "type": "string",
-            "description": "Button label, e.g. \"Record reviewer sign-off\""
+            "type": "string"
           },
           "role": {
             "type": "string",
             "enum": [
+              "OPERATOR",
               "SUPERADMIN"
-            ],
-            "description": "Normalized engine category for platform administrators, not primary-role authority. Use current canSignOff and owner checks; final notebook QC requires Operator Superadmin."
+            ]
           },
           "banner": {
             "type": [
               "string",
               "null"
-            ],
-            "description": "Amber banner shown until the sign-off exists"
+            ]
+          },
+          "approverRole": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commentRequired": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "x-ims-java-record": {
           "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/template/SignOffSpec.java",
           "name": "SignOffSpec",
-          "requireAll": true
+          "requireAll": false
         }
       },
       "ChecklistSpec": {
@@ -4689,8 +5014,7 @@
         ],
         "properties": {
           "by": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "byName": {
             "type": [
@@ -4701,12 +5025,24 @@
           "at": {
             "type": "string",
             "format": "date-time"
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approverRole": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "x-ims-java-record": {
           "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/OrderWorkflowView.java",
           "name": "SignOffRecord",
-          "requireAll": true
+          "requireAll": false
         }
       },
       "NoteEntry": {
@@ -4722,19 +5058,16 @@
         ],
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "stepOrder": {
             "type": [
               "integer",
               "null"
-            ],
-            "description": "Set for a stage note; null for an order-level internal note"
+            ]
           },
           "authorUserId": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "authorName": {
             "type": [
@@ -4748,12 +5081,22 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "x-ims-java-record": {
           "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/OrderWorkflowView.java",
           "name": "NoteEntry",
-          "requireAll": true
+          "requireAll": false
         }
       },
       "StepView": {
@@ -5960,7 +6303,6 @@
       "CallLogEntry": {
         "type": "object",
         "additionalProperties": false,
-        "description": "An append-only call log entry.",
         "required": [
           "id",
           "stepOrder",
@@ -5977,8 +6319,7 @@
         ],
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "stepOrder": {
             "type": [
@@ -5987,26 +6328,10 @@
             ]
           },
           "contacted": {
-            "type": "string",
-            "enum": [
-              "SCHOOL",
-              "DESIGNER",
-              "PRINTING_PRESS",
-              "MANUFACTURING_FACTORY",
-              "INTERNAL_APPROVER"
-            ]
+            "$ref": "#/components/schemas/CallContacted"
           },
           "outcome": {
-            "type": "string",
-            "enum": [
-              "CONNECTED",
-              "NO_ANSWER",
-              "BUSY",
-              "CALLBACK_REQUESTED",
-              "DELAY_REPORTED",
-              "CHANGES_REQUESTED",
-              "APPROVAL_RECEIVED"
-            ]
+            "$ref": "#/components/schemas/CallOutcome"
           },
           "contactLabel": {
             "type": [
@@ -6018,15 +6343,13 @@
             "type": [
               "integer",
               "null"
-            ],
-            "format": "int64"
+            ]
           },
           "designerId": {
             "type": [
               "integer",
               "null"
-            ],
-            "format": "int64"
+            ]
           },
           "notes": {
             "type": [
@@ -6042,8 +6365,7 @@
             "format": "date-time"
           },
           "createdBy": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "createdByName": {
             "type": [
@@ -6054,12 +6376,22 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "x-ims-java-record": {
           "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/CallLogService.java",
           "name": "CallLogEntry",
-          "requireAll": true
+          "requireAll": false
         }
       },
       "ActivityEntry": {
@@ -6659,8 +6991,7 @@
         ],
         "properties": {
           "by": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "byName": {
             "type": [
@@ -6671,12 +7002,24 @@
           "at": {
             "type": "string",
             "format": "date-time"
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "x-ims-java-record": {
           "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/OrderWorkflowView.java",
           "name": "ReviewRequest",
-          "requireAll": true
+          "requireAll": false
         }
       },
       "TelegramDateMessageStatus": {
@@ -6919,6 +7262,111 @@
           "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/OrderWorkflowService.java",
           "name": "ScopedTimeSlotRow",
           "requireAll": true
+        }
+      },
+      "StageOrigin": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revisionId",
+          "stageKey",
+          "step",
+          "title",
+          "archived"
+        ],
+        "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stageKey": {
+            "type": "string"
+          },
+          "step": {
+            "type": "integer"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "StageOrigin",
+          "requireAll": true
+        }
+      },
+      "WorkflowRuntime": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "view",
+          "template",
+          "revisionId",
+          "initialRevisionId",
+          "stageKeys",
+          "configured"
+        ],
+        "properties": {
+          "view": {
+            "$ref": "#/components/schemas/OrderWorkflowView"
+          },
+          "template": {
+            "$ref": "#/components/schemas/WorkflowTemplate"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "initialRevisionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "stageKeys": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "configured": {
+            "type": "boolean"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "RuntimeView",
+          "requireAll": true
+        }
+      },
+      "StageApprovalRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion"
+        ],
+        "properties": {
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedVersion": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
+          "name": "StageApprovalRequest",
+          "requireAll": false
         }
       }
     }

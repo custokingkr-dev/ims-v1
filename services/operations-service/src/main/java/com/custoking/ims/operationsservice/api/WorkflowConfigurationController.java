@@ -20,6 +20,9 @@ public class WorkflowConfigurationController {
     public record CreateRequest(Scope scope,String name,UUID copyRevisionId,Boolean minimum) { }
     public record SaveRequest(Long expectedDraftVersion,Document document) { }
     public record PublishRequest(Long expectedDraftVersion,UUID expectedAssignmentRevisionId) { }
+    @GetMapping("/palette") public Palette palette(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,@RequestParam String definitionId,@RequestParam String categoryCode,@RequestParam(required=false)Boolean customised,@RequestParam(defaultValue="FULL")Protection protection){
+        check(token);return service.palette(new Scope(definitionId,categoryCode,customised),protection);
+    }
     public record TimingChange(Scope scope,String stageKey,Long expectedProfileVersion,Integer value,String unit) { }
     public record TimingReset(Scope scope,String stageKey,Long expectedProfileVersion) { }
     @GetMapping("/timing-revisions") public List<TimingRevision> timingRevisions(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,

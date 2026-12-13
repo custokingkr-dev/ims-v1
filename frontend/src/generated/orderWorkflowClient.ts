@@ -34,7 +34,7 @@ export type OrderWorkflowPage = { "items": Array<OrderWorkflowListItem>; "total"
 
 export type Sla = { "value": number; "unit": "HOURS" | "WORKING_DAYS"; };
 
-export type SignOffSpec = { "label": string; "role": "SUPERADMIN"; "banner": string | null; };
+export type SignOffSpec = { "label": string; "role": "OPERATOR" | "SUPERADMIN"; "banner": string | null; "approverRole"?: string | null; "commentRequired"?: boolean | null; };
 
 export type ChecklistSpec = { "items": Array<string>; "signOffItem": number | null; "source": "prototype" | "sop" | "note" | "ours"; };
 
@@ -58,9 +58,9 @@ export type EffectiveSla = { "value": number; "unit": "HOURS" | "WORKING_DAYS"; 
 
 export type StepCapabilities = { "canEdit": boolean; "canComplete": boolean; "canReopen": boolean; "canSignOff": boolean; "canAddNote": boolean; "canRequestReview": boolean; };
 
-export type SignOffRecord = { "by": number; "byName": string | null; "at": string; };
+export type SignOffRecord = { "by": number; "byName": string | null; "at": string; "comment"?: string | null; "approverRole"?: string | null; };
 
-export type NoteEntry = { "id": number; "stepOrder": number | null; "authorUserId": number; "authorName": string | null; "body": string; "createdAt": string; };
+export type NoteEntry = { "id": number; "stepOrder": number | null; "authorUserId": number; "authorName": string | null; "body": string; "createdAt": string; "origin"?: (StageOrigin | null); };
 
 export type StepView = { "step": number; "code": string; "title": string; "phase": "INTAKE" | "PLANNING" | "PRODUCTION" | "VERIFICATION" | "DELIVERY"; "customisedOnly": boolean; "status": "LOCKED" | "ACTIVE" | "COMPLETED"; "assigneeUserId": number | null; "assigneeName": string | null; "startedAt": string | null; "dueAt": string | null; "overdue": boolean; "sla": (EffectiveSla | null); "completedAt": string | null; "completedBy": number | null; "completedByName": string | null; "data": { [key: string]: unknown; }; "dataSavedAt": string | null; "dataSavedBy": number | null; "dataSavedByName": string | null; "signOff": (SignOffRecord | null); "notes": Array<NoteEntry>; "unmet": Array<GateFailure>; "version": number; "can": StepCapabilities; "reviewRequest": (ReviewRequest | null); };
 
@@ -108,7 +108,7 @@ export type WhatsAppGroupLinkRequest = { "url"?: string | null; };
 
 export type CallLogRequest = { "contacted": "SCHOOL" | "DESIGNER" | "PRINTING_PRESS" | "MANUFACTURING_FACTORY" | "INTERNAL_APPROVER"; "outcome": "CONNECTED" | "NO_ANSWER" | "BUSY" | "CALLBACK_REQUESTED" | "DELAY_REPORTED" | "CHANGES_REQUESTED" | "APPROVAL_RECEIVED"; "contactLabel"?: string | null; "vendorId"?: number | null; "designerId"?: number | null; "stepOrder"?: number | null; "notes"?: string | null; "nextFollowUpAt"?: string | null; };
 
-export type CallLogEntry = { "id": number; "stepOrder": number | null; "contacted": "SCHOOL" | "DESIGNER" | "PRINTING_PRESS" | "MANUFACTURING_FACTORY" | "INTERNAL_APPROVER"; "outcome": "CONNECTED" | "NO_ANSWER" | "BUSY" | "CALLBACK_REQUESTED" | "DELAY_REPORTED" | "CHANGES_REQUESTED" | "APPROVAL_RECEIVED"; "contactLabel": string | null; "vendorId": number | null; "designerId": number | null; "notes": string | null; "nextFollowUpAt": string | null; "createdBy": number; "createdByName": string | null; "createdAt": string; };
+export type CallLogEntry = { "id": number; "stepOrder": number | null; "contacted": CallContacted; "outcome": CallOutcome; "contactLabel": string | null; "vendorId": number | null; "designerId": number | null; "notes": string | null; "nextFollowUpAt": string | null; "createdBy": number; "createdByName": string | null; "createdAt": string; "origin"?: (StageOrigin | null); };
 
 export type ActivityEntry = { "id": string; "kind": "ACTION" | "NOTE" | "CALL" | "FOLLOW_UP"; "action": string | null; "stepOrder": number | null; "actorUserId": number | null; "actorName": string | null; "at": string; "text": string | null; "details": { [key: string]: unknown; }; "count": number; };
 
@@ -134,7 +134,7 @@ export type WhatsAppGroupLinkChange = { "id": number; "changedAt": string; "kind
 
 export type WhatsAppGroupLinkChangePage = { "changes": Array<WhatsAppGroupLinkChange>; "nextBefore": number | null; };
 
-export type ReviewRequest = { "by": number; "byName": string | null; "at": string; };
+export type ReviewRequest = { "by": number; "byName": string | null; "at": string; "comment"?: string | null; "decision"?: string | null; };
 
 export type TelegramDateMessageStatus = { "id": string; "recipientKeys": Array<string>; "state": "DRAFT" | "SCHEDULED" | "QUEUED" | "CLAIMED" | "SUBMITTING" | "SENT" | "DRY_RUN" | "PAUSED" | "REJECTED" | "UNKNOWN" | "CANCELLED" | "SUPPRESSED"; "reason": string | null; "attempts": number; "updatedAt": string; };
 
@@ -144,30 +144,36 @@ export type OrderTelegramAlert = { "eventId": string; "orderId": string; "stepOr
 
 export type ScopedTimeSlotRow = { "step": number; "code": string; "title": string; "defaultSla": (Sla | null); "effective": (EffectiveSla | null); "overridden": boolean; };
 
+export type StageOrigin = { "revisionId": string; "stageKey": string; "step": number; "title": string | null; "archived": boolean; };
+
+export type WorkflowRuntime = { "view": OrderWorkflowView; "template": WorkflowTemplate; "revisionId": string; "initialRevisionId": string | null; "stageKeys": { [key: string]: string; }; "configured": boolean; };
+
+export type StageApprovalRequest = { "comment"?: string | null; "expectedVersion": number; };
+
 export interface OrderWorkflowClient {
   listOrderWorkflows(parameters?: { item?: string; step?: string; phase?: "INTAKE" | "PLANNING" | "PRODUCTION" | "VERIFICATION" | "DELIVERY"; assignee?: string; schoolId?: number; sla?: "OVERDUE" | "DUE_SOON" | "ON_TRACK" | "NO_TIMER" | "DUE_TODAY"; q?: string; includeFinished?: boolean; sort?: "due" | "placed" | "number"; limit?: number; offset?: number; }): Promise<OrderWorkflowPage>;
   listWorkflowTemplates(): Promise<Array<WorkflowTemplate>>;
   getWorkflowTemplate(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; categoryCode?: string; customised?: boolean; legacyNotebookPath?: boolean; }): Promise<WorkflowTemplate>;
   setTemplateStepSla(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; }, request: SlaRequest): Promise<WorkflowTemplate>;
   getOrderWorkflow(parameters: { orderId: string; }): Promise<OrderWorkflowView>;
-  saveStepData(parameters: { orderId: string; step: number; }, request: StepDataRequest): Promise<OrderWorkflowView>;
-  completeStep(parameters: { orderId: string; step: number; }, request: StepVersionRequest): Promise<OrderWorkflowView>;
-  reopenStep(parameters: { orderId: string; step: number; }, request: StepReopenRequest): Promise<OrderWorkflowView>;
-  signOffStep(parameters: { orderId: string; step: number; }, request: StepVersionRequest): Promise<OrderWorkflowView>;
-  approveDesign(parameters: { orderId: string; }, request: HeadApprovalRequest): Promise<OrderWorkflowView>;
-  requestDesignChanges(parameters: { orderId: string; }, request: HeadApprovalRequest): Promise<OrderWorkflowView>;
-  assignStep(parameters: { orderId: string; step: number; }, request: AssigneeRequest): Promise<OrderWorkflowView>;
-  assignOrder(parameters: { orderId: string; }, request: AssigneeRequest): Promise<OrderWorkflowView>;
-  claimOrder(parameters: { orderId: string; }): Promise<OrderWorkflowView>;
-  setVendorSelections(parameters: { orderId: string; }, request: VendorSelectionsRequest): Promise<OrderWorkflowView>;
-  setDesigner(parameters: { orderId: string; }, request: DesignerChoiceRequest): Promise<OrderWorkflowView>;
-  setContacts(parameters: { orderId: string; }, request: OrderContactsRequest): Promise<OrderWorkflowView>;
-  addNote(parameters: { orderId: string; }, request: OrderNoteRequest): Promise<NoteEntry>;
+  saveStepData(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepDataRequest): Promise<OrderWorkflowView>;
+  completeStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepVersionRequest): Promise<OrderWorkflowView>;
+  reopenStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepReopenRequest): Promise<OrderWorkflowView>;
+  signOffStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepVersionRequest): Promise<OrderWorkflowView>;
+  approveDesign(parameters: { orderId: string; workflowRevision?: string; }, request: HeadApprovalRequest): Promise<OrderWorkflowView>;
+  requestDesignChanges(parameters: { orderId: string; workflowRevision?: string; }, request: HeadApprovalRequest): Promise<OrderWorkflowView>;
+  assignStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: AssigneeRequest): Promise<OrderWorkflowView>;
+  assignOrder(parameters: { orderId: string; workflowRevision?: string; }, request: AssigneeRequest): Promise<OrderWorkflowView>;
+  claimOrder(parameters: { orderId: string; workflowRevision?: string; }): Promise<OrderWorkflowView>;
+  setVendorSelections(parameters: { orderId: string; workflowRevision?: string; }, request: VendorSelectionsRequest): Promise<OrderWorkflowView>;
+  setDesigner(parameters: { orderId: string; workflowRevision?: string; }, request: DesignerChoiceRequest): Promise<OrderWorkflowView>;
+  setContacts(parameters: { orderId: string; workflowRevision?: string; }, request: OrderContactsRequest): Promise<OrderWorkflowView>;
+  addNote(parameters: { orderId: string; workflowRevision?: string; }, request: OrderNoteRequest): Promise<NoteEntry>;
   listCalls(parameters: { orderId: string; limit?: number; }): Promise<Array<CallLogEntry>>;
-  logCall(parameters: { orderId: string; }, request: CallLogRequest): Promise<CallLogEntry>;
+  logCall(parameters: { orderId: string; workflowRevision?: string; }, request: CallLogRequest): Promise<CallLogEntry>;
   getOrderActivity(parameters: { orderId: string; before?: string; limit?: number; step?: number; }): Promise<ActivityPage>;
   getOrderWhatsAppGroups(parameters: { orderId: string; }): Promise<ResolvedGroups>;
-  setOrderSchoolGroup(parameters: { orderId: string; }, request: InviteLinkRequest): Promise<ResolvedGroups>;
+  setOrderSchoolGroup(parameters: { orderId: string; workflowRevision?: string; }, request: InviteLinkRequest): Promise<ResolvedGroups>;
   getInternalApprovalGroup(): Promise<InternalApprovalGroupView>;
   setInternalApprovalGroup(request: InviteLinkRequest): Promise<InternalApprovalGroupView>;
   listDesigners(): Promise<Array<DesignerRow>>;
@@ -182,13 +188,16 @@ export interface OrderWorkflowClient {
   saveSchoolItemGroupLink(parameters: { schoolId: number; categoryCode: string; }, request: WhatsAppGroupLinkRequest): Promise<Array<ItemGroupLinkView>>;
   importWhatsAppGroupLinks(request: WhatsAppGroupImportRequest): Promise<WhatsAppGroupImportResult>;
   listWhatsAppGroupLinkChanges(parameters?: { schoolId?: number; before?: number; limit?: number; }): Promise<WhatsAppGroupLinkChangePage>;
-  requestOrderWorkflowReview(parameters: { orderId: string; step: number; }, request: StepVersionRequest): Promise<OrderWorkflowView>;
+  requestOrderWorkflowReview(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepVersionRequest): Promise<OrderWorkflowView>;
   listOrderTelegramAlerts(parameters: { orderId: string; }): Promise<Array<OrderTelegramAlert>>;
   getTimingTemplate(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; categoryCode: string; customised?: boolean; }): Promise<WorkflowTemplate>;
   setTimingDefault(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; categoryCode: string; customised?: boolean; }, request: SlaRequest): Promise<WorkflowTemplate>;
   listTimingSlots(parameters: { schoolId: number; definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; categoryCode: string; customised?: boolean; }): Promise<Array<ScopedTimeSlotRow>>;
   setTimingSlot(parameters: { schoolId: number; definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; categoryCode: string; customised?: boolean; }, request: SlaRequest): Promise<void>;
   clearTimingSlot(parameters: { schoolId: number; definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; categoryCode: string; customised?: boolean; }): Promise<void>;
+  getOrderWorkflowRuntime(parameters: { orderId: string; }): Promise<WorkflowRuntime>;
+  approveStage(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StageApprovalRequest): Promise<OrderWorkflowView>;
+  requestStageChanges(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StageApprovalRequest): Promise<OrderWorkflowView>;
 }
 
 export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowClient {
@@ -213,64 +222,64 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
       const response = await http.get<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}`);
       return response.data;
     },
-    async saveStepData(parameters: { orderId: string; step: number; }, request: StepDataRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/data`, request);
+    async saveStepData(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepDataRequest) {
+      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/data`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async completeStep(parameters: { orderId: string; step: number; }, request: StepVersionRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/complete`, request);
+    async completeStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepVersionRequest) {
+      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/complete`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async reopenStep(parameters: { orderId: string; step: number; }, request: StepReopenRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/reopen`, request);
+    async reopenStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepReopenRequest) {
+      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/reopen`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async signOffStep(parameters: { orderId: string; step: number; }, request: StepVersionRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/sign-off`, request);
+    async signOffStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepVersionRequest) {
+      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/sign-off`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async approveDesign(parameters: { orderId: string; }, request: HeadApprovalRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/head-approval/approve`, request);
+    async approveDesign(parameters: { orderId: string; workflowRevision?: string; }, request: HeadApprovalRequest) {
+      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/head-approval/approve`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async requestDesignChanges(parameters: { orderId: string; }, request: HeadApprovalRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/head-approval/request-changes`, request);
+    async requestDesignChanges(parameters: { orderId: string; workflowRevision?: string; }, request: HeadApprovalRequest) {
+      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/head-approval/request-changes`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async assignStep(parameters: { orderId: string; step: number; }, request: AssigneeRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/assignee`, request);
+    async assignStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: AssigneeRequest) {
+      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/assignee`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async assignOrder(parameters: { orderId: string; }, request: AssigneeRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/assignee`, request);
+    async assignOrder(parameters: { orderId: string; workflowRevision?: string; }, request: AssigneeRequest) {
+      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/assignee`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async claimOrder(parameters: { orderId: string; }) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/claim`);
+    async claimOrder(parameters: { orderId: string; workflowRevision?: string; }) {
+      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/claim`, undefined, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async setVendorSelections(parameters: { orderId: string; }, request: VendorSelectionsRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/vendor-selections`, request);
+    async setVendorSelections(parameters: { orderId: string; workflowRevision?: string; }, request: VendorSelectionsRequest) {
+      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/vendor-selections`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async setDesigner(parameters: { orderId: string; }, request: DesignerChoiceRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/designer`, request);
+    async setDesigner(parameters: { orderId: string; workflowRevision?: string; }, request: DesignerChoiceRequest) {
+      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/designer`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async setContacts(parameters: { orderId: string; }, request: OrderContactsRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/contacts`, request);
+    async setContacts(parameters: { orderId: string; workflowRevision?: string; }, request: OrderContactsRequest) {
+      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/contacts`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
-    async addNote(parameters: { orderId: string; }, request: OrderNoteRequest) {
-      const response = await http.post<NoteEntry>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/notes`, request);
+    async addNote(parameters: { orderId: string; workflowRevision?: string; }, request: OrderNoteRequest) {
+      const response = await http.post<NoteEntry>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/notes`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
     async listCalls(parameters: { orderId: string; limit?: number; }) {
       const response = await http.get<Array<CallLogEntry>>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/calls`, { params: { limit: parameters.limit } });
       return response.data;
     },
-    async logCall(parameters: { orderId: string; }, request: CallLogRequest) {
-      const response = await http.post<CallLogEntry>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/calls`, request);
+    async logCall(parameters: { orderId: string; workflowRevision?: string; }, request: CallLogRequest) {
+      const response = await http.post<CallLogEntry>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/calls`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
     async getOrderActivity(parameters: { orderId: string; before?: string; limit?: number; step?: number; }) {
@@ -281,8 +290,8 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
       const response = await http.get<ResolvedGroups>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/whatsapp-groups`);
       return response.data;
     },
-    async setOrderSchoolGroup(parameters: { orderId: string; }, request: InviteLinkRequest) {
-      const response = await http.put<ResolvedGroups>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/whatsapp-groups/school`, request);
+    async setOrderSchoolGroup(parameters: { orderId: string; workflowRevision?: string; }, request: InviteLinkRequest) {
+      const response = await http.put<ResolvedGroups>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/whatsapp-groups/school`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
     async getInternalApprovalGroup() {
@@ -339,8 +348,8 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
       const response = await http.get<WhatsAppGroupLinkChangePage>("/workflows/whatsapp-groups/changes", { params: { schoolId: parameters.schoolId, before: parameters.before, limit: parameters.limit } });
       return response.data;
     },
-    async requestOrderWorkflowReview(parameters: { orderId: string; step: number; }, request: StepVersionRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/request-review`, request);
+    async requestOrderWorkflowReview(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepVersionRequest) {
+      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/request-review`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
       return response.data;
     },
     async listOrderTelegramAlerts(parameters: { orderId: string; }) {
@@ -364,6 +373,18 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
     },
     async clearTimingSlot(parameters: { schoolId: number; definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; categoryCode: string; customised?: boolean; }) {
       await http.delete(`/workflows/time-slots/${encodeURIComponent(String(parameters.schoolId))}/profiles/${encodeURIComponent(String(parameters.definitionId))}/${encodeURIComponent(String(parameters.categoryCode))}/${encodeURIComponent(String(parameters.step))}`, { params: { customised: parameters.customised } });
+    },
+    async getOrderWorkflowRuntime(parameters: { orderId: string; }) {
+      const response = await http.get<WorkflowRuntime>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/runtime`);
+      return response.data;
+    },
+    async approveStage(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StageApprovalRequest) {
+      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/approval`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      return response.data;
+    },
+    async requestStageChanges(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StageApprovalRequest) {
+      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/request-changes`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      return response.data;
     },
   };
 }

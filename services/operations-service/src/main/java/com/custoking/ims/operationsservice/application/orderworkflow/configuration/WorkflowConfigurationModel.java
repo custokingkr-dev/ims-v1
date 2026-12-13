@@ -43,6 +43,8 @@ public final class WorkflowConfigurationModel {
         }
     }
     public record ApprovalRule(String approverRole, boolean commentRequired) { }
+    public record Palette(Scope scope,List<Stage> stages,List<String> requiredStageKeys,List<String> approvalRoles,
+                          int maxStages,int maxFields,int maxChecklistItems) { }
     public record StageOrigin(UUID revisionId,String stageKey,Integer step,String title,boolean archived) { }
     public enum Protection { FULL, MINIMUM }
     public record DraftView(UUID id, Scope scope, Protection protection, long draftVersion, Document document,
