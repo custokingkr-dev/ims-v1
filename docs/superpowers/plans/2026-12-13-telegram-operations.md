@@ -30,10 +30,10 @@
 
 Files: new Platform infrastructure/telegram/{TelegramBotClient,TelegramConfiguration,TelegramIdentityClient}.java; Identity api/internal/TelegramAuthorityController.java, persistence/TelegramAuthorityRepository.java and V17; shared MachineCallerFilter.callerProperty and invoker/config declarations. Tests: local HTTP transport, ordinary-DB authority/assignment validity and exact signed route admission.
 
-- [ ] Read current peers/permissions/config and run focused baseline checks.
-- [ ] Write/run RED for bounded acceptance/rejection/429/unknown/token secrecy, bot/member/poll shapes and current actor authority.
-- [ ] Implement minimal client/config/authority and exact permissions/allowlist, without new dependencies.
-- [ ] Run focused checks, save guide/progress and commit deliverable.
+- [x] Read current peers/permissions/config and run focused baseline checks.
+- [x] Write/run RED for bounded acceptance/rejection/429/unknown/token secrecy, bot/member/poll shapes and current actor authority.
+- [x] Implement minimal client/config/authority and exact permissions/allowlist, without new dependencies.
+- [x] Run focused checks, save guide/progress and commit deliverable.
 
 ## Task2: Durable registration, destination access and dispatch
 

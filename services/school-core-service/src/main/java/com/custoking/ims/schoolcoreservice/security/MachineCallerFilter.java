@@ -47,6 +47,7 @@ public class MachineCallerFilter extends OncePerRequestFilter {
         return java.util.Arrays.stream(csv.split(",")).map(String::trim).filter(v->!v.isEmpty()).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
     static String callerProperty(String path) {
+        if(path.equals("/api/v1/internal/operator-directory/telegram-authority")) return "TELEGRAM_AUTHORITY_CALLER_SERVICE_ACCOUNTS";
         if(path.equals("/api/v1/internal/async/drain")) return "ASYNC_DRAIN_CALLER_SERVICE_ACCOUNTS";
         if(path.equals("/api/v1/internal/notifications/order-date-alerts") || path.equals("/api/v1/internal/notifications/order-date-alerts/status") || path.matches("/api/v1/internal/notifications/order-date-alerts/[0-9a-fA-F-]{36}(?:/retry)?")) return "ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS";
         if(path.equals("/api/v1/internal/notifications/deliveries")) return "NOTIFICATION_DELIVERY_CALLER_SERVICE_ACCOUNTS";

@@ -189,3 +189,12 @@ firefighting:
 app:
   runtime-db-role: ${RUNTIME_DB_ROLE:app_rt}
   runtime-db-schemas: reporting,notification,audit
+
+# Official Telegram bot; no secret is required until explicitly configured.
+telegram:
+  bot-token: ${TELEGRAM_BOT_TOKEN:}
+  live-admission: ${TELEGRAM_LIVE_ADMISSION:false}
+
+identity:
+  base-url: ${IDENTITY_URL:}
+  cloud-run-auth: ${IDENTITY_CLOUD_RUN_AUTH:auto}

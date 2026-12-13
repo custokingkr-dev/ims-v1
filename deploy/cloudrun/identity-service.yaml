@@ -72,6 +72,8 @@ spec:
               value: ims-school-core-dev@custoking-dev.iam.gserviceaccount.com # from-param: ims-school-core-${env}@${project_id}.iam.gserviceaccount.com
             - name: OPERATOR_DIRECTORY_ELIGIBILITY_CALLER_SERVICE_ACCOUNTS
               value: ims-operations-dev@custoking-dev.iam.gserviceaccount.com # from-param: ims-operations-${env}@${project_id}.iam.gserviceaccount.com
+            - name: TELEGRAM_AUTHORITY_CALLER_SERVICE_ACCOUNTS
+              value: ims-platform-dev@custoking-dev.iam.gserviceaccount.com # from-param: ims-platform-${env}@${project_id}.iam.gserviceaccount.com
             - name: IDENTITY_WEBAUTHN_RP_ID
               value: custoking-frontend-dev-hd4wfwk7mq-em.a.run.app # from-param: ${webauthn_rp_id}
             - name: IDENTITY_WEBAUTHN_ORIGINS

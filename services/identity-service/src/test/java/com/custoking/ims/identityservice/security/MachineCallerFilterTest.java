@@ -5,6 +5,14 @@ import org.springframework.mock.web.*;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 class MachineCallerFilterTest {
+ @Test void telegramAuthorityHasADedicatedPlatformOnlyCaller() throws Exception {
+  var env=new MockEnvironment().withProperty("TELEGRAM_AUTHORITY_CALLER_SERVICE_ACCOUNTS","platform@project.iam.gserviceaccount.com");
+  var filter=new MachineCallerFilter(env,token->Optional.of(token+"@project.iam.gserviceaccount.com"));
+  String route="POST /api/v1/internal/operator-directory/telegram-authority";
+  assertTrue(admitted(filter,route,"platform"));
+  for(String peer:java.util.List.of("gateway","operations","school-core"))assertFalse(admitted(filter,route,peer),peer);
+  assertFalse(admitted(filter,route,null));assertFalse(admitted(filter,route+"/extra","platform"));
+ }
  @Test void whatsappRecipientDirectoryNeedsTheSignedOperationsCaller() throws Exception {
   var env=new MockEnvironment().withProperty("OPERATOR_DIRECTORY_ELIGIBILITY_CALLER_SERVICE_ACCOUNTS","operations@project.iam.gserviceaccount.com");
   var filter=new MachineCallerFilter(env,token->Optional.of(token+"@project.iam.gserviceaccount.com"));

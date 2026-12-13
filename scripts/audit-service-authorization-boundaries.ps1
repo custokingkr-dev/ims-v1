@@ -147,6 +147,10 @@ $iamOnlyControllerContracts['services/identity-service/src/main/java/com/custoki
     MethodMappings = @('@PostMapping("/whatsapp-recipients")'); Route = '/api/v1/internal/operator-directory/whatsapp-recipients'; Service = 'identity-service'
     CallerEnv = 'OPERATOR_DIRECTORY_ELIGIBILITY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
 }
+$iamOnlyControllerContracts['services/identity-service/src/main/java/com/custoking/ims/identityservice/api/internal/TelegramAuthorityController.java'] = @{
+    MethodMappings = @('@PostMapping("/telegram-authority")'); Route = '/api/v1/internal/operator-directory/telegram-authority'; Service = 'identity-service'
+    CallerEnv = 'TELEGRAM_AUTHORITY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+}
 $iamOnlyControllerContracts['services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderDateAlertPolicyController.java'] = @{
     MethodMappings = @('@GetMapping("/{orderId}/date-alerts/{eventId}/policy")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/date-alerts/[0-9a-fA-F-]{36}/policy'; Service = 'operations-service'
     GatewayRoute = '/api/v1/internal/order-workflows'; CallerEnv = 'ORDER_DATE_ALERT_POLICY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false

@@ -353,12 +353,12 @@ class OperatorCatalogScopeIntegrationTest {
 
     // ---- what an operator's login carries (owner decision D2: item-scoped operators get the tracker only) ------------
 
-    /** The fixed permission set of an operator who holds item scopes. */
+    /** Tracker permissions plus the separately granted Telegram capability. */
     private static final List<String> ITEM_ONLY_PERMISSIONS =
-            List.of("workspace:access", "notebook-tracker:read", "notebook-tracker:act", "order:read", "order:update");
+            List.of("workspace:access", "notebook-tracker:read", "notebook-tracker:act", "order:read", "order:update", "telegram:read", "telegram:send");
 
     @Test
-    void itemOnlyOperatorPermissionsAreTrackerOnly() throws Exception {
+    void itemOnlyOperatorPermissionsAreTrackerAndExplicitTelegramOnly() throws Exception {
         long school = newSchool();
         LoginUser operator = insertLoginUser("OPERATIONS", school);
         rbac.assignOperatorScope(operator.id(), school, "NOTEBOOKS", 99L);
@@ -366,6 +366,17 @@ class OperatorCatalogScopeIntegrationTest {
         var principal = introspect(login(operator));
         assertThat(principal.permissions()).as("no students, fees, attendance or other workflows")
                 .containsExactlyInAnyOrderElementsOf(ITEM_ONLY_PERMISSIONS);
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void itemOnlyTelegramPermissionsFollowTheCurrentRoleGrant() throws Exception {
+        long school=newSchool();
+        LoginUser operator=insertLoginUser("OPERATIONS",school);
+        rbac.assignOperatorScope(operator.id(),school,"NOTEBOOKS",99L);
+        jdbc.sql("DELETE FROM identity.role_permissions WHERE role_id=(SELECT id FROM identity.roles WHERE name='OPERATIONS') AND permission_id IN (SELECT id FROM identity.permissions WHERE code IN ('telegram:read','telegram:send'))").update();
+        var principal=introspect(login(operator));
+        assertThat(principal.permissions()).contains("notebook-tracker:act").doesNotContain("telegram:read","telegram:send","telegram:manage");
     }
 
     @Test
