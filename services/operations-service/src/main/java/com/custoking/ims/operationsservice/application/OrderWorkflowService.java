@@ -1686,7 +1686,7 @@ public class OrderWorkflowService {
         DesignDecision design = new DesignDecision(t.designState(), t.designComment() != null ? t.designComment() : t.designStateNote(),
                 t.designStateAt(), t.designStateBy(), null, t.approvedCdrLink());
         OrderContacts contacts = new OrderContacts(t.schoolContactName(), t.schoolContactPhone(), t.vendorName(), t.vendorPhone());
-        List<NoteEntry> internalNotes = notes.stream().filter(note -> note.stepOrder() == null).map(OrderWorkflowService::noteEntry).toList();
+        List<NoteEntry> internalNotes = notes.stream().filter(note -> note.stepOrder() == null&&note.origin()==null).map(OrderWorkflowService::noteEntry).toList();
 
         boolean superadmin = canAct && role == Role.SUPERADMIN;
         Long currentAssignee = current.map(step -> byOrder.get(step.order()).assigneeUserId()).orElse(null);
@@ -1724,7 +1724,7 @@ public class OrderWorkflowService {
     }
 
     private static NoteEntry noteEntry(NoteRow note) {
-        return new NoteEntry(note.id(), note.stepOrder(), note.authorUserId(), null, note.body(), note.createdAt());
+        return new NoteEntry(note.id(), note.stepOrder(), note.authorUserId(), null, note.body(), note.createdAt(),note.origin());
     }
 
     // ==== rules over the stored state ====================================================================================
@@ -1781,9 +1781,7 @@ public class OrderWorkflowService {
     private ApprovalEvidence approvalEvidence(TrackerRow t,StepSpec step,Map<String,Object> data,String cdr,List<Long> assets){
         if(runtime==null)throw new IllegalStateException("Configured approvals require the pinned runtime");
         var resolved=runtime.resolve(t);var key=resolved.revision().compiled().stageKeys().get(step.order());var rule=resolved.revision().compiled().ruleHashes().get(key);
-        var facts=new LinkedHashMap<String,Object>();facts.put("instanceId",t.instanceId());facts.put("schoolId",t.schoolId());facts.put("revisionId",resolved.revision().id());facts.put("stageKey",key);facts.put("ruleHash",rule);
-        facts.put("data",StepDataRules.visible(data));facts.put("vendors",t.vendorSelections());facts.put("designerId",t.designerId());facts.put("designState",t.designState());facts.put("approvedCdrLink",t.approvedCdrLink());facts.put("currentCdrLink",cdr);facts.put("orderedCount",t.orderedCount());
-        if(step.hasGate(GateType.DESIGN_FILES_PRESENT))facts.put("assetIds",assets);
+        var facts=com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowApprovalFingerprint.facts(t,resolved.revision().id(),key,rule,data,cdr,assets,step.hasGate(GateType.DESIGN_FILES_PRESENT));
         return new ApprovalEvidence(resolved,key,rule,WorkflowConfigurationCompiler.fingerprint(facts),facts);
     }
     private boolean approvalValid(TrackerRow t,StepSpec step,Map<String,Object> data,String cdr,List<Long> assets){

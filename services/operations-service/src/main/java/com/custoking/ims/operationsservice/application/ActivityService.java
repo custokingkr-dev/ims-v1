@@ -211,6 +211,7 @@ public class ActivityService {
     private static boolean joins(RawEntry newest, RawEntry row) {
         return isSave(newest) && isSave(row) && newest.actorId() != null && newest.actorId().equals(row.actorId())
                 && Objects.equals(newest.stepOrder(), row.stepOrder())
+                && Objects.equals(newest.origin(),row.origin())
                 && Duration.between(row.at(), newest.at()).compareTo(GROUP_WINDOW) <= 0;
     }
 
@@ -227,16 +228,19 @@ public class ActivityService {
     ActivityEntry entry(List<RawEntry> members) {
         RawEntry head = members.get(0);
         Integer step = head.stepOrder() == null || head.stepOrder() < 1 ? null : head.stepOrder();
-        return switch (head.kind()) {
+        var entry = switch (head.kind()) {
             case ActivityRepository.ACTION -> action(members, head, step);
             case ActivityRepository.NOTE -> new ActivityEntry("note:" + head.id(), Kind.NOTE, null, step, head.actorId(), null,
-                    head.at(), head.text(), Map.of("type", step == null ? "INTERNAL" : "STAGE"), 1);
+                    head.at(), head.text(), Map.of("type", step == null&&head.origin()==null ? "INTERNAL" : "STAGE"), 1);
             case ActivityRepository.CALL -> new ActivityEntry("call:" + head.id(), Kind.CALL, null, step, head.actorId(), null,
                     head.at(), head.text(), callDetails(head), 1);
             case ActivityRepository.FOLLOW_UP -> new ActivityEntry("follow-up:" + head.id(), Kind.FOLLOW_UP, null, step,
                     head.actorId(), null, head.at(), null, followUpDetails(head), 1);
             default -> throw new IllegalStateException("Unknown activity source " + head.kind());
         };
+        if(head.origin()==null)return entry;
+        var details=new LinkedHashMap<>(entry.details());var origin=head.origin();details.put("originRevisionId",origin.revisionId());details.put("originStageKey",origin.stageKey());details.put("originStep",origin.step());if(origin.title()!=null)details.put("originTitle",origin.title());details.put("archivedStage",origin.archived());
+        return new ActivityEntry(entry.id(),entry.kind(),entry.action(),entry.stepOrder(),entry.actorUserId(),entry.actorName(),entry.at(),entry.text(),details,entry.count());
     }
 
     /**

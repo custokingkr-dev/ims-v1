@@ -1,0 +1,128 @@
+package com.custoking.ims.operationsservice.application;
+
+import com.custoking.ims.operationsservice.application.orderworkflow.configuration.*;
+import com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.*;
+import com.custoking.ims.operationsservice.application.orderworkflow.template.*;
+import com.custoking.ims.operationsservice.persistence.*;
+import com.custoking.ims.operationsservice.security.TenantContext;
+import org.junit.jupiter.api.*;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.server.ResponseStatusException;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static com.custoking.ims.operationsservice.application.OrderWorkflowServiceIntegrationTest.*;
+import static com.custoking.ims.operationsservice.application.WorkflowPinnedRuntimeIntegrationTest.*;
+
+class WorkflowMigrationIntegrationTest {
+    static WorkflowMigrationService migrations;
+    static WorkflowMigrationRepository migrationRows;
+    final WorkflowPinnedRuntimeIntegrationTest fixture=new WorkflowPinnedRuntimeIntegrationTest();
+    final WorkflowConfigurationCompiler compiler=new WorkflowConfigurationCompiler();
+    @BeforeAll static void start()throws Exception{
+        WorkflowPinnedRuntimeIntegrationTest.start();var jdbc=JdbcClient.create(dataSource);migrationRows=new WorkflowMigrationRepository(jdbc,MAPPER,"workflow");
+        migrations=new WorkflowMigrationService(migrationRows,configs,orders,runtime,catalog,statuses,transactions);
+    }
+    @BeforeEach void reset(){fixture.prepare();}
+    @AfterEach void clear(){fixture.clear();}
+    @AfterAll static void stop(){WorkflowPinnedRuntimeIntegrationTest.stop();}
+    RevisionView target(Scope s,UUID assigned){return target(s,assigned,null);}
+    RevisionView target(Scope s,UUID assigned,Document source){
+        asSetup();return transactions.execute(x->{var doc=source==null?compiler.seed(s):source;var stages=new ArrayList<>(doc.stages());stages.add(stages.size()-1,compiler.newStage("Pack cartons",Phase.PRODUCTION));
+            var draft=configs.create(s,new Document(doc.name(),doc.introMessage(),stages),Protection.FULL,SUPER);return configs.publish(draft.id(),0,assigned,SUPER,compiler);});
+    }
+    String original(Scope s){return fixture.place(s,OffsetDateTime.now().minusDays(1));}
+    String fingerprint(String id){return owner.sql("SELECT md5(to_jsonb(i)::text||to_jsonb(t)::text||(SELECT jsonb_agg(to_jsonb(s) ORDER BY step_order)::text FROM workflow.workflow_instance_steps s WHERE s.instance_id=i.id)) FROM workflow.workflow_instances i JOIN workflow.workflow_notebook_trackers t ON t.instance_id=i.id WHERE t.order_id=:id").param("id",id).query(String.class).single();}
+    @Test void previewDoesNotPinOrMutateAndApplyPreservesActiveDataAndIdsWithAReceipt(){
+        var s=fixture.scope();String id=original(s);var target=target(s,null);asSetup();
+        long instance=owner.sql("SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id").param("id",id).query(Long.class).single();
+        owner.sql("UPDATE workflow.workflow_instances SET workflow_revision_id=NULL,workflow_initial_revision_id=NULL WHERE id=:id").param("id",instance).update();
+        String before=fingerprint(id);var active=step(service.view(id),1); // view may pin; reset before actual preview
+        owner.sql("UPDATE workflow.workflow_instances SET workflow_revision_id=NULL,workflow_initial_revision_id=NULL WHERE id=:id").param("id",instance).update();before=fingerprint(id);
+        var preview=migrations.preview(target.id(),List.of(id));assertEquals(before,fingerprint(id));assertTrue(preview.orders().getFirst().plan().blockers().isEmpty(),preview.orders().getFirst().plan().blockers().toString());
+        var receipt=migrations.apply(preview.id());assertEquals(receipt,migrations.receipt(preview.id()));assertEquals(receipt,migrations.apply(preview.id()));
+        var current=service.runtime(id);assertEquals(target.id(),current.revisionId());assertEquals(instance,receipt.orders().getFirst().instanceId());assertEquals(active.startedAt(),step(current.view(),1).startedAt());assertEquals(active.dueAt(),step(current.view(),1).dueAt());
+        assertEquals(active.assigneeUserId(),step(current.view(),1).assigneeUserId());assertTrue(current.view().steps().stream().allMatch(st->st.version()>active.version()));
+        assertEquals(1,migrations.history(id).size());assertEquals(0,owner.sql("SELECT count(*) FROM workflow.order_date_alerts").query(Integer.class).single());
+        asOperator(OP_A,7L);WorkflowRevisionContext.set(preview.orders().getFirst().sourceRevisionId());assertEquals(409,status(()->service.saveStepData(id,1,Map.of("introChecks",List.of(0)),active.version())));
+        WorkflowRevisionContext.set(target.id());assertEquals(409,status(()->service.saveStepData(id,1,Map.of("introChecks",List.of(0)),active.version())));
+    }
+    @Test void oneChangedOrderRollsBackTheWholeBatchAndFreshPreviewCanApply(){
+        var s=fixture.scope();String first=original(s),second=original(s);var target=target(s,null);asSetup();var preview=migrations.preview(target.id(),List.of(first,second));String unchanged=fingerprint(first);
+        service.addNote(second,"Order updated after preview",1);assertEquals(409,status(()->migrations.apply(preview.id())));assertEquals(unchanged,fingerprint(first));assertNull(migrations.receipt(preview.id()));
+        var fresh=migrations.preview(target.id(),List.of(first,second));assertEquals(2,migrations.apply(fresh.id()).orders().size());
+    }
+    @Test void expiryActorAndTimingChangesRequireAFreshPreview(){
+        var s=fixture.scope();String id=original(s);var target=target(s,null);asSetup();var preview=migrations.preview(target.id(),List.of(id));
+        transactions.executeWithoutResult(x->configs.timings().setDefault(s,target,target.compiled().stageKeys().get(1),0,com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.hours(23),SUPER));assertEquals(409,status(()->migrations.apply(preview.id())));
+        var expired=migrations.preview(target.id(),List.of(id));owner.sql("UPDATE workflow.workflow_migration_previews SET created_at=now()-interval '1 hour',expires_at=now()-interval '1 minute' WHERE id=:id").param("id",expired.id()).update();assertEquals(409,status(()->migrations.apply(expired.id())));
+        var owned=migrations.preview(target.id(),List.of(id));TenantContext.set(new TenantContext(SUPER+1,"other@x","OPERATOR_SUPERADMIN",null,null,Set.of("workflow:setup","notebook-tracker:read")));assertEquals(404,status(()->migrations.apply(owned.id())));
+        asSuper();assertEquals(403,status(()->migrations.preview(target.id(),List.of(id))));asOperator(OP_A,7L);assertEquals(403,status(()->migrations.preview(target.id(),List.of(id))));
+    }
+    @Test void concurrentApplyReturnsTheSameReceiptAndArchivesOnlyOnce()throws Exception{
+        var s=fixture.scope();String id=original(s);var target=target(s,null);asSetup();var preview=migrations.preview(target.id(),List.of(id));
+        var pool=Executors.newFixedThreadPool(2);var go=new CountDownLatch(1);
+        try{Callable<Object> apply=()->{asSetup();try{go.await();return migrations.apply(preview.id());}finally{TenantContext.clear();}};var one=pool.submit(apply);var two=pool.submit(apply);go.countDown();assertEquals(one.get(10,TimeUnit.SECONDS),two.get(10,TimeUnit.SECONDS));assertEquals(1,migrations.history(id).size());}
+        finally{pool.shutdownNow();}
+    }
+    @Test void boundedSelectionRejectsDuplicatesAndMoreThanTwentyFive(){
+        var s=fixture.scope();var target=target(s,null);asSetup();assertEquals(400,status(()->migrations.preview(target.id(),List.of())));assertEquals(400,status(()->migrations.preview(target.id(),List.of("A","A"))));assertEquals(400,status(()->migrations.preview(target.id(),java.util.stream.IntStream.range(0,26).mapToObj(i->"ORDER-"+i).toList())));
+    }
+    @Test void notesCallsAndActivitiesKeepTheirOriginalMeaningAfterReorderingAndRemoval(){
+        var s=fixture.scope();String id=original(s);asSetup();
+        // History left by a previous production attempt remains after an explicit reopen to intake.
+        transactions.executeWithoutResult(x->{orders.configurationAware();var t=orders.findByOrder(id,false).orElseThrow();orders.addNote(t.instanceId(),t.schoolId(),SUPER,"Retained follow-up note",7,null);orders.addNote(t.instanceId(),t.schoolId(),SUPER,"Removed QC note",6,null);});
+        var jdbc=JdbcClient.create(dataSource);var calls=new CallLogService(new CallLogRepository(jdbc,"workflow"),new VendorRepository(jdbc,"workflow"),new OrderWorkflowAccess(orders),new WorkflowRequestScope(jdbc),transactions,CLOCK,new StaffNames(ids->Map.of(),CLOCK));
+        calls.log(id,new CallLogService.NewCall("SCHOOL","CALLBACK_REQUESTED","School contact",null,null,7,"Discuss date",OffsetDateTime.now().plusHours(1)));
+        var doc=compiler.seed(s);var stages=new ArrayList<>(doc.stages());stages.removeIf(stage->stage.spec().code().equals("PRE_PRINT_QUALITY_CHECK"));var target=target(s,null,new Document(doc.name(),doc.introMessage(),stages));
+        asSetup();var preview=migrations.preview(target.id(),List.of(id));assertTrue(preview.orders().getFirst().plan().blockers().isEmpty(),preview.orders().getFirst().plan().blockers().toString());migrations.apply(preview.id());
+        var current=service.runtime(id).view();int follow=target.compiled().template().stepByCode("PRODUCTION_FOLLOW_UP").orElseThrow().order();
+        assertTrue(step(current,follow).notes().stream().anyMatch(n->n.body().equals("Retained follow-up note")));assertTrue(step(current,6).notes().stream().noneMatch(n->n.body().equals("Removed QC note")));assertTrue(current.internalNotes().stream().noneMatch(n->n.body().equals("Removed QC note")));
+        Integer callbackStep=transactions.execute(x->{orders.configurationAware();return calls.openCallbacks(orders.findByOrder(id,false).orElseThrow().instanceId()).getFirst().stepOrder();});assertEquals(follow,callbackStep.intValue());
+        var activity=new ActivityService(new ActivityRepository(jdbc,"workflow"),new OrderWorkflowAccess(orders),new WorkflowRequestScope(jdbc),transactions,TEMPLATES,new StaffNames(ids->Map.of(),CLOCK),MAPPER);
+        var removed=activity.activity(id,null,200,null).entries().stream().filter(e->"Removed QC note".equals(e.text())).findFirst().orElseThrow();assertEquals("STAGE",removed.details().get("type"));assertEquals(true,removed.details().get("archivedStage"));assertEquals(6,((Number)removed.details().get("originStep")).intValue());assertNotNull(removed.details().get("originTitle"));
+        var raw=owner.sql("SELECT step_order FROM workflow.workflow_call_logs WHERE instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id)").param("id",id).query(Integer.class).single();assertEquals(7,raw);
+    }
+    @Test void unchangedCurrentApprovalRetainsItsOriginalSignerAndTime(){approvalMigration(false);}
+    @Test void unchangedCompletedApprovalRetainsItsOriginalSignerAndTime(){approvalMigration(true);}
+    void approvalMigration(boolean completed){
+        var ready=fixture.approval("ASSIGNED_OPERATOR",false);String id=ready.order();asOperator(OP_A,7L);service.approveStage(id,2,version(id,2),"Inspected batch");var signed=step(service.runtime(id).view(),2).signOff();
+        if(completed)service.completeStep(id,2,version(id,2));
+        var target=target(ready.revision().scope(),ready.revision().id(),ready.revision().compiled().document());asSetup();var preview=migrations.preview(target.id(),List.of(id));assertTrue(preview.orders().getFirst().plan().blockers().isEmpty(),preview.orders().getFirst().plan().blockers().toString());migrations.apply(preview.id());
+        var retained=step(service.runtime(id).view(),2).signOff();assertNotNull(retained);assertEquals(signed.by(),retained.by());assertEquals(signed.at(),retained.at());assertEquals("Inspected batch",retained.comment());
+        assertEquals(1,owner.sql("SELECT count(*) FROM workflow.workflow_stage_approvals WHERE instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id) AND decision='APPROVED'").param("id",id).query(Integer.class).single());
+        if(!completed){asOperator(OP_A,7L);WorkflowRevisionContext.set(target.id());service.completeStep(id,2,version(id,2));}
+    }
+    @Test void changedExternalDesignEvidenceInvalidatesCurrentApprovalWithoutInventingOne(){
+        var ready=fixture.approval("ASSIGNED_OPERATOR",true);String id=ready.order();asOperator(OP_A,7L);service.approveStage(id,2,version(id,2),"Reviewed design");DRAFT_IDS.clear();DRAFT_IDS.add(502L);
+        var target=target(ready.revision().scope(),ready.revision().id(),ready.revision().compiled().document());asSetup();var preview=migrations.preview(target.id(),List.of(id));
+        assertTrue(preview.orders().getFirst().plan().stages().stream().anyMatch(stage->stage.row().stepOrder()==2&&stage.approvalInvalidated()));migrations.apply(preview.id());assertNull(step(service.runtime(id).view(),2).signOff());assertTrue(DRAFT_FETCH_IN_TRANSACTION.stream().noneMatch(Boolean::booleanValue));
+    }
+    @Test void twentyFiveOrderBatchIsAtomicAndHistoryRemainsImmutableAndTenantScoped(){
+        var s=fixture.scope();var ids=java.util.stream.IntStream.range(0,25).mapToObj(i->original(s)).toList();var target=target(s,null);asSetup();var candidates=migrations.candidates(target.id(),0);assertEquals(25,candidates.total());assertEquals(25,candidates.orders().size());assertTrue(migrations.candidates(target.id(),25).orders().isEmpty());
+        var preview=migrations.preview(target.id(),ids);var receipt=migrations.apply(preview.id());assertEquals(25,receipt.orders().size());assertTrue(migrations.candidates(target.id(),0).orders().isEmpty());assertEquals(25,receipt.orders().stream().map(WorkflowMigrationModel.OrderReceipt::instanceId).distinct().count());
+        transactions.executeWithoutResult(x->{orders.configurationAware();var jdbc=JdbcClient.create(dataSource);assertEquals(0,jdbc.sql("UPDATE workflow.workflow_migration_history SET actor_id=999 WHERE preview_id=:id").param("id",preview.id()).update());assertEquals(0,jdbc.sql("DELETE FROM workflow.workflow_migration_history WHERE preview_id=:id").param("id",preview.id()).update());});
+        asOperator(OP_B,8L);assertEquals(404,status(()->migrations.history(ids.getFirst())));asOperator(OP_A,7L);assertEquals(1,migrations.history(ids.getFirst()).size());
+    }
+    @Test void sparseOriginalNotebookMapsByIdentityAndKeepsDisplayedDateAndDeadline(){
+        var s=new Scope(NB,"NOTEBOOKS",false);String id=original(s);asSetup();service.saveStepData(id,1,Map.of("introChecks",List.of(0)),0);service.completeStep(id,1,version(id,1));
+        var active=step(service.runtime(id).view(),5);service.saveStepData(id,5,Map.of("targetCompletion","2026-12-22"),version(id,5));
+        owner.sql("INSERT INTO workflow.workflow_instance_steps(instance_id,school_id,definition_id,step_order,status,retired_at,retired_reason,data,version) SELECT i.id,i.school_id,i.definition_id,n,'LOCKED',now(),'V27 fixture','{\"legacyEvidence\":\"keep\"}'::jsonb,91 FROM workflow.workflow_instances i JOIN workflow.workflow_notebook_trackers t ON t.instance_id=i.id CROSS JOIN generate_series(6,9)n WHERE t.order_id=:id").param("id",id).update();
+        var refused=assertThrows(org.springframework.dao.DataAccessException.class,()->transactions.executeWithoutResult(x->{orders.configurationAware();var j=JdbcClient.create(dataSource);j.sql("SELECT set_config('app.workflow_migration_preview',:id,true)").param("id",UUID.randomUUID().toString()).query(String.class).single();j.sql("DELETE FROM workflow.workflow_instance_steps WHERE instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id) AND retired_at IS NOT NULL").param("id",id).update();}));assertTrue(refused.getMessage().contains("This notebook stage is retired"),refused.getMessage());
+        var target=target(s,null);asSetup();long alerts=owner.sql("SELECT count(*) FROM workflow.order_date_alerts").query(Long.class).single();var preview=migrations.preview(target.id(),List.of(id));assertTrue(preview.orders().getFirst().plan().blockers().isEmpty(),preview.orders().getFirst().plan().blockers().toString());migrations.apply(preview.id());
+        var current=service.runtime(id).view();assertEquals("PRODUCTION_PLANNING",step(current,2).code());assertEquals("2026-12-22",step(current,2).data().get("targetCompletion"));assertEquals(active.startedAt(),step(current,2).startedAt());assertEquals(active.dueAt(),step(current,2).dueAt());assertEquals(alerts,owner.sql("SELECT count(*) FROM workflow.order_date_alerts").query(Long.class).single());
+        assertTrue(current.steps().stream().allMatch(st->st.version()>91));
+        var history=migrations.history(id).getFirst();var retired=((List<?>)history.snapshot().get("steps")).stream().map(Map.class::cast).filter(row->row.get("retired_at")!=null).toList();assertEquals(4,retired.size());assertTrue(retired.stream().allMatch(row->"keep".equals(((Map<?,?>)row.get("data")).get("legacyEvidence"))));
+    }
+    @Test void anInFlightOldStatusKeepsItsOriginalMetadataAfterMigration(){
+        var s=fixture.scope();String id=original(s);var target=target(s,null);asSetup();var preview=migrations.preview(target.id(),List.of(id));
+        PUSHED.clear();PUSHED_STEPS.clear();PUSHED_VERSIONS.clear();transactions.executeWithoutResult(x->{orders.configurationAware();var t=orders.findByOrder(id,false).orElseThrow();statuses.record(id,t.schoolId(),"ORDER_DETAILS",t.version());});
+        DURING_PUSH.set(()->migrations.apply(preview.id()));assertTrue(statuses.attempt(id));
+        assertEquals(List.of(1L,0L),PUSHED_VERSIONS);assertEquals(10,PUSHED_STEPS.getFirst().totalSteps());assertEquals(9,PUSHED_STEPS.getLast().totalSteps());assertEquals(target.id(),service.runtime(id).revisionId());
+    }
+    @Test void changedAssetsAndClosedOrdersCannotApplyAPreview(){
+        var s=fixture.scope();String id=original(s);var target=target(s,null);asSetup();var preview=migrations.preview(target.id(),List.of(id));String before=fingerprint(id);DRAFT_IDS.add(600L);assertEquals(409,status(()->migrations.apply(preview.id())));assertEquals(before,fingerprint(id));
+        var fresh=migrations.preview(target.id(),List.of(id));owner.sql("UPDATE workflow.workflow_instances SET status='CANCELLED' WHERE id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id)").param("id",id).update();assertEquals(409,status(()->migrations.apply(fresh.id())));assertTrue(migrations.candidates(target.id(),0).orders().isEmpty());
+    }
+}

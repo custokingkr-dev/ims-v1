@@ -25,13 +25,16 @@ public class WorkflowRuntimeResolver {
         return new Resolution(revision,scope,revision.id());
     }
     public Resolution resolve(TrackerRow tracker){
+        var result=inspect(tracker);orders.pinRuntime(tracker.instanceId(),result.initialRevisionId());return result;
+    }
+    /** Preview can resolve an unpinned original without changing the order. Caller holds its order lock. */
+    public Resolution inspect(TrackerRow tracker){
         orders.configurationAware();var link=orders.runtimeLink(tracker.instanceId(),true);
         Scope scope=scope(tracker);
         if(link.revisionId()==null){
             boolean legacy=WorkflowTemplates.NOTEBOOK.equals(tracker.definitionId())&&!tracker.customised()
                     &&orders.steps(tracker.instanceId()).stream().anyMatch(s->s.stepOrder()>=6&&s.stepOrder()<=9);
-            var seed=WorkflowConfigurationPolicy.bootstrapSeed(scope,legacy);orders.pinRuntime(tracker.instanceId(),seed.id());
-            link=orders.runtimeLink(tracker.instanceId(),false);
+            var seed=WorkflowConfigurationPolicy.bootstrapSeed(scope,legacy);return new Resolution(configs.revision(seed.id()),scope,seed.id());
         }
         return new Resolution(configs.revision(link.revisionId()),scope,link.initialRevisionId());
     }

@@ -44,6 +44,7 @@ public final class WorkflowRevisionTimingRepository {
         return query("SELECT version FROM "+profiles+" WHERE revision_id=:revision AND category_code=:category"+(lock?" FOR UPDATE":""),scope,revision.id()).query(Long.class).optional();
     }
     public long version(Scope scope,RevisionView revision){aware();validate(scope,revision);return existingVersion(scope,revision,false).orElseThrow(()->new IllegalStateException("Timing profile is not initialized"));}
+    public long versionIfPresent(Scope scope,RevisionView revision){aware();validate(scope,revision);return existingVersion(scope,revision,false).orElse(-1L);}
     public long readVersion(Scope scope,RevisionView revision){
         aware();validate(scope,revision);return query("SELECT version FROM "+profiles+" WHERE revision_id=:revision AND category_code=:category FOR SHARE",scope,revision.id()).query(Long.class).single();
     }

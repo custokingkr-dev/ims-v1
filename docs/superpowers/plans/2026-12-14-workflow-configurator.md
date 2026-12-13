@@ -86,11 +86,11 @@ Produces `TimingProfile` and setters keyed by revision/stable stage with current
 
 Produces pure plan/blockers, persisted actor-bound expiring Preview and idempotent Receipt; no automatic fleet migration.
 
-- [ ] RED planner checks for compatible current/future changes, stable checked-item remap, changed current approval invalidation, preserved active start/due/assignee, missing new requirements, completed-prefix/type/active removal/rewind blockers, closed/scope mismatch and callbacks.
-- [ ] Implement planner with canonical owner-local fingerprints and immutable source/target references. Preview expiry15 minutes; selection1..25, target published and matching scope.
-- [ ] RED real SQL preview read-only, all-or-none25-order apply, stale versions/action epoch/timings/conflict/expiry, concurrent apply, repeat/uncertain response receipt, no date-alert event, complete history/data retention, source revision labels, callback mapping and monotonic reordered status projection.
-- [ ] Implement deterministic scope/order locking, re-plan under lock, archival snapshot, physical row rebuild with version fence, revision-labelled notes/actions/calls, receipt and existing outbox commit; peer delivery after transaction. Preserve instance/order/commercial IDs.
-- [ ] Verify owner migration/planner/status/callback suites; trace/progress/commit.
+- [x] RED planner checks for compatible current/future changes, stable checked-item remap, changed current approval invalidation, preserved active start/due/assignee, missing new requirements, completed-prefix/type/active removal/rewind blockers, closed/scope mismatch and callbacks.
+- [x] Implement planner with canonical owner-local fingerprints and immutable source/target references. Preview expiry15 minutes; selection1..25, target published and matching scope.
+- [x] RED real SQL preview read-only, all-or-none25-order apply, stale versions/action epoch/timings/conflict/expiry, concurrent apply, repeat/uncertain response receipt, no date-alert event, complete history/data retention, source revision labels, callback mapping and monotonic reordered status projection.
+- [x] Implement deterministic scope/order locking, re-plan under lock, archival snapshot, physical row rebuild with version fence, revision-labelled notes/actions/calls, receipt and existing outbox commit; peer delivery after transaction. Preserve instance/order/commercial IDs.
+- [x] Verify owner migration/planner/status/callback suites; trace/progress/commit.
 
 ### Task 6: Contracts and portal editor, runtime, timings and migration UI
 

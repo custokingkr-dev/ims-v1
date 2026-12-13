@@ -101,9 +101,12 @@ public record OrderWorkflowView(String orderId, String orderNumber, String defin
     }
 
     /** A stage note ({@code stepOrder} set) or an order-level internal note. */
-    public record NoteEntry(long id, Integer stepOrder, long authorUserId, String authorName, String body, OffsetDateTime createdAt) {
+    public record NoteEntry(long id, Integer stepOrder, long authorUserId, String authorName, String body, OffsetDateTime createdAt,
+                            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                            com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.StageOrigin origin) {
+        public NoteEntry(long id,Integer stepOrder,long authorUserId,String authorName,String body,OffsetDateTime createdAt){this(id,stepOrder,authorUserId,authorName,body,createdAt,null);}
         public NoteEntry withName(Map<Long, String> names) {
-            return new NoteEntry(id, stepOrder, authorUserId, names.get(authorUserId), body, createdAt);
+            return new NoteEntry(id, stepOrder, authorUserId, names.get(authorUserId), body, createdAt,origin);
         }
     }
 

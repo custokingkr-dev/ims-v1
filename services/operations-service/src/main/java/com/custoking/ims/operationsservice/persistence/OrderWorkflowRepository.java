@@ -49,10 +49,12 @@ public class OrderWorkflowRepository {
     private final String notes;
     private final String designers;
     private final String groupLinks;
+    private final String stageHistory;
 
     public OrderWorkflowRepository(JdbcClient jdbc, ObjectMapper json, @Value("${workflow.db.schema:workflow}") String schema) {
         if (!schema.matches("[A-Za-z_][A-Za-z0-9_]*")) throw new IllegalArgumentException("Invalid schema name");
         this.jdbc = jdbc;
+        this.stageHistory=schema+".stage_history";
         this.timings = new WorkflowTimingRepository(jdbc, schema);
         this.json = json;
         this.instances = schema + ".workflow_instances";
@@ -88,7 +90,10 @@ public class OrderWorkflowRepository {
     public record SchoolSla(int stepOrder, Optional<Sla> sla) { }
 
     /** A stage note ({@code stepOrder} set) or an order-level internal note. */
-    public record NoteRow(long id, Integer stepOrder, long authorUserId, String body, OffsetDateTime createdAt) { }
+    public record NoteRow(long id, Integer stepOrder, long authorUserId, String body, OffsetDateTime createdAt,
+                          com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.StageOrigin origin) {
+        public NoteRow(long id,Integer stepOrder,long authorUserId,String body,OffsetDateTime createdAt){this(id,stepOrder,authorUserId,body,createdAt,null);}
+    }
 
     /** A designer of the global directory. */
     public record DesignerRow(long id, String name, String phone, boolean active) { }
@@ -649,10 +654,10 @@ public class OrderWorkflowRepository {
 
     /** Every stage and internal note of the order, newest first. */
     public List<NoteRow> notes(long instanceId) {
-        return jdbc.sql("SELECT id, step_order, author_user_id, body, created_at FROM " + notes
-                        + " WHERE instance_id = :id ORDER BY created_at DESC, id DESC")
+        return jdbc.sql("SELECT n.id,h.current_step AS step_order,n.author_user_id,n.body,n.created_at,"+StageHistory.COLUMNS+" FROM " + notes
+                        + " n LEFT JOIN LATERAL "+stageHistory+"(n.instance_id,n.workflow_revision_id,n.workflow_stage_key,n.step_order) h ON true WHERE n.instance_id = :id ORDER BY n.created_at DESC,n.id DESC")
                 .param("id", instanceId)
-                .query((rs, n) -> noteRow(rs)).list();
+                .query((rs, n) -> new NoteRow(rs.getLong("id"),rs.getObject("step_order",Integer.class),rs.getLong("author_user_id"),rs.getString("body"),rs.getObject("created_at",OffsetDateTime.class),StageHistory.read(rs))).list();
     }
 
     /** Appends a note; {@code createdAt} null means now. */

@@ -43,6 +43,7 @@ public final class WorkflowConfigurationModel {
         }
     }
     public record ApprovalRule(String approverRole, boolean commentRequired) { }
+    public record StageOrigin(UUID revisionId,String stageKey,Integer step,String title,boolean archived) { }
     public enum Protection { FULL, MINIMUM }
     public record DraftView(UUID id, Scope scope, Protection protection, long draftVersion, Document document,
                             UUID assignedRevisionId, OffsetDateTime updatedAt, long updatedBy) { }
