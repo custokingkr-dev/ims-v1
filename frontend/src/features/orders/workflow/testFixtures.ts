@@ -183,6 +183,10 @@ export function makeProductSummary(category = 'FLIERS', over: Partial<OrderWorkf
     BELTS: { label: 'Belts', code: 'BT', fields: [{ code: 'BELT_TYPE', label: 'Belt type', value: 'Woven belt with logo', unit: null }, { code: 'BUCKLE_TYPE', label: 'Buckle type', value: 'PC', unit: null }, { code: 'LENGTH', label: 'Length', value: '32 inch', unit: null }] },
     TIES: { label: 'Ties', code: 'TI', fields: [{ code: 'TIE_TYPE', label: 'Tie type', value: 'Satin Tie with logo', unit: null }, { code: 'LENGTH', label: 'Length', value: 'Long Tie · 48 inch', unit: null }] },
     FLUTE_BOARDS: { label: 'Flute Boards', code: 'FB', fields: [{ code: 'HEIGHT_FT', label: 'Height', value: '3.25', unit: 'ft' }, { code: 'WIDTH_FT', label: 'Width', value: '2.5', unit: 'ft' }] },
+    CERTIFICATES: { label: 'Certificates', code: 'CE', fields: [{ code: 'CATEGORY', label: 'Category', value: 'Generic', unit: null }, { code: 'SIZE', label: 'Size', value: 'A4', unit: null }, { code: 'GSM', label: 'Card (GSM)', value: '300', unit: null }] },
+    REPORT_CARDS: { label: 'Report Cards', code: 'RC', fields: [{ code: 'SIZE', label: 'Size', value: 'A4', unit: null }, { code: 'INNER_PAGES', label: 'Inner pages', value: '8', unit: null }, { code: 'FOLDING', label: 'Folding', value: 'Yes', unit: null }] },
+    BROCHURES: { label: 'Brochures', code: 'BR', fields: [{ code: 'HEIGHT_AFTER_FOLDING', label: 'Height after folding', value: '8.5 in', unit: null }, { code: 'WIDTH_AFTER_FOLDING', label: 'Width after folding', value: '11 in', unit: null }, { code: 'BROCHURE_TYPE', label: 'Type of brochure', value: 'Tri-fold', unit: null }] },
+    STANDEES: { label: 'Standees', code: 'ST', fields: [{ code: 'STANDEE_TYPE', label: 'Type of standee', value: 'Roll-up', unit: null }, { code: 'HEIGHT_FT', label: 'Height', value: '6', unit: 'ft' }, { code: 'WIDTH_FT', label: 'Width', value: '2.5', unit: 'ft' }, { code: 'FLEX_TYPE', label: 'Flex type', value: 'Star flex', unit: null }] },
   }[category];
   if (!product) throw new Error(`No product fixture for ${category}`);
   return makeSummary({

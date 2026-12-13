@@ -2,7 +2,7 @@ import { useWorkflow } from './context';
 import { formatDay } from './model';
 import { displaySavedValue, FieldValues, SavedDesignLink } from './SavedDetails';
 
-export const detailedProductCategories = new Set(['FLIERS', 'FLEX', 'BELTS', 'TIES', 'FLUTE_BOARDS']);
+export const detailedProductCategories = new Set(['FLIERS', 'FLEX', 'BELTS', 'TIES', 'FLUTE_BOARDS', 'CERTIFICATES', 'REPORT_CARDS', 'BROCHURES', 'STANDEES']);
 
 /** Frozen, whitelisted fields from the saved form, shared by intake and planning. */
 export function ProductDetails() {

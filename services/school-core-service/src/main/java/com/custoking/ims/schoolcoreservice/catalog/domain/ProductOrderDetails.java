@@ -23,14 +23,31 @@ public record ProductOrderDetails(String designFileLink, List<ProductLine> lines
             "TIES", List.of(new Field("TIE_TYPE", "Tie type", null, Source.CHOICE),
                     new Field("LENGTH", "Length", null, Source.CHOICE)),
             "FLUTE_BOARDS", List.of(new Field("HEIGHT_FT", "Height", "ft", Source.NUMBER),
-                    new Field("WIDTH_FT", "Width", "ft", Source.NUMBER)));
+                    new Field("WIDTH_FT", "Width", "ft", Source.NUMBER)),
+            "CERTIFICATES", List.of(new Field("CATEGORY", "Category", null, Source.CHOICE),
+                    new Field("SIZE", "Size", null, Source.CHOICE), new Field("GSM", "Card (GSM)", null, Source.CHOICE)),
+            "REPORT_CARDS", List.of(new Field("SIZE", "After folding size", null, Source.CHOICE),
+                    new Field("INNER_PAGES", "Pages inside", null, Source.CHOICE), new Field("FOLDING", "Folding required", null, Source.CHOICE)),
+            "BROCHURES", List.of(new Field("HEIGHT_AFTER_FOLDING", "Height after folding", null, Source.TEXT),
+                    new Field("WIDTH_AFTER_FOLDING", "Width after folding", null, Source.TEXT),
+                    new Field("BROCHURE_TYPE", "Brochure type", null, Source.TEXT),
+                    new Field("HEIGHT_BEFORE_FOLDING", "Height before folding", null, Source.TEXT),
+                    new Field("WIDTH_BEFORE_FOLDING", "Width before folding", null, Source.TEXT),
+                    new Field("INNER_PAPER_GSM", "Inner paper GSM", null, Source.TEXT),
+                    new Field("INNER_PAGES", "Pages inside", null, Source.TEXT),
+                    new Field("FOLD_COUNT", "Number of foldings", null, Source.TEXT),
+                    new Field("OUTER_PAPER_TYPE", "Outer paper type", null, Source.TEXT),
+                    new Field("OUTER_PAPER_THICKNESS", "Outer paper thickness", null, Source.TEXT)),
+            "STANDEES", List.of(new Field("STANDEE_TYPE", "Standee type", null, Source.TEXT),
+                    new Field("HEIGHT_FT", "Height", "ft", Source.NUMBER), new Field("WIDTH_FT", "Width", "ft", Source.NUMBER),
+                    new Field("FLEX_TYPE", "Flex type", null, Source.TEXT)));
 
     public static ProductOrderDetails from(String category, Map<String, Object> orderSelections,
                                            List<Map<String, Object>> orderLines) {
         List<Field> fields = FIELDS.get(category);
         if (fields == null) return null;
         String designFileLink = switch (category) {
-            case "FLIERS", "FLEX", "FLUTE_BOARDS" -> text(orderSelections.get("DESIGN_FILE_LINK"));
+            case "FLIERS", "FLEX", "FLUTE_BOARDS", "CERTIFICATES", "REPORT_CARDS", "BROCHURES", "STANDEES" -> text(orderSelections.get("DESIGN_FILE_LINK"));
             default -> null;
         };
         return new ProductOrderDetails(designFileLink, orderLines.stream().map(line -> {

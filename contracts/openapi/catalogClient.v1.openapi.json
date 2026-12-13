@@ -2043,7 +2043,7 @@
               { "$ref": "#/components/schemas/ProductOrderDetails" },
               { "type": "null" }
             ],
-            "description": "Whitelisted saved form fields for fliers, flex, belts, ties and flute boards; null for other categories."
+            "description": "Whitelisted saved form fields for supported non-notebook workflow categories; bill books use billBookDetails. Null when no supported projection exists."
           },
           "trackerPending": {
             "type": "boolean",

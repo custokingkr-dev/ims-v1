@@ -7,15 +7,15 @@ import type { OrderWorkflowSummary, WorkflowTemplate } from '../src/features/ord
 import { signInAs } from './support/session';
 
 const shipped = (id: string) => normaliseTemplate(JSON.parse(readFileSync(new URL(`../../services/operations-service/src/main/resources/workflow-templates/${id}.json`, import.meta.url), 'utf8')));
-// GENERAL variants captured from the actual JVM effective-template resolver; BELTS refreshed on 2026-12-13.
+// GENERAL variants captured from the actual JVM effective-template resolver; all variants refreshed from the current resolver on 2026-12-13.
 // They are fixture-backed browser responses; Operations tests cover live resolver/owner agreement.
 const effective = (category: string) => normaliseTemplate(JSON.parse(readFileSync(new URL(`./fixtures/print-order-templates/${category}.json`, import.meta.url), 'utf8')));
 const templates: Record<string, WorkflowTemplate> = {
   FLIERS: shipped('FLIER_ORDER_WORKFLOW'), FLEX: shipped('FLEX_ORDER_WORKFLOW'),
-  BELTS: effective('BELTS'), TIES: effective('TIES'), FLUTE_BOARDS: effective('FLUTE_BOARDS'),
+  ...Object.fromEntries(['BELTS', 'TIES', 'FLUTE_BOARDS', 'STANDEES', 'CERTIFICATES', 'REPORT_CARDS', 'BROCHURES'].map(category => [category, effective(category)])),
 };
 
-async function openProduct(page: Page, summary: OrderWorkflowSummary, template = templates[summary.category], quoteRole?: 'SUPERADMIN' | 'OPERATOR_SUPERADMIN') {
+async function openProduct(page: Page, summary: OrderWorkflowSummary, template = templates[summary.category], quoteRole?: 'SUPERADMIN' | 'OPERATOR_SUPERADMIN', allOrders = false) {
   await signInAs(page, { role: quoteRole ?? 'OPERATIONS', branchId: 81, fullName: 'Asha Operator', modules: ['SUPPLY_OS'],
     permissions: ['workspace:access', 'order:read', 'notebook-tracker:read', 'notebook-tracker:act', ...(quoteRole ? ['catalog:quote'] : [])] });
   const view = makeView(template, { active: 1, orderId: summary.orderId, orderNumber: summary.orderNumber,
@@ -28,6 +28,8 @@ async function openProduct(page: Page, summary: OrderWorkflowSummary, template =
     [`/catalog/orders/${summary.orderId}/tracker-summary`]: summary, [`/catalog/orders/${summary.orderId}/assets`]: [],
     '/workflows/item-orders/templates': [template], [`/workflows/item-orders/${summary.orderId}`]: view,
     [`/workflows/item-orders/${summary.orderId}/calls`]: [], [`/workflows/item-orders/${summary.orderId}/activity`]: { entries: [], nextBefore: null },
+    '/catalog/orders/page': { content: [{ id: summary.orderId, orderNumber: summary.orderNumber, category: summary.category, schoolName: summary.schoolName, status: 'ORDER_RECEIVED', formVersion: 2, trackerManaged: true }], totalPages: 1, totalElements: 1 },
+    '/catalog/orders/summary': { totalOrders: 1 },
     '/workflows/vendors': [], '/workflows/vendor-categories': [], '/workflows/designers': [], '/rbac/operators': [],
   };
   await page.route('**/api/v1/**', async route => {
@@ -40,7 +42,11 @@ async function openProduct(page: Page, summary: OrderWorkflowSummary, template =
     if (path in replies) return route.fulfill({ json: replies[path] });
     return route.fallback();
   });
-  await page.goto(`/dashboard?panel=nb-work&order=${summary.orderId}`);
+  await page.goto(allOrders ? '/dashboard?panel=sa-all-orders' : `/dashboard?panel=nb-work&order=${summary.orderId}`);
+  if (allOrders) {
+    await page.getByLabel('Search', { exact: true }).fill(summary.orderNumber!);
+    await page.getByRole('row').filter({ hasText: summary.orderNumber! }).getByRole('button', { name: 'View', exact: true }).click();
+  }
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.getByRole('heading', { name: 'Step 1: Order Details', exact: true })).toBeVisible();
   expect(templateQueries).toEqual([summary.category]);
@@ -58,11 +64,65 @@ async function expectNoPageOverflow(page: Page) {
   expect(widths.actual).toBeLessThanOrEqual(widths.viewport + 1);
 }
 
+async function expectFluteLines(page: Page) {
+  for (const [lineNo, quantity, height, width] of [[1, 200, '1', '1.5'], [2, 50, '4', '3']]) {
+    const table = page.getByRole('table', { name: `Product line ${lineNo}`, exact: true });
+    for (const text of [`Quantity ${quantity}`, `Height ${height} ft`, `Width ${width} ft`]) await expect(table.getByRole('row', { name: text, exact: true })).toBeVisible();
+  }
+}
+
 for (const width of [1440, 390]) {
-  test(`fresh belt intake saves and completes without submitting the retired PDF at ${width}px`, async ({ page }) => {
+  test(`All orders recovers a stale PDF template without replaying the save at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
-    const summary = makeProductSummary('BELTS');
-    await openProduct(page, summary);
+    const summary = makeProductSummary('FLUTE_BOARDS');
+    const current = templates.FLUTE_BOARDS;
+    const stale = normaliseTemplate({ ...current, steps: current.steps.map(spec => spec.order === 1 ? {
+      ...spec, fields: { ...spec.fields, orderPdfLink: { kind: 'URL', label: 'School order PDF link' } },
+      blocks: [{ type: 'ORDER_PDF_LINK', title: 'School order PDF link', fields: ['orderPdfLink'], save: 'Save PDF link' },
+        ...spec.blocks.filter(block => block.type !== 'ITEM_QUANTITIES')],
+    } : spec) });
+    await openProduct(page, summary, stale, 'OPERATOR_SUPERADMIN', true);
+    await page.route(`**/workflows/item-orders/templates/${current.definitionId}?*`, route => route.fulfill({ json: current }));
+    await page.route(`**/workflows/item-orders/${summary.orderId}`, route => route.fulfill({ json: makeView(current, {
+      orderId: summary.orderId, categoryCode: summary.category, steps: { 1: { version: 7, data: { introChecks: [0], introText: 'Already sent' } } },
+    }) }));
+    const writes: Record<string, unknown>[] = [];
+    let completions = 0;
+    await page.route(`**/workflows/item-orders/${summary.orderId}/steps/1/*`, async route => {
+      const body = route.request().postDataJSON();
+      if (route.request().url().endsWith('/data')) {
+        writes.push(body.data);
+        expect(writes).toHaveLength(1);
+        return route.fulfill({ status: 400, json: { code: 'INVALID_STEP_DATA', message: 'orderPdfLink is not a field of Order Details' } });
+      }
+      completions++;
+      expect(body.expectedVersion).toBe(7);
+      return route.fulfill({ json: makeView(current, { orderId: summary.orderId, categoryCode: summary.category, active: 2 }) });
+    });
+    await page.getByLabel('School order PDF link', { exact: true }).fill('https://legacy.example.test/stale');
+    await page.getByRole('button', { name: 'Save PDF link', exact: true }).click();
+    await expect(page.getByText('The order fields have changed. Review the latest workflow and try again.', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('School order PDF link', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Product line 1', exact: true })).toBeVisible();
+    expect(writes).toHaveLength(1); expect(completions).toBe(0);
+    await page.getByRole('button', { name: /Complete stage & continue/ }).click();
+    await expect(page.getByRole('heading', { name: 'Step 2: Designing Activity', exact: true })).toBeVisible();
+    expect(writes).toHaveLength(1); expect(completions).toBe(1);
+  });
+
+  for (const intakeCategory of ['BELTS', 'FLUTE_BOARDS']) {
+  test(`fresh ${intakeCategory} intake through All orders saves and completes without submitting the retired PDF at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const summary = makeProductSummary(intakeCategory);
+    if (intakeCategory === 'FLUTE_BOARDS') {
+      summary.productDetails!.lines = [
+        { lineNo: 1, quantity: 200, fields: [{ code: 'HEIGHT_FT', label: 'Height', value: '1', unit: 'ft' }, { code: 'WIDTH_FT', label: 'Width', value: '1.5', unit: 'ft' }] },
+        { lineNo: 2, quantity: 50, fields: [{ code: 'HEIGHT_FT', label: 'Height', value: '4', unit: 'ft' }, { code: 'WIDTH_FT', label: 'Width', value: '3', unit: 'ft' }] },
+      ];
+      summary.orderedCount = 250;
+    }
+    await openProduct(page, summary, templates[intakeCategory], 'OPERATOR_SUPERADMIN', true);
+    if (intakeCategory === 'FLUTE_BOARDS') await expectFluteLines(page);
     const writes: Array<{ data: Record<string, unknown>; expectedVersion: number }> = [];
     let completions = 0;
     await page.route(`**/workflows/item-orders/${summary.orderId}/steps/1/*`, async route => {
@@ -72,13 +132,13 @@ for (const width of [1440, 390]) {
         writes.push(body);
         expect(Object.keys(body.data).sort()).toEqual(writes.length === 1 ? ['introChecks'] : ['introChecks', 'introText']);
         expect(body.data).not.toHaveProperty('orderPdfLink');
-        return route.fulfill({ json: makeView(templates.BELTS, { active: 1, orderId: summary.orderId, categoryCode: 'BELTS',
+        return route.fulfill({ json: makeView(templates[intakeCategory], { active: 1, orderId: summary.orderId, categoryCode: intakeCategory,
           steps: { 1: { data: body.data, version: 3 + writes.length } } }) });
       }
       expect(request.url()).toMatch(/\/complete$/);
       expect(request.postDataJSON()).toEqual({ expectedVersion: 5 });
       completions++;
-      return route.fulfill({ json: makeView(templates.BELTS, { active: 2, orderId: summary.orderId, categoryCode: 'BELTS' }) });
+      return route.fulfill({ json: makeView(templates[intakeCategory], { active: 2, orderId: summary.orderId, categoryCode: intakeCategory }) });
     });
     const tick = page.getByRole('checkbox', { name: 'Introduction message sent in the school group' });
     await tick.click();
@@ -91,13 +151,20 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('heading', { name: 'Step 2: Designing Activity', exact: true })).toBeVisible();
     expect(writes).toHaveLength(2);expect(completions).toBe(1);
     await chooseStage(page, 7, 'Production Follow-up');
-    for (const label of ['BUCKLE DESIGN PRINTED', 'NIWAR PRINTED', 'BUCKLE READY FOR STITCHING', 'STITCHING COMPLETED', 'PACKED']) {
+    if (intakeCategory === 'FLUTE_BOARDS') {
+      await chooseStage(page, 5, 'Production Planning');
+      await expectFluteLines(page);
+      await chooseStage(page, 7, 'Production Follow-up');
+    }
+    for (const label of intakeCategory === 'BELTS' ? ['BUCKLE DESIGN PRINTED', 'NIWAR PRINTED', 'BUCKLE READY FOR STITCHING', 'STITCHING COMPLETED', 'PACKED'] : ['Cutting completed']) {
       await expect(page.getByRole('checkbox', { name: label, exact: true })).toBeVisible();
     }
     await expectNoPageOverflow(page);
   });
 
-  for (const category of ['FLIERS', 'FLEX', 'BELTS', 'TIES', 'FLUTE_BOARDS']) {
+  }
+
+  for (const category of Object.keys(templates)) {
     test(`${category} saved details and category policy remain readable at ${width}px`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 1000 });
       const summary = makeProductSummary(category);
@@ -119,7 +186,7 @@ for (const width of [1440, 390]) {
       }
       await expect(line.getByRole('row', { name: 'Quantity 5,000', exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: /Open design file/ })).toHaveAttribute('href', 'https://design.example.test/saved-file');
-      await expect(page.getByLabel('School order PDF link', { exact: true })).toHaveCount(category === 'FLIERS' ? 1 : 0);
+      await expect(page.getByLabel('School order PDF link', { exact: true })).toHaveCount(0);
       await expect(page.locator('.ck-wf-main').getByText(/Legacy flattened description|Do not parse|Fetched from CSV/)).toHaveCount(0);
       await expectNoPageOverflow(page);
       expect((await new AxeBuilder({ page }).withRules(['color-contrast']).analyze()).violations).toEqual([]);
@@ -127,12 +194,21 @@ for (const width of [1440, 390]) {
 
       await chooseStage(page, 5, 'Production Planning');
       await expect(page.getByRole('table', { name: 'Product line 1', exact: true }).getByRole('row', { name: 'Quantity 5,000', exact: true })).toBeVisible();
-      await expect(page.getByRole('region', { name: /School order folder/i })).toHaveCount(category === 'FLIERS' ? 1 : 0);
+      await expect(page.getByRole('region', { name: /School order folder/i })).toHaveCount(0);
       await expectNoPageOverflow(page);
 
       await chooseStage(page, 6, 'Pre-Print Quality Check');
       await expect(page.getByRole('region', { name: 'School Group Chat', exact: true })).toHaveCount(['BELTS', 'TIES'].includes(category) ? 1 : 0);
       await expectNoPageOverflow(page);
+      if (category === 'FLEX') {
+        await expect(page.getByRole('checkbox', { name: 'CHECKED THE REQUIREMENTS OF RIBITS', exact: true })).toBeVisible();
+        await chooseStage(page, 3, 'CDR Conversion');
+        for (const label of ['Design is in same dimensions as order details', 'Fonts clearly visible', 'Artwork is in coreldraw file']) await expect(page.getByRole('checkbox', { name: label, exact: true })).toBeVisible();
+      }
+      if (['FLEX', 'FLUTE_BOARDS', 'STANDEES'].includes(category)) {
+        await chooseStage(page, 7, 'Production Follow-up');
+        await expect(page.getByRole('checkbox', { name: ({ FLEX: 'Checked the required ribits', FLUTE_BOARDS: 'Cutting completed', STANDEES: 'Pasting completed' })[category]!, exact: true })).toBeVisible();
+      }
       if (category === 'BELTS' || category === 'TIES') await page.screenshot({ path: info.outputPath(`${category.toLowerCase()}-quality-check.png`), fullPage: true });
     });
   }
@@ -155,17 +231,6 @@ for (const width of [1440, 390]) {
     await expect(page.getByText('javascript:alert(document.cookie)', { exact: true })).toBeVisible();
     await expectNoPageOverflow(page);
     await page.screenshot({ path: info.outputPath('flier-mixed-lines.png'), fullPage: true });
-  });
-
-  test(`unaffected GENERAL category retains its school PDF policy at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 1000 });
-    const summary = makeProductSummary('BELTS', { orderId: 'CK-OTHER', category: 'CERTIFICATES', productDetails: null });
-    await openProduct(page, summary, shipped('GENERAL_ITEM_ORDER_WORKFLOW'));
-    await expect(page.getByLabel('School order PDF link', { exact: true })).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Product order', exact: true })).toHaveCount(0);
-    await chooseStage(page, 6, 'Pre-Print Quality Check');
-    await expect(page.getByRole('region', { name: 'School Group Chat', exact: true })).toHaveCount(0);
-    await expectNoPageOverflow(page);
   });
 
   for (const role of ['SUPERADMIN', 'OPERATOR_SUPERADMIN'] as const) {

@@ -4,7 +4,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { isPlatformRole } from '../../../types/auth';
 import { orderHeadline } from '../shared/orderLabel';
 import { clockOffset } from '../shared/slaFormat';
-import { gateFailures, isConflict, workflowApi, workflowError } from './api';
+import { gateFailures, isConflict, isTemplateFieldMismatch, workflowApi, workflowError } from './api';
 import { WorkflowContext, useDesignFiles, useDirectory, type CallPreset, type WorkflowContextValue } from './context';
 import { NARROW, SINGLE_COLUMN, Toast, useMediaQuery, useServerClock, useToast } from './hooks';
 import { defaultStageOrder, stagesOf, tabsOf } from './model';
@@ -17,8 +17,11 @@ import './workflow.css';
 
 interface Notice { text: string; unmet: GateFailure[] }
 
-const loadTemplate = (order: OrderWorkflowView) => workflowApi.template(order.definitionId, order.categoryCode, order.customised,
-  order.definitionId === 'NOTEBOOK_ORDER_TRACKER' && !order.customised && order.steps.some(step => step.step >= 6 && step.step <= 9));
+const loadTemplate = (order: OrderWorkflowView, refresh = false) => {
+  const args = [order.definitionId, order.categoryCode, order.customised,
+    order.definitionId === 'NOTEBOOK_ORDER_TRACKER' && !order.customised && order.steps.some(step => step.step >= 6 && step.step <= 9)] as const;
+  return refresh ? workflowApi.template(...args, true) : workflowApi.template(...args);
+};
 
 /**
  * One order's workflow (section 4.3): the summary row, the stepper, the stage list, the stage panel rendered from the
@@ -36,7 +39,11 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
   backLabel?: string;
 }) {
   const { user } = useAuth();
-  const [view, setView] = useState<OrderWorkflowView | null>(initial ?? null);
+  const orderScopeRef = useRef({ orderId });
+  if (orderScopeRef.current.orderId !== orderId) orderScopeRef.current = { orderId };
+  const orderScope = orderScopeRef.current;
+  const [viewState, setView] = useState<OrderWorkflowView | null>(initial?.orderId === orderId ? initial : null);
+  const view = viewState?.orderId === orderId ? viewState : null;
   const [template, setTemplate] = useState<WorkflowTemplate | null>(null);
   const [summary, setSummary] = useState<OrderWorkflowSummary | null>(null);
   const [summaryError, setSummaryError] = useState('');
@@ -66,20 +73,25 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
     setLoadError('');
     try {
       const next = await workflowApi.view(orderId);
+      if (orderScopeRef.current !== orderScope) return;
       const nextTemplate = await loadTemplate(next);
+      if (orderScopeRef.current !== orderScope) return;
       setView(next); setTemplate(nextTemplate);
     } catch (e) {
-      setLoadError(workflowError(e, 'This order’s workflow could not be loaded.'));
+      if (orderScopeRef.current === orderScope) setLoadError(workflowError(e, 'This order’s workflow could not be loaded.'));
     }
-  }, [orderId]);
+  }, [orderId, orderScope]);
 
   useEffect(() => {
     let active = true;
+    setLoadError(''); setTemplate(null); setViewing(null); setDrafts({}); setNotice(null);
+    setBusy(false); setCallPreset(null); setTab('WORK');
     if (initial && initial.orderId === orderId) {
+      setView(initial);
       loadTemplate(initial).then((next) => { if (active) setTemplate(next); },
         (e: unknown) => { if (active) setLoadError(workflowError(e, 'The workflow template could not be loaded.')); });
     } else {
-      setView(null); setTemplate(null); setViewing(null);
+      setView(null);
       void load();
     }
     return () => { active = false; };
@@ -104,12 +116,23 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
   const current = stages.find((item) => item.view.status === 'ACTIVE');
   const currentOverdue = !!current && (current.view.overdue || (!!current.view.dueAt && now > Date.parse(current.view.dueAt)));
 
-  const reload = useCallback(async () => {
-    try { setView(await workflowApi.view(orderId)); } catch (e) { setNotice({ text: workflowError(e, 'The order could not be reloaded.'), unmet: [] }); }
-  }, [orderId]);
+  const reloadCurrent = useCallback(async (refreshTemplate = false) => {
+    try {
+      const next = await workflowApi.view(orderId);
+      if (orderScopeRef.current !== orderScope) return false;
+      const nextTemplate = await loadTemplate(next, refreshTemplate);
+      if (orderScopeRef.current !== orderScope) return false;
+      setView(next); setTemplate(nextTemplate);
+      return true;
+    } catch (e) {
+      if (orderScopeRef.current === orderScope) setNotice({ text: workflowError(e, 'The order could not be reloaded.'), unmet: [] });
+      return false;
+    }
+  }, [orderId, orderScope]);
+  const reload = useCallback(async () => { await reloadCurrent(); }, [reloadCurrent]);
 
   /**
-   * Refresh: the order view (stages, gates, notes, assignee, upcoming actions), its summary, design files and calls. Before
+   * Refresh: the order view and current template, its summary, design files and calls. Before
    * the page has loaded, it is a Retry.
    */
   const refresh = () => {
@@ -117,43 +140,56 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
     setRefreshes((value) => value + 1);
     setCallsVersion((value) => value + 1);
     void designFiles.reload();
-    if (view && template) void reload(); else setAttempt((value) => value + 1);
+    if (view && template) void reloadCurrent(true); else setAttempt((value) => value + 1);
   };
 
   const mutate = useCallback<WorkflowContextValue['mutate']>(async (action, success) => {
+    if (orderScopeRef.current !== orderScope) return null;
     setBusy(true); setNotice(null);
     try {
       const next = await action();
+      if (orderScopeRef.current !== orderScope) return null;
       setView(next);
       if (success) show(success);
       changed.current?.();
       return next;
     } catch (e) {
+      if (orderScopeRef.current !== orderScope) return null;
       const unmet = gateFailures(e);
       if (isConflict(e)) {
-        await reload();
-        setNotice({ text: `${workflowError(e)} The order has been reloaded with the latest changes.`, unmet: [] });
+        const loaded = await reloadCurrent(true);
+        if (orderScopeRef.current !== orderScope) return null;
+        setNotice({ text: loaded ? `${workflowError(e)} The order has been reloaded with the latest changes.`
+          : `${workflowError(e)} The latest workflow could not be loaded. Refresh and try again.`, unmet: [] });
+      } else if (isTemplateFieldMismatch(e)) {
+        const loaded = await reloadCurrent(true);
+        if (orderScopeRef.current !== orderScope) return null;
+        setNotice({ text: loaded ? 'The order fields have changed. Review the latest workflow and try again.'
+          : 'The order fields have changed, but the latest workflow could not be loaded. Refresh and try again.', unmet: [] });
       } else {
         setNotice({ text: workflowError(e), unmet });
         if (unmet.length) await reload();
       }
       return null;
-    } finally { setBusy(false); }
-  }, [reload, show]);
+    } finally { if (orderScopeRef.current === orderScope) setBusy(false); }
+  }, [reload, reloadCurrent, show, orderScope]);
 
   const run = useCallback<WorkflowContextValue['run']>(async (action, success) => {
+    if (orderScopeRef.current !== orderScope) return false;
     setBusy(true); setNotice(null);
     try {
       await action();
+      if (orderScopeRef.current !== orderScope) return false;
       await reload();
+      if (orderScopeRef.current !== orderScope) return false;
       if (success) show(success);
       changed.current?.();
       return true;
     } catch (e) {
-      setNotice({ text: workflowError(e), unmet: [] });
+      if (orderScopeRef.current === orderScope) setNotice({ text: workflowError(e), unmet: [] });
       return false;
-    } finally { setBusy(false); }
-  }, [reload, show]);
+    } finally { if (orderScopeRef.current === orderScope) setBusy(false); }
+  }, [reload, show, orderScope]);
 
   const goToStage = useCallback((order: number, nextTab?: Tab) => {
     setViewing(order);

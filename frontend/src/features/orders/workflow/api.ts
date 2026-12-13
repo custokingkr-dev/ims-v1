@@ -73,6 +73,13 @@ export function isConflict(error: unknown): boolean {
   return httpStatus(error) === 409 && gateFailures(error).length === 0;
 }
 
+/** A cached stage may still declare a field that the current owner no longer accepts. */
+export function isTemplateFieldMismatch(error: unknown): boolean {
+  const data = (error as { response?: { data?: { code?: unknown; message?: unknown } } } | null)?.response?.data;
+  return httpStatus(error) === 400 && data?.code === 'INVALID_STEP_DATA'
+    && typeof data.message === 'string' && /\S+ is not a field of .+/.test(data.message);
+}
+
 const templateCache = new Map<string, Promise<WorkflowTemplate>>();
 let templatesCache: Promise<WorkflowTemplate[]> | null = null;
 
@@ -91,15 +98,16 @@ export const workflowApi = {
     templatesCache.catch(() => { templatesCache = null; });
     return templatesCache;
   },
-  /** Templates change only with a deploy (their SLAs aside), so each is fetched once per page load. */
-  template: (definitionId: DefinitionId, categoryCode?: string, customised?: boolean, legacyNotebookPath = false): Promise<WorkflowTemplate> => {
+  /** Cache each saved-order variant; explicit refresh and stale-write recovery request a current template. */
+  template: (definitionId: DefinitionId, categoryCode?: string, customised?: boolean, legacyNotebookPath = false, refresh = false): Promise<WorkflowTemplate> => {
     const key = JSON.stringify([definitionId, categoryCode ?? null, customised ?? null, legacyNotebookPath]);
-    let cached = templateCache.get(key);
+    let cached = refresh ? undefined : templateCache.get(key);
     if (!cached) {
-      cached = workflows.getWorkflowTemplate({ definitionId, ...(categoryCode ? { categoryCode } : {}),
+      const request = workflows.getWorkflowTemplate({ definitionId, ...(categoryCode ? { categoryCode } : {}),
         ...(typeof customised === 'boolean' ? { customised } : {}), ...(legacyNotebookPath ? { legacyNotebookPath: true } : {}) }).then(parseTemplate);
-      cached.catch(() => templateCache.delete(key));
-      templateCache.set(key, cached);
+      request.catch(() => { if (templateCache.get(key) === request) templateCache.delete(key); });
+      templateCache.set(key, request);
+      cached = request;
     }
     return cached;
   },

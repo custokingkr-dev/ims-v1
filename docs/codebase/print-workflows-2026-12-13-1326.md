@@ -6,12 +6,12 @@
 
 | Requirement | Source entry and current finding |
 | --- | --- |
-| Flex CDR dimensions/fonts/CorelDraw, added ribits QC, follow-up ribits | [FLEX template](../../services/operations-service/src/main/resources/workflow-templates/FLEX_ORDER_WORKFLOW.json): current old checks need replacement under separate keys. |
-| All non-notebook intake tables/PDF removal; flute-board save error/planning | [EffectiveWorkflowTemplate.resolve](../../services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/template/EffectiveWorkflowTemplate.java): flute already has its variant; other GENERAL categories and FLIERS retain PDF. [ProductOrderDetails.from](../../services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/catalog/domain/ProductOrderDetails.java) currently projects only five categories. |
-| Flute-board cutting and standee pasting follow-up | Same effective-template resolver: both currently retain the four generic follow-up meanings. Belts already has its distinct five-check policy and must remain unchanged. |
-| Flute-board invalid PDF field / current browser refresh | [OrderWorkflowPage.refresh/reload](../../frontend/src/features/orders/workflow/OrderWorkflowPage.tsx) reloads the view but not cached templates. [workflowApi.template](../../frontend/src/features/orders/workflow/api.ts) caches by saved category/customization/path for the page lifetime. [OrderDetailEntry](../../frontend/src/features/orders/workflow/OrderDetailEntry.tsx) serves All orders too. Exact screenshot-session cause is not yet verified. |
+| Flex CDR dimensions/fonts/CorelDraw, added ribits QC, follow-up ribits | [FLEX template](../../services/operations-service/src/main/resources/workflow-templates/FLEX_ORDER_WORKFLOW.json): new checklist keys preserve the old evidence and require the changed meanings to be checked. |
+| All non-notebook intake tables/PDF removal; flute-board save error/planning | [EffectiveWorkflowTemplate.resolve](../../services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/template/EffectiveWorkflowTemplate.java): all managed non-notebook variants now remove the PDF and render saved tables. [ProductOrderDetails.from](../../services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/catalog/domain/ProductOrderDetails.java) projects nine bounded category schemas; bill-books retain their separate projection. |
+| Flute-board cutting and standee pasting follow-up | Same effective-template resolver: substitutes cutting/pasting only at follow-up index2 under separate keys. Belts already has its distinct five-check policy and must remain unchanged. |
+| Flute-board invalid PDF field / current browser refresh | [OrderWorkflowPage.refresh/reload](../../frontend/src/features/orders/workflow/OrderWorkflowPage.tsx) forces a current view/template read for Refresh, version conflict and identified unknown-field errors. [workflowApi.template](../../frontend/src/features/orders/workflow/api.ts) normally caches by saved category/customization/path; the explicit refresh option bypasses a warmed entry and protects newer entries from older rejected requests. [OrderDetailEntry](../../frontend/src/features/orders/workflow/OrderDetailEntry.tsx) serves All orders too. Exact screenshot-session cause is not yet verified. |
 
-Remaining: trace and implement the owner/migration, remaining saved table projections and cache recovery; run focused/full/review/CI/dev/hosted checks and save final evidence. Private progress: `.superpowers/sdd/2026-12-13-print-workflows-1326/`; logs: `artifacts/dec13-print-workflows-1326/`.
+Remaining: finish production-bundle browser/full owner checks, independent review, exact-head CI/dev/hosted acceptance and final evidence. Private progress: `.superpowers/sdd/2026-12-13-print-workflows-1326/`; logs: `artifacts/dec13-print-workflows-1326/`.
 
 ## Owner template flow and existing-data upgrade
 
@@ -22,3 +22,36 @@ FLEX JSON declares `flexCdrChecks` (three new checks), `flexQcChecks` (old three
 Workflow V30 uses explicit local RLS bypass and bounded locks. It initializes separate keys in open instances, bumps changed stage versions, and retains original arrays, link and note values. CDR maps no old tick; QC maps numeric0/1/2; follow-up maps only numeric0/1/3. Changed requirements start unchecked. Completed stages keep their status; completed/cancelled instances and unrelated categories retain their exact stored rows. A category/definition-scoped trigger blocks legacy-key rewrites and completion without the new checklist during mixed revisions. Paths/statuses are unchanged, so no new status events or relay protocol are introduced.
 
 Observed Task1 checks: baseline Operations31 and catalog-domain8 passed separately. New policy RED had two assertion failures/two missing-key errors; populated ordinary-owner migration RED lacked its new key. Policy4 plus populated migration1 then passed. Broader owner selection found13 outdated prior-PDF/checklist expectations and manual non-notebook PDF saves. Corrected those expectations for the new requirement. One intermediate test edit referred to an out-of-scope variable and was corrected. Final broad selection **117 passed**. The additional malformed/duplicate/string-index populated migration fixture also passed (one test). Full suites, saved-table/cache work and release remain pending.
+
+## Saved specifications: catalog owner to both intake and planning
+
+`CatalogOrderFormService.trackerSummary` calls `ProductOrderDetails.from`; the projection reads persisted line quantities, frozen `optionSelections` labels/specifications and typed whitelisted attributes. Nine categories are supported: FLIERS, FLEX, BELTS, TIES, FLUTE_BOARDS, CERTIFICATES, REPORT_CARDS, BROCHURES, STANDEES. Added schemas are certificate category/size/card GSM, report-card size/inner pages/folding, the ten brochure text fields, and standee type/height/width/flex type. Free-text brochure units remain literal; decimal feet remain typed; absent values are null. Arbitrary attributes, prices and unrelated categories never pass through. Existing design-file links remain visible; no new upload restriction was added.
+
+`QuantityBlocks.ItemQuantitiesBlock` first uses the dedicated bill-book projection, then `ProductDetails` for those nine categories, and otherwise the generic quantity fallback. `ProductDetails` renders separately labelled line tables in both stage1 and stage5. `ProductOrderDetailsTest` exercises frozen labels, nulls, decimals, whitelisting and two flute-board lines. The real `ProductOrderWorkflowIntegrationTest.fluteBoardSummaryKeepsSeparateTypedDimensionsAndActualQuantities` saves and places 200 boards at 1x1.5ft and 50 at 4x3ft, then asserts the actual summary has total250 and those separate quantities/dimensions. This confirms the existing flute projection; it does not establish the cause of the earlier screenshot.
+
+## Refresh, failure recovery and All orders
+
+`SaAllOrdersPanel` searches `catalogClient.getOrderPage`; View on a formVersion2/trackerManaged row opens `OrderDetailEntry`, which reads the saved workflow and mounts `OrderWorkflowPage`. The worklist reaches the same page. `workflowApi.template` uses the saved definition/category/customization/history tuple. A forced read replaces the cached promise. A rejected older promise removes the entry only if it still owns that entry.
+
+`OrderWorkflowPage.reloadCurrent(true)` reads the view then forces its matching template, publishing both only if the request still belongs to the same order scope. Order changes reset old stage/draft/notice state and reject late responses, including A-to-B-to-A transitions. Explicit Refresh preserves supported same-order drafts. The public context reload remains `Promise<void>`.
+
+A version409 or HTTP400 `INVALID_STEP_DATA` with the owner's `x is not a field of ...` message stops the failed action, refreshes view/template and asks the user to review and retry. `StagePanel.flush` includes only supported nonlegacy fields; a failed save cannot proceed to completion. There is no automatic mutation replay. Unrelated validation400 does not trigger a template refresh. Failed recovery reads explicitly say the latest workflow could not be loaded. The original screenshot's precise browser/revision state remains unknown; tests reproduce a stale PDF template against a current owner response rather than claiming that history.
+
+Observed focused verification: catalog domain/integration **37 passed**; frontend workflow/cache/quantity/All orders selection **131 passed**, followed by `npx tsc --noEmit` exit0. The actual Axios cache adapter tests observed the old-request eviction race fail before its guard and pass afterward. `QuantityBlocks.test.tsx` covers all nine projected categories. Production-bundle and hosted checks are recorded below when observed.
+
+## Entry-point reconciliation
+
+| Registered category | Intake table / PDF | Additional policy / primary source |
+| --- | --- | --- |
+| FLIERS | ProductDetails / removed | `FLIER_ORDER_WORKFLOW.json` |
+| FLEX | ProductDetails / removed | `FLEX_ORDER_WORKFLOW.json`: CDR3, QC4, follow-up ribits |
+| BILLBOOKS | BillBookDetails / removed | `BILL_BOOK_ORDER_WORKFLOW.json`, unchanged dedicated table |
+| CERTIFICATES, REPORT_CARDS, BROCHURES | ProductDetails / removed | GENERAL base plus whitelisted catalog schema |
+| FLUTE_BOARDS | ProductDetails / removed | `EffectiveWorkflowTemplate.resolve`: cutting; saved multiline specifications |
+| STANDEES | ProductDetails / removed | Same resolver: pasting |
+| BELTS, TIES | ProductDetails / removed | Same resolver retains belt five checks and both school QC groups |
+| NOTEBOOKS | Existing notebook quantities / retained | `NOTEBOOK_ORDER_TRACKER.json`, prior notebook path/approvals unchanged |
+
+TROPHIES has no registered workflow; its ordinary form detail is unchanged. Unknown future GENERAL categories use the generic quantity table; their deployment status must be checked separately. No discovered managed non-notebook category retains a PDF gate. Tests in `PrintedWorkflowPolicyTest` and `OrderWorkflowServiceIntegrationTest` reconcile the registry/served templates and notebook exception.
+
+Observed Task2 browser: `PLAYWRIGHT_USE_PREBUILT=1 npx playwright test e2e/print-order-workflows.spec.ts --workers=2` **30 passed**, desktop1440/mobile390, production bundle with fixture-backed APIs. Includes actual All orders search/View, two flute lines in intake/planning, no-PDF saves/completion, forced stale-template recovery without replay, flex/ribits/cutting/pasting and saved tables for the four added categories. Full frontend `npm test`: **1031 passed**; `npm run build`: exit0. Contract/routing tests **33 passed**, generated clients/current inventory19/178 and528/91/12, eleven architecture audits passed. These are local checks, not hosted acceptance.

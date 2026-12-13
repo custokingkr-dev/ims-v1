@@ -567,7 +567,11 @@ class ProductOrderWorkflowIntegrationTest {
                 "FLIERS", List.of("SIZE:A4:", "GSM:130:gsm"),
                 "FLEX", List.of("FLEX_TYPE:Star flex:", "LENGTH_FT:6:ft", "BREADTH_FT:4.5:ft"),
                 "BELTS", List.of("BELT_TYPE:Cloth Belt:", "BUCKLE_TYPE:Bronze:", "LENGTH:70 cm:"),
-                "FLUTE_BOARDS", List.of("HEIGHT_FT:3:ft", "WIDTH_FT:2.25:ft"));
+                "FLUTE_BOARDS", List.of("HEIGHT_FT:3:ft", "WIDTH_FT:2.25:ft"),
+                "CERTIFICATES", List.of("CATEGORY:Generic:", "SIZE:A4:", "GSM:300:"),
+                "REPORT_CARDS", List.of("SIZE:A4:", "INNER_PAGES:8:", "FOLDING:Yes:"),
+                "BROCHURES", List.of("HEIGHT_AFTER_FOLDING:8.5 in:", "WIDTH_AFTER_FOLDING:11 in:", "BROCHURE_TYPE:Tri-fold:", "HEIGHT_BEFORE_FOLDING:null:", "WIDTH_BEFORE_FOLDING:null:", "INNER_PAPER_GSM:130:", "INNER_PAGES:null:", "FOLD_COUNT:2:", "OUTER_PAPER_TYPE:null:", "OUTER_PAPER_THICKNESS:null:"),
+                "STANDEES", List.of("STANDEE_TYPE:Roll-up:", "HEIGHT_FT:6:ft", "WIDTH_FT:2.5:ft", "FLEX_TYPE:Star flex:"));
         for (var expected : expectations.entrySet()) {
             String id = placed(expected.getKey());
             owner.sql("UPDATE catalog.catalog_orders SET order_selections=order_selections || '{\"DESIGN_FILE_LINK\":\"https://design.example.test/saved\"}'::jsonb WHERE id=:id")
@@ -584,7 +588,7 @@ class ProductOrderWorkflowIntegrationTest {
             assertThat(lines).hasSize(1);
             var line = lines.getFirst();
             assertThat(line).containsOnlyKeys("lineNo", "quantity", "fields").containsEntry("lineNo", 1);
-            assertThat(line.get("quantity")).isEqualTo(Map.of("FLIERS", 3000, "FLEX", 2, "BELTS", 10, "FLUTE_BOARDS", 4).get(expected.getKey()));
+            assertThat(line.get("quantity")).isEqualTo(Map.of("FLIERS", 3000, "FLEX", 2, "BELTS", 10, "FLUTE_BOARDS", 4, "CERTIFICATES", 20, "REPORT_CARDS", 50, "BROCHURES", 500, "STANDEES", 3).get(expected.getKey()));
             var fields = (List<Map<String, Object>>) line.get("fields");
             assertThat(fields.stream().map(field -> field.get("code") + ":" + field.get("value") + ":"
                     + (field.get("unit") == null ? "" : field.get("unit"))).toList()).isEqualTo(expected.getValue());
@@ -616,9 +620,31 @@ class ProductOrderWorkflowIntegrationTest {
             assertThat(field.get("value")).isNull();
         });
         assertThat(lines.get(1)).containsEntry("lineNo", 2).containsEntry("quantity", 5);
-        var other = read(mvc.perform(as(get("/api/v1/catalog/orders/" + placed("CERTIFICATES") + "/tracker-summary"), OPERATOR_SUPERADMIN))
+        var other = read(mvc.perform(as(get("/api/v1/catalog/orders/" + placed("NOTEBOOKS") + "/tracker-summary"), OPERATOR_SUPERADMIN))
                 .andExpect(status().isOk()));
         assertThat(other).containsEntry("productDetails", null);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void fluteBoardSummaryKeepsSeparateTypedDimensionsAndActualQuantities() throws Exception {
+        String id=draft("FLUTE_BOARDS");
+        var forms=context.getBean(CatalogOrderFormService.class);
+        var data=Map.<String,Object>of("orderSelections",Map.of(),"lines",List.of(
+                Map.of("selections",Map.of("HEIGHT_FT","1","WIDTH_FT","1.5"),"bookCount",200,"pageCount",1),
+                Map.of("selections",Map.of("HEIGHT_FT","4.00","WIDTH_FT","3"),"bookCount",50,"pageCount",1)));
+        TenantContext.set(context(SCHOOL_ADMIN));
+        try {
+            forms.updateDraft(id,Map.of("version",0,"orderData",data));
+            assertThat(orders.placeOrder(id,SCHOOL_ADMIN.userId()).status()).isEqualTo("ORDER_DETAILS");
+        } finally {TenantContext.clear();}
+        var summary=read(mvc.perform(as(get("/api/v1/catalog/orders/"+id+"/tracker-summary"),OPERATOR_SUPERADMIN)).andExpect(status().isOk()));
+        assertThat(summary).containsEntry("orderedCount",250);
+        var details=(Map<String,Object>)summary.get("productDetails");
+        var lines=(List<Map<String,Object>>)details.get("lines");
+        assertThat(lines).extracting(l->l.get("quantity")).containsExactly(200,50);
+        assertThat((List<Map<String,Object>>)lines.get(0).get("fields")).extracting(f->f.get("value")).containsExactly("1","1.5");
+        assertThat((List<Map<String,Object>>)lines.get(1).get("fields")).extracting(f->f.get("value")).containsExactly("4","3");
     }
 
     @SuppressWarnings("unchecked")

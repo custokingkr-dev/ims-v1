@@ -32,11 +32,11 @@ Files: `FLEX_ORDER_WORKFLOW.json`, `FLIER_ORDER_WORKFLOW.json`, `GENERAL_ITEM_OR
 
 Files: `ProductOrderDetails.java`, its `CatalogOrderFormService.trackerSummary` caller and relevant real catalog tests; `ProductDetails.tsx`, `workflow/api.ts`, `OrderWorkflowPage.tsx`, actual All orders caller and browser/unit/cache tests.
 
-- [ ] Write/run RED for bounded saved details across all managed categories and multiline flute-board quantities.
-- [ ] Extend whitelisted frozen-field projections/rendering; preserve BillBookDetails and unknown/missing-data behavior.
-- [ ] Write/run RED for warmed-cache Refresh/conflict/unknown-field recovery and the old-request/new-cache race. Stop failed actions, retain supported drafts and guard order changes.
-- [ ] Implement targeted fresh reads/recovery; exercise actual generated query transport and All orders entry, save/complete with no retired PDF payload.
-- [ ] Run focused real-owner/form/frontend/browser checks, update the guide/progress and commit.
+- [x] Write/run RED for bounded saved details across all managed categories and multiline flute-board quantities.
+- [x] Extend whitelisted frozen-field projections/rendering; preserve BillBookDetails and unknown/missing-data behavior.
+- [x] Write/run RED for warmed-cache Refresh/conflict/unknown-field recovery and the old-request/new-cache race. Stop failed actions, retain supported drafts and guard order changes.
+- [x] Implement targeted fresh reads/recovery; exercise actual generated query transport and All orders entry, save/complete with no retired PDF payload.
+- [x] Run focused real-owner/form/frontend/browser checks, update the guide/progress and commit.
 
 ## Task3: Final verification, dev release and evidence
 
@@ -51,3 +51,5 @@ Files: `ProductOrderDetails.java`, its `CatalogOrderFormService.trackerSummary` 
 - Current source already provides flute-board variants/table projection; screenshot exact-session cause remains unverified. Current Refresh explicitly keeps the cached template, an observed source defect to reproduce and fix. All orders calls the same `OrderDetailEntry`/page; exercise that entry as well.
 
 Task1 complete: broad117 passed; final ordinary-owner migration1 also passed with duplicate/invalid/string-index fixtures. New template/guard behavior implemented without changing past arrays, CDR link, status paths or terminal rows.
+
+Task2 complete: catalog37/frontend131/TypeScript passed; all30 printed-workflow browser cases passed on the production bundle at desktop/mobile sizes, including actual All orders search/View, stale-field recovery with no replay, multiline flute tables and manual fresh-version completion. Full frontend1031/build and contract33 passed; all11 architecture audits passed. Full owner/final browser/review/release follow.
