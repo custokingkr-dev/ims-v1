@@ -260,7 +260,7 @@ export function StagePanel({ stage, previous, next, overdue, tab, onTab, draft, 
         return next.steps.find((item) => item.step === step) ?? null;
       },
     };
-  }, [stage, editable, draft, onDraft, mutate, view.orderId, dirtyKeys.join('|')]);
+  }, [stage, editable, draft, onDraft, mutate, workflowApi, view.orderId, dirtyKeys.join('|')]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = tabs.length - 1;

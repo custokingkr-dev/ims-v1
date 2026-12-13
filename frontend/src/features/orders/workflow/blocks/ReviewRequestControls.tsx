@@ -11,6 +11,11 @@ export function ReviewRequestControls({ reviewer, label }: { reviewer: string; l
     const current = await flush();
     if (current) await mutate(() => workflowApi.requestReview(view.orderId, stage.view.step, current.version), 'Review requested');
   };
+  if (pending?.decision === 'CHANGES_REQUESTED') return <div className="ck-wf-record" role="status">
+    <div className="ck-wf-strong">Changes requested by {pending.byName ?? `user ${pending.by}`}.</div>
+    {pending.comment && <p>{pending.comment}</p>}
+    <p className="ck-wf-muted">{formatStamp(pending.at, view.timeZone)}</p>
+  </div>;
   if (pending) {
     return (
       <div className="ck-wf-record" role="status">

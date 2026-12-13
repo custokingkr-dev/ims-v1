@@ -17,29 +17,48 @@ import { ReviewRequestControls } from './ReviewRequestControls';
 export function SignOffBlock({ block }: { block: BlockSpec }) {
   const { view, mutate, busy, api: workflowApi } = useWorkflow();
   const { stage, flush } = useStage();
+  const [comment, setComment] = useState('');
+  const limit = wordLimit(comment, REASON_MAX_WORDS);
   const spec = stage.spec.signOff;
   if (!spec) return null;
   const record = stage.view.signOff;
+  const configured = !!spec.approverRole;
+  const reviewer = spec.approverRole === 'ASSIGNED_OPERATOR' ? 'the assigned Operator'
+    : spec.approverRole === 'OPERATOR_SUPERADMIN' ? 'Operator Superadmin' : spec.approverRole === 'SUPERADMIN' ? 'Superadmin' : 'the configured reviewer';
+  const commentReady = !limit.over && comment.length <= REASON_MAX_CHARS;
   const notebookQc = view.definitionId === 'NOTEBOOK_ORDER_TRACKER' && stage.spec.code === 'PRE_PRINT_QUALITY_GATE';
   const signOff = async () => {
     const current = await flush();
-    if (current) await mutate(() => workflowApi.signOff(view.orderId, stage.view.step, current.version), 'Sign-off recorded');
+    if (!current) return;
+    const result = await mutate(() => configured
+      ? workflowApi.approveStage(view.orderId, stage.view.step, comment.trim() || null, current.version)
+      : workflowApi.signOff(view.orderId, stage.view.step, current.version), configured ? 'Stage approved' : 'Sign-off recorded');
+    if (result) setComment('');
+  };
+  const changes = async () => {
+    if (await mutate(() => workflowApi.requestStageChanges(view.orderId, stage.view.step, comment.trim(), stage.view.version), 'Changes requested')) setComment('');
   };
   return (
-    <BlockCard title={blockTitle(block, spec.label)}>
+    <BlockCard title={configured ? block.title?.trim() || 'Stage approval' : blockTitle(block, spec.label)}>
       {!record && spec.banner && <Warning>{spec.banner}</Warning>}
       {record ? (
         <div className="ck-wf-record is-success">
-          <div className="ck-wf-strong"><CheckCircle2 size={14} aria-hidden="true" /> Signed off by {record.byName ?? `user ${record.by}`} · {formatStamp(record.at, view.timeZone)}</div>
+          <div className="ck-wf-strong"><CheckCircle2 size={14} aria-hidden="true" /> {configured ? 'Approved' : 'Signed off'} by {record.byName ?? `user ${record.by}`} · {formatStamp(record.at, view.timeZone)}</div>
+          {record.comment && <p>{record.comment}</p>}
         </div>
       ) : <p className="ck-wf-muted">Status: Pending</p>}
       {notebookQc && !record && <ReviewRequestControls reviewer="Operator Superadmin" label="Request QC sign-off" />}
-      {stage.view.can.canSignOff && !record && (
+      {configured && !record && <ReviewRequestControls reviewer={reviewer} label="Request stage approval" />}
+      {configured && stage.view.can.canSignOff && <Field label={spec.commentRequired ? 'Approval comment *' : 'Approval comment'} hint={limit.label} error={limit.over ? 'Use at most 100 words.' : undefined}>
+        <textarea rows={3} value={comment} maxLength={REASON_MAX_CHARS} onChange={event => setComment(event.target.value)} />
+      </Field>}
+      {stage.view.can.canSignOff && (!record || configured) && (
         <div className="ck-wf-block-actions">
-          <button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={() => void signOff()}>{spec.label}</button>
+          {!record && <button type="button" className="ck-btn ck-btn-g" disabled={busy || configured && (!commentReady || !!spec.commentRequired && !comment.trim())} onClick={() => void signOff()}>{spec.label}</button>}
+          {configured && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || !commentReady || !comment.trim()} onClick={() => void changes()}>Request changes</button>}
         </div>
       )}
-      {!stage.view.can.canSignOff && !record && <p className="ck-wf-muted">{notebookQc ? 'Only an Operator Superadmin records this notebook QC sign-off.' : 'A superadmin records this sign-off.'}</p>}
+      {!stage.view.can.canSignOff && !record && <p className="ck-wf-muted">{configured ? `Only ${reviewer} can approve this stage.` : notebookQc ? 'Only an Operator Superadmin records this notebook QC sign-off.' : 'A superadmin records this sign-off.'}</p>}
     </BlockCard>
   );
 }

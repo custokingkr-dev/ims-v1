@@ -39,12 +39,28 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
   const orderScope = orderScopeRef.current;
   // Older hosts may still pass a view hint. Only a complete runtime can initialize the screen.
   const provided = initial && 'view' in initial ? initial : undefined;
-  const [runtimeState, setRuntime] = useState<WorkflowRuntime | null>(provided?.view.orderId === orderId ? provided : null);
+  const [runtimeState, setRuntimeState] = useState<WorkflowRuntime | null>(provided?.view.orderId === orderId ? provided : null);
+  const runtimeRef = useRef(runtimeState);
+  const mutationEpoch = useRef(0);
+  const setRuntime = useCallback((next: WorkflowRuntime | null) => { runtimeRef.current = next; setRuntimeState(next); }, []);
   const runtime = runtimeState?.view.orderId === orderId ? runtimeState : null;
   const view = runtime?.view ?? null, template = runtime?.template ?? null;
   const boundApi = useMemo(() => runtime ? workflowApiForRevision(runtime.revisionId) : null, [runtime?.revisionId]);
   const reading = useRef(0);
-  const setView = useCallback((next: OrderWorkflowView) => setRuntime(previous => previous?.view.orderId === next.orderId ? { ...previous, view: next } : previous), []);
+  const currentRevision = runtime?.revisionId ?? null;
+  const acceptsRuntime = useCallback((next: WorkflowRuntime, startedEpoch: number) => {
+    const current = runtimeRef.current;
+    // A read begun before our successful save may contain older data. A later migration is explicitly ordered by its epoch.
+    return startedEpoch === mutationEpoch.current || !current
+      || next.revisionId !== current.revisionId && next.view.version > current.view.version;
+  }, []);
+  const setView = useCallback((next: OrderWorkflowView, expectedRevision: string | null) => {
+    const current = runtimeRef.current;
+    if (!current || current.revisionId !== expectedRevision || current.view.orderId !== next.orderId) return false;
+    ++mutationEpoch.current;
+    setRuntime({ ...current, view: next });
+    return true;
+  }, [setRuntime]);
   const [summary, setSummary] = useState<OrderWorkflowSummary | null>(null);
   const [summaryError, setSummaryError] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -71,15 +87,16 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
 
   const load = useCallback(async () => {
     const request = ++reading.current;
+    const startedEpoch = mutationEpoch.current;
     setLoadError('');
     try {
       const next = await workflowApi.runtime(orderId);
-      if (orderScopeRef.current !== orderScope || request !== reading.current) return;
+      if (orderScopeRef.current !== orderScope || request !== reading.current || !acceptsRuntime(next, startedEpoch)) return;
       setRuntime(next);
     } catch (e) {
       if (orderScopeRef.current === orderScope && request === reading.current) setLoadError(workflowError(e, 'This order’s workflow could not be loaded.'));
     }
-  }, [orderId, orderScope]);
+  }, [orderId, orderScope, acceptsRuntime, setRuntime]);
 
   useEffect(() => {
     ++reading.current;
@@ -117,16 +134,17 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
 
   const reloadCurrent = useCallback(async (_refreshTemplate = false) => {
     const request = ++reading.current;
+    const startedEpoch = mutationEpoch.current;
     try {
       const next = await workflowApi.runtime(orderId);
-      if (orderScopeRef.current !== orderScope || request !== reading.current) return false;
+      if (orderScopeRef.current !== orderScope || request !== reading.current || !acceptsRuntime(next, startedEpoch)) return false;
       setRuntime(next);
       return true;
     } catch (e) {
       if (orderScopeRef.current === orderScope && request === reading.current) setNotice({ text: workflowError(e, 'The order could not be reloaded.'), unmet: [] });
       return false;
     }
-  }, [orderId, orderScope]);
+  }, [orderId, orderScope, acceptsRuntime, setRuntime]);
   const reload = useCallback(async () => { await reloadCurrent(); }, [reloadCurrent]);
 
   /**
@@ -142,17 +160,16 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
   };
 
   const mutate = useCallback<WorkflowContextValue['mutate']>(async (action, success) => {
-    if (orderScopeRef.current !== orderScope) return null;
+    if (orderScopeRef.current !== orderScope || runtimeRef.current?.revisionId !== currentRevision) return null;
     setBusy(true); setNotice(null);
     try {
       const next = await action();
-      if (orderScopeRef.current !== orderScope) return null;
-      setView(next);
+      if (orderScopeRef.current !== orderScope || !setView(next, currentRevision)) return null;
       if (success) show(success);
       changed.current?.();
       return next;
     } catch (e) {
-      if (orderScopeRef.current !== orderScope) return null;
+      if (orderScopeRef.current !== orderScope || runtimeRef.current?.revisionId !== currentRevision) return null;
       const unmet = gateFailures(e);
       if (isConflict(e)) {
         const loaded = await reloadCurrent(true);
@@ -170,27 +187,28 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
       }
       return null;
     } finally { if (orderScopeRef.current === orderScope) setBusy(false); }
-  }, [reload, reloadCurrent, show, orderScope]);
+  }, [reload, reloadCurrent, show, orderScope, currentRevision, setView]);
 
   const run = useCallback<WorkflowContextValue['run']>(async (action, success) => {
-    if (orderScopeRef.current !== orderScope) return false;
+    if (orderScopeRef.current !== orderScope || runtimeRef.current?.revisionId !== currentRevision) return false;
     setBusy(true); setNotice(null);
     try {
       await action();
-      if (orderScopeRef.current !== orderScope) return false;
+      if (orderScopeRef.current !== orderScope || runtimeRef.current?.revisionId !== currentRevision) return false;
+      ++mutationEpoch.current;
       await reload();
       if (orderScopeRef.current !== orderScope) return false;
       if (success) show(success);
       changed.current?.();
       return true;
     } catch (e) {
-      if (orderScopeRef.current === orderScope) {
+      if (orderScopeRef.current === orderScope && runtimeRef.current?.revisionId === currentRevision) {
         const refreshed = isConflict(e) ? await reloadCurrent(true) : false;
         if (orderScopeRef.current === orderScope) setNotice({ text: workflowError(e) + (refreshed ? ' The order has been reloaded with the latest changes.' : ''), unmet: [] });
       }
       return false;
     } finally { if (orderScopeRef.current === orderScope) setBusy(false); }
-  }, [reload, reloadCurrent, show, orderScope]);
+  }, [reload, reloadCurrent, show, orderScope, currentRevision]);
 
   const goToStage = useCallback((order: number, nextTab?: Tab) => {
     setViewing(order);
@@ -269,7 +287,7 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
               </div>
             )}
             <StagePanel
-              key={stage.view.step}
+              key={`${orderId}:${runtime.revisionId}:${stage.view.step}`}
               stage={stage}
               previous={stages[index - 1]}
               next={stages[index + 1]}
