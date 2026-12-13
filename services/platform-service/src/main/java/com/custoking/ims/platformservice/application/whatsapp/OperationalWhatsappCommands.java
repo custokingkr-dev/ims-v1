@@ -28,12 +28,14 @@ public class OperationalWhatsappCommands {
     }
     private <T>T db(Supplier<T> action) {return tx.execute(status->{ProjectorRls.allow(jdbc);return action.get();});}
     public Enqueued enqueue(DateAlertEvent event) {
+        validateEvent(event);return db(()->ledger.enqueue(event));
+    }
+    public static void validateEvent(DateAlertEvent event) {
         if(event==null || event.eventId()==null || event.orderId()==null || !event.orderId().matches("[A-Za-z0-9_-]{1,255}") || event.schoolId()<=0
                 || event.categoryCode()==null || !event.categoryCode().matches("[A-Z][A-Z0-9_]{1,59}") || event.stepOrder()<1 || event.stepOrder()>99
                 || event.stepTitle()==null || event.stepTitle().isBlank() || event.stepTitle().length()>200 || event.stepVersion()<=0 || event.actorId()<=0
                 || event.occurredAt()==null || event.occurredAt().isAfter(Instant.now().plusSeconds(120)) || !date(event.oldDate()) || !date(event.newDate()) || Objects.equals(event.oldDate(),event.newDate()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid immutable order date-change facts");
-        return db(()->ledger.enqueue(event));
     }
     public List<EventStatus> statuses(String order,List<UUID> ids) {
         requireOrder(order);

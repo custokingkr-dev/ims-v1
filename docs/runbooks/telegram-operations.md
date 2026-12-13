@@ -38,6 +38,8 @@ Create a new test message after activation. **Sent to Telegram** means the Bot A
 
 Drafts and unsubmitted schedules can be edited/cancelled using their current version. Refresh on conflict. Changes made while disabled, dry-run work and previous-activation work never silently become live on activation. Fix and explicitly reschedule reviewed work. Switch mode to **DISABLED** to pause new submissions; a submission already reserved may complete.
 
+Automatic submission is allowed at most **15 minutes after the intended time**, as approved by the user. Later work pauses for review. A delayed order-date handoff retains the original change time; its arrival cannot refresh the deadline. Review and explicitly reschedule a paused manual message, or create a reviewed new message for an old automatic alert. Fixed automatic event facts are not rewritten. Removing deployment live admission also pauses queued live work; restoring the gate does not replay it.
+
 ## Remaining external verification
 
 Bot creation, managed-secret binding, actual Start/group registration, and designated live acceptance cannot be verified until the company bot exists. Local synthetic protocol/queue tests and hosted off-mode checks do not establish real Telegram delivery.

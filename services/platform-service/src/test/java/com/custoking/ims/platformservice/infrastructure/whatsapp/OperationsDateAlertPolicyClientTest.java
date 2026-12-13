@@ -51,4 +51,12 @@ class OperationsDateAlertPolicyClientTest {
     @Test void oversizedOwnerRepliesAreBounded() throws Exception {
         var client=client(200," ".repeat(2*1024*1024+1));assertThrows(IllegalStateException.class,()->client.resolve(event()));
     }
+    @Test void aLegacyPolicyCanStillDecodeWithoutGrantingTelegramEligibility(){
+        var decoded=tools.jackson.databind.json.JsonMapper.builder().build().readValue(policy(),com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.DateAlertPolicy.class);
+        assertFalse(decoded.recipients().getFirst().identityEligible());
+    }
+    @Test void explicitTelegramEligibilitySurvivesTheSignedPolicyTransport()throws Exception{
+        var client=client(200,policy().replace("\"contactVersion\":0","\"contactVersion\":0,\"identityEligible\":true"));
+        assertTrue(client.resolve(event()).recipients().getFirst().identityEligible());assertFalse(client.resolve(event()).recipients().getFirst().enabled());
+    }
 }

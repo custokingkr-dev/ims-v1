@@ -13,12 +13,16 @@ import java.security.MessageDigest;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
+import com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.DateAlertEvent;
+import com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.DateAlertPolicy;
+import tools.jackson.databind.json.JsonMapper;
 
 /** All methods require a transaction with explicit operational owner RLS scope. No network here. */
 @Repository
 public class TelegramRepository {
     private final JdbcClient jdbc;
     private final Clock clock;
+    private static final JsonMapper JSON=JsonMapper.builder().build();
     @Autowired public TelegramRepository(JdbcClient jdbc){this(jdbc,Clock.systemUTC());}
     public TelegramRepository(JdbcClient jdbc,Clock clock){this.jdbc=jdbc;this.clock=clock;}
     private Instant now(){return clock.instant();}
@@ -137,15 +141,28 @@ public class TelegramRepository {
                 .param("token",UUID.randomUUID()).param("until",sqlTime(now().plusSeconds(30))).param("now",sqlTime(now())).param("id",id).update();return Optional.of(get(id,false));
     }
     public Optional<Attempt> reserve(Message claim,boolean authority,long bot,String fingerprint){
+        return reserve(claim,authority,bot,fingerprint,null);
+    }
+    public Optional<Attempt> reserveDate(Message claim,Set<String> eligibleKeys,long bot,String fingerprint){
+        if(claim.eventId()==null)throw bad("A date-event message is required");
+        return reserve(claim,true,bot,fingerprint,eligibleKeys==null?Set.of():eligibleKeys);
+    }
+    private Optional<Attempt> reserve(Message claim,boolean authority,long bot,String fingerprint,Set<String> eligibleKeys){
         var settings=settings(true);var m=get(claim.id(),true);
         if(!m.state().equals("CLAIMED")||!Objects.equals(m.claimToken(),claim.claimToken())||m.claimUntil()==null||!m.claimUntil().isAfter(now()))return Optional.empty();
         if(m.mode().equals("DRY_RUN")){state(m.id(),"DRY_RUN","RECORDED_DRY_RUN",null);return Optional.empty();}
+        if(m.dueAt().plusSeconds(900).isBefore(now())){state(m.id(),"PAUSED","SCHEDULE_MISSED",null);return Optional.empty();}
         if(!m.mode().equals("LIVE")||!settings.mode().equals("LIVE")||!Objects.equals(m.activationId(),settings.activationId())||m.botId()!=bot
                 ||!Objects.equals(settings.botId(),bot)||!Objects.equals(settings.fingerprint(),fingerprint)){state(m.id(),"PAUSED","ACTIVATION_CHANGED",null);return Optional.empty();}
         if(!authority){state(m.id(),"SUPPRESSED","ACTOR_NO_LONGER_AUTHORIZED",null);return Optional.empty();}
-        var target=destination(m.destinationId());
-        if(!target.active()||target.botId()!=m.botId()||target.bindingVersion()!=m.destinationVersion()||!target.chatId().equals(m.chatId())
-                ||m.eventId()!=null||!access(new Actor(m.actorId(),m.actorRole()),target)){state(m.id(),"SUPPRESSED","DESTINATION_OR_ACCESS_CHANGED",null);return Optional.empty();}
+        Destination target;
+        if(m.eventId()!=null){
+            var eligible=eligibleDateTarget(m,eligibleKeys);if(eligible.isEmpty()){state(m.id(),"SUPPRESSED","DATE_RECIPIENT_OR_BINDING_CHANGED",null);return Optional.empty();}target=eligible.get();
+        }else{
+            target=destination(m.destinationId());
+            if(!target.active()||target.botId()!=m.botId()||target.bindingVersion()!=m.destinationVersion()||!target.chatId().equals(m.chatId())
+                    ||!access(new Actor(m.actorId(),m.actorRole()),target)){state(m.id(),"SUPPRESSED","DESTINATION_OR_ACCESS_CHANGED",null);return Optional.empty();}
+        }
         if(m.attempts()>=5){state(m.id(),"REJECTED","RETRY_LIMIT",null);return Optional.empty();}
         LocalDate day=now().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate();
         jdbc.sql("INSERT INTO notification.telegram_usage(day) VALUES(:day) ON CONFLICT DO NOTHING").param("day",day).update();
@@ -184,11 +201,17 @@ public class TelegramRepository {
         if(reason.equals("BOT_UNAUTHORIZED")&&Objects.equals(current.activationId(),m.activationId())&&Objects.equals(current.botId(),m.botId())){
             jdbc.sql("UPDATE notification.telegram_settings SET mode='DISABLED',activation_id=NULL,live_since=NULL,last_failure='BOT_UNAUTHORIZED',version=version+1 WHERE bot_id=:bot").param("bot",m.botId()).update();
         }
-        if(Set.of("DESTINATION_REJECTED","CHAT_MIGRATED").contains(reason))jdbc.sql("UPDATE notification.telegram_destinations SET active=false,binding_version=binding_version+1,version=version+1,updated_at=:now WHERE bot_id=:bot AND chat_id=:chat AND id=:id AND binding_version=:binding")
-                .param("now",sqlTime(now())).param("bot",m.botId()).param("chat",Long.parseLong(m.chatId())).param("id",m.destinationId()).param("binding",m.destinationVersion()).update();
+        if(Set.of("DESTINATION_REJECTED","CHAT_MIGRATED").contains(reason)){
+            var bindings=m.eventId()==null?List.of(new DateBinding(m.destinationId(),m.destinationVersion(),"MANUAL")):bindings(m);
+            for(var binding:bindings)jdbc.sql("UPDATE notification.telegram_destinations SET active=false,binding_version=binding_version+1,version=version+1,updated_at=:now WHERE bot_id=:bot AND chat_id=:chat AND id=:id AND binding_version=:binding")
+                .param("now",sqlTime(now())).param("bot",m.botId()).param("chat",Long.parseLong(m.chatId())).param("id",binding.destinationId()).param("binding",binding.version()).update();
+        }
     }
     public void release(Message claim){
         transaction();var m=get(claim.id(),true);if(m.state().equals("CLAIMED")&&Objects.equals(m.claimToken(),claim.claimToken()))state(m.id(),"QUEUED","RECHECK_REQUIRED",now().plusSeconds(60));
+    }
+    public void pauseForDeployment(Message claim){
+        transaction();var m=get(claim.id(),true);if(m.state().equals("CLAIMED")&&Objects.equals(m.claimToken(),claim.claimToken()))state(m.id(),"PAUSED","DEPLOYMENT_DISABLED",null);
     }
     public List<Destination> destinations(Actor actor){
         transaction();return jdbc.sql("""
@@ -291,5 +314,103 @@ public class TelegramRepository {
     public void endPoll(Settings poll,String failure){
         transaction();jdbc.sql("UPDATE notification.telegram_settings SET poll_token=NULL,poll_until=NULL,last_failure=:failure WHERE singleton=1 AND poll_token=:token")
             .param("failure",failure,Types.VARCHAR).param("token",poll.pollToken()).update();
+    }
+    public String captureDate(DateAlertEvent event){
+        var s=settings(true);String fingerprint=hash(JSON.writeValueAsString(event));
+        var existing=jdbc.sql("SELECT fingerprint,state FROM notification.telegram_date_events WHERE event_id=:id").param("id",event.eventId()).query((r,n)->Map.entry(r.getString("fingerprint"),r.getString("state"))).optional();
+        if(existing.isPresent()){if(!fingerprint.equals(existing.get().getKey()))throw conflict();return existing.get().getValue();}
+        boolean old=s.mode().equals("LIVE")&&(s.liveSince()==null||event.occurredAt().isBefore(s.liveSince()));
+        String mode=old?"DISABLED":s.mode(),state=mode.equals("DISABLED")?"SUPPRESSED":mode.equals("LIVE")&&event.occurredAt().plusSeconds(900).isBefore(now())?"PAUSED":"QUEUED";
+        jdbc.sql("""
+            INSERT INTO notification.telegram_date_events(event_id,fingerprint,order_id,school_id,category_code,step_order,step_title,step_version,old_date,new_date,actor_id,occurred_at,
+              mode,activation_id,bot_id,state,next_attempt_at,reason,created_at,updated_at)
+            VALUES(:id,:fingerprint,:order,:school,:category,:step,:title,:version,:old,:new,:actor,:occurred,:mode,:activation,:bot,:state,:now,:reason,:now,:now)
+            """).param("id",event.eventId()).param("fingerprint",fingerprint).param("order",event.orderId()).param("school",event.schoolId()).param("category",event.categoryCode())
+            .param("step",event.stepOrder()).param("title",event.stepTitle()).param("version",event.stepVersion()).param("old",event.oldDate(),Types.VARCHAR).param("new",event.newDate(),Types.VARCHAR)
+            .param("actor",event.actorId()).param("occurred",sqlTime(event.occurredAt())).param("mode",mode).param("activation",mode.equals("LIVE")?s.activationId():null,Types.OTHER)
+            .param("bot",s.botId(),Types.BIGINT).param("state",state).param("reason",state.equals("SUPPRESSED")?"DELIVERY_DISABLED":state.equals("PAUSED")?"SCHEDULE_MISSED":null,Types.VARCHAR).param("now",sqlTime(now())).update();return state;
+    }
+    private static DateClaim dateClaim(ResultSet r,int n)throws SQLException{
+        return new DateClaim(new DateAlertEvent(r.getObject("event_id",UUID.class),r.getString("order_id"),r.getLong("school_id"),r.getString("category_code"),r.getInt("step_order"),r.getString("step_title"),r.getLong("step_version"),r.getString("old_date"),r.getString("new_date"),r.getLong("actor_id"),instant(r,"occurred_at")),
+            r.getString("mode"),r.getObject("activation_id",UUID.class),r.getObject("bot_id",Long.class),r.getObject("claim_token",UUID.class));
+    }
+    public String dateState(UUID id){transaction();return jdbc.sql("SELECT state FROM notification.telegram_date_events WHERE event_id=:id").param("id",id).query(String.class).single();}
+    public DateStatus dateStatus(UUID id,String order){
+        transaction();var base=jdbc.sql("SELECT * FROM notification.telegram_date_events WHERE event_id=:id AND order_id=:order").param("id",id).param("order",order)
+            .query((r,n)->new DateStatus(id,order,r.getString("mode"),r.getString("state"),r.getString("reason"),List.of())).optional().orElseThrow(TelegramRepository::missing);
+        var messages=jdbc.sql("SELECT * FROM notification.telegram_messages WHERE event_id=:id AND order_id=:order ORDER BY sequence LIMIT 202").param("id",id).param("order",order).query(TelegramRepository::message).list();
+        return new DateStatus(id,order,base.recordedMode(),base.status(),base.reason(),messages.stream().map(m->new DateMessageStatus(m.id(),bindings(m).stream().map(DateBinding::key).distinct().toList(),m.state(),m.reason(),m.attempts(),m.updatedAt())).toList());
+    }
+    public DateAlertEvent dateEvent(UUID id){transaction();return jdbc.sql("SELECT * FROM notification.telegram_date_events WHERE event_id=:id").param("id",id).query(TelegramRepository::dateClaim).single().event();}
+    public Optional<DateClaim> claimDate(){
+        transaction();jdbc.sql("UPDATE notification.telegram_date_events SET state='QUEUED',claim_token=NULL,claim_until=NULL WHERE state='CLAIMED' AND claim_until<=:now").param("now",sqlTime(now())).update();
+        var row=jdbc.sql("SELECT * FROM notification.telegram_date_events WHERE state='QUEUED' AND next_attempt_at<=:now ORDER BY created_at,event_id LIMIT 1 FOR UPDATE SKIP LOCKED").param("now",sqlTime(now())).query(TelegramRepository::dateClaim).optional();
+        if(row.isEmpty())return Optional.empty();var candidate=row.get();UUID token=UUID.randomUUID();
+        jdbc.sql("UPDATE notification.telegram_date_events SET state='CLAIMED',claim_token=:token,claim_until=:until,updated_at=:now WHERE event_id=:id")
+            .param("token",token).param("until",sqlTime(now().plusSeconds(30))).param("now",sqlTime(now())).param("id",candidate.event().eventId()).update();
+        return Optional.of(new DateClaim(candidate.event(),candidate.mode(),candidate.activationId(),candidate.botId(),token));
+    }
+    private boolean current(DateClaim claim){
+        return jdbc.sql("SELECT event_id FROM notification.telegram_date_events WHERE event_id=:id AND state='CLAIMED' AND claim_token=:token AND claim_until>:now FOR UPDATE")
+            .param("id",claim.event().eventId()).param("token",claim.token()).param("now",sqlTime(now())).query(UUID.class).optional().isPresent();
+    }
+    private void dateState(DateClaim claim,String state,String reason){
+        jdbc.sql("UPDATE notification.telegram_date_events SET state=:state,reason=:reason,claim_token=NULL,claim_until=NULL,updated_at=:now WHERE event_id=:id AND claim_token=:token")
+            .param("state",state).param("reason",reason,Types.VARCHAR).param("now",sqlTime(now())).param("id",claim.event().eventId()).param("token",claim.token()).update();
+    }
+    public void releaseDate(DateClaim claim){
+        transaction();jdbc.sql("UPDATE notification.telegram_date_events SET state='QUEUED',claim_token=NULL,claim_until=NULL,next_attempt_at=:next,reason='POLICY_RECHECK_REQUIRED',updated_at=:now WHERE event_id=:id AND state='CLAIMED' AND claim_token=:token")
+            .param("next",sqlTime(now().plusSeconds(60))).param("now",sqlTime(now())).param("id",claim.event().eventId()).param("token",claim.token()).update();
+    }
+    public boolean dateAdmitted(DateClaim claim){
+        var s=settings(true);if(!current(claim))return false;
+        if(claim.mode().equals("DRY_RUN"))return true;
+        if(claim.event().occurredAt().plusSeconds(900).isBefore(now())){dateState(claim,"PAUSED","SCHEDULE_MISSED");return false;}
+        if(claim.mode().equals("LIVE")&&s.mode().equals("LIVE")&&Objects.equals(claim.activationId(),s.activationId())&&Objects.equals(claim.botId(),s.botId()))return true;
+        dateState(claim,"PAUSED","ACTIVATION_CHANGED");return false;
+    }
+    public static Set<String> eligibleKeys(DateAlertPolicy policy){
+        if(policy==null||!"ACTIVE".equals(policy.disposition())||policy.recipients()==null)return Set.of();Set<String> keys=new HashSet<>();
+        for(var r:policy.recipients()){
+            if(r==null||!r.identityEligible())continue;
+            if("SCHOOL".equals(r.role())&&r.userId()==null&&"SCHOOL".equals(r.key()))keys.add(r.key());
+            else if(r.userId()!=null&&r.userId()>0&&Set.of("OPERATOR","OPERATOR_SUPERADMIN").contains(r.role())&&(r.role()+":"+r.userId()).equals(r.key()))keys.add(r.key());
+        }return Set.copyOf(keys);
+    }
+    public int prepareDate(DateClaim claim,DateAlertPolicy policy){
+        if(!dateAdmitted(claim))return 0;var event=claim.event();
+        if(policy==null||!event.eventId().equals(policy.eventId())||!event.orderId().equals(policy.orderId())||event.schoolId()!=policy.schoolId())throw bad("Date policy scope mismatch");
+        if(!"ACTIVE".equals(policy.disposition())){dateState(claim,"SUPPRESSED","ORDER_NO_LONGER_ELIGIBLE");return 0;}
+        var eligible=eligibleKeys(policy);Map<String,List<DateBinding>> targets=new LinkedHashMap<>();Map<String,Destination> primary=new HashMap<>();
+        for(var r:policy.recipients())if(eligible.contains(r.key())){
+            String type=r.role().equals("SCHOOL")?"SCHOOL":"STAFF";long subject=r.role().equals("SCHOOL")?event.schoolId():r.userId();
+            var destination=jdbc.sql("SELECT * FROM notification.telegram_destinations WHERE active AND kind='PERSON' AND bot_id=:bot AND binding_type=:type AND subject_id=:subject AND updated_at<=:event")
+                .param("bot",claim.botId(),Types.BIGINT).param("type",type).param("subject",subject).param("event",sqlTime(event.occurredAt())).query(TelegramRepository::destination).optional();
+            if(destination.isPresent()){var d=destination.get();targets.computeIfAbsent(d.chatId(),ignored->new ArrayList<>()).add(new DateBinding(d.id(),d.bindingVersion(),r.key()));primary.putIfAbsent(d.chatId(),d);}
+        }
+        String text="Order "+brief(policy.orderNumber())+" for "+brief(policy.schoolName())+"\nCompletion date at "+brief(event.stepTitle())+" changed from "+dateText(event.oldDate())+" to "+dateText(event.newDate())+".\nUpdated by "+brief(policy.actorName())+". Please review the order plan.";
+        for(var entry:targets.entrySet()){
+            var d=primary.get(entry.getKey());String bindings=JSON.writeValueAsString(entry.getValue());UUID key=UUID.nameUUIDFromBytes((event.eventId()+":"+entry.getKey()).getBytes(StandardCharsets.UTF_8));
+            jdbc.sql("""
+                INSERT INTO notification.telegram_messages(id,actor_id,actor_role,request_id,fingerprint,destination_id,chat_id,destination_version,bot_id,text,due_at,state,mode,activation_id,event_id,order_id,bindings,next_attempt_at,created_at,updated_at)
+                VALUES(:id,:actor,'SYSTEM',:key,:fingerprint,:destination,:chat,:version,:bot,:text,:due,'QUEUED',:mode,:activation,:event,:order,CAST(:bindings AS jsonb),:now,:now,:now)
+                ON CONFLICT(event_id,chat_id) WHERE event_id IS NOT NULL DO NOTHING
+                """).param("id",UUID.randomUUID()).param("actor",event.actorId()).param("key",key).param("fingerprint",hash(event.eventId()+":"+bindings)).param("destination",d.id()).param("chat",Long.parseLong(d.chatId()))
+                .param("version",d.bindingVersion()).param("bot",d.botId()).param("text",text).param("due",sqlTime(event.occurredAt())).param("now",sqlTime(now())).param("mode",claim.mode()).param("activation",claim.activationId(),Types.OTHER)
+                .param("event",event.eventId()).param("order",event.orderId()).param("bindings",bindings).update();
+        }
+        dateState(claim,targets.isEmpty()?"SUPPRESSED":"PREPARED",targets.isEmpty()?"NO_ENROLLED_RECIPIENTS":null);return targets.size();
+    }
+    private static String brief(String value){if(value==null||value.isBlank())return "Not specified";String text=value.replaceAll("[\\p{Cntrl}]"," ");return text.length()>200?text.substring(0,200):text;}
+    private static String dateText(String value){return value==null?"Not set":value;}
+    private static List<DateBinding> bindings(Message message){
+        var array=JSON.readTree(message.bindings());if(!array.isArray()||array.size()>202)throw new IllegalStateException("Invalid fixed Telegram bindings");List<DateBinding> result=new ArrayList<>();
+        for(var node:array)result.add(new DateBinding(UUID.fromString(node.path("destinationId").asText()),node.path("version").asLong(-1),node.path("key").asText()));return List.copyOf(result);
+    }
+    private Optional<Destination> eligibleDateTarget(Message m,Set<String> eligible){
+        if(eligible==null)return Optional.empty();
+        for(var b:bindings(m))if(eligible.contains(b.key())){
+            var d=destination(b.destinationId());if(d.active()&&d.botId()==m.botId()&&d.chatId().equals(m.chatId())&&d.bindingVersion()==b.version())return Optional.of(d);
+        }return Optional.empty();
     }
 }

@@ -199,4 +199,65 @@ class TelegramRepositoryIntegrationTest {
         db(()->ledger.changeMode("DISABLED",100,2,99,FP));var draft=create(m.destinationId(),UUID.randomUUID(),"Draft",true);assertEquals("DRAFT",draft.state());
         assertEquals(0,owner.sql("SELECT count(*) FROM notification.telegram_attempts").query(Integer.class).single());
     }
+    com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.DateAlertEvent dateEvent(){return new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.DateAlertEvent(UUID.randomUUID(),"CK-1",1,"TIES",5,"Planning",1,"2026-12-15","2026-12-18",99,clock.instant());}
+    com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.DateAlertPolicy policy(com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.DateAlertEvent event,boolean eligible){
+        return new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.DateAlertPolicy(event.eventId(),event.orderId(),1,"TE-1","Synthetic School","Staff",List.of(
+            new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.Recipient("SCHOOL","SCHOOL",null,null,false,0,"CONSENT_REQUIRED",eligible),
+            new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.Recipient("OPERATOR:77","OPERATOR",77L,null,false,0,"MISSING_PHONE",eligible)),"ACTIVE");
+    }
+    UUID enrolled(String binding,long subject,String chat){
+        var id=destination("PERSON",chat);owner.sql("UPDATE notification.telegram_destinations SET binding_type=:binding,subject_id=:subject,created_at=:past,updated_at=:past WHERE id=:id")
+            .param("binding",binding).param("subject",subject).param("past",clock.instant().minusSeconds(10).atOffset(ZoneOffset.UTC)).param("id",id).update();return id;
+    }
+    @Test void dateHandoffIsIdempotentAndDeduplicatesFixedEnrolledBindingsWithoutWhatsappConsent(){
+        configured("LIVE",100);enrolled("SCHOOL",1,"1234");enrolled("STAFF",77,"1234");var event=dateEvent();
+        assertEquals("QUEUED",db(()->ledger.captureDate(event)));assertEquals("QUEUED",db(()->ledger.captureDate(event)));
+        var c=db(ledger::claimDate).orElseThrow();assertEquals(1,db(()->ledger.prepareDate(c,policy(event,true))));
+        var message=db(ledger::claim).orElseThrow();assertEquals("SYSTEM",message.actorRole());assertEquals(event.eventId(),message.eventId());
+        assertEquals(1,owner.sql("SELECT count(*) FROM notification.telegram_messages").query(Integer.class).single());
+        assertEquals(2,owner.sql("SELECT jsonb_array_length(bindings) FROM notification.telegram_messages").query(Integer.class).single());
+        var reserved=db(()->ledger.reserveDate(message,Set.of("SCHOOL","OPERATOR:77"),123456,FP)).orElseThrow();assertEquals("1234",reserved.chatId());
+    }
+    @Test void dateEventsCannotAddAContactEnrolledAfterTheChangeOrReplayAnOldActivation(){
+        configured("LIVE",100);var event=dateEvent();db(()->ledger.captureDate(event));clock.advance(5);enrolled("SCHOOL",1,"1234");
+        // The helper seeds ten seconds in the past; this fixture explicitly puts enrollment after the event.
+        owner.sql("UPDATE notification.telegram_destinations SET updated_at=:now").param("now",clock.instant().atOffset(ZoneOffset.UTC)).update();
+        var c=db(ledger::claimDate).orElseThrow();assertEquals(0,db(()->ledger.prepareDate(c,policy(event,true))));assertTrue(db(ledger::claim).isEmpty());
+        var old=dateEvent();db(()->ledger.captureDate(old));db(()->ledger.changeMode("DISABLED",100,2,99,FP));db(()->ledger.changeMode("LIVE",100,3,99,FP));
+        var prior=db(ledger::claimDate).orElseThrow();assertEquals(0,db(()->ledger.prepareDate(prior,policy(old,true))));assertEquals("PAUSED",db(()->ledger.dateState(old.eventId())));
+    }
+    @Test void dateBindingReplacementAndLogicalRevocationSuppressBeforeSubmission(){
+        configured("LIVE",100);var d=enrolled("SCHOOL",1,"1234");var event=dateEvent();db(()->ledger.captureDate(event));var c=db(ledger::claimDate).orElseThrow();db(()->ledger.prepareDate(c,policy(event,true)));
+        var message=db(ledger::claim).orElseThrow();db(()->ledger.updateDestination(OSA,d,0,"Changed",null,null,true,Set.of()));
+        assertTrue(db(()->ledger.reserveDate(message,Set.of("SCHOOL"),123456,FP)).isEmpty());assertEquals("SUPPRESSED",db(()->ledger.visible(OSA,message.id())).state());
+        clock.advance(1);var next=dateEvent();db(()->ledger.captureDate(next));var second=db(ledger::claimDate).orElseThrow();db(()->ledger.prepareDate(second,policy(next,true)));var denied=db(ledger::claim).orElseThrow();
+        assertTrue(db(()->ledger.reserveDate(denied,Set.of(),123456,FP)).isEmpty());assertEquals(0,owner.sql("SELECT count(*) FROM notification.telegram_attempts").query(Integer.class).single());
+    }
+    @Test void disabledDatesAreRetainedWithoutAJobAndDryRunDatesCannotBecomeLive(){
+        configured("DISABLED",100);var disabled=dateEvent();assertEquals("SUPPRESSED",db(()->ledger.captureDate(disabled)));assertTrue(db(ledger::claimDate).isEmpty());
+        db(()->ledger.changeMode("DRY_RUN",100,2,99,FP));enrolled("SCHOOL",1,"1234");var event=dateEvent();db(()->ledger.captureDate(event));var c=db(ledger::claimDate).orElseThrow();assertEquals(1,db(()->ledger.prepareDate(c,policy(event,true))));
+        db(()->ledger.changeMode("LIVE",100,3,99,FP));var message=db(ledger::claim).orElseThrow();assertTrue(db(()->ledger.reserveDate(message,Set.of("SCHOOL"),123456,FP)).isEmpty());assertEquals("DRY_RUN",db(()->ledger.visible(OSA,message.id())).state());
+    }
+    @Test void fixedDateContentAndBindingsCannotBeRewrittenByTheRuntimeRole(){
+        configured("LIVE",100);enrolled("SCHOOL",1,"1234");var event=dateEvent();db(()->ledger.captureDate(event));var c=db(ledger::claimDate).orElseThrow();db(()->ledger.prepareDate(c,policy(event,true)));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->db(()->app.sql("UPDATE notification.telegram_messages SET text='Changed' WHERE event_id=:id").param("id",event.eventId()).update()));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->db(()->app.sql("UPDATE notification.telegram_messages SET bindings='[]'::jsonb WHERE event_id=:id").param("id",event.eventId()).update()));
+    }
+    @Test void dateHistoryIsOrderScopedAndExposesRecipientRolesWithoutChatAddresses(){
+        configured("LIVE",100);enrolled("SCHOOL",1,"1234");var event=dateEvent();db(()->ledger.captureDate(event));var c=db(ledger::claimDate).orElseThrow();db(()->ledger.prepareDate(c,policy(event,true)));
+        var status=db(()->ledger.dateStatus(event.eventId(),"CK-1"));assertEquals("LIVE",status.recordedMode());assertEquals("PREPARED",status.status());assertEquals(List.of("SCHOOL"),status.messages().getFirst().recipientKeys());
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->db(()->ledger.dateStatus(event.eventId(),"OTHER"))).getStatusCode().value());
+    }
+    @Test void manualSchedulesPauseAfterTheApprovedFifteenMinuteWindowAndCanBeReviewed(){
+        configured("LIVE",100);var m=create(destination("GROUP","-1001"),UUID.randomUUID(),"Hello",false);clock.advance(901);var claim=db(ledger::claim).orElseThrow();
+        assertTrue(db(()->ledger.reserve(claim,true,123456,FP)).isEmpty());var paused=db(()->ledger.visible(OP,m.id()));assertEquals("PAUSED",paused.state());assertEquals("SCHEDULE_MISSED",paused.reason());
+        var reviewed=db(()->ledger.edit(OP,m.id(),paused.version(),m.destinationId(),m.text(),null,false));assertEquals("QUEUED",reviewed.state());
+        var ready=db(ledger::claim).orElseThrow();assertTrue(db(()->ledger.reserve(ready,true,123456,FP)).isPresent());
+    }
+    @Test void lateDateHandoffsAndPreparedAlertsCannotResetTheOriginalFifteenMinuteWindow(){
+        configured("LIVE",100);enrolled("SCHOOL",1,"1234");var delayed=dateEvent();clock.advance(901);
+        assertEquals("PAUSED",db(()->ledger.captureDate(delayed)));assertTrue(db(ledger::claimDate).isEmpty());
+        var fresh=dateEvent();db(()->ledger.captureDate(fresh));var c=db(ledger::claimDate).orElseThrow();db(()->ledger.prepareDate(c,policy(fresh,true)));clock.advance(901);
+        var job=db(ledger::claim).orElseThrow();assertTrue(db(()->ledger.reserveDate(job,Set.of("SCHOOL"),123456,FP)).isEmpty());assertEquals("SCHEDULE_MISSED",db(()->ledger.visible(OSA,job.id())).reason());
+    }
 }

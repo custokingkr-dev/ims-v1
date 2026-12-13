@@ -10,7 +10,11 @@ public final class OperationalWhatsapp {
     public enum Mode { DISABLED, DRY_RUN, LIVE }
     public record DateAlertEvent(UUID eventId,String orderId,long schoolId,String categoryCode,int stepOrder,String stepTitle,
                                  long stepVersion,String oldDate,String newDate,long actorId,Instant occurredAt) { }
-    public record Recipient(String key,String role,Long userId,String phone,boolean enabled,long contactVersion,String reason) { }
+    public record Recipient(String key,String role,Long userId,String phone,boolean enabled,long contactVersion,String reason,Boolean identityEligible) {
+        public Recipient {identityEligible=Boolean.TRUE.equals(identityEligible);}
+        /** Existing WhatsApp fixtures/callers do not supply independent Telegram authority. */
+        public Recipient(String key,String role,Long userId,String phone,boolean enabled,long contactVersion,String reason){this(key,role,userId,phone,enabled,contactVersion,reason,false);}
+    }
     public record DateAlertPolicy(UUID eventId,String orderId,long schoolId,String orderNumber,String schoolName,String actorName,
                                   List<Recipient> recipients,String disposition) { }
     public record Enqueued(UUID eventId,String status) { }

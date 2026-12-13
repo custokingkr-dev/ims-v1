@@ -78,4 +78,12 @@ class OperationalWhatsappPeerClientsTest {
         assertEquals(1,client.retry("CK-1",id).queued());assertEquals("POST /api/v1/internal/notifications/order-date-alerts/"+id+"/retry",requestPath);
         assertEquals("{\"orderId\":\"CK-1\"}",body);
     }
+    @Test void telegramHistoryUsesItsOwnOrderScopedRouteWithoutChatIds()throws Exception{
+        var client=new PlatformDateAlertClient(serve("[{\"eventId\":\""+id+"\",\"orderId\":\"CK-1\",\"recordedMode\":\"LIVE\",\"status\":\"PREPARED\",\"reason\":null,\"messages\":[]}]"),"never",1000,1000);
+        assertEquals("LIVE",client.telegramStatuses("CK-1",List.of(id)).getFirst().recordedMode());assertEquals("POST /api/v1/internal/notifications/order-date-alerts/telegram-status",requestPath);
+    }
+    @Test void telegramHistoryRejectsOtherOrdersAndRawProviderReasons()throws Exception{
+        var client=new PlatformDateAlertClient(serve("[{\"eventId\":\""+id+"\",\"orderId\":\"OTHER\",\"recordedMode\":\"LIVE\",\"status\":\"UNKNOWN\",\"reason\":\"raw provider details\",\"messages\":[]}]"),"never",1000,1000);
+        assertThrows(IllegalStateException.class,()->client.telegramStatuses("CK-1",List.of(id)));
+    }
 }

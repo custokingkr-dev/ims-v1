@@ -70,7 +70,7 @@ CREATE TABLE notification.telegram_usage(day date PRIMARY KEY,attempts integer N
 CREATE TABLE notification.telegram_rates(scope varchar(100) PRIMARY KEY,next_at timestamptz NOT NULL);
 CREATE TABLE notification.telegram_date_events (
  event_id uuid PRIMARY KEY,fingerprint char(64) NOT NULL,order_id varchar(255) NOT NULL,
- school_id bigint NOT NULL,category_code varchar(40) NOT NULL,step_order integer NOT NULL,step_title varchar(255) NOT NULL,
+ school_id bigint NOT NULL,category_code varchar(60) NOT NULL,step_order integer NOT NULL,step_title varchar(255) NOT NULL,
  step_version bigint NOT NULL,old_date varchar(10),new_date varchar(10),actor_id bigint NOT NULL,occurred_at timestamptz NOT NULL,
  mode varchar(12) NOT NULL,activation_id uuid,bot_id bigint,
  state varchar(20) NOT NULL CHECK(state IN ('QUEUED','CLAIMED','PREPARED','SUPPRESSED','DRY_RUN','PAUSED')),
@@ -99,10 +99,22 @@ DO $$ DECLARE name text; BEGIN
   GRANT UPDATE(mode,daily_limit,version,bot_id,username,token_fingerprint,activation_id,live_since,last_failure,poll_offset,poll_token,poll_until) ON notification.telegram_settings TO app_rt;
   GRANT UPDATE(label,school_id,vendor_id,active,binding_version,version,chat_title,updated_at) ON notification.telegram_destinations TO app_rt;
   GRANT UPDATE(consumed_at,consumed_update_id) ON notification.telegram_links TO app_rt;
-  GRANT UPDATE(destination_id,chat_id,destination_version,bot_id,text,due_at,state,mode,activation_id,bindings,version,claim_token,claim_until,attempts,next_attempt_at,reason,telegram_message_id,updated_at) ON notification.telegram_messages TO app_rt;
+  GRANT UPDATE(destination_id,chat_id,destination_version,bot_id,text,due_at,state,mode,activation_id,version,claim_token,claim_until,attempts,next_attempt_at,reason,telegram_message_id,updated_at) ON notification.telegram_messages TO app_rt;
   GRANT UPDATE(state,telegram_message_id,reason,finished_at) ON notification.telegram_attempts TO app_rt;
   GRANT UPDATE(attempts) ON notification.telegram_usage TO app_rt;
   GRANT UPDATE(next_at) ON notification.telegram_rates TO app_rt;
   GRANT UPDATE(state,claim_token,claim_until,next_attempt_at,reason,updated_at) ON notification.telegram_date_events TO app_rt;
  END IF;
 END $$;
+
+-- The shared queue permits manual draft edits, but a system date message keeps its original facts.
+CREATE FUNCTION notification.preserve_telegram_date_message() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF OLD.event_id IS NOT NULL AND ROW(NEW.destination_id,NEW.chat_id,NEW.destination_version,NEW.bot_id,NEW.text,NEW.due_at,NEW.mode,NEW.activation_id,NEW.bindings)
+   IS DISTINCT FROM ROW(OLD.destination_id,OLD.chat_id,OLD.destination_version,OLD.bot_id,OLD.text,OLD.due_at,OLD.mode,OLD.activation_id,OLD.bindings) THEN
+  RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='Fixed Telegram date-message facts cannot be changed';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER preserve_telegram_date_message BEFORE UPDATE ON notification.telegram_messages
+ FOR EACH ROW EXECUTE FUNCTION notification.preserve_telegram_date_message();

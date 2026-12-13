@@ -165,10 +165,10 @@ $iamOnlyControllerContracts['services/operations-service/src/main/java/com/custo
     GatewayRoute = '/api/v1/internal/order-workflows'; CallerEnv = 'ORDER_DATE_ALERT_POLICY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
 }
 $iamOnlyControllerContracts['services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java'] = @{
-    MethodMappings = @('@PostMapping', '@PostMapping("/status")', '@GetMapping("/{eventId}")', '@PostMapping("/{eventId}/retry")')
+    MethodMappings = @('@PostMapping', '@PostMapping("/status")', '@PostMapping("/telegram-status")', '@GetMapping("/{eventId}")', '@PostMapping("/{eventId}/retry")')
     Route = '/api/v1/internal/notifications/order-date-alerts'; GatewayRoute = '/api/v1/internal/notifications/order-date-alerts'; Service = 'platform-service'
     CallerEnv = 'ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
-    RegistryLine = 'if(path.equals("/api/v1/internal/notifications/order-date-alerts") || path.equals("/api/v1/internal/notifications/order-date-alerts/status") || path.matches("/api/v1/internal/notifications/order-date-alerts/[0-9a-fA-F-]{36}(?:/retry)?")) return "ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS";'
+    RegistryLine = 'if(path.equals("/api/v1/internal/notifications/order-date-alerts") || path.equals("/api/v1/internal/notifications/order-date-alerts/status") || path.equals("/api/v1/internal/notifications/order-date-alerts/telegram-status") || path.matches("/api/v1/internal/notifications/order-date-alerts/[0-9a-fA-F-]{36}(?:/retry)?")) return "ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS";'
 }
 
 $serviceContracts = @(

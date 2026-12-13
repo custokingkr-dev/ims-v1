@@ -22,7 +22,7 @@ import java.util.*;
 /** Machine-only policy. Logical identities are frozen once; destinations and eligibility are always rechecked. */
 @Service
 public class OrderDateAlertPolicy {
-    public record Recipient(String key,String role,Long userId,String phone,boolean enabled,long contactVersion,String reason) { }
+    public record Recipient(String key,String role,Long userId,String phone,boolean enabled,long contactVersion,String reason,boolean identityEligible) { }
     public record Policy(UUID eventId,String orderId,long schoolId,String orderNumber,String schoolName,String actorName,
                          List<Recipient> recipients,String disposition) { }
     private record Snapshot(TrackerRow tracker,List<StepRow> steps,OrderDateAlertEvent event,Long operator) { }
@@ -67,17 +67,17 @@ public class OrderDateAlertPolicy {
             List<Recipient> recipients=new ArrayList<>();
             for(Identity identity:fixed) {
                 if("SCHOOL".equals(identity.role())) {
-                    recipients.add(new Recipient(identity.key(),identity.role(),null,schoolPhone,schoolEnabled,consent.version(),reason(raw,schoolPhone,schoolEnabled)));
+                    recipients.add(new Recipient(identity.key(),identity.role(),null,schoolPhone,schoolEnabled,consent.version(),reason(raw,schoolPhone,schoolEnabled),true));
                     continue;
                 }
                 WhatsappContact contact=contacts.stream().filter(c->Objects.equals(identity.userId(),c.userId())
                         && ("OPERATOR".equals(identity.role())?"OPERATIONS".equals(c.role()) && Objects.equals(current.operator(),c.userId()):"OPERATOR_SUPERADMIN".equals(c.role())))
                         .findFirst().orElse(null);
                 if(contact==null) recipients.add(new Recipient(identity.key(),identity.role(),identity.userId(),null,false,0,
-                        identity.userId()==null?"UNASSIGNED":"NO_LONGER_ELIGIBLE"));
+                        identity.userId()==null?"UNASSIGNED":"NO_LONGER_ELIGIBLE",false));
                 else {
                     String phone=WhatsappNumbers.canonical(contact.phone());
-                    recipients.add(new Recipient(identity.key(),identity.role(),identity.userId(),phone,contact.enabled() && phone!=null,contact.version(),reason(contact.phone(),phone,contact.enabled())));
+                    recipients.add(new Recipient(identity.key(),identity.role(),identity.userId(),phone,contact.enabled() && phone!=null,contact.version(),reason(contact.phone(),phone,contact.enabled()),true));
                 }
             }
             return new Policy(eventId,order,t.schoolId(),t.orderNumber()==null?order:t.orderNumber(),context.schoolName(),actor,List.copyOf(recipients),"ACTIVE");

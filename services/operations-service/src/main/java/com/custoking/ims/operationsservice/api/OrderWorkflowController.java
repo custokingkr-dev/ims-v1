@@ -268,6 +268,12 @@ public class OrderWorkflowController {
         requireToken(token,"workflow:read");return dateAlerts.history(orderId(orderId));
     }
 
+    @GetMapping("/item-orders/{orderId}/telegram-alerts")
+    public java.util.List<com.custoking.ims.operationsservice.application.OrderDateAlertQueries.TelegramAlertView> telegramAlerts(
+            @RequestHeader(value="X-Workflow-Service-Token",required=false) String token,@PathVariable String orderId){
+        requireToken(token,"workflow:read");return dateAlerts.telegramHistory(orderId(orderId));
+    }
+
     @PostMapping("/item-orders/{orderId}/whatsapp-alerts/{eventId}/retry")
     public com.custoking.ims.operationsservice.infrastructure.PlatformDateAlertClient.RetryResult retryWhatsappAlert(
             @RequestHeader(value="X-Workflow-Service-Token",required=false) String token,@PathVariable String orderId,@PathVariable java.util.UUID eventId) {

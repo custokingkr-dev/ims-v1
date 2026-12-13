@@ -65,4 +65,13 @@ class TelegramDispatchTest {
         when(ledger.recordUpdate(poll,1,"IGNORED_UPDATE")).thenAnswer(call->{nanos.addAndGet(java.time.Duration.ofSeconds(16).toNanos());return "IGNORED_UPDATE";});
         assertEquals(1,new TelegramPoller(store,ledger,config,bot,identity,nanos::get).sync());verify(ledger,never()).recordUpdate(eq(poll),eq(2L),anyString());verify(ledger).endPoll(poll,null);
     }
+    @Test void dateMessagesRecheckOwnerPolicyInsteadOfOriginalActorsSendingPermission(){
+        var original=message("LIVE");var m=new Message(original.id(),1,99,"SYSTEM",original.requestId(),original.destinationId(),original.chatId(),0,original.text(),original.dueAt(),"CLAIMED","LIVE",original.activationId(),123456,UUID.randomUUID(),"CK-1","[]",1,original.claimToken(),original.claimUntil(),0,original.nextAttemptAt(),null,null,original.createdAt(),original.updatedAt());
+        var dates=mock(TelegramDateAlerts.class);when(dates.currentKeys(m)).thenReturn(Set.of("SCHOOL"));when(config.liveAdmission()).thenReturn(true);when(ledger.claim()).thenReturn(Optional.of(m),Optional.empty());when(ledger.reserveDate(m,Set.of("SCHOOL"),123456,"a".repeat(64))).thenReturn(Optional.empty());
+        var worker=new TelegramWorker(store,ledger,identity,bot,config);worker.configureDateAlerts(dates);assertEquals(0,worker.drainBatch());verifyNoInteractions(identity,bot);verify(ledger).reserveDate(m,Set.of("SCHOOL"),123456,"a".repeat(64));verify(dates).prepareBatch();
+    }
+    @Test void aRemovedDeploymentGatePausesWorkInsteadOfReplayingWhenItReturns(){
+        var m=message("LIVE");when(config.liveAdmission()).thenReturn(false);when(ledger.claim()).thenReturn(Optional.of(m),Optional.empty());
+        assertEquals(0,new TelegramWorker(store,ledger,identity,bot,config).drainBatch());verify(ledger).pauseForDeployment(m);verifyNoInteractions(identity,bot);
+    }
 }

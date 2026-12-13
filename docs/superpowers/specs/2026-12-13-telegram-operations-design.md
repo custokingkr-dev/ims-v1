@@ -8,6 +8,7 @@ The user selected the official Telegram bot approach and explicitly included gro
 - Add Telegram navigation for OPERATIONS and OSA using existing design tokens. Groups map to school/vendor labels. People enroll through expiring one-use Start links. Staff can link their own Telegram; OSA can invite a school contact or other recipient. Phone-number lookup is not used.
 - One bot per environment. BotFather creates it; its token stays in a server-managed secret, outside browser/source/log/history/exception output. The portal verifies bot identity, shows its public username and issues registration links. Prepare secret binding and activation instructions; no token has been supplied.
 - Text drafts, send now, schedule in India time, edit/cancel before submission and actor-attributed history. Acceptance means Sent to Telegram, not delivered/read. Disabled/missed schedules need explicit review/rescheduling; no burst replay on activation. Existing WhatsApp group links remain separate and live WhatsApp stays disabled.
+- User clarified a15-minute maximum lateness window. Later work pauses for review; automatic alerts retain the original change time through delayed handoff/preparation. Restoring deployment admission does not replay paused live work.
 
 ## Reuse and transport
 

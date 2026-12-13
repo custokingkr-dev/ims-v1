@@ -21,4 +21,8 @@ public final class Telegram {
     public record Attempt(UUID id,UUID messageId,String chatId,String text,long botId,int number) { }
     public record LinkSpec(String kind,String bindingType,Long subjectId,String subjectRole,String label,Long schoolId,Long vendorId) { }
     public record Link(UUID id,long botId,LinkSpec spec,long issuedBy,String issuerRole,Instant expiresAt) { }
+    public record DateClaim(com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.DateAlertEvent event,String mode,UUID activationId,Long botId,UUID token) { }
+    public record DateBinding(UUID destinationId,long version,String key) { }
+    public record DateMessageStatus(UUID id,java.util.List<String> recipientKeys,String state,String reason,int attempts,Instant updatedAt) { }
+    public record DateStatus(UUID eventId,String orderId,String recordedMode,String status,String reason,java.util.List<DateMessageStatus> messages) { }
 }

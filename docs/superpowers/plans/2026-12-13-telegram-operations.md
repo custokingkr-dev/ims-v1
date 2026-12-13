@@ -49,10 +49,10 @@ Files: new notification V20; application/telegram domain/service/worker/poller; 
 
 Files: existing OrderDateAlertPolicy, Platform OperationalWhatsapp recipient metadata and signed command controller; new TelegramDateAlerts capture/dispatch/history; existing relay tests. Preserve WhatsApp behavior.
 
-- [ ] Write/run RED for independent opt-in/modes, handoff retry, first/no-op/stale dates and fixed recipients.
-- [ ] Add explicit logical eligibility; idempotently capture Telegram and snapshot enrolled bindings once.
-- [ ] Test reassignment/revocation/replacement, physical-chat deduplication and prior-activation suppression.
-- [ ] Run affected producer/consumer checks, save trace/progress and commit.
+- [x] Write/run RED for independent opt-in/modes, handoff retry, first/no-op/stale dates and fixed recipients.
+- [x] Add explicit logical eligibility; idempotently capture Telegram and snapshot enrolled bindings once.
+- [x] Test reassignment/revocation/replacement, physical-chat deduplication and prior-activation suppression.
+- [x] Run affected producer/consumer checks, save trace/progress and commit.
 
 ## Task4: Portal, contracts and setup instructions
 

@@ -1,6 +1,12 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+test('Superadmin can read scoped Telegram order history without Telegram sender access', () => {
+  const { platformRoleAllowed: allowed } = require('./platform-role-policy');
+  assert.equal(allowed('SUPERADMIN', 'workflow', 'GET', '/api/v1/workflows/item-orders/CK-7/telegram-alerts'), true);
+  for (const method of ['GET', 'POST', 'PUT']) assert.equal(allowed('SUPERADMIN', 'notification', method, '/api/v1/notifications/telegram/settings'), false);
+  assert.equal(allowed('SUPERADMIN', 'workflow', 'POST', '/api/v1/workflows/item-orders/CK-7/telegram-alerts'), false);
+});
 test('Superadmin retains scoped order WhatsApp consent, history and retry but not sender or staff administration', () => {
   const { platformRoleAllowed } = require('./platform-role-policy');
   for (const [method, suffix] of [['GET', 'whatsapp-consent'], ['PUT', 'whatsapp-consent'], ['GET', 'whatsapp-alerts'], ['POST', 'whatsapp-alerts/00000000-0000-0000-0000-000000000001/retry']])

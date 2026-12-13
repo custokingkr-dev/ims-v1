@@ -89,6 +89,12 @@ class OrderWorkflowControllerTest {
         mvc.perform(post(route+"/"+id+"/retry")).andExpect(status().isUnauthorized());
         mvc.perform(post(route+"/"+id+"/retry").header(TOKEN,"workflow-token")).andExpect(status().isOk());verify(queries).retry("CK-1",id);
     }
+    @Test void telegramHistoryRequiresTheWorkflowTokenAndScopedQueryService()throws Exception{
+        var queries=mock(com.custoking.ims.operationsservice.application.OrderDateAlertQueries.class);var controller=new OrderWorkflowController(service,"workflow-token");controller.configureDateAlertQueries(queries);
+        mvc=MockMvcBuilders.standaloneSetup(controller).build();String route="/api/v1/workflows/item-orders/CK-1/telegram-alerts";
+        mvc.perform(get(route)).andExpect(status().isUnauthorized());when(queries.telegramHistory("CK-1")).thenReturn(List.of());
+        mvc.perform(get(route).header(TOKEN,"workflow-token")).andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().json("[]"));verify(queries).telegramHistory("CK-1");
+    }
 
     @Test void theOldNotebookOrderRoutesAreGone() throws Exception {
         mvc.perform(get("/api/v1/workflows/notebook-orders").header(TOKEN, "workflow-token")).andExpect(status().isNotFound());

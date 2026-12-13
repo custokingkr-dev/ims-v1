@@ -12,6 +12,8 @@ import java.util.*;
 public class OrderDateAlertQueries {
     public record AlertView(UUID eventId,String orderId,int stepOrder,String stepTitle,long stepVersion,String oldDate,String newDate,
                              Instant occurredAt,String handoffStatus,String handoffReason,PlatformDateAlertClient.EventStatus delivery) { }
+    public record TelegramAlertView(UUID eventId,String orderId,int stepOrder,String stepTitle,long stepVersion,String oldDate,String newDate,
+                             Instant occurredAt,String handoffStatus,String handoffReason,PlatformDateAlertClient.TelegramEventStatus delivery) { }
     private final OrderWorkflowAccess access;
     private final OrderWorkflowService workflows;
     private final OrderDateAlertRepository alerts;
@@ -34,6 +36,15 @@ public class OrderDateAlertQueries {
             return new AlertView(event.eventId(),event.orderId(),event.stepOrder(),event.stepTitle(),event.stepVersion(),event.oldDate(),event.newDate(),event.occurredAt(),
                     entry.handoffStatus(),reason,statuses.get(event.eventId()));
         }).toList();
+    }
+    public List<TelegramAlertView> telegramHistory(String order){
+        List<OrderDateAlertRepository.Entry> entries=tx.execute(status->{access.require(order,false);return alerts.history(order);});
+        var relayed=entries.stream().filter(e->"RELAYED".equals(e.handoffStatus())).map(e->e.event().eventId()).toList();
+        Map<UUID,PlatformDateAlertClient.TelegramEventStatus> statuses=new HashMap<>();boolean unavailable=false;
+        if(!relayed.isEmpty())try{for(var status:platform.telegramStatuses(order,relayed))statuses.put(status.eventId(),status);}catch(RuntimeException failure){unavailable=true;}
+        boolean failed=unavailable;
+        return entries.stream().map(entry->{var event=entry.event();return new TelegramAlertView(event.eventId(),event.orderId(),event.stepOrder(),event.stepTitle(),event.stepVersion(),event.oldDate(),event.newDate(),event.occurredAt(),entry.handoffStatus(),
+            failed&&"RELAYED".equals(entry.handoffStatus())?"STATUS_UNAVAILABLE":entry.reason(),statuses.get(event.eventId()));}).toList();
     }
     public PlatformDateAlertClient.RetryResult retry(String order,UUID event) {
         workflows.authorizeDateAlertRetry(order,event);

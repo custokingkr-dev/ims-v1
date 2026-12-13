@@ -150,7 +150,7 @@ FROM (VALUES
   ('notification.telegram_links', 'UPDATE', 'notification V20',
    'consumed_at,consumed_update_id'),
   ('notification.telegram_messages', 'UPDATE', 'notification V20',
-   'destination_id,chat_id,destination_version,bot_id,text,due_at,state,mode,activation_id,bindings,version,claim_token,claim_until,attempts,next_attempt_at,reason,telegram_message_id,updated_at'),
+   'destination_id,chat_id,destination_version,bot_id,text,due_at,state,mode,activation_id,version,claim_token,claim_until,attempts,next_attempt_at,reason,telegram_message_id,updated_at'),
   ('notification.telegram_attempts', 'UPDATE', 'notification V20',
    'state,telegram_message_id,reason,finished_at'),
   ('notification.telegram_usage', 'UPDATE', 'notification V20',
