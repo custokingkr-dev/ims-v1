@@ -35,7 +35,7 @@ public class TelegramBotClient {
     private static boolean valid(JsonNode body) {return body!=null&&body.isObject()&&body.path("ok").isBoolean()&&!(body.path("ok").asBoolean()&&body.has("error_code"));}
     public Bot identity() {
         var bot=result("getMe",Map.of());String username=bot.path("username").asText("");long id=bot.path("id").asLong(0);
-        if(!bot.isObject()||!bot.path("id").isIntegralNumber()||id<=0||!bot.path("is_bot").asBoolean()||!username.matches("[A-Za-z0-9_]{5,32}")) throw new Failure("INVALID_BOT_IDENTITY");
+        if(!bot.isObject()||!bot.path("id").isIntegralNumber()||id<=0||!bot.path("is_bot").isBoolean()||!bot.path("is_bot").asBoolean()||!username.matches("[A-Za-z0-9_]{5,32}")) throw new Failure("INVALID_BOT_IDENTITY");
         return new Bot(id,username);
     }
     public boolean hasNoWebhook() {
@@ -51,8 +51,14 @@ public class TelegramBotClient {
     }
     public boolean isGroupAdmin(String chatId,long userId) {
         if(!chatId.matches("-[1-9][0-9]{0,18}")||userId<=0) return false;
-        var member=result("getChatMember",Map.of("chat_id",chatId,"user_id",userId));
-        return member.path("user").path("id").asLong(0)==userId&&Set.of("administrator","creator").contains(member.path("status").asText(""));
+        // getChatMember is only guaranteed for other users when the bot is itself an admin.
+        // The administrator list avoids requiring those extra group privileges.
+        var members=result("getChatAdministrators",Map.of("chat_id",chatId));
+        if(!members.isArray()||members.size()>200)throw new Failure("INVALID_GROUP_ADMINISTRATORS");
+        for(var member:members)if(member.path("user").path("id").isIntegralNumber()&&member.path("user").path("id").asLong(0)==userId
+                &&member.path("user").path("is_bot").isBoolean()&&!member.path("user").path("is_bot").asBoolean()
+                &&Set.of("administrator","creator").contains(member.path("status").asText("")))return true;
+        return false;
     }
     public Outcome send(String chatId,String text,long botId) {
         if(!configuration.configured()||!configuration.liveAdmission()) return rejected("DELIVERY_DISABLED");
@@ -64,7 +70,8 @@ public class TelegramBotClient {
             if(reply.status()==200&&body.path("ok").asBoolean()) {
                 var message=body.path("result");long id=message.path("message_id").asLong(0);
                 if(!message.isObject()||!message.path("message_id").isIntegralNumber()||id<=0||!message.path("chat").path("id").isIntegralNumber()
-                        ||!chatId.equals(message.path("chat").path("id").asText())||message.path("from").path("id").asLong(0)!=botId||!message.path("from").path("is_bot").asBoolean()) return unknown();
+                        ||!chatId.equals(message.path("chat").path("id").asText())||!message.path("from").path("id").isIntegralNumber()
+                        ||message.path("from").path("id").asLong(0)!=botId||!message.path("from").path("is_bot").isBoolean()||!message.path("from").path("is_bot").asBoolean()) return unknown();
                 return new Outcome("ACCEPTED",Long.toString(id),"TELEGRAM_ACCEPTED",0);
             }
             if(body.path("ok").asBoolean()||!body.path("error_code").isIntegralNumber()||body.path("error_code").asInt()!=reply.status()) return unknown();

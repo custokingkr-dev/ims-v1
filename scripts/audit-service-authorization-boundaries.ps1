@@ -104,6 +104,15 @@ $iamOnlyControllerContracts["services/identity-service/src/main/java/com/custoki
 # route-level scope audit. Every mapped method must invoke the helper, and the helper must
 # continue to fail closed on the service token, actor role, and dedicated permission.
 $centralizedScopedGuardContracts = @{
+    "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java" = @{
+        MappedMethodCount = 12; Invocation = 'authorize(token);'
+        RequiredSources = @('services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java')
+        RequiredPatterns = @('serviceToken\.isBlank\(\) \|\| token==null \|\| !MessageDigest\.isEqual',
+            'TelegramService\.authorize\("telegram:read",false\);',
+            'Set\.of\("OPERATIONS","OPERATOR_SUPERADMIN"\)\.contains',
+            'manager&&!context\.isOperatorSuperAdmin\(\)', 'TenantScope\.requirePermission\(permission\)',
+            'authorize\("telegram:manage",true\)', 'authorize\("telegram:send",false\)')
+    }
     "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java" = @{
         MappedMethodCount = 5; Invocation = 'require(token);'
         RequiredSources = @('services/identity-service/src/main/java/com/custoking/ims/identityservice/application/StaffWhatsappContacts.java')

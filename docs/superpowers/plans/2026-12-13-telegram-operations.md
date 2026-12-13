@@ -39,11 +39,11 @@ Files: new Platform infrastructure/telegram/{TelegramBotClient,TelegramConfigura
 
 Files: new notification V20; application/telegram domain/service/worker/poller; persistence/TelegramRepository; api/TelegramController; runtime ACL repair/audit lists; AsyncWorkTriggerController. Tests: populated owner, queue concurrency/modes/leases/grants/links/rates/idempotency and HTTP authorization.
 
-- [ ] Write/run RED for request idempotency/versioning, claim/cancel/unknown results and bot/activation binding.
-- [ ] Implement migration/RLS/ACL and transaction-scoped owner operations; HTTP outside locks.
-- [ ] Write/run RED for one-use type/bot-bound registration, duplicate updates/offset restart, stop/removal and actor/grant revocation.
-- [ ] Implement polling, registration, reservations and failure handling; wire existing drain.
-- [ ] Run real owner/service/client checks, save guide and commit.
+- [x] Write/run RED for request idempotency/versioning, claim/cancel/unknown results and bot/activation binding.
+- [x] Implement migration/RLS/ACL and transaction-scoped owner operations; HTTP outside locks.
+- [x] Write/run RED for one-use type/bot-bound registration, duplicate updates/offset restart, stop/removal and actor/grant revocation.
+- [x] Implement polling, registration, reservations and failure handling; wire existing drain.
+- [x] Run real owner/service/client checks, save guide and commit.
 
 ## Task3: Independent date-alert consumer
 

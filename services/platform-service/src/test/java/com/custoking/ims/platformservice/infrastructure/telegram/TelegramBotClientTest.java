@@ -87,11 +87,22 @@ class TelegramBotClientTest {
     @Test void webhookAndGroupAdminChecksCannotBeSkipped() {
         reply="{\"ok\":true,\"result\":{\"url\":\"https://example.invalid/other\"}}";assertFalse(client.hasNoWebhook());
         reply="{\"ok\":true,\"result\":{\"url\":\"\"}}";assertTrue(client.hasNoWebhook());
-        reply="{\"ok\":true,\"result\":{\"status\":\"administrator\",\"user\":{\"id\":77}}}";assertTrue(client.isGroupAdmin("-100123",77));
-        reply="{\"ok\":true,\"result\":{\"status\":\"member\",\"user\":{\"id\":77}}}";assertFalse(client.isGroupAdmin("-100123",77));
+        reply="{\"ok\":true,\"result\":[{\"status\":\"administrator\",\"user\":{\"id\":77,\"is_bot\":false}}]}";assertTrue(client.isGroupAdmin("-100123",77));
+        reply="{\"ok\":true,\"result\":[]}";assertFalse(client.isGroupAdmin("-100123",77));
     }
     @Test void providerHttpNeverRunsInsideSqlTransactions() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         assertThrows(IllegalStateException.class,client::identity);assertEquals(0,calls.get());
+    }
+    @Test void groupAdminVerificationUsesTheAdministratorListWithoutPromotingTheBot(){
+        reply="{\"ok\":true,\"result\":[{\"status\":\"administrator\",\"user\":{\"id\":77,\"is_bot\":false}}]}";
+        assertTrue(client.isGroupAdmin("-100123",77));assertEquals(Map.of("chat_id","-100123"),payload);
+        assertFalse(client.isGroupAdmin("-100123",78));
+    }
+    @Test void acceptedSenderMustHaveExactJsonTypes(){
+        reply="{\"ok\":true,\"result\":{\"message_id\":17,\"from\":{\"id\":\"123456\",\"is_bot\":true},\"chat\":{\"id\":-100123}}}";
+        assertEquals("UNKNOWN",client.send("-100123","Hello",123456).kind());
+        reply="{\"ok\":true,\"result\":{\"message_id\":17,\"from\":{\"id\":123456,\"is_bot\":\"true\"},\"chat\":{\"id\":-100123}}}";
+        assertEquals("UNKNOWN",client.send("-100123","Hello",123456).kind());
     }
 }
