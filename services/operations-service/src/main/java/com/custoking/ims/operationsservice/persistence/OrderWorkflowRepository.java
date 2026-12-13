@@ -107,6 +107,7 @@ public class OrderWorkflowRepository {
      * then also filter each row on its (school, category) pair. Empty admits none. Nothing changes for anyone else.
      */
     public void applyOperatorScope() {
+        configurationAware();
         TenantContext ctx = TenantContext.get();
         if (!ctx.isOperations()) return;
         String csv = ctx.operatorSchoolsForAnyItem().stream().map(String::valueOf).collect(Collectors.joining(","));
@@ -115,16 +116,29 @@ public class OrderWorkflowRepository {
 
     /** For a machine read of one order by its id; there is no user, so the read is explicitly privileged. */
     public void applyBypassScope() {
+        configurationAware();
         jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
     }
 
     /** For the machine call that creates a workflow at placement: scope this transaction to the order's school. */
     public void applySchoolScope(long schoolId) {
+        configurationAware();
         jdbc.sql("SELECT set_config('app.current_school_id', :school, true)").param("school", String.valueOf(schoolId))
                 .query(String.class).single();
     }
 
     public WorkflowTimingRepository timings() { return timings; }
+    public void configurationAware(){jdbc.sql("SET LOCAL app.workflow_configuration='v1'").update();}
+    public void configurationTimingsAware(){jdbc.sql("SET LOCAL app.workflow_timing_profiles='on'").update();}
+    public record RuntimeLink(UUID revisionId,UUID initialRevisionId,String physicalDefinitionId,boolean configured) { }
+    public RuntimeLink runtimeLink(long instance,boolean lock){
+        configurationAware();return jdbc.sql("SELECT workflow_revision_id,workflow_initial_revision_id,definition_id,workflow_configured FROM "+instances+" WHERE id=:id"+(lock?" FOR UPDATE":""))
+                .param("id",instance).query((r,n)->new RuntimeLink(r.getObject("workflow_revision_id",UUID.class),r.getObject("workflow_initial_revision_id",UUID.class),r.getString("definition_id"),r.getBoolean("workflow_configured"))).single();
+    }
+    public void pinRuntime(long instance,UUID revision){
+        jdbc.sql("UPDATE "+instances+" SET workflow_revision_id=:revision,workflow_initial_revision_id=:revision WHERE id=:id AND workflow_revision_id IS NULL")
+                .param("revision",revision).param("id",instance).update();
+    }
 
     // ---- definitions and time slots -----------------------------------------------------------------------------------
 
@@ -246,11 +260,14 @@ public class OrderWorkflowRepository {
     }
 
     public long insertInstance(long schoolId, String orderId, String definitionId, int currentStep, String status, Long initiatedBy) {
+        return insertInstance(schoolId,orderId,definitionId,currentStep,status,initiatedBy,null,false);
+    }
+    public long insertInstance(long schoolId,String orderId,String definitionId,int currentStep,String status,Long initiatedBy,UUID revision,boolean configured){
         return jdbc.sql("INSERT INTO " + instances + " (definition_id, entity_type, entity_id, school_id, current_step, status, initiated_by, "
-                        + "completed_at) VALUES (:definition, :entityType, :order, :school, :current, :status, :by, "
+                        + "workflow_revision_id,workflow_initial_revision_id,workflow_configured,completed_at) VALUES (:definition, :entityType, :order, :school, :current, :status, :by,:revision,:revision,:configured, "
                         + "CASE WHEN :status = 'COMPLETED' THEN now() END) RETURNING id")
                 .param("definition", definitionId).param("entityType", ENTITY_TYPE).param("order", orderId).param("school", schoolId)
-                .param("current", currentStep).param("status", status).param("by", initiatedBy)
+                .param("current", currentStep).param("status", status).param("by", initiatedBy).param("revision",revision).param("configured",configured)
                 .query(Long.class).single();
     }
 
@@ -414,7 +431,7 @@ public class OrderWorkflowRepository {
 
     private static final String LIST_FROM = " FROM %s t JOIN %s i ON i.id = t.instance_id AND i.school_id = t.school_id "
             + "LEFT JOIN %s s ON s.instance_id = t.instance_id AND s.status = 'ACTIVE' AND s.retired_at IS NULL "
-            + "LEFT JOIN %s ws ON ws.definition_id = t.definition_id AND ws.step_order = i.current_step WHERE 1 = 1";
+            + "LEFT JOIN %s ws ON ws.definition_id = i.definition_id AND ws.step_order = i.current_step WHERE 1 = 1";
 
     private String listFrom() { return LIST_FROM.formatted(trackers, instances, instanceSteps, steps); }
 

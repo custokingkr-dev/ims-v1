@@ -143,6 +143,12 @@ public class OrderWorkflowController {
         return workflows.view(orderId(orderId));
     }
 
+    @GetMapping("/item-orders/{orderId}/runtime")
+    public com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.RuntimeView runtime(
+            @RequestHeader(value="X-Workflow-Service-Token",required=false)String token,@PathVariable String orderId){
+        requireToken(token,"workflow:read");return workflows.runtime(orderId(orderId));
+    }
+
     // ---- stage work ---------------------------------------------------------------------------------------------------------
 
     @PutMapping("/item-orders/{orderId}/steps/{step}/data")

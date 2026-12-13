@@ -50,7 +50,7 @@ public class OrderWorkflowAccess implements OrderAccess {
      */
     @Override
     public AccessibleOrder require(String orderId, boolean write) {
-        Cleared cleared = clear(orderId, write, false);
+        Cleared cleared = clear(orderId, write, write);
         TrackerRow t = cleared.tracker();
         Integer active = repo.steps(t.instanceId()).stream().filter(row -> "ACTIVE".equals(row.status()))
                 .map(StepRow::stepOrder).findFirst().orElse(null);
@@ -68,6 +68,12 @@ public class OrderWorkflowAccess implements OrderAccess {
         repo.applyOperatorScope();
         TrackerRow t = repo.findByOrder(orderId, lock).orElseThrow(OrderWorkflowAccess::notFound);
         requireScope(t.schoolId(), t.categoryCode());
+        if(write){
+            var link=repo.runtimeLink(t.instanceId(),true);
+            var expected=com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowRevisionContext.get();
+            if(link.configured()&&expected==null)throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,"Workflow revision is required; reload the order");
+            if(expected!=null&&!expected.equals(link.revisionId()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Workflow revision changed; reload the order");
+        }
         return new Cleared(role, TenantContext.get().userId(), t);
     }
 

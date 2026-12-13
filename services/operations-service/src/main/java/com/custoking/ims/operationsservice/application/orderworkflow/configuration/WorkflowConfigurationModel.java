@@ -48,6 +48,9 @@ public final class WorkflowConfigurationModel {
     public record RevisionView(UUID id, UUID workflowId, Scope scope, Protection protection, int revisionNumber,
                                String physicalDefinitionId, Compiled compiled, String contentHash,
                                OffsetDateTime publishedAt, long publishedBy, boolean builtin) { }
+    public record RuntimeView(com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView view,
+                              WorkflowTemplate template,UUID revisionId,UUID initialRevisionId,
+                              Map<Integer,String> stageKeys,boolean configured) { }
     public record Compiled(Document document, WorkflowTemplate template, Map<Integer,String> stageKeys,
                            Map<String,String> ruleHashes) {
         public Compiled {

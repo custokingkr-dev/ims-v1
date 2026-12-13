@@ -69,6 +69,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
+import com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowRuntimeResolver;
+import com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel;
+import com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.RuntimeView;
 
 import java.time.Clock;
 import java.time.DateTimeException;
@@ -150,6 +153,10 @@ public class OrderWorkflowService {
     private final GroupLinkResolver groups;
     private final CallbackSource callbacks;
     private final ObjectMapper json;
+    private WorkflowRuntimeResolver runtime;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureRuntime(WorkflowRuntimeResolver runtime){this.runtime=runtime;}
     private OrderDateAlertRepository dateAlerts;
     private com.custoking.ims.operationsservice.persistence.OrderWhatsappConsentRepository whatsappConsents;
 
@@ -332,8 +339,10 @@ public class OrderWorkflowService {
             if (orderNumber != null && repo.orderNumberTaken(orderNumber, cmd.orderId())) {
                 throw conflict("Order number " + orderNumber + " belongs to another order");
             }
-            WorkflowTemplate template = item.template();
-            String definitionId = template.definitionId();
+            String definitionId = item.template().definitionId();
+            var resolution = runtime == null ? null : runtime.forPlacement(new WorkflowConfigurationModel.Scope(definitionId,item.categoryCode(),WorkflowTemplates.NOTEBOOK.equals(definitionId)?cmd.customised():null),cmd.placedAt());
+            WorkflowTemplate template = resolution == null ? item.template() : resolution.template();
+            String physicalDefinition = resolution == null ? definitionId : resolution.physicalDefinitionId();
             List<StepSpec> path = template.pathFor(cmd.customised());
             Map<String, ImportedStep> imported = imported(cmd, path);
             int completed = 0;
@@ -343,12 +352,15 @@ public class OrderWorkflowService {
             }
             boolean finished = completed == path.size();
             StepSpec current = path.get(finished ? path.size() - 1 : completed);
-            long instanceId = repo.insertInstance(cmd.schoolId(), cmd.orderId(), definitionId, current.order(),
-                    finished ? "COMPLETED" : "IN_PROGRESS", cmd.placedBy());
+            long instanceId = resolution==null
+                    ? repo.insertInstance(cmd.schoolId(),cmd.orderId(),physicalDefinition,current.order(),finished?"COMPLETED":"IN_PROGRESS",cmd.placedBy())
+                    : repo.insertInstance(cmd.schoolId(),cmd.orderId(),physicalDefinition,current.order(),finished?"COMPLETED":"IN_PROGRESS",cmd.placedBy(),resolution.revision().id(),resolution.configured());
             repo.insertTracker(new NewTracker(instanceId, cmd.schoolId(), cmd.orderId(), cmd.customised(), cmd.orderedCount(),
                     cmd.placedAt(), zone.getId(), blank(cmd.schoolName()) ? null : cmd.schoolName().strip(), definitionId,
                     item.categoryCode(), item.itemCode(), item.itemNoun(), orderNumber, imported.isEmpty() ? null : IMPORTED_FROM_V36));
-            Map<Integer, Optional<Sla>> slas = effectiveSla(cmd.schoolId(), WorkflowTimingScope.forOrder(definitionId, item.categoryCode(), cmd.customised()));
+            Map<Integer, Optional<Sla>> slas;
+            if(resolution==null)slas=effectiveSla(cmd.schoolId(), WorkflowTimingScope.forOrder(definitionId, item.categoryCode(), cmd.customised()));
+            else{slas=new HashMap<>();runtime.slots(resolution,cmd.schoolId()).forEach(slot->slas.put(slot.step(),slot.effective()));}
             OffsetDateTime now = now();
             OffsetDateTime previousEnd = cmd.placedAt();
             for (int index = 0; index < path.size(); index++) {
@@ -357,16 +369,16 @@ public class OrderWorkflowService {
                     ImportedStep source = imported.get(step.code());
                     OffsetDateTime done = source.completedAt() == null ? now : source.completedAt();
                     OffsetDateTime started = previousEnd.isAfter(done) ? done : previousEnd;
-                    repo.insertImportedStep(instanceId, cmd.schoolId(), definitionId, step.order(), cmd.assigneeUserId(), started, done,
+                    repo.insertImportedStep(instanceId, cmd.schoolId(), physicalDefinition, step.order(), cmd.assigneeUserId(), started, done,
                             source.completedBy());
                     previousEnd = done;
                 } else if (index == completed) {
                     // Step 1's clock starts at placement; an imported order's current stage starts now, on the engine.
                     OffsetDateTime start = completed == 0 ? cmd.placedAt() : now;
-                    repo.insertStep(instanceId, cmd.schoolId(), definitionId, step.order(), "ACTIVE", cmd.assigneeUserId(), start,
+                    repo.insertStep(instanceId, cmd.schoolId(), physicalDefinition, step.order(), "ACTIVE", cmd.assigneeUserId(), start,
                             due(start, slas.get(step.order()), zone));
                 } else {
-                    repo.insertStep(instanceId, cmd.schoolId(), definitionId, step.order(), "LOCKED", cmd.assigneeUserId(), null, null);
+                    repo.insertStep(instanceId, cmd.schoolId(), physicalDefinition, step.order(), "LOCKED", cmd.assigneeUserId(), null, null);
                 }
             }
             Map<String, Object> createdFacts = new LinkedHashMap<>();
@@ -396,7 +408,7 @@ public class OrderWorkflowService {
      * its template is left as it is: its number still fills.
      */
     private boolean reportAgain(TrackerRow t) {
-        WorkflowTemplate template = templates.find(t.definitionId(), t.categoryCode(), t.customised(), legacyNotebookPath(t)).orElse(null);
+        WorkflowTemplate template = runtime == null ? templates.find(t.definitionId(), t.categoryCode(), t.customised(), legacyNotebookPath(t)).orElse(null) : template(t);
         if (template == null) return false;
         String current;
         try {
@@ -569,10 +581,23 @@ public class OrderWorkflowService {
     /** The workflow screen of one order; design files are counted and staff names added once the read has committed. */
     public OrderWorkflowView view(String orderId) {
         Assembled assembled = tx.execute(status -> {
-            Cleared cleared = access.clear(orderId, false, false);
+            Cleared cleared = access.clear(orderId, false, true);
             return assemble(cleared.role(), cleared.userId(), cleared.tracker());
         });
         return finish(assembled);
+    }
+
+    private record RuntimeAssembly(Assembled assembled,WorkflowRuntimeResolver.Resolution resolution,WorkflowTemplate template) { }
+    /** One locked owner snapshot; external file/name completion retains this exact revision and its stages. */
+    public RuntimeView runtime(String orderId){
+        if(runtime==null)throw new IllegalStateException("Pinned workflow runtime is required");
+        var snapshot=tx.execute(x->{
+            var cleared=access.clear(orderId,false,true);var t=cleared.tracker();var resolved=runtime.resolve(t);
+            var defaults=new LinkedHashMap<Integer,Optional<Sla>>();runtime.slots(resolved,t.schoolId()).forEach(slot->defaults.put(slot.step(),slot.defaultSla()));
+            return new RuntimeAssembly(assemble(cleared.role(),cleared.userId(),t),resolved,resolved.template().withDefaultSlas(defaults));
+        });
+        var revision=snapshot.resolution().revision();
+        return new RuntimeView(finish(snapshot.assembled()),snapshot.template(),revision.id(),snapshot.resolution().initialRevisionId(),revision.compiled().stageKeys(),snapshot.resolution().configured());
     }
 
     /** Every template, with its current default time slots (design D2). */
@@ -1561,8 +1586,7 @@ public class OrderWorkflowService {
         Map<Integer, StepRow> byOrder = byOrder(rows);
         WorkflowProgress progress = progress(template, t, rows);
         Map<Integer, Slot> timingSlots = new HashMap<>();
-        repo.timings().slots(WorkflowTimingScope.forOrder(t.definitionId(),t.categoryCode(),t.customised()),t.schoolId())
-                .forEach(slot -> timingSlots.put(slot.step(),slot));
+        slots(t).forEach(slot -> timingSlots.put(slot.step(),slot));
         List<NoteRow> notes = repo.notes(t.instanceId());
         OffsetDateTime now = now();
         ZoneId zone = zoneOrUtc(t.timeZone());
@@ -1660,6 +1684,7 @@ public class OrderWorkflowService {
     }
 
     private WorkflowTemplate template(TrackerRow t) {
+        if(runtime!=null)return runtime.resolve(t).template();
         return templates.find(t.definitionId(), t.categoryCode(), t.customised(), legacyNotebookPath(t))
                 .orElseThrow(() -> new IllegalStateException("Order " + t.orderId() + " runs unknown template " + t.definitionId()));
     }
@@ -1783,9 +1808,10 @@ public class OrderWorkflowService {
         return effective;
     }
 
-    private Optional<Sla> slaOf(Work work, int step) {
-        return effectiveSla(work.t.schoolId(), WorkflowTimingScope.forOrder(work.t.definitionId(),work.t.categoryCode(),work.t.customised())).getOrDefault(step, Optional.empty());
+    private List<Slot> slots(TrackerRow t){
+        return runtime==null?repo.timings().slots(WorkflowTimingScope.forOrder(t.definitionId(),t.categoryCode(),t.customised()),t.schoolId()):runtime.slots(runtime.resolve(t),t.schoolId());
     }
+    private Optional<Sla> slaOf(Work work,int step){return slots(work.t).stream().filter(slot->slot.step()==step).findFirst().flatMap(Slot::effective);}
 
     private static EffectiveSla effective(Sla sla, String source) {
         return new EffectiveSla(sla.value(), sla.unit().name(), source);
