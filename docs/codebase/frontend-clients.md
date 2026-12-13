@@ -1,6 +1,6 @@
 # Browser API callers
 
-At application commit `80d57ef7`, there are **20 generated clients/191 canonical operations**. The [Telegram portal trace](telegram-operations.md#portal-and-targeted-browser-contracts-task4) indexes all 12 new `telegramClient` operations used by `features/telegram/{TelegramPanel,Destinations,Composer,MessageEditor}.tsx` through `features/telegram/api.ts`, plus `orderWorkflowClient` scoped history consumed by `OrderTelegramPanel`. Registration and delivery remain conditional on company bot setup. The dated inventories below describe earlier cuts.
+At application commit `f7d45ee5`, there are **20 generated clients/196 canonical operations**. The [category timing trace](workflow-timings-design.md#independent-category-and-notebook-variant-timing-profiles) indexes the five new scoped `orderWorkflowClient` operations; notebook `customised=false` is explicit on the wire. The [Telegram portal trace](telegram-operations.md#portal-and-targeted-browser-contracts-task4) covers its 12 operations. Verify current generated source before relying on this snapshot.
 
 The [bill-book summary extension](bill-book-workflows.md#shared-reads-saved-form-to-browser) adds required nullable `OrderWorkflowSummary.billBookDetails` and bound line types to the existing `getOrderWorkflowSummary`; operation and endpoint counts remain unchanged.
 
@@ -211,6 +211,8 @@ The generic workflow, legacy fee, earlier timetable and bulk profile/photo campa
 | `listDesigners` | `GET /workflows/designers` | [Workflow adapter](../../frontend/src/features/orders/workflow/api.ts) · [Set-up adapter](../../frontend/src/features/orders/vendors/api.ts) |
 | `createDesigner` | `POST /workflows/designers` | [Set-up adapter](../../frontend/src/features/orders/vendors/api.ts) |
 | `updateDesigner` | `PUT /workflows/designers/{id}` | [Set-up adapter](../../frontend/src/features/orders/vendors/api.ts) |
+| `getTimingTemplate` / `setTimingDefault` | `GET /workflows/item-orders/timing-profiles/{definitionId}/{categoryCode}` / `PUT .../steps/{step}/sla` | [Timing setup adapter](../../frontend/src/features/orders/vendors/api.ts), `TimingProfile` and keyed `TimingEditor` |
+| `listTimingSlots` / `setTimingSlot` / `clearTimingSlot` | `GET /workflows/time-slots/{schoolId}/profiles/{definitionId}/{categoryCode}` / `PUT,DELETE .../{step}` | [Timing setup adapter](../../frontend/src/features/orders/vendors/api.ts), keyed `SchoolTimingEditor`; nullable effective value plus explicit overridden flag |
 | `listTimeSlots` | `GET /workflows/time-slots/{schoolId}` | [Set-up adapter](../../frontend/src/features/orders/vendors/api.ts) |
 | `setTimeSlot` | `PUT /workflows/time-slots/{schoolId}/{definitionId}/{step}` | [Set-up adapter](../../frontend/src/features/orders/vendors/api.ts) |
 | `clearTimeSlot` | `DELETE /workflows/time-slots/{schoolId}/{definitionId}/{step}` | [Set-up adapter](../../frontend/src/features/orders/vendors/api.ts) |
