@@ -19,6 +19,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Ported from the notebook tracker's TrackerProgressTest, over template stages instead of the retired enum. */
 class WorkflowProgressTest {
+    @Test void configuredApprovalUsesItsDeclaredEngineRoleOnlyWhileActive() {
+        var compiler=new com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationCompiler();
+        var stage=compiler.newStage("Review",Phase.PRODUCTION).spec();
+        var configured=new StepSpec(1,stage.code(),stage.title(),stage.description(),stage.phase(),null,false,stage.icon(),stage.tabs(),stage.blocks(),stage.fields(),stage.checklists(),stage.gates(),
+                new com.custoking.ims.operationsservice.application.orderworkflow.template.SignOffSpec("Approve",OPERATOR,null,"ASSIGNED_OPERATOR",true),false);
+        var active=WorkflowProgress.of(List.of(configured),0);
+        assertTrue(active.canSignOff(OPERATOR,1));assertFalse(active.canSignOff(SUPERADMIN,1));
+        assertFalse(WorkflowProgress.of(List.of(configured),1).canSignOff(OPERATOR,1));
+    }
     /** Facts that satisfy every gate of either fixture. */
     private static final GateFacts READY = new GateFacts(Map.ofEntries(
             Map.entry("orderPdfLink", "https://drive.example.com/order.pdf"), Map.entry("introChecks", List.of(0)),

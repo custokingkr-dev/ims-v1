@@ -1,0 +1,53 @@
+package com.custoking.ims.operationsservice.application.orderworkflow.configuration;
+
+import com.custoking.ims.operationsservice.application.orderworkflow.template.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.*;
+
+/** Configuration identities are independent of display positions and compiled database definition IDs. */
+public final class WorkflowConfigurationModel {
+    private WorkflowConfigurationModel() { }
+
+    public record Scope(String definitionId, String categoryCode, Boolean customised) {
+        public Scope {
+            if (!WorkflowTemplates.DEFINITION_IDS.contains(definitionId) || categoryCode == null
+                    || !categoryCode.matches("[A-Z][A-Z0-9_]{1,59}")) throw bad("Unknown workflow scope");
+            String required = switch (categoryCode) {
+                case "NOTEBOOKS" -> WorkflowTemplates.NOTEBOOK;
+                case "FLIERS" -> WorkflowTemplates.FLIER;
+                case "FLEX" -> WorkflowTemplates.FLEX;
+                case "BILL_BOOKS", "BILLBOOKS" -> WorkflowTemplates.BILL_BOOK;
+                default -> null;
+            };
+            if (required != null && !required.equals(definitionId)) throw bad("Category requires its domain workflow");
+            if (WorkflowTemplates.NOTEBOOK.equals(definitionId) ? customised == null : customised != null)
+                throw bad("Notebook scope requires a variant; other workflows use STANDARD");
+        }
+        public String variant() { return customised == null ? "STANDARD" : customised ? "CUSTOMISED" : "NON_CUSTOMISED"; }
+        public String lockKey() { return "workflow-configuration|" + definitionId + "|" + categoryCode + "|" + variant(); }
+    }
+
+    public record Document(String name, String introMessage, List<Stage> stages) {
+        public Document { stages = stages == null ? List.of() : List.copyOf(stages); }
+    }
+    public record Stage(String key, StepSpec spec, List<String> fieldOrder, List<String> checklistOrder,
+                        Map<String,List<String>> checklistItemKeys, List<String> requiredFields, ApprovalRule approval) {
+        public Stage {
+            fieldOrder = copy(fieldOrder); checklistOrder = copy(checklistOrder); requiredFields = copy(requiredFields);
+            var items = new LinkedHashMap<String,List<String>>();
+            if (checklistItemKeys != null) checklistItemKeys.forEach((k,v) -> items.put(k,copy(v)));
+            checklistItemKeys = Collections.unmodifiableMap(items);
+        }
+    }
+    public record ApprovalRule(String approverRole, boolean commentRequired) { }
+    public record Compiled(Document document, WorkflowTemplate template, Map<Integer,String> stageKeys,
+                           Map<String,String> ruleHashes) {
+        public Compiled {
+            stageKeys = Collections.unmodifiableMap(new LinkedHashMap<>(stageKeys));
+            ruleHashes = Collections.unmodifiableMap(new LinkedHashMap<>(ruleHashes));
+        }
+    }
+    private static <T> List<T> copy(List<T> values) { return values == null ? List.of() : List.copyOf(values); }
+    public static ResponseStatusException bad(String message) { return new ResponseStatusException(HttpStatus.BAD_REQUEST,message); }
+}

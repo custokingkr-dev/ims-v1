@@ -17,6 +17,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** The template loader (design D2, §3.3): the format, the defaults it fills in and the consistency checks it enforces. */
 class TemplateLoaderTest {
+    @Test void configuredSignOffRequiresAnExactKnownPrimaryRoleAndConsistentEngineRole() {
+        // Use a shipped source so no nullable record-only keys are added to closed gate/card objects.
+        String source = TemplateFixtures.text("minimal/MINIMAL_WORKFLOW.json");
+        String configured = source.replace("\"code\": \"SECOND_STEP\"", "\"signOff\": {\"label\":\"Approve\",\"role\":\"OPERATOR\",\"approverRole\":\"ASSIGNED_OPERATOR\",\"commentRequired\":true}, \"code\": \"SECOND_STEP\"");
+        var loaded = WorkflowTemplateLoader.parse(configured,SOURCE);
+        assertEquals("ASSIGNED_OPERATOR",loaded.steps().get(1).signOff().approverRole());
+        assertTrue(loaded.steps().get(1).signOff().commentRequired());
+        assertProblem("approverRole",configured.replace("ASSIGNED_OPERATOR","ADMIN"));
+        assertProblem("role",configured.replace("\"role\":\"OPERATOR\"","\"role\":\"SUPERADMIN\""));
+        assertThrows(IllegalArgumentException.class,() -> new SignOffSpec("Approve",Role.OPERATOR,null));
+    }
     private static final String MINIMAL = TemplateFixtures.text("minimal/MINIMAL_WORKFLOW.json");
     private static final String SOURCE = "MINIMAL_WORKFLOW.json";
 
@@ -193,7 +204,7 @@ class TemplateLoaderTest {
         assertProblem("$.steps[0].checklists.checks.source: is required", minimalWith(", \"source\": \"ours\"", ""));
         assertProblem("$.steps[0].checklists.checks.signOffItem: needs the stage to declare a signOff",
                 minimalWith("\"source\": \"ours\"", "\"source\": \"ours\", \"signOffItem\": 1"));
-        assertProblem("$.steps[0].checklists.checks.items: must list between 1 and 64 items",
+        assertProblem("$.steps[0].checklists.checks.items: must list between 1 and 100 items",
                 minimalWith("\"items\": [\"One\", \"Two\"]", "\"items\": []"));
         assertProblem("$.steps[0].checklists.link: uses the same key as a field",
                 minimalWith("\"checks\": {\"items\"", "\"link\": {\"items\": [\"A\"], \"source\": \"ours\"}, \"checks\": {\"items\""));
