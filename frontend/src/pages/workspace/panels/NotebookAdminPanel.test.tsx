@@ -46,7 +46,14 @@ beforeEach(() => {
   vi.mocked(setupApi.categories).mockResolvedValue([{ code: 'NOTEBOOKS', label: 'Notebooks' }, { code: 'FLIERS', label: 'Fliers' }]);
   vi.mocked(setupApi.designers).mockResolvedValue([]);
   vi.mocked(setupApi.templates).mockResolvedValue(TEMPLATES);
-  vi.mocked(setupApi.timeSlots).mockResolvedValue([]);
+  vi.mocked(setupApi.timingCategories).mockResolvedValue([
+    { code:'NOTEBOOKS',label:'Notebooks',active:true,sortOrder:1,workflowDefinition:'NOTEBOOK_ORDER_TRACKER' },
+    { code:'FLIERS',label:'Fliers',active:true,sortOrder:2,workflowDefinition:'FLIER_ORDER_WORKFLOW' },
+    { code:'CALENDARS',label:'Calendars',active:false,sortOrder:3,workflowDefinition:'GENERAL_ITEM_ORDER_WORKFLOW' },
+    { code:'TROPHIES',label:'Trophies',active:true,sortOrder:4,workflowDefinition:null },
+  ]);
+  vi.mocked(setupApi.timingTemplate).mockImplementation(async scope => TEMPLATES.find(t=>t.definitionId===scope.definitionId) ?? TEMPLATES[1]);
+  vi.mocked(setupApi.timingSlots).mockResolvedValue([]);
   vi.mocked(setupApi.internalApprovalGroup).mockResolvedValue({ inviteUrl: null, updatedAt: null, updatedBy: null });
   vi.mocked(setupApi.schoolGroups).mockResolvedValue({});
   vi.mocked(setupApi.schoolItemGroups).mockResolvedValue([]);
@@ -119,16 +126,16 @@ describe('Workflow set-up shell (section 4.7)', () => {
 
 describe('Time slots', () => {
   it('edits a template step\'s default after choosing the template', async () => {
-    vi.mocked(setupApi.setDefaultSla).mockResolvedValue(TEMPLATES[1]);
+    vi.mocked(setupApi.setTimingDefault).mockResolvedValue(TEMPLATES[1]);
     render(<NotebookAdminPanel />);
     fireEvent.click(tab('Time slots'));
-    const defaults = await screen.findByRole('table', { name: 'Default time slots of the Notebook order workflow (12 steps)' });
+    const defaults = await screen.findByRole('table', { name: 'Default time slots of Notebooks — customised' });
     expect(within(defaults).getByRole('row', { name: /2\. Designing Activity/ })).toHaveTextContent('Customised orders only');
     expect(within(defaults).getByRole('row', { name: /2\. Designing Activity/ })).toHaveTextContent('72 hours · 24/7');
     expect(within(defaults).getByRole('row', { name: /7\. Pre-Print Quality Check/ })).toHaveTextContent('No timer');
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Workflow template' }), { target: { value: 'FLIER_ORDER_WORKFLOW' } });
-    const flier = screen.getByRole('table', { name: 'Default time slots of the Flier order workflow (9 steps)' });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Workflow template' }), { target: { value: 'FLIER_ORDER_WORKFLOW:FLIERS:STANDARD' } });
+    const flier = await screen.findByRole('table', { name: 'Default time slots of Fliers' });
     expect(within(flier).getAllByRole('row')).toHaveLength(3);
     const value = within(flier).getByRole('textbox', { name: 'Default value for step 8' });
     const save = within(flier).getByRole('button', { name: 'Save default for step 8' });
@@ -137,30 +144,30 @@ describe('Time slots', () => {
     fireEvent.change(value, { target: { value: '6' } });
     fireEvent.change(within(flier).getByRole('combobox', { name: 'Default unit for step 8' }), { target: { value: 'WORKING_DAYS' } });
     fireEvent.click(save);
-    await waitFor(() => expect(setupApi.setDefaultSla).toHaveBeenCalledWith('FLIER_ORDER_WORKFLOW', 8, 6, 'WORKING_DAYS'));
+    await waitFor(() => expect(setupApi.setTimingDefault).toHaveBeenCalledWith({definitionId:'FLIER_ORDER_WORKFLOW',categoryCode:'FLIERS',customised:null}, 8, 6, 'WORKING_DAYS'));
     expect(await screen.findByText('Step 8 default saved.')).toBeInTheDocument();
-    expect(setupApi.templates).toHaveBeenCalledTimes(2);
+    expect(setupApi.timingTemplate).toHaveBeenCalledTimes(3);
   });
 
   it('overrides a step at one school for the chosen template and returns an override to the default', async () => {
-    vi.mocked(setupApi.timeSlots).mockResolvedValue([
-      { step: 1, code: 'ORDER_DETAILS', title: 'Order Details', defaultSla: { value: 2, unit: 'HOURS' }, effective: { value: 2, unit: 'HOURS', source: 'DEFAULT' } },
-      { step: 2, code: 'DESIGNING_ACTIVITY', title: 'Designing Activity', defaultSla: { value: 72, unit: 'HOURS' }, effective: { value: 3, unit: 'WORKING_DAYS', source: 'SCHOOL' } },
-      { step: 7, code: 'PRE_PRINT_QUALITY_GATE', title: 'Pre-Print Quality Check', defaultSla: null, effective: null },
+    vi.mocked(setupApi.timingSlots).mockResolvedValue([
+      { step: 1, code: 'ORDER_DETAILS', title: 'Order Details', overridden:false, defaultSla: { value: 2, unit: 'HOURS' }, effective: { value: 2, unit: 'HOURS', source: 'DEFAULT' } },
+      { step: 2, code: 'DESIGNING_ACTIVITY', title: 'Designing Activity', overridden:true, defaultSla: { value: 72, unit: 'HOURS' }, effective: { value: 3, unit: 'WORKING_DAYS', source: 'SCHOOL' } },
+      { step: 7, code: 'PRE_PRINT_QUALITY_GATE', title: 'Pre-Print Quality Check', overridden:false, defaultSla: null, effective: null },
     ]);
     render(<NotebookAdminPanel />);
     fireEvent.click(tab('Time slots'));
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Workflow template' }), { target: { value: 'FLIER_ORDER_WORKFLOW' } });
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Workflow template' }), { target: { value: 'FLIER_ORDER_WORKFLOW:FLIERS:STANDARD' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'School' }), { target: { value: '7' } });
     const school = await screen.findByRole('table', { name: 'Time slots at the chosen school' });
-    expect(setupApi.timeSlots).toHaveBeenLastCalledWith(7, 'FLIER_ORDER_WORKFLOW');
+    expect(setupApi.timingSlots).toHaveBeenLastCalledWith(7, {definitionId:'FLIER_ORDER_WORKFLOW',categoryCode:'FLIERS',customised:null});
     expect(within(school).getByText('School override')).toBeInTheDocument();
     expect(within(school).getByText('3 working days · Mon–Fri')).toBeInTheDocument();
     fireEvent.change(within(school).getByRole('textbox', { name: 'School value for step 1' }), { target: { value: '6' } });
     fireEvent.click(within(school).getByRole('button', { name: 'Save school for step 1' }));
-    await waitFor(() => expect(setupApi.setTimeSlot).toHaveBeenCalledWith(7, 'FLIER_ORDER_WORKFLOW', 1, 6, 'HOURS'));
+    await waitFor(() => expect(setupApi.setTimingSlot).toHaveBeenCalledWith(7, {definitionId:'FLIER_ORDER_WORKFLOW',categoryCode:'FLIERS',customised:null}, 1, 6, 'HOURS'));
     fireEvent.click(within(school).getByRole('button', { name: 'Use the default for step 2' }));
-    await waitFor(() => expect(setupApi.clearTimeSlot).toHaveBeenCalledWith(7, 'FLIER_ORDER_WORKFLOW', 2));
+    await waitFor(() => expect(setupApi.clearTimingSlot).toHaveBeenCalledWith(7, {definitionId:'FLIER_ORDER_WORKFLOW',categoryCode:'FLIERS',customised:null}, 2));
   });
 
   it('keeps a time slot\'s value, unit and Save on one wrapping line, and explains the clock', async () => {
@@ -176,8 +183,8 @@ describe('Time slots', () => {
   });
 
   it('reports templates and school slots that cannot load instead of showing them as empty', async () => {
-    vi.mocked(setupApi.templates).mockRejectedValueOnce({ response: { status: 503 } });
-    vi.mocked(setupApi.timeSlots).mockRejectedValue({ response: { status: 400, data: { message: 'Time slots are unavailable' } } });
+    vi.mocked(setupApi.timingTemplate).mockRejectedValueOnce({ response: { status: 503 } });
+    vi.mocked(setupApi.timingSlots).mockRejectedValue({ response: { status: 400, data: { message: 'Time slots are unavailable' } } });
     render(<NotebookAdminPanel />);
     fireEvent.click(tab('Time slots'));
     expect(await screen.findByText(UNAVAILABLE)).toHaveAttribute('role', 'alert');
@@ -185,6 +192,78 @@ describe('Time slots', () => {
     expect(await screen.findByText('Time slots are unavailable')).toHaveAttribute('role', 'alert');
     fireEvent.click(screen.getAllByRole('button', { name: /Retry/ })[0]);
     expect(await screen.findByRole('table', { name: /Default time slots/ })).toBeInTheDocument();
+  });
+});
+
+describe('Independent timing selections', () => {
+  it('lists every category, both notebook variants, inactive and unconfigured categories',async () => {
+    vi.mocked(setupApi.timingTemplate).mockResolvedValue(template('NOTEBOOK_ORDER_TRACKER',[
+      [1,'Order Details',2],[2,'Design',72,true],[3,'Review',2,true],[4,'Approval',2,true],[5,'Planning',2],
+      [6,'Board',2,true],[7,'QC',2,true],[8,'Print',2,true],[9,'Handover',2,true],[10,'Binding',2],[11,'QC signoff',2],[12,'Delivery',2],
+    ]));
+    render(<NotebookAdminPanel />);fireEvent.click(tab('Time slots'));
+    const select=await screen.findByRole('combobox',{name:'Workflow template'});
+    expect(within(select).getByRole('option',{name:'Notebooks — customised'})).toBeInTheDocument();
+    expect(within(select).getByRole('option',{name:'Notebooks — non-customised'})).toBeInTheDocument();
+    expect(within(select).getByRole('option',{name:'Calendars (inactive)'})).toBeEnabled();
+    expect(within(select).getByRole('option',{name:'Trophies — no workflow configured'})).toBeDisabled();
+    fireEvent.change(select,{target:{value:'NOTEBOOK_ORDER_TRACKER:NOTEBOOKS:NON_CUSTOMISED'}});
+    const table=await screen.findByRole('table',{name:'Default time slots of Notebooks — non-customised'});
+    expect(within(table).getAllByRole('row')).toHaveLength(6);
+    expect(within(table).queryByText(/2\. Design/)).not.toBeInTheDocument();
+    fireEvent.change(within(table).getByRole('textbox',{name:'Default value for step 5'}),{target:{value:'8'}});
+    fireEvent.click(within(table).getByRole('button',{name:'Save default for step 5'}));
+    await waitFor(() => expect(setupApi.setTimingDefault).toHaveBeenCalledWith({definitionId:'NOTEBOOK_ORDER_TRACKER',categoryCode:'NOTEBOOKS',customised:false},5,8,'HOURS'));
+  });
+
+  it('discards old category responses after A to B to A',async () => {
+    let resolveOld!:(value:WorkflowTemplate)=>void;
+    vi.mocked(setupApi.timingTemplate).mockImplementationOnce(()=>new Promise(resolve=>{resolveOld=resolve;}));
+    render(<NotebookAdminPanel />);fireEvent.click(tab('Time slots'));
+    const select=await screen.findByRole('combobox',{name:'Workflow template'});
+    await waitFor(()=>expect(setupApi.timingTemplate).toHaveBeenCalledTimes(1));
+    fireEvent.change(select,{target:{value:'FLIER_ORDER_WORKFLOW:FLIERS:STANDARD'}});
+    await screen.findByRole('table',{name:'Default time slots of Fliers'});
+    fireEvent.change(select,{target:{value:'NOTEBOOK_ORDER_TRACKER:NOTEBOOKS:CUSTOMISED'}});
+    const table=await screen.findByRole('table',{name:'Default time slots of Notebooks — customised'});
+    expect(within(table).getByRole('textbox',{name:'Default value for step 1'})).toHaveValue('2');
+    resolveOld(template('NOTEBOOK_ORDER_TRACKER',[[1,'Old response',99]]));
+    await waitFor(()=>expect(within(table).queryByText(/Old response/)).not.toBeInTheDocument());
+    expect(within(table).getByRole('textbox',{name:'Default value for step 1'})).toHaveValue('2');
+  });
+
+  it('keeps school drafts and late responses inside their selected school',async () => {
+    vi.mocked(setupApi.schools).mockResolvedValue([{id:7,name:'School Seven'},{id:8,name:'School Eight'}]);
+    let resolveOld!:(rows:Awaited<ReturnType<typeof setupApi.timingSlots>>)=>void;
+    const row={step:1,code:'ORDER_DETAILS',title:'Order Details',defaultSla:{value:2,unit:'HOURS' as const},effective:null,overridden:true};
+    vi.mocked(setupApi.timingSlots).mockImplementationOnce(()=>new Promise(resolve=>{resolveOld=resolve;})).mockResolvedValue([row]);
+    render(<NotebookAdminPanel />);fireEvent.click(tab('Time slots'));
+    const select=await screen.findByRole('combobox',{name:'School'});
+    fireEvent.change(select,{target:{value:'7'}});
+    await waitFor(()=>expect(setupApi.timingSlots).toHaveBeenCalledTimes(1));
+    fireEvent.change(select,{target:{value:'8'}});
+    let table=await screen.findByRole('table',{name:'Time slots at the chosen school'});
+    fireEvent.change(within(table).getByRole('textbox',{name:'School value for step 1'}),{target:{value:'88'}});
+    fireEvent.change(select,{target:{value:'7'}});
+    table=await screen.findByRole('table',{name:'Time slots at the chosen school'});
+    resolveOld([{...row,title:'Old school response'}]);
+    await waitFor(()=>expect(within(table).getByRole('textbox',{name:'School value for step 1'})).toHaveValue(''));
+    expect(within(table).queryByText(/Old school response/)).not.toBeInTheDocument();
+    fireEvent.click(within(table).getByRole('button',{name:'Use the default for step 1'}));
+    await waitFor(()=>expect(setupApi.clearTimingSlot).toHaveBeenCalledWith(7,{definitionId:'NOTEBOOK_ORDER_TRACKER',categoryCode:'NOTEBOOKS',customised:true},1));
+  });
+
+  it('sends explicit false through all scoped wire calls',async () => {
+    const actual=await vi.importActual<typeof import('../../../features/orders/vendors/api')>('../../../features/orders/vendors/api');
+    const scope={definitionId:'NOTEBOOK_ORDER_TRACKER' as const,categoryCode:'NOTEBOOKS',customised:false};
+    vi.mocked(api.get).mockResolvedValue({data:TEMPLATES[0]});vi.mocked(api.put).mockResolvedValue({data:TEMPLATES[0]});
+    await actual.setupApi.timingTemplate(scope);await actual.setupApi.setTimingDefault(scope,5,8,'HOURS');
+    expect(api.get).toHaveBeenLastCalledWith('/workflows/item-orders/timing-profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS',{params:{customised:false}});
+    expect(api.put).toHaveBeenLastCalledWith('/workflows/item-orders/timing-profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS/steps/5/sla',{value:8,unit:'HOURS'},{params:{customised:false}});
+    vi.mocked(api.get).mockResolvedValue({data:[]});
+    await actual.setupApi.timingSlots(7,scope);await actual.setupApi.setTimingSlot(7,scope,5,8,'HOURS');await actual.setupApi.clearTimingSlot(7,scope,5);
+    expect(api.get).toHaveBeenLastCalledWith('/workflows/time-slots/7/profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS',{params:{customised:false}});
+    expect(api.delete).toHaveBeenLastCalledWith('/workflows/time-slots/7/profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS/5',{params:{customised:false}});
   });
 });
 

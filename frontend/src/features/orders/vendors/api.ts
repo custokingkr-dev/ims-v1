@@ -2,7 +2,7 @@ import api from '../../../services/api';
 import { createCatalogClient } from '../../../generated/catalogClient';
 import { createOperatorAdminClient, type OperatorAssignment } from '../../../generated/operatorAdminClient';
 import {
-  createOrderWorkflowClient, type DesignerRow, type InternalApprovalGroupView, type ItemGroupLinkView, type TimeSlotRow,
+  createOrderWorkflowClient, type DesignerRow, type InternalApprovalGroupView, type ItemGroupLinkView, type TimeSlotRow, type ScopedTimeSlotRow,
   type WhatsAppGroupImportChange, type WhatsAppGroupImportRequest, type WhatsAppGroupImportResult, type WhatsAppGroupImportRow,
   type WhatsAppGroupLinkChange, type WhatsAppGroupLinkChangePage, type WorkflowDefinitionId, type WorkflowTemplate,
 } from '../../../generated/orderWorkflowClient';
@@ -13,6 +13,7 @@ import {
 import { parseProductCategories } from '../../catalog/api';
 import { NOT_UNDERSTOOD, WORKFLOW_UNAVAILABLE, parseList, workflowError } from '../shared/errors';
 import { WORKFLOW_DEFINITIONS, workflowDefinitionLabel } from './codes';
+import type { TimingCategory, TimingProfile } from './timings';
 
 export { WORKFLOW_DEFINITIONS, workflowDefinitionLabel };
 
@@ -86,6 +87,18 @@ export const setupApi = {
   setTimeSlot: (schoolId: number, definitionId: WorkflowDefinitionId, step: number, value: number, unit: SlaUnit) =>
     workflows.setTimeSlot({ schoolId, definitionId, step }, { value, unit }),
   clearTimeSlot: (schoolId: number, definitionId: WorkflowDefinitionId, step: number) => workflows.clearTimeSlot({ schoolId, definitionId, step }),
+
+  timingCategories: async (): Promise<TimingCategory[]> => parseProductCategories(await catalog.listAdminProductCategories()),
+  timingTemplate: async (scope: TimingProfile): Promise<WorkflowTemplate> =>
+    parseRecord<WorkflowTemplate>(await workflows.getTimingTemplate({ ...scope, customised: scope.customised ?? undefined })),
+  setTimingDefault: async (scope: TimingProfile, step: number, value: number, unit: SlaUnit): Promise<WorkflowTemplate> =>
+    parseRecord<WorkflowTemplate>(await workflows.setTimingDefault({ ...scope, step, customised: scope.customised ?? undefined }, { value, unit })),
+  timingSlots: async (schoolId: number, scope: TimingProfile): Promise<ScopedTimeSlotRow[]> =>
+    parseList<ScopedTimeSlotRow>(await workflows.listTimingSlots({ schoolId, ...scope, customised: scope.customised ?? undefined })),
+  setTimingSlot: (schoolId: number, scope: TimingProfile, step: number, value: number, unit: SlaUnit) =>
+    workflows.setTimingSlot({ schoolId, ...scope, step, customised: scope.customised ?? undefined }, { value, unit }),
+  clearTimingSlot: (schoolId: number, scope: TimingProfile, step: number) =>
+    workflows.clearTimingSlot({ schoolId, ...scope, step, customised: scope.customised ?? undefined }),
 
   // WhatsApp groups (D34): one global internal approval group, and each school's group and own approval group.
   internalApprovalGroup: async (): Promise<InternalApprovalGroupView> => parseRecord<InternalApprovalGroupView>(await workflows.getInternalApprovalGroup()),

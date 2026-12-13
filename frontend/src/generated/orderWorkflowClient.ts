@@ -142,6 +142,8 @@ export type TelegramDateStatus = { "eventId": string; "orderId": string; "record
 
 export type OrderTelegramAlert = { "eventId": string; "orderId": string; "stepOrder": number; "stepTitle": string; "stepVersion": number; "oldDate": string | null; "newDate": string | null; "occurredAt": string; "handoffStatus": string; "handoffReason": string | null; "delivery": (TelegramDateStatus | null); };
 
+export type ScopedTimeSlotRow = { "step": number; "code": string; "title": string; "defaultSla": (Sla | null); "effective": (EffectiveSla | null); "overridden": boolean; };
+
 export interface OrderWorkflowClient {
   listOrderWorkflows(parameters?: { item?: string; step?: string; phase?: "INTAKE" | "PLANNING" | "PRODUCTION" | "VERIFICATION" | "DELIVERY"; assignee?: string; schoolId?: number; sla?: "OVERDUE" | "DUE_SOON" | "ON_TRACK" | "NO_TIMER" | "DUE_TODAY"; q?: string; includeFinished?: boolean; sort?: "due" | "placed" | "number"; limit?: number; offset?: number; }): Promise<OrderWorkflowPage>;
   listWorkflowTemplates(): Promise<Array<WorkflowTemplate>>;
@@ -182,6 +184,11 @@ export interface OrderWorkflowClient {
   listWhatsAppGroupLinkChanges(parameters?: { schoolId?: number; before?: number; limit?: number; }): Promise<WhatsAppGroupLinkChangePage>;
   requestOrderWorkflowReview(parameters: { orderId: string; step: number; }, request: StepVersionRequest): Promise<OrderWorkflowView>;
   listOrderTelegramAlerts(parameters: { orderId: string; }): Promise<Array<OrderTelegramAlert>>;
+  getTimingTemplate(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; categoryCode: string; customised?: boolean; }): Promise<WorkflowTemplate>;
+  setTimingDefault(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; categoryCode: string; customised?: boolean; }, request: SlaRequest): Promise<WorkflowTemplate>;
+  listTimingSlots(parameters: { schoolId: number; definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; categoryCode: string; customised?: boolean; }): Promise<Array<ScopedTimeSlotRow>>;
+  setTimingSlot(parameters: { schoolId: number; definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; categoryCode: string; customised?: boolean; }, request: SlaRequest): Promise<void>;
+  clearTimingSlot(parameters: { schoolId: number; definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; categoryCode: string; customised?: boolean; }): Promise<void>;
 }
 
 export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowClient {
@@ -339,6 +346,24 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
     async listOrderTelegramAlerts(parameters: { orderId: string; }) {
       const response = await http.get<Array<OrderTelegramAlert>>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/telegram-alerts`);
       return response.data;
+    },
+    async getTimingTemplate(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; categoryCode: string; customised?: boolean; }) {
+      const response = await http.get<WorkflowTemplate>(`/workflows/item-orders/timing-profiles/${encodeURIComponent(String(parameters.definitionId))}/${encodeURIComponent(String(parameters.categoryCode))}`, { params: { customised: parameters.customised } });
+      return response.data;
+    },
+    async setTimingDefault(parameters: { definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; categoryCode: string; customised?: boolean; }, request: SlaRequest) {
+      const response = await http.put<WorkflowTemplate>(`/workflows/item-orders/timing-profiles/${encodeURIComponent(String(parameters.definitionId))}/${encodeURIComponent(String(parameters.categoryCode))}/steps/${encodeURIComponent(String(parameters.step))}/sla`, request, { params: { customised: parameters.customised } });
+      return response.data;
+    },
+    async listTimingSlots(parameters: { schoolId: number; definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; categoryCode: string; customised?: boolean; }) {
+      const response = await http.get<Array<ScopedTimeSlotRow>>(`/workflows/time-slots/${encodeURIComponent(String(parameters.schoolId))}/profiles/${encodeURIComponent(String(parameters.definitionId))}/${encodeURIComponent(String(parameters.categoryCode))}`, { params: { customised: parameters.customised } });
+      return response.data;
+    },
+    async setTimingSlot(parameters: { schoolId: number; definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; categoryCode: string; customised?: boolean; }, request: SlaRequest) {
+      await http.put(`/workflows/time-slots/${encodeURIComponent(String(parameters.schoolId))}/profiles/${encodeURIComponent(String(parameters.definitionId))}/${encodeURIComponent(String(parameters.categoryCode))}/${encodeURIComponent(String(parameters.step))}`, request, { params: { customised: parameters.customised } });
+    },
+    async clearTimingSlot(parameters: { schoolId: number; definitionId: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; step: number; categoryCode: string; customised?: boolean; }) {
+      await http.delete(`/workflows/time-slots/${encodeURIComponent(String(parameters.schoolId))}/profiles/${encodeURIComponent(String(parameters.definitionId))}/${encodeURIComponent(String(parameters.categoryCode))}/${encodeURIComponent(String(parameters.step))}`, { params: { customised: parameters.customised } });
     },
   };
 }

@@ -5,9 +5,10 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { INVALID_INVITE_MESSAGE, normaliseInvite, safeInviteHref } from '../../../features/orders/shared/invite';
 import {
-  WORKFLOW_DEFINITIONS, setupApi, workflowError, type InternalApprovalGroupView, type ItemGroupLinkView, type OperatorRow, type SchoolGroupTarget,
-  type SchoolOption, type SlaUnit, type WorkflowDefinitionId,
+  setupApi, workflowError, type InternalApprovalGroupView, type ItemGroupLinkView, type OperatorRow, type SchoolGroupTarget,
+  type SchoolOption, type SlaUnit,
 } from '../../../features/orders/vendors/api';
+import { timingChoices, timingSteps, type TimingProfile } from '../../../features/orders/vendors/timings';
 import { GroupLinkHistory } from '../../../features/orders/vendors/GroupLinkHistory';
 import { GroupLinkImport } from '../../../features/orders/vendors/GroupLinkImport';
 import { VendorDirectory } from '../../../features/orders/vendors/VendorDirectory';
@@ -221,102 +222,103 @@ function DesignersTab() {
 }
 
 function TimeSlotsTab({ schools }: { schools: SchoolOption[] }) {
-  const templates = useList(setupApi.templates, 'Unable to load the workflow templates.');
-  const [definitionId, setDefinitionId] = useState<WorkflowDefinitionId>(WORKFLOW_DEFINITIONS[0].id);
-  const [schoolId, setSchoolId] = useState('');
-  const [defaults, setDefaults] = useState<Record<number, SlaDraft>>({});
-  const [overrides, setOverrides] = useState<Record<number, SlaDraft>>({});
-  const loadSlots = useCallback(() => (schoolId ? setupApi.timeSlots(Number(schoolId), definitionId) : Promise.resolve([])), [schoolId, definitionId]);
-  const slots = useList(loadSlots, 'Unable to load the time slots.');
-  const { error, notice, run } = useAction();
-  const template = templates.rows?.find((row) => row.definitionId === definitionId) ?? null;
-  const definitionLabel = WORKFLOW_DEFINITIONS.find((definition) => definition.id === definitionId)?.label ?? definitionId;
-  const chooseTemplate = (id: WorkflowDefinitionId) => { setDefinitionId(id); setDefaults({}); setOverrides({}); };
-  const draftOf = (drafts: Record<number, SlaDraft>, step: number, sla: { value: number; unit: SlaUnit } | null | undefined): SlaDraft =>
-    drafts[step] ?? { value: sla ? String(sla.value) : '', unit: sla?.unit ?? 'HOURS' };
+  const categories = useList(setupApi.timingCategories, 'Unable to load the catalogue categories.');
+  const [selected, setSelected] = useState('');
+  const choices = timingChoices(categories.rows ?? []);
+  const choice = choices.find(row => row.key === selected && !row.disabled) ?? choices.find(row => !row.disabled);
+  return <section className="ck-setup-section">
+    <div className="ck-setup-block">
+      <h3>Time slots per step</h3>
+      <p className="ck-setup-muted">Hour slots use continuous elapsed time, including weekends. Working-day slots run Monday to Friday. A new time slot applies to stages that start after it is saved.</p>
+      <p className="ck-setup-muted">Each category and notebook variant has independent timings.</p>
+      {categories.error ? <LoadFailure message={categories.error} onRetry={() => void categories.reload()} />
+        : categories.rows === null ? <p role="status">Loading categories…</p>
+        : <label className="field">Workflow template
+          <select value={choice?.key ?? ''} onChange={event => setSelected(event.target.value)}>
+            {!choice && <option value="">No configured workflows</option>}
+            {choices.map(row => <option key={row.key} value={row.key} disabled={row.disabled}>{row.label}</option>)}
+          </select>
+        </label>}
+    </div>
+    {choice?.definitionId && <TimingEditor key={choice.key} label={choice.label} schools={schools}
+      scope={{definitionId:choice.definitionId,categoryCode:choice.categoryCode,customised:choice.customised}} />}
+  </section>;
+}
 
-  return (
-    <section className="ck-setup-section">
-      <div className="ck-setup-block">
-        <h3>Time slots per step</h3>
-        <p className="ck-setup-muted">Hour slots use continuous elapsed time, including weekends. Working-day slots run Monday to Friday. A new time slot applies to stages that start after it is saved.</p>
-        <div className="ck-setup-fields">
-          <label className="field">Workflow template
-            <select value={definitionId} onChange={(e) => chooseTemplate(e.target.value as WorkflowDefinitionId)}>
-              {WORKFLOW_DEFINITIONS.map((definition) => <option key={definition.id} value={definition.id}>{definition.label}</option>)}
-            </select>
-          </label>
-        </div>
-      </div>
-      <div className="ck-setup-block">
-        <h4>Default for every school</h4>
-        {templates.error ? <LoadFailure message={templates.error} onRetry={() => void templates.reload()} />
-          : templates.rows === null ? <p className="ck-setup-muted" role="status">Loading templates…</p>
-            : !template ? <p className="ck-setup-muted">The {definitionLabel} is not available.</p> : (
-              <div className="ck-table-wrap"><table className="ck-table">
-                <caption className="ck-sr-only">Default time slots of the {definitionLabel}</caption>
-                <thead><tr><th>Step</th><th>Default</th><th>Change to</th></tr></thead>
-                <tbody>{template.steps.map((step) => (
-                  <tr key={step.order}>
-                    <td>{step.order}. {step.title}{step.customisedOnly && <span className="ck-setup-step-note">Customised orders only</span>}</td>
-                    <td>{slaText(step.defaultSla)}</td>
-                    <td><SlaEditor step={step.order} label="Default" draft={draftOf(defaults, step.order, step.defaultSla)}
-                      onChange={(draft) => setDefaults({ ...defaults, [step.order]: draft })}
-                      onSave={() => {
-                        const draft = draftOf(defaults, step.order, step.defaultSla);
-                        void run(async () => {
-                          await setupApi.setDefaultSla(definitionId, step.order, Number(draft.value), draft.unit);
-                          await templates.reload();
-                          if (schoolId) await slots.reload();
-                        }, `Step ${step.order} default saved.`);
-                      }} /></td>
-                  </tr>
-                ))}</tbody>
-              </table></div>
-            )}
-      </div>
-      <div className="ck-setup-block">
-        <h4>School overrides</h4>
-        <div className="ck-setup-fields">
-          <label className="field">School
-            <select value={schoolId} onChange={(e) => { setSchoolId(e.target.value); setOverrides({}); }}>
-              <option value="">Select school…</option>{schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </label>
-        </div>
-        {schoolId && slots.error && <LoadFailure message={slots.error} onRetry={() => void slots.reload()} />}
-        {schoolId && !slots.error && slots.rows === null && <p className="ck-setup-muted" role="status">Loading time slots…</p>}
-        {schoolId && !slots.error && slots.rows && (
-          <div className="ck-table-wrap"><table className="ck-table">
-            <caption className="ck-sr-only">Time slots at the chosen school</caption>
-            <thead><tr><th>Step</th><th>Current</th><th>Source</th><th>Change to</th><th><span className="ck-sr-only">Actions</span></th></tr></thead>
-            <tbody>{slots.rows.map((r) => (
-              <tr key={r.step}>
-                <td>{r.step}. {r.title}</td>
-                <td>{slaText(r.effective)}</td>
-                <td>{r.effective?.source === 'SCHOOL' ? 'School override' : r.effective ? 'Default' : '—'}</td>
-                <td><SlaEditor step={r.step} label="School" draft={draftOf(overrides, r.step, r.effective)}
-                  onChange={(draft) => setOverrides({ ...overrides, [r.step]: draft })}
-                  onSave={() => {
-                    const draft = draftOf(overrides, r.step, r.effective);
-                    void run(async () => { await setupApi.setTimeSlot(Number(schoolId), definitionId, r.step, Number(draft.value), draft.unit); await slots.reload(); }, `Step ${r.step} time slot saved.`);
-                  }} /></td>
-                <td>{r.effective?.source === 'SCHOOL' && (
-                  <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" aria-label={`Use the default for step ${r.step}`}
-                    onClick={() => void run(async () => {
-                      await setupApi.clearTimeSlot(Number(schoolId), definitionId, r.step);
-                      setOverrides(({ [r.step]: _cleared, ...rest }) => rest);
-                      await slots.reload();
-                    }, `Step ${r.step} back to default.`)}>Use default</button>
-                )}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </div>
-      <Messages error={error} notice={notice} />
-    </section>
-  );
+const timingDraft = (drafts: Record<number,SlaDraft>, step: number, sla: {value:number;unit:SlaUnit}|null|undefined): SlaDraft =>
+  drafts[step] ?? {value:sla ? String(sla.value) : '',unit:sla?.unit ?? 'HOURS'};
+
+/** A distinct mounted editor per category/variant prevents old reads and drafts crossing selections. */
+function TimingEditor({scope,label,schools}:{scope:TimingProfile;label:string;schools:SchoolOption[]}) {
+  const loadTemplate = useCallback(async () => [await setupApi.timingTemplate(scope)], [scope.definitionId,scope.categoryCode,scope.customised]);
+  const templates = useList(loadTemplate,'Unable to load the workflow template.');
+  const template = templates.rows?.[0];
+  const [defaults,setDefaults] = useState<Record<number,SlaDraft>>({});
+  const [schoolId,setSchoolId] = useState('');
+  const [revision,setRevision] = useState(0);
+  const {error,notice,run} = useAction();
+  return <>
+    <div className="ck-setup-block">
+      <h4>Default for every school</h4>
+      {templates.error ? <LoadFailure message={templates.error} onRetry={() => void templates.reload()} />
+        : !template ? <p role="status">Loading template…</p>
+        : <div className="ck-table-wrap"><table className="ck-table">
+          <caption className="ck-sr-only">Default time slots of {label}</caption>
+          <thead><tr><th>Step</th><th>Default</th><th>Change to</th></tr></thead>
+          <tbody>{timingSteps(template,scope.customised).map(step => <tr key={step.order}>
+            <td>{step.order}. {step.title}{step.customisedOnly && <span className="ck-setup-step-note">Customised orders only</span>}</td>
+            <td>{slaText(step.defaultSla)}</td>
+            <td><SlaEditor step={step.order} label="Default" draft={timingDraft(defaults,step.order,step.defaultSla)}
+              onChange={draft => setDefaults({...defaults,[step.order]:draft})}
+              onSave={() => {
+                const draft=timingDraft(defaults,step.order,step.defaultSla);
+                void run(async () => {
+                  await setupApi.setTimingDefault(scope,step.order,Number(draft.value),draft.unit);
+                  await templates.reload();setRevision(value => value+1);
+                },`Step ${step.order} default saved.`);
+              }} /></td>
+          </tr>)}</tbody>
+        </table></div>}
+    </div>
+    <Messages error={error} notice={notice} />
+    <div className="ck-setup-block">
+      <h4>School overrides</h4>
+      <label className="field">School<select value={schoolId} onChange={event => setSchoolId(event.target.value)}>
+        <option value="">Select school…</option>{schools.map(school => <option key={school.id} value={school.id}>{school.name}</option>)}
+      </select></label>
+      {schoolId && <SchoolTimingEditor key={schoolId} scope={scope} schoolId={Number(schoolId)} revision={revision} />}
+    </div>
+  </>;
+}
+
+function SchoolTimingEditor({scope,schoolId,revision}:{scope:TimingProfile;schoolId:number;revision:number}) {
+  const loadSlots = useCallback(() => setupApi.timingSlots(schoolId,scope),[schoolId,scope.definitionId,scope.categoryCode,scope.customised,revision]);
+  const slots=useList(loadSlots,'Unable to load the time slots.');
+  const [drafts,setDrafts]=useState<Record<number,SlaDraft>>({});
+  const {error,notice,run}=useAction();
+  return <>
+    {slots.error ? <LoadFailure message={slots.error} onRetry={() => void slots.reload()} />
+      : slots.rows===null ? <p role="status">Loading time slots…</p>
+      : <div className="ck-table-wrap"><table className="ck-table">
+        <caption className="ck-sr-only">Time slots at the chosen school</caption>
+        <thead><tr><th>Step</th><th>Current</th><th>Source</th><th>Change to</th><th><span className="ck-sr-only">Actions</span></th></tr></thead>
+        <tbody>{slots.rows.map(row => <tr key={row.step}>
+          <td>{row.step}. {row.title}</td><td>{slaText(row.effective)}</td><td>{row.overridden ? 'School override' : 'Default'}</td>
+          <td><SlaEditor step={row.step} label="School" draft={timingDraft(drafts,row.step,row.effective)}
+            onChange={draft => setDrafts({...drafts,[row.step]:draft})}
+            onSave={() => {
+              const draft=timingDraft(drafts,row.step,row.effective);
+              void run(async () => {await setupApi.setTimingSlot(schoolId,scope,row.step,Number(draft.value),draft.unit);await slots.reload();},`Step ${row.step} time slot saved.`);
+            }} /></td>
+          <td>{row.overridden && <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" aria-label={`Use the default for step ${row.step}`}
+            onClick={() => void run(async () => {
+              await setupApi.clearTimingSlot(schoolId,scope,row.step);
+              setDrafts(({[row.step]:_cleared,...rest}) => rest);await slots.reload();
+            },`Step ${row.step} back to default.`)}>Use default</button>}</td>
+        </tr>)}</tbody>
+      </table></div>}
+    <Messages error={error} notice={notice} />
+  </>;
 }
 
 /** One WhatsApp group link: the saved link to open, and (when editable) an input whose empty value removes it. */

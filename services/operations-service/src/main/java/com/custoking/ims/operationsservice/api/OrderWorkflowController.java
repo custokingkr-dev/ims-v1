@@ -4,6 +4,7 @@ import com.custoking.ims.operationsservice.application.OrderWorkflowService;
 import com.custoking.ims.operationsservice.application.OrderWorkflowService.ContactsChange;
 import com.custoking.ims.operationsservice.application.OrderWorkflowService.ListQuery;
 import com.custoking.ims.operationsservice.application.OrderWorkflowService.TimeSlotRow;
+import com.custoking.ims.operationsservice.application.OrderWorkflowService.ScopedTimeSlotRow;
 import com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView;
 import com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView.NoteEntry;
 import com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView.OrderWorkflowPage;
@@ -342,6 +343,41 @@ public class OrderWorkflowController {
                                               @PathVariable long schoolId, @PathVariable String definitionId, @PathVariable int step) {
         requireToken(token, "workflow:write");
         workflows.clearTimeSlot(schoolId, definitionId, step(step));
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/item-orders/timing-profiles/{definitionId}/{categoryCode}")
+    public WorkflowTemplate timingTemplate(@RequestHeader(value="X-Workflow-Service-Token",required=false) String token,
+            @PathVariable String definitionId,@PathVariable String categoryCode,@RequestParam(required=false) Boolean customised) {
+        requireToken(token,"workflow:read");return workflows.timingTemplate(definitionId,categoryCode,customised);
+    }
+
+    @PutMapping("/item-orders/timing-profiles/{definitionId}/{categoryCode}/steps/{step}/sla")
+    public WorkflowTemplate setTimingDefault(@RequestHeader(value="X-Workflow-Service-Token",required=false) String token,
+            @PathVariable String definitionId,@PathVariable String categoryCode,@RequestParam(required=false) Boolean customised,
+            @PathVariable int step,@RequestBody(required=false) SlaRequest request) {
+        requireToken(token,"workflow:write");return workflows.setTimingDefault(definitionId,categoryCode,customised,step(step),sla(request));
+    }
+
+    @GetMapping("/time-slots/{schoolId}/profiles/{definitionId}/{categoryCode}")
+    public List<ScopedTimeSlotRow> timingSlots(@RequestHeader(value="X-Workflow-Service-Token",required=false) String token,
+            @PathVariable long schoolId,@PathVariable String definitionId,@PathVariable String categoryCode,@RequestParam(required=false) Boolean customised) {
+        requireToken(token,"workflow:read");return workflows.timingSlots(schoolId,definitionId,categoryCode,customised);
+    }
+
+    @PutMapping("/time-slots/{schoolId}/profiles/{definitionId}/{categoryCode}/{step}")
+    public ResponseEntity<Void> setTimingSlot(@RequestHeader(value="X-Workflow-Service-Token",required=false) String token,
+            @PathVariable long schoolId,@PathVariable String definitionId,@PathVariable String categoryCode,@RequestParam(required=false) Boolean customised,
+            @PathVariable int step,@RequestBody(required=false) SlaRequest request) {
+        requireToken(token,"workflow:write");workflows.setTimingSlot(schoolId,definitionId,categoryCode,customised,step(step),sla(request));
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/time-slots/{schoolId}/profiles/{definitionId}/{categoryCode}/{step}")
+    public ResponseEntity<Void> clearTimingSlot(@RequestHeader(value="X-Workflow-Service-Token",required=false) String token,
+            @PathVariable long schoolId,@PathVariable String definitionId,@PathVariable String categoryCode,@RequestParam(required=false) Boolean customised,
+            @PathVariable int step) {
+        requireToken(token,"workflow:write");workflows.clearTimingSlot(schoolId,definitionId,categoryCode,customised,step(step));
         return ResponseEntity.noContent().build();
     }
 

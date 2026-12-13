@@ -38,10 +38,10 @@ Files: workflow templates/BlockType, frontend workflow Sidebar/blocks/designFile
 Files: new workflow V31 and timing scope/repository helper, OrderWorkflowService/Controller/Repository, setupApi/TimeSlotsTab, contracts/generated client, owner/UI/integration tests.
 
 - [x] Confirm independent category and notebook-variant timings with user.
-- [ ] Write/run RED for scoped defaults/school reset/inheritance/concurrent initialization and real stage activation.
-- [ ] Implement transactional profile initialization, owner reads/writes and optional scope parameters preserving legacy APIs.
-- [ ] Discover catalogue choices, load category templates and applicable stages, version selection requests/drafts, save correct scope.
-- [ ] Generate/check contracts, run affected checks, save trace and commit.
+- [x] Write/run RED for scoped defaults/school reset/inheritance/concurrent initialization and real stage activation.
+- [x] Implement transactional profile initialization, owner reads/writes on distinct scoped routes preserving legacy APIs. An old server must return404, never ignore new scope and mutate shared values.
+- [x] Discover catalogue choices, load category templates and applicable stages, version selection requests/drafts, save correct scope.
+- [x] Generate/check contracts (548 routes/196 operations), run affected checks (profile10, activation3, controller19 and frontend38), save trace and commit. Full checks follow in Task3.
 
 ## Task3: Final verification, review and dev release
 

@@ -3110,6 +3110,521 @@
           }
         ]
       }
+    },
+    "/api/v1/workflows/item-orders/timing-profiles/{definitionId}/{categoryCode}": {
+      "get": {
+        "operationId": "getTimingTemplate",
+        "summary": "Operator Superadmin: category and notebook variant defaults",
+        "parameters": [
+          {
+            "name": "definitionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOTEBOOK_ORDER_TRACKER",
+                "FLIER_ORDER_WORKFLOW",
+                "FLEX_ORDER_WORKFLOW",
+                "BILL_BOOK_ORDER_WORKFLOW",
+                "GENERAL_ITEM_ORDER_WORKFLOW"
+              ]
+            }
+          },
+          {
+            "name": "categoryCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{1,59}$"
+            }
+          },
+          {
+            "name": "customised",
+            "in": "query",
+            "required": false,
+            "description": "Required for notebook profiles; omit for other definitions. false identifies non-customised notebooks.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (INVALID_STEP_DATA, NOTE_TOO_LONG, INVALID_INVITE, or a plain message); the message says what to change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller may not do this: SUPERADMIN_ONLY, NOT_ASSIGNEE, or outside the caller's school and item scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to the caller"
+          },
+          "409": {
+            "description": "A workflow rule or a stale expectedVersion refused it. GATE_UNMET carries every unmet requirement in unmet[]; others: STEP_NOT_EDITABLE, STEP_NOT_ACTIVE, STEP_NOT_ON_PATH, HEAD_APPROVAL_STALE, ALREADY_ASSIGNED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/item-orders/timing-profiles/{definitionId}/{categoryCode}/steps/{step}/sla": {
+      "put": {
+        "operationId": "setTimingDefault",
+        "summary": "Operator Superadmin: change one category and variant default",
+        "parameters": [
+          {
+            "name": "definitionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOTEBOOK_ORDER_TRACKER",
+                "FLIER_ORDER_WORKFLOW",
+                "FLEX_ORDER_WORKFLOW",
+                "BILL_BOOK_ORDER_WORKFLOW",
+                "GENERAL_ITEM_ORDER_WORKFLOW"
+              ]
+            }
+          },
+          {
+            "name": "step",
+            "in": "path",
+            "required": true,
+            "description": "The step's order within its template",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99
+            }
+          },
+          {
+            "name": "categoryCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{1,59}$"
+            }
+          },
+          {
+            "name": "customised",
+            "in": "query",
+            "required": false,
+            "description": "Required for notebook profiles; omit for other definitions. false identifies non-customised notebooks.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlaRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (INVALID_STEP_DATA, NOTE_TOO_LONG, INVALID_INVITE, or a plain message); the message says what to change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller may not do this: SUPERADMIN_ONLY, NOT_ASSIGNEE, or outside the caller's school and item scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to the caller"
+          },
+          "409": {
+            "description": "A workflow rule or a stale expectedVersion refused it. GATE_UNMET carries every unmet requirement in unmet[]; others: STEP_NOT_EDITABLE, STEP_NOT_ACTIVE, STEP_NOT_ON_PATH, HEAD_APPROVAL_STALE, ALREADY_ASSIGNED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/time-slots/{schoolId}/profiles/{definitionId}/{categoryCode}": {
+      "get": {
+        "operationId": "listTimingSlots",
+        "summary": "Operator Superadmin: applicable stages and school overrides for one category and variant",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "definitionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOTEBOOK_ORDER_TRACKER",
+                "FLIER_ORDER_WORKFLOW",
+                "FLEX_ORDER_WORKFLOW",
+                "BILL_BOOK_ORDER_WORKFLOW",
+                "GENERAL_ITEM_ORDER_WORKFLOW"
+              ]
+            }
+          },
+          {
+            "name": "categoryCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{1,59}$"
+            }
+          },
+          {
+            "name": "customised",
+            "in": "query",
+            "required": false,
+            "description": "Required for notebook profiles; omit for other definitions. false identifies non-customised notebooks.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScopedTimeSlotRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (INVALID_STEP_DATA, NOTE_TOO_LONG, INVALID_INVITE, or a plain message); the message says what to change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller may not do this: SUPERADMIN_ONLY, NOT_ASSIGNEE, or outside the caller's school and item scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to the caller"
+          },
+          "409": {
+            "description": "A workflow rule or a stale expectedVersion refused it. GATE_UNMET carries every unmet requirement in unmet[]; others: STEP_NOT_EDITABLE, STEP_NOT_ACTIVE, STEP_NOT_ON_PATH, HEAD_APPROVAL_STALE, ALREADY_ASSIGNED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/time-slots/{schoolId}/profiles/{definitionId}/{categoryCode}/{step}": {
+      "put": {
+        "operationId": "setTimingSlot",
+        "summary": "Operator Superadmin: set one scoped school override",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "definitionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOTEBOOK_ORDER_TRACKER",
+                "FLIER_ORDER_WORKFLOW",
+                "FLEX_ORDER_WORKFLOW",
+                "BILL_BOOK_ORDER_WORKFLOW",
+                "GENERAL_ITEM_ORDER_WORKFLOW"
+              ]
+            }
+          },
+          {
+            "name": "step",
+            "in": "path",
+            "required": true,
+            "description": "The step's order within its template",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99
+            }
+          },
+          {
+            "name": "categoryCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{1,59}$"
+            }
+          },
+          {
+            "name": "customised",
+            "in": "query",
+            "required": false,
+            "description": "Required for notebook profiles; omit for other definitions. false identifies non-customised notebooks.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlaRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Invalid request (INVALID_STEP_DATA, NOTE_TOO_LONG, INVALID_INVITE, or a plain message); the message says what to change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller may not do this: SUPERADMIN_ONLY, NOT_ASSIGNEE, or outside the caller's school and item scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to the caller"
+          },
+          "409": {
+            "description": "A workflow rule or a stale expectedVersion refused it. GATE_UNMET carries every unmet requirement in unmet[]; others: STEP_NOT_EDITABLE, STEP_NOT_ACTIVE, STEP_NOT_ON_PATH, HEAD_APPROVAL_STALE, ALREADY_ASSIGNED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearTimingSlot",
+        "summary": "Operator Superadmin: use category and variant default at one school",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "definitionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOTEBOOK_ORDER_TRACKER",
+                "FLIER_ORDER_WORKFLOW",
+                "FLEX_ORDER_WORKFLOW",
+                "BILL_BOOK_ORDER_WORKFLOW",
+                "GENERAL_ITEM_ORDER_WORKFLOW"
+              ]
+            }
+          },
+          {
+            "name": "step",
+            "in": "path",
+            "required": true,
+            "description": "The step's order within its template",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99
+            }
+          },
+          {
+            "name": "categoryCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{1,59}$"
+            }
+          },
+          {
+            "name": "customised",
+            "in": "query",
+            "required": false,
+            "description": "Required for notebook profiles; omit for other definitions. false identifies non-customised notebooks.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Invalid request (INVALID_STEP_DATA, NOTE_TOO_LONG, INVALID_INVITE, or a plain message); the message says what to change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller may not do this: SUPERADMIN_ONLY, NOT_ASSIGNEE, or outside the caller's school and item scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to the caller"
+          },
+          "409": {
+            "description": "A workflow rule or a stale expectedVersion refused it. GATE_UNMET carries every unmet requirement in unmet[]; others: STEP_NOT_EDITABLE, STEP_NOT_ACTIVE, STEP_NOT_ON_PATH, HEAD_APPROVAL_STALE, ALREADY_ASSIGNED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderWorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6349,6 +6864,60 @@
         "x-ims-java-record": {
           "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/OrderDateAlertQueries.java",
           "name": "TelegramAlertView",
+          "requireAll": true
+        }
+      },
+      "ScopedTimeSlotRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "step",
+          "code",
+          "title",
+          "defaultSla",
+          "effective",
+          "overridden"
+        ],
+        "properties": {
+          "step": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "defaultSla": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Sla"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template step's default; null means no SLA"
+          },
+          "effective": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EffectiveSla"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What this school's orders use: the school override (source SCHOOL) or the default (DEFAULT); null means no timer"
+          },
+          "overridden": {
+            "type": "boolean",
+            "description": "True for an explicit school override, including no timer."
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/OrderWorkflowService.java",
+          "name": "ScopedTimeSlotRow",
           "requireAll": true
         }
       }
