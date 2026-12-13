@@ -247,6 +247,22 @@ class OrderWorkflowControllerTest {
                 .contentType("application/json").content("{\"body\":\"x\",\"stepOrder\":0}")).andExpect(status().isBadRequest());
     }
 
+    @Test void scopedTimingRoutesPreserveFalseAndNeverCallSharedSetters() throws Exception {
+        String base="/api/v1/workflows/item-orders/timing-profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS";
+        mvc.perform(get(base).param("customised","false")).andExpect(status().isUnauthorized());
+        mvc.perform(get(base).header(TOKEN,"workflow-token").param("customised","false")).andExpect(status().isOk());
+        verify(service).timingTemplate("NOTEBOOK_ORDER_TRACKER","NOTEBOOKS",false);
+        mvc.perform(put(base+"/steps/5/sla").header(TOKEN,"workflow-token").param("customised","false").contentType("application/json").content("{\"value\":8,\"unit\":\"HOURS\"}")).andExpect(status().isOk());
+        verify(service).setTimingDefault("NOTEBOOK_ORDER_TRACKER","NOTEBOOKS",false,5,Sla.hours(8));
+        String school="/api/v1/workflows/time-slots/4/profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS";
+        mvc.perform(get(school).header(TOKEN,"workflow-token").param("customised","false")).andExpect(status().isOk());
+        verify(service).timingSlots(4,"NOTEBOOK_ORDER_TRACKER","NOTEBOOKS",false);
+        mvc.perform(put(school+"/5").header(TOKEN,"workflow-token").param("customised","false").contentType("application/json").content("{\"value\":null,\"unit\":null}")).andExpect(status().isNoContent());
+        verify(service).setTimingSlot(4,"NOTEBOOK_ORDER_TRACKER","NOTEBOOKS",false,5,null);
+        mvc.perform(delete(school+"/5").header(TOKEN,"workflow-token").param("customised","false")).andExpect(status().isNoContent());
+        verify(service).clearTimingSlot(4,"NOTEBOOK_ORDER_TRACKER","NOTEBOOKS",false,5);
+    }
+
     @Test void timeSlotsNeedTheirTemplateAndTakeBothPartsOrNeither() throws Exception {
         mvc.perform(get("/api/v1/workflows/time-slots/4").header(TOKEN, "workflow-token"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("definitionId is required"));

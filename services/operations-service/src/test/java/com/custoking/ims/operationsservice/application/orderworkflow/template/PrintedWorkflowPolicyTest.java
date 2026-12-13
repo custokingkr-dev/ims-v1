@@ -43,7 +43,7 @@ class PrintedWorkflowPolicyTest {
         assertEquals(5,step(WorkflowTemplates.GENERAL_ITEM,"BELTS",7).checklists().get("beltFollowUpChecks").size());
     }
 
-    @Test void everyManagedNonNotebookIntakeUsesSavedDetailsWithoutPdfWhileNotebookKeepsItsGate() {
+    @Test void everyManagedIntakeUsesSavedDetailsAndNotebookAlsoRetiresPdf() {
         for(String category:List.of("FLIERS","FLEX","BILLBOOKS","CERTIFICATES","FLUTE_BOARDS","REPORT_CARDS","BROCHURES","BELTS","STANDEES","TIES")) {
             String def=switch(category) {
                 case "FLIERS"->WorkflowTemplates.FLIER;case "FLEX"->WorkflowTemplates.FLEX;
@@ -58,7 +58,7 @@ class PrintedWorkflowPolicyTest {
                     ()->assertFalse(step(def,category,5).hasBlock(BlockType.ORDER_FOLDER)));
         }
         var notebook=step(WorkflowTemplates.NOTEBOOK,"NOTEBOOKS",1);
-        assertTrue(notebook.hasBlock(BlockType.ORDER_PDF_LINK));assertTrue(notebook.fields().containsKey("orderPdfLink"));
+        assertFalse(notebook.hasBlock(BlockType.ORDER_PDF_LINK));assertFalse(notebook.fields().containsKey("orderPdfLink"));
     }
 
     @Test void oldIndexesCannotBeWrittenAsTheReplacementChecks() {
@@ -74,5 +74,31 @@ class PrintedWorkflowPolicyTest {
             var saved=StepDataRules.merge(spec,old,Map.of(variant[4],List.of(0)));
             assertEquals(List.of(0,1,2),saved.get(variant[3]));
         }
+    }
+
+    @Test void schoolPdfIsRetiredForEveryWorkflowAndLatestUploadIsShownInIntake() {
+        for (String definition : WorkflowTemplates.DEFINITION_IDS) {
+            for (boolean customised : List.of(true, false)) {
+                var template = templates.find(definition, definition.equals(WorkflowTemplates.NOTEBOOK) ? "NOTEBOOKS" : null,
+                        customised, false).orElseThrow();
+                var intake = template.step(1).orElseThrow();
+                assertFalse(intake.fields().containsKey("orderPdfLink"), definition);
+                assertTrue(intake.blocks().stream().anyMatch(b -> b.type().name().equals("LATEST_DESIGN")), definition);
+                for (var step : template.steps()) {
+                    assertFalse(step.hasBlock(BlockType.ORDER_PDF_LINK), definition);
+                    assertFalse(step.hasBlock(BlockType.ORDER_FOLDER), definition);
+                    assertTrue(step.gates().stream().noneMatch(g -> g.fields() != null && g.fields().contains("orderPdfLink")), definition);
+                }
+            }
+        }
+    }
+
+    @Test void retiredPdfDataIsPreservedAsHistoryButCannotBeChanged() {
+        var intake = step(WorkflowTemplates.NOTEBOOK, "NOTEBOOKS", 1);
+        var saved = Map.<String,Object>of("orderPdfLink", "https://example.invalid/historical.pdf");
+        var next = StepDataRules.merge(intake, saved, Map.of("introChecks", List.of(0)));
+        assertEquals(saved.get("orderPdfLink"), next.get("orderPdfLink"));
+        assertThrows(WorkflowRuleViolation.class, () -> StepDataRules.merge(intake, saved,
+                Map.of("orderPdfLink", "https://example.invalid/replacement.pdf")));
     }
 }

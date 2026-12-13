@@ -39,12 +39,12 @@ class BillBookTemplateRequirementsTest {
         assertTrue(step.fields().containsKey("qcNotes"));
     }
 
-    @Test void onlyNotebookOrderPdfRequirementsStayInPlace() {
-        for (String id : List.of("NOTEBOOK_ORDER_TRACKER", "FLIER_ORDER_WORKFLOW", "GENERAL_ITEM_ORDER_WORKFLOW")) {
+    @Test void noWorkflowRetainsTheSchoolOrderPdfRequirement() {
+        for (String id : List.of("NOTEBOOK_ORDER_TRACKER", "FLIER_ORDER_WORKFLOW", "FLEX_ORDER_WORKFLOW", "BILL_BOOK_ORDER_WORKFLOW", "GENERAL_ITEM_ORDER_WORKFLOW")) {
             StepSpec step = templates.get(id).stepByCode("ORDER_DETAILS").orElseThrow();
-            boolean notebook = id.equals("NOTEBOOK_ORDER_TRACKER");
-            assertEquals(notebook, step.hasBlock(BlockType.ORDER_PDF_LINK), id);
-            assertEquals(notebook, step.gates().stream().anyMatch(g -> g.fields() != null && g.fields().contains("orderPdfLink")), id);
+            assertFalse(step.hasBlock(BlockType.ORDER_PDF_LINK), id);
+            assertTrue(step.hasBlock(BlockType.LATEST_DESIGN), id);
+            assertFalse(step.gates().stream().anyMatch(g -> g.fields() != null && g.fields().contains("orderPdfLink")), id);
         }
     }
 

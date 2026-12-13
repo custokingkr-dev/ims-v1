@@ -19,24 +19,19 @@
       "tabs": ["WORK", "CHECKLIST", "ACTIVITY"],
       "blocks": [
         {
-          "type": "ORDER_PDF_LINK",
-          "title": "School order PDF link",
-          "fields": ["orderPdfLink"],
-          "save": "Save PDF link"
+          "type": "LATEST_DESIGN",
+          "title": "Latest uploaded design"
         },
         {
           "type": "INTRO_MESSAGE",
           "title": "School Group Chat & Introduction Message",
           "checklist": "introChecks",
-          "fields": ["introText"]
+          "fields": [
+            "introText"
+          ]
         }
       ],
       "fields": {
-        "orderPdfLink": {
-          "kind": "URL",
-          "label": "School order PDF link",
-          "placeholder": "Paste link to the school order PDF"
-        },
         "introText": {
           "kind": "TEXT",
           "label": "Introduction message as sent",
@@ -50,10 +45,6 @@
         }
       },
       "gates": [
-        {
-          "type": "FIELDS_PRESENT",
-          "fields": ["orderPdfLink"]
-        },
         {
           "type": "ALL_CHECKED",
           "checklist": "introChecks"
@@ -205,8 +196,8 @@
       "tabs": ["WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY"],
       "blocks": [
         {
-          "type": "ORDER_FOLDER",
-          "title": "School order folder"
+          "type": "LATEST_DESIGN",
+          "title": "Latest uploaded design"
         },
         {
           "type": "TITLE_CARD_QUANTITIES",
@@ -219,12 +210,22 @@
         {
           "type": "VENDOR_DIRECTORY",
           "title": "Supplier Contact Groups",
-          "categories": ["BOARD_SUPPLIERS", "LAMINATION_VENDORS", "BINDERS", "OFFSET_PRINTERS"]
+          "categories": [
+            "BOARD_SUPPLIERS",
+            "LAMINATION_VENDORS",
+            "BINDERS",
+            "OFFSET_PRINTERS"
+          ]
         },
         {
           "type": "VENDOR_SELECTION",
           "title": "Select Vendors for This Order",
-          "categories": ["BOARD_SUPPLIERS", "LAMINATION_VENDORS", "BINDERS", "OFFSET_PRINTERS"]
+          "categories": [
+            "BOARD_SUPPLIERS",
+            "LAMINATION_VENDORS",
+            "BINDERS",
+            "OFFSET_PRINTERS"
+          ]
         },
         {
           "type": "CHECKLIST",
@@ -233,7 +234,9 @@
         },
         {
           "type": "FIELDS",
-          "fields": ["targetCompletion"],
+          "fields": [
+            "targetCompletion"
+          ],
           "save": "Save target date"
         },
         {

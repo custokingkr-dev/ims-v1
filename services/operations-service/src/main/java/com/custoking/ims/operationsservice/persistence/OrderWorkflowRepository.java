@@ -38,6 +38,7 @@ public class OrderWorkflowRepository {
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() { };
 
     private final JdbcClient jdbc;
+    private final WorkflowTimingRepository timings;
     private final ObjectMapper json;
     private final String instances;
     private final String steps;
@@ -52,6 +53,7 @@ public class OrderWorkflowRepository {
     public OrderWorkflowRepository(JdbcClient jdbc, ObjectMapper json, @Value("${workflow.db.schema:workflow}") String schema) {
         if (!schema.matches("[A-Za-z_][A-Za-z0-9_]*")) throw new IllegalArgumentException("Invalid schema name");
         this.jdbc = jdbc;
+        this.timings = new WorkflowTimingRepository(jdbc, schema);
         this.json = json;
         this.instances = schema + ".workflow_instances";
         this.steps = schema + ".workflow_steps";
@@ -121,6 +123,8 @@ public class OrderWorkflowRepository {
         jdbc.sql("SELECT set_config('app.current_school_id', :school, true)").param("school", String.valueOf(schoolId))
                 .query(String.class).single();
     }
+
+    public WorkflowTimingRepository timings() { return timings; }
 
     // ---- definitions and time slots -----------------------------------------------------------------------------------
 

@@ -25,14 +25,15 @@ export function useStage(): StageContextValue {
 }
 
 export const DEFAULT_TITLES: Partial<Record<BlockType, string>> = {
-  ORDER_PDF_LINK: 'School order PDF link',
+  ORDER_PDF_LINK: 'Latest uploaded design',
+  LATEST_DESIGN: 'Latest uploaded design',
   INTRO_MESSAGE: 'School Group Chat & Introduction Message',
   SCHOOL_GROUP: 'School Group Chat',
   DESIGN_FILES: 'Upload Design Files',
   CHECKLIST: 'Checklist',
   CDR_FOR_APPROVAL: 'Design version for approval',
   HEAD_APPROVAL: 'Approval decision',
-  ORDER_FOLDER: 'School order folder',
+  ORDER_FOLDER: 'Latest uploaded design',
   TITLE_CARD_QUANTITIES: 'Notebook title card quantities',
   SAVED_TITLE_CARDS: 'Saved notebook title card quantities',
   VENDOR_DIRECTORY: 'Supplier Contact Groups',

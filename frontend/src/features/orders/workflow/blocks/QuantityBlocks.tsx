@@ -1,9 +1,7 @@
-import { ExternalLink } from 'lucide-react';
-import { safeEvidenceHref } from '../../shared/invite';
 import { useWorkflow } from '../context';
 import { BillBookDetails } from '../BillBookDetails';
 import { detailedProductCategories, ProductDetails } from '../ProductDetails';
-import { capitalise, stageWithField, valueText } from '../model';
+import { capitalise } from '../model';
 import type { BlockSpec } from '../types';
 import { Badge, BlockCard, blockTitle, Warning } from './shared';
 
@@ -14,24 +12,6 @@ function SummaryStatus() {
   if (summaryError) return <p className="ck-wf-error" role="alert">{summaryError}</p>;
   if (!summary) return <p className="ck-wf-muted" role="status">Loading the school&apos;s order…</p>;
   return null;
-}
-
-/** School order folder: the order PDF link saved in Order Details, shown where planning needs it. */
-export function OrderFolderBlock({ block }: { block: BlockSpec }) {
-  const { stages } = useWorkflow();
-  const source = stageWithField(stages, 'orderPdfLink');
-  const link = source ? valueText(source.view.data.orderPdfLink).trim() : '';
-  const href = safeEvidenceHref(link);
-  const from = source?.spec.title ?? 'Order Details';
-  return (
-    <BlockCard title={blockTitle(block)} badge={<Badge>From {from}</Badge>}>
-      {link
-        ? (href
-          ? <a className="ck-wf-link" href={href} target="_blank" rel="noopener noreferrer">{link} <ExternalLink size={13} aria-hidden="true" /><span className="ck-sr-only"> (opens in a new tab)</span></a>
-          : <span>{link}</span>)
-        : <Warning>No folder link saved yet. Add the folder link in {from} first.</Warning>}
-    </BlockCard>
-  );
 }
 
 /** Notebook title card quantities (D24), computed by school-core from the placed order lines. */

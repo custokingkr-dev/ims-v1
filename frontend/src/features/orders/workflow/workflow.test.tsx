@@ -18,12 +18,14 @@ const GENERAL = load('GENERAL_ITEM_ORDER_WORKFLOW');
 const BB = load('BILL_BOOK_ORDER_WORKFLOW');
 const TEMPLATES: Record<string, WorkflowTemplate> = { NOTEBOOK_ORDER_TRACKER: NB, FLIER_ORDER_WORKFLOW: FE, GENERAL_ITEM_ORDER_WORKFLOW: GENERAL, BILL_BOOK_ORDER_WORKFLOW: BB };
 
-// A pre-update template paired with the current owner view reproduces the reported invalid PDF field.
+// A stale field/card still requires current-template recovery after the specific owner refusal.
 const stalePdfTemplate = () => normaliseTemplate({ ...GENERAL, steps: GENERAL.steps.map(spec => spec.order === 1 ? {
-  ...spec, fields: { ...spec.fields, orderPdfLink: { kind: 'URL', label: 'School order PDF link' } },
-  blocks: [{ type: 'ORDER_PDF_LINK', title: 'School order PDF link', fields: ['orderPdfLink'], save: 'Save PDF link' },
+  ...spec, fields: { ...spec.fields, retiredReference: { kind: 'URL', label: 'Earlier order reference' } },
+  blocks: [{ type: 'FIELDS', title: 'Earlier order reference', fields: ['retiredReference'], save: 'Save earlier reference' },
     ...spec.blocks.filter(b => b.type !== 'ITEM_QUANTITIES')],
-} : spec.order === 5 ? { ...spec, blocks: [{ type: 'ORDER_FOLDER', title: 'School order folder' }, ...spec.blocks] } : spec) });
+} : spec.order === 5 ? { ...spec,
+  fields: { ...spec.fields, retiredPlanningReference: { kind: 'TEXT', label: 'Earlier planning reference' } },
+  blocks: [{ type: 'FIELDS', title: 'Retired planning details', fields: ['retiredPlanningReference'] }, ...spec.blocks] } : spec) });
 
 const auth = vi.hoisted(() => ({ user: { role: 'OPERATIONS', userId: 42, fullName: 'Asha Operator' } as { role: string; userId: number; fullName: string; permissions?: string[] } | null }));
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }));
@@ -1043,17 +1045,17 @@ describe('roles, tabs and the sidebar', () => {
 
   it('previews an earlier WEBP design file as a picture, and names other files by their type', async () => {
     api.designFiles.mockResolvedValue([file(1, 'old.webp', MIB, { contentType: 'image/webp' })]);
-    renderPage(nb({ active: 3 }));
-    await heading('Step 3: CDR Conversion');
-    const preview = screen.getByRole('region', { name: 'Current Design Preview' });
-    expect(await within(preview).findByRole('img', { name: 'Current design: old.webp' })).toBeInTheDocument();
+    renderPage(nb({ active: 1 }));
+    await heading('Step 1: Order Details');
+    const preview = screen.getByRole('region', { name: 'Latest uploaded design' });
+    expect(await within(preview).findByRole('img', { name: 'Latest uploaded design: old.webp' })).toBeInTheDocument();
     expect(within(preview).queryByText('PDF')).not.toBeInTheDocument();
     cleanup();
 
     api.designFiles.mockResolvedValue([file(1, 'brief.cdr', MIB, { contentType: 'application/vnd.corel-draw' }), file(2, 'proof.pdf')]);
-    renderPage(nb({ active: 3 }));
-    await heading('Step 3: CDR Conversion');
-    const tile = screen.getByRole('region', { name: 'Current Design Preview' });
+    renderPage(nb({ active: 1 }));
+    await heading('Step 1: Order Details');
+    const tile = screen.getByRole('region', { name: 'Latest uploaded design' });
     expect(await within(tile).findByText('PDF')).toBeInTheDocument();
     expect(within(tile).getByRole('button', { name: 'View file' })).toBeInTheDocument();
   });
@@ -1201,30 +1203,30 @@ describe('template freshness and order isolation', () => {
     api.view.mockResolvedValue(makeView(GENERAL, { active: 5, categoryCode: 'FLUTE_BOARDS', steps: { 5: { version: 7, data: { targetCompletion: '2026-12-20' } } } }));
     renderPage(initial);
     await heading('Step 5: Production Planning');
-    expect(screen.getByRole('region', { name: 'School order folder' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Retired planning details' })).toBeInTheDocument();
     const label = GENERAL.steps.find(s => s.order === 5)!.fields.targetCompletion.label;
     fireEvent.change(screen.getByLabelText(label), { target: { value: '2026-12-25' } });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(api.template).toHaveBeenLastCalledWith('GENERAL_ITEM_ORDER_WORKFLOW', 'FLUTE_BOARDS', initial.customised, false, true));
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'School order folder' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Retired planning details' })).not.toBeInTheDocument());
     expect(screen.getByLabelText(label)).toHaveValue('2026-12-25');
     expect(api.saveStepData).not.toHaveBeenCalled();
   });
 
-  it('recovers a rejected PDF field through the All orders entry without replaying the write', async () => {
+  it('recovers a rejected retired field through the All orders entry without replaying the write', async () => {
     const options = { orderId: 'CK-FLUTE', categoryCode: 'FLUTE_BOARDS', active: 1 };
     const initial = makeView(GENERAL, { ...options, steps: { 1: { data: { introChecks: [0] } } } });
     const current = makeView(GENERAL, { ...options, steps: { 1: { version: 7, data: { introChecks: [0] } } } });
     api.view.mockResolvedValueOnce(initial).mockResolvedValue(current);
     api.template.mockResolvedValueOnce(stalePdfTemplate()).mockResolvedValue(GENERAL);
     api.summary.mockResolvedValue(makeProductSummary('FLUTE_BOARDS', { orderId: options.orderId }));
-    api.saveStepData.mockRejectedValue({ response: { status: 400, data: { code: 'INVALID_STEP_DATA', message: 'orderPdfLink is not a field of Order Details' } } });
+    api.saveStepData.mockRejectedValue({ response: { status: 400, data: { code: 'INVALID_STEP_DATA', message: 'retiredReference is not a field of Order Details' } } });
     api.complete.mockResolvedValue(makeView(GENERAL, { ...options, active: 2 }));
     render(<OrderDetailEntry orderId={options.orderId} trackerManaged onBack={() => undefined} />);
     await heading('Step 1: Order Details');
-    fireEvent.change(screen.getByLabelText('School order PDF link'), { target: { value: 'https://example.invalid/retired.pdf' } });
+    fireEvent.change(screen.getByLabelText('Earlier order reference'), { target: { value: 'https://example.invalid/retired.pdf' } });
     fireEvent.click(screen.getByRole('button', { name: /Complete stage & continue/ }));
-    await waitFor(() => expect(screen.queryByLabelText('School order PDF link')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText('Earlier order reference')).not.toBeInTheDocument());
     expect(screen.getByRole('table', { name: 'Product line 1' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/Review.*try again/i);
     expect(api.saveStepData).toHaveBeenCalledTimes(1);

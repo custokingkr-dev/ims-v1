@@ -31,6 +31,8 @@ import com.custoking.ims.operationsservice.application.orderworkflow.rules.Gates
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.NoteRules;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.Role;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla;
+import com.custoking.ims.operationsservice.application.orderworkflow.timing.WorkflowTimingScope;
+import com.custoking.ims.operationsservice.persistence.WorkflowTimingRepository.Slot;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.StepDataRules;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.StepStatus;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.UpcomingActions;
@@ -227,6 +229,8 @@ public class OrderWorkflowService {
      * One step of a template's time slots for a school (design D23, the Time slots tab): the template default and what
      * this school's orders use (its override, or the default).
      */
+    public record ScopedTimeSlotRow(int step, String code, String title, Sla defaultSla, EffectiveSla effective, boolean overridden) { }
+
     public record TimeSlotRow(int step, String code, String title, Sla defaultSla, EffectiveSla effective) { }
 
     /** The order's contacts as an assignee or superadmin saves them (design D36); blank clears. */
@@ -344,7 +348,7 @@ public class OrderWorkflowService {
             repo.insertTracker(new NewTracker(instanceId, cmd.schoolId(), cmd.orderId(), cmd.customised(), cmd.orderedCount(),
                     cmd.placedAt(), zone.getId(), blank(cmd.schoolName()) ? null : cmd.schoolName().strip(), definitionId,
                     item.categoryCode(), item.itemCode(), item.itemNoun(), orderNumber, imported.isEmpty() ? null : IMPORTED_FROM_V36));
-            Map<Integer, Optional<Sla>> slas = effectiveSla(cmd.schoolId(), definitionId);
+            Map<Integer, Optional<Sla>> slas = effectiveSla(cmd.schoolId(), WorkflowTimingScope.forOrder(definitionId, item.categoryCode(), cmd.customised()));
             OffsetDateTime now = now();
             OffsetDateTime previousEnd = cmd.placedAt();
             for (int index = 0; index < path.size(); index++) {
@@ -592,7 +596,9 @@ public class OrderWorkflowService {
             OrderWorkflowAccess.role(false);
             String category = blank(categoryCode) ? null : categoryCode.strip();
             if (category != null && !CATEGORY.matcher(category).matches()) throw bad("categoryCode must be a catalogue category code");
-            return withCurrentSlas(EffectiveWorkflowTemplate.resolve(knownTemplate(definitionId), category, customised, legacyNotebookPath));
+            WorkflowTemplate template = EffectiveWorkflowTemplate.resolve(knownTemplate(definitionId), category, customised, legacyNotebookPath);
+            if (category == null || (WorkflowTemplates.NOTEBOOK.equals(definitionId) && customised == null)) return withCurrentSlas(template);
+            return withTimingSlas(template, WorkflowTimingScope.forOrder(definitionId, category, Boolean.TRUE.equals(customised)));
         });
     }
 
@@ -618,6 +624,73 @@ public class OrderWorkflowService {
         Map<Integer, Optional<Sla>> defaults = new HashMap<>();
         for (DefinitionStep step : repo.definitionSteps(template.definitionId())) defaults.put(step.stepOrder(), step.defaultSla());
         return template.withDefaultSlas(defaults);
+    }
+
+    private WorkflowTemplate withTimingSlas(WorkflowTemplate template, WorkflowTimingScope scope) {
+        Map<Integer, Optional<Sla>> defaults = new HashMap<>();
+        repo.timings().slots(scope, null).forEach(slot -> defaults.put(slot.step(), slot.defaultSla()));
+        return template.withDefaultSlas(defaults);
+    }
+
+    public WorkflowTemplate timingTemplate(String definitionId, String categoryCode, Boolean customised) {
+        return tx.execute(status -> {
+            OrderWorkflowAccess.requireSetup();
+            var scope = WorkflowTimingScope.of(definitionId, categoryCode, customised);
+            return withTimingSlas(EffectiveWorkflowTemplate.resolve(knownTemplate(definitionId), scope.categoryCode(), customised, false), scope);
+        });
+    }
+
+    private WorkflowTemplate timingTemplate(WorkflowTimingScope scope, int step) {
+        var template = EffectiveWorkflowTemplate.resolve(knownTemplate(scope.definitionId()), scope.categoryCode(), scope.customised(), false);
+        if (template.pathFor(!Boolean.FALSE.equals(scope.customised())).stream().noneMatch(spec -> spec.order()==step)) throw bad("Unknown or inapplicable timing step " + step);
+        return template;
+    }
+
+    public WorkflowTemplate setTimingDefault(String definitionId, String categoryCode, Boolean customised, int step, Sla sla) {
+        return tx.execute(status -> {
+            OrderWorkflowAccess.requireSetup();
+            var scope = WorkflowTimingScope.of(definitionId, categoryCode, customised);
+            var template = timingTemplate(scope, step);
+            repo.timings().setDefault(scope, step, sla, TenantContext.get().userId());
+            return withTimingSlas(template, scope);
+        });
+    }
+
+    public List<ScopedTimeSlotRow> timingSlots(long schoolId, String definitionId, String categoryCode, Boolean customised) {
+        return tx.execute(status -> {
+            OrderWorkflowAccess.requireSetup();
+            if(schoolId<=0) throw bad("A positive schoolId is required");
+            requireSchoolAccess(schoolId);repo.applyOperatorScope();
+            var scope = WorkflowTimingScope.of(definitionId, categoryCode, customised);
+            var template = EffectiveWorkflowTemplate.resolve(knownTemplate(definitionId), scope.categoryCode(), customised, false);
+            Map<Integer,Slot> slots = new HashMap<>();
+            repo.timings().slots(scope,schoolId).forEach(slot -> slots.put(slot.step(),slot));
+            return template.pathFor(!Boolean.FALSE.equals(customised)).stream().map(step -> {
+                var slot=slots.get(step.order());
+                return new ScopedTimeSlotRow(step.order(),step.code(),step.title(),slot.defaultSla().orElse(null),
+                    slot.effective().map(sla -> effective(sla,slot.overridden()?"SCHOOL":"DEFAULT")).orElse(null),slot.overridden());
+            }).toList();
+        });
+    }
+
+    public void setTimingSlot(long schoolId, String definitionId, String categoryCode, Boolean customised, int step, Sla sla) {
+        tx.executeWithoutResult(status -> {
+            OrderWorkflowAccess.requireSetup();
+            if(schoolId<=0) throw bad("A positive schoolId is required");
+            requireSchoolAccess(schoolId);
+            var scope=WorkflowTimingScope.of(definitionId,categoryCode,customised);timingTemplate(scope,step);
+            repo.timings().setSchool(scope,schoolId,step,sla,TenantContext.get().userId());
+        });
+    }
+
+    public void clearTimingSlot(long schoolId, String definitionId, String categoryCode, Boolean customised, int step) {
+        tx.executeWithoutResult(status -> {
+            OrderWorkflowAccess.requireSetup();
+            if(schoolId<=0) throw bad("A positive schoolId is required");
+            requireSchoolAccess(schoolId);
+            var scope=WorkflowTimingScope.of(definitionId,categoryCode,customised);timingTemplate(scope,step);
+            repo.timings().clearSchool(scope,schoolId,step,TenantContext.get().userId());
+        });
     }
 
     // ==== stage work =====================================================================================================
@@ -1487,9 +1560,9 @@ public class OrderWorkflowService {
         List<StepRow> rows = repo.steps(t.instanceId());
         Map<Integer, StepRow> byOrder = byOrder(rows);
         WorkflowProgress progress = progress(template, t, rows);
-        Map<Integer, Optional<Sla>> defaults = new HashMap<>();
-        for (DefinitionStep step : repo.definitionSteps(t.definitionId())) defaults.put(step.stepOrder(), step.defaultSla());
-        Map<Integer, Optional<Sla>> overrides = overrides(t.schoolId(), t.definitionId());
+        Map<Integer, Slot> timingSlots = new HashMap<>();
+        repo.timings().slots(WorkflowTimingScope.forOrder(t.definitionId(),t.categoryCode(),t.customised()),t.schoolId())
+                .forEach(slot -> timingSlots.put(slot.step(),slot));
         List<NoteRow> notes = repo.notes(t.instanceId());
         OffsetDateTime now = now();
         ZoneId zone = zoneOrUtc(t.timeZone());
@@ -1502,9 +1575,8 @@ public class OrderWorkflowService {
         for (StepSpec spec : progress.path()) {
             StepRow row = byOrder.get(spec.order());
             StepStatus status = progress.status(spec.order());
-            Optional<Sla> override = overrides.get(spec.order());
-            EffectiveSla sla = override != null ? override.map(value -> effective(value, "SCHOOL")).orElse(null)
-                    : defaults.getOrDefault(spec.order(), Optional.ofNullable(spec.defaultSla())).map(value -> effective(value, "DEFAULT")).orElse(null);
+            Slot timing = timingSlots.get(spec.order());
+            EffectiveSla sla = timing.effective().map(value -> effective(value,timing.overridden()?"SCHOOL":"DEFAULT")).orElse(null);
             boolean worker = role == Role.SUPERADMIN || Objects.equals(userId, row.assigneeUserId());
             StepCapabilities can = new StepCapabilities(
                     canAct && worker && progress.canEdit(role, spec.order()),
@@ -1705,17 +1777,14 @@ public class OrderWorkflowService {
     }
 
     /** A school override when present (even "none"), otherwise the template step's current default. */
-    private Map<Integer, Optional<Sla>> effectiveSla(long schoolId, String definitionId) {
-        Map<Integer, Optional<Sla>> overrides = overrides(schoolId, definitionId);
+    private Map<Integer, Optional<Sla>> effectiveSla(long schoolId, WorkflowTimingScope scope) {
         Map<Integer, Optional<Sla>> effective = new HashMap<>();
-        for (DefinitionStep step : repo.definitionSteps(definitionId)) {
-            effective.put(step.stepOrder(), overrides.containsKey(step.stepOrder()) ? overrides.get(step.stepOrder()) : step.defaultSla());
-        }
+        repo.timings().slots(scope,schoolId).forEach(slot -> effective.put(slot.step(),slot.effective()));
         return effective;
     }
 
     private Optional<Sla> slaOf(Work work, int step) {
-        return effectiveSla(work.t.schoolId(), work.t.definitionId()).getOrDefault(step, Optional.empty());
+        return effectiveSla(work.t.schoolId(), WorkflowTimingScope.forOrder(work.t.definitionId(),work.t.categoryCode(),work.t.customised())).getOrDefault(step, Optional.empty());
     }
 
     private static EffectiveSla effective(Sla sla, String source) {

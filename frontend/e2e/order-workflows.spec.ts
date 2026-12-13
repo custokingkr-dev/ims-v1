@@ -59,6 +59,7 @@ async function serveWorkflows(page: Page) {
   const byPath: Record<string, unknown> = {
     '/api/v1/workflows/item-orders': { items: [LIST_ITEM, OVERDUE_ITEM], total: 2, counts: { open: 2, overdue: 1, dueToday: 1, unassigned: 1, mine: 1 }, now: NOW },
     '/api/v1/workflows/item-orders/templates': [NB],
+    '/api/v1/workflows/item-orders/timing-profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS': NB,
     '/api/v1/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER': NB,
     '/api/v1/workflows/item-orders/CK-1015': VIEW,
     '/api/v1/workflows/item-orders/CK-1015/calls': [],
@@ -67,6 +68,7 @@ async function serveWorkflows(page: Page) {
     '/api/v1/catalog/orders/CK-1015/assets': [],
     '/api/v1/supply/product-catalog/categories': [{ code: 'NOTEBOOKS', label: 'Notebooks', emoji: '', description: 'School notebooks', orderType: 'Recurring',
       formEnabled: true, sortOrder: 1, active: true, orderCode: 'NB', itemNoun: 'notebook', workflowDefinition: 'NOTEBOOK_ORDER_TRACKER' }],
+    '/api/v1/supply/product-catalog/admin/categories': [{code:'NOTEBOOKS',label:'Notebooks',emoji:'',description:'School notebooks',orderType:'Recurring',formEnabled:true,sortOrder:1,active:true,orderCode:'NB',itemNoun:'notebook',workflowDefinition:'NOTEBOOK_ORDER_TRACKER'}],
     '/api/v1/workflows/designers': [{ id: 3, name: 'Priya Singh', phone: '98100 00003', active: true }],
     '/api/v1/workflows/vendors': VENDORS,
     '/api/v1/workflows/vendor-categories': CATEGORIES,
@@ -221,4 +223,42 @@ test('Workflow set-up lists vendors by category, readable and reflowing at every
   await expect(page.getByRole('table', { name: /Default time slots/ })).toBeVisible();
   expect(await contrastViolations(page)).toEqual([]);
   await expectReflows(page, 'Workflow set-up, Time slots');
+});
+
+test('category time slots save the explicit non-custom notebook scope on desktop and mobile', async ({ page }) => {
+  await open(page,'?panel=sa-nb-admin','OPERATOR_SUPERADMIN');
+  const writes: {url:string;body:unknown}[]=[];
+  await page.route('**/api/v1/workflows/item-orders/timing-profiles/**',async route => {
+    if(route.request().method()==='PUT') writes.push({url:route.request().url(),body:route.request().postDataJSON()});
+    return json(route,NB);
+  });
+  await page.getByRole('tab',{name:'Time slots'}).click();
+  await page.getByRole('combobox',{name:'Workflow template'}).selectOption('NOTEBOOK_ORDER_TRACKER:NOTEBOOKS:NON_CUSTOMISED');
+  const table=page.getByRole('table',{name:'Default time slots of Notebooks — non-customised'});
+  await expect(table.getByRole('row')).toHaveCount(6);
+  await expect(table.getByText('2. Designing Activity')).toHaveCount(0);
+  await table.getByRole('textbox',{name:'Default value for step 5'}).fill('8');
+  await table.getByRole('button',{name:'Save default for step 5'}).click();
+  await expect(page.getByText('Step 5 default saved.')).toBeVisible();
+  expect(writes).toHaveLength(1);expect(writes[0].url).toContain('/NOTEBOOKS/steps/5/sla?customised=false');expect(writes[0].body).toEqual({value:8,unit:'HOURS'});
+  await page.setViewportSize({width:375,height:900});
+  const measured=await overflow(page);expect(measured.scroll).toBeLessThanOrEqual(measured.client+1);
+});
+
+test('main workflow shows latest active upload and no retired school PDF or sidebar preview',async ({page}) => {
+  await open(page,'?panel=nb-work&order=CK-1015');
+  const assets=[
+    {id:2,assetKind:'DESIGN_DRAFT',originalFilename:'latest-art.pdf',contentType:'application/pdf',sizeBytes:22,uploadedAt:'2026-12-13T12:00:00Z',supersededAt:null},
+    {id:3,assetKind:'DESIGN_DRAFT',originalFilename:'superseded-art.pdf',contentType:'application/pdf',sizeBytes:22,uploadedAt:'2026-12-13T13:00:00Z',supersededAt:'2026-12-13T14:00:00Z'},
+    {id:1,assetKind:'DESIGN_DRAFT',originalFilename:'old-art.pdf',contentType:'application/pdf',sizeBytes:22,uploadedAt:'2026-12-13T11:00:00Z',supersededAt:null},
+  ];
+  await page.route('**/api/v1/catalog/orders/CK-1015/assets',route=>json(route,assets));
+  await page.reload();
+  await expect(page.locator('.ck-wf-main').getByText('latest-art.pdf',{exact:true})).toBeVisible();
+  await expect(page.locator('.ck-wf-side').getByText('Current design preview',{exact:false})).toHaveCount(0);
+  await expect(page.getByText('School Order PDF Link',{exact:false})).toHaveCount(0);
+  await expect(page.getByLabel(/school order PDF link/i)).toHaveCount(0);
+  await expect(page.getByText('superseded-art.pdf',{exact:true})).toHaveCount(0);
+  await page.setViewportSize({width:375,height:900});
+  await expect(page.locator('.ck-wf-main').getByText('latest-art.pdf',{exact:true})).toBeVisible();
 });

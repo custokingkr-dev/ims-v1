@@ -830,7 +830,7 @@ class OrderWorkflowServiceIntegrationTest {
                     BlockType.SCHOOL_GROUP), category);
         }
         assertFalse(service.template(GENERAL).step(1).orElseThrow().fields().containsKey("orderPdfLink"));
-        assertTrue(service.template(NB).step(1).orElseThrow().fields().containsKey("orderPdfLink"));
+        assertFalse(service.template(NB).step(1).orElseThrow().fields().containsKey("orderPdfLink"));
     }
 
     /** Every notebook gate through the service: Complete lists every unmet requirement until each is met. */
@@ -838,8 +838,6 @@ class OrderWorkflowServiceIntegrationTest {
     void everyNotebookGateRefusesCompleteListingEveryRequirement() {
         String order = create(NB, true, 10L, OP_A);
         asSuper();
-        assertEquals(List.of("FIELDS_PRESENT", "ALL_CHECKED"), unmet(order, 1));
-        save(order, 1, Map.of("orderPdfLink", LINK));
         assertEquals(List.of("ALL_CHECKED"), unmet(order, 1));
         save(order, 1, Map.of("introChecks", List.of(0)));
         complete(order, 1);
@@ -1005,19 +1003,19 @@ class OrderWorkflowServiceIntegrationTest {
         String wholesale = create(NB, false, 10L, OP_A);
         asOperator(OP_A, 10L);
         long loaded = version(order, 1);
-        service.saveStepData(order, 1, Map.of("orderPdfLink", LINK), loaded);
+        service.saveStepData(order, 1, Map.of("introText", "Saved introduction"), loaded);
         assertEquals(OrderWorkflowService.VERSION_CONFLICT, codeOf(() -> service.saveStepData(order, 1, Map.of("introChecks", List.of(0)), loaded)),
                 "a stale screen is refused");
         OrderWorkflowView ticked = save(order, 1, Map.of("introChecks", List.of(0)));
-        assertEquals(LINK, step(ticked, 1).data().get("orderPdfLink"), "a save keeps what it does not name");
+        assertEquals("Saved introduction", step(ticked, 1).data().get("introText"), "a save keeps what it does not name");
         assertEquals(WorkflowRuleViolation.INVALID_STEP_DATA, codeOf(() -> save(order, 1, Map.of("orderPdfLink", "http://insecure.example.com"))));
         assertEquals(WorkflowRuleViolation.INVALID_STEP_DATA, codeOf(() -> save(order, 1, Map.of("unknownField", "x"))));
         TenantContext.clear();
         assertEquals(WorkflowRuleViolation.STEP_NOT_ON_PATH, as(() -> asSuper(),
                 () -> codeOf(() -> service.saveStepData(wholesale, 2, Map.of(), 0))), "wholesale has no step 2");
         Map<String, Object> cleared = new HashMap<>();
-        cleared.put("orderPdfLink", null);
-        assertNull(step(as(() -> asOperator(OP_A, 10L), () -> save(order, 1, cleared)), 1).data().get("orderPdfLink"), "null clears");
+        cleared.put("introText", null);
+        assertNull(step(as(() -> asOperator(OP_A, 10L), () -> save(order, 1, cleared)), 1).data().get("introText"), "null clears");
     }
 
     // ==== Head Approval (D21, D22) =======================================================================================
@@ -1847,6 +1845,47 @@ class OrderWorkflowServiceIntegrationTest {
             as(() -> asSetup(), () -> { service.clearTimeSlot(school, FE, 2); service.clearTimeSlot(school, FE, 3); return null; });
         }
         assertEquals("DEFAULT", as(() -> asSetup(), () -> service.timeSlots(school, FE)).get(1).effective().source());
+    }
+
+    @Test void categoryTimingsApplyAtActivationWithoutMovingAnActiveDeadline() {
+        try {
+            as(() -> asSetup(), () -> service.setTimingDefault(GENERAL, "CERTIFICATES", null, 1, Sla.hours(4)));
+            String order = create(GENERAL, true, 941, OP_A);
+            assertEquals(PLACED.plusHours(4).toInstant(), as(() -> asSuper(), () -> step(service.view(order), 1).dueAt().toInstant()));
+            as(() -> asSetup(), () -> service.setTimingDefault(GENERAL, "CERTIFICATES", null, 1, Sla.hours(9)));
+            as(() -> asSetup(), () -> {service.setTimingSlot(941, GENERAL, "CERTIFICATES", null, 2, Sla.hours(11));return null;});
+            assertEquals(PLACED.plusHours(4).toInstant(), as(() -> asSuper(), () -> step(service.view(order), 1).dueAt().toInstant()));
+            assertEquals(now.plusSeconds(11*3600), step(advance(order, 1), 2).dueAt().toInstant());
+            String newer = create(GENERAL, true, 941, OP_A);
+            assertEquals(PLACED.plusHours(9).toInstant(), as(() -> asSuper(), () -> step(service.view(newer), 1).dueAt().toInstant()));
+            assertEquals(Sla.hours(2), as(() -> asSetup(), () -> service.timingTemplate(GENERAL, "TIES", null)).step(1).orElseThrow().defaultSla());
+        } finally {owner.sql("TRUNCATE workflow.workflow_category_school_sla,workflow.workflow_category_step_sla").update();}
+    }
+
+    @Test void notebookTimingVariantsHaveApplicableStagesAndExplicitEmptySchoolOverrides() {
+        try {
+            as(() -> asSetup(), () -> service.setTimingDefault(NB, "NOTEBOOKS", true, 5, Sla.hours(20)));
+            as(() -> asSetup(), () -> service.setTimingDefault(NB, "NOTEBOOKS", false, 5, Sla.hours(8)));
+            assertEquals(List.of(1,5,10,11,12), as(() -> asSetup(), () -> service.timingSlots(942, NB, "NOTEBOOKS", false)).stream().map(OrderWorkflowService.ScopedTimeSlotRow::step).toList());
+            assertEquals(400, as(() -> asSetup(), () -> http(() -> service.setTimingDefault(NB,"NOTEBOOKS",false,2,Sla.hours(1)))));
+            assertEquals(Sla.hours(20), as(() -> asSetup(), () -> service.timingTemplate(NB,"NOTEBOOKS",true)).step(5).orElseThrow().defaultSla());
+            as(() -> asSetup(), () -> {service.setTimingSlot(942,NB,"NOTEBOOKS",false,5,null);return null;});
+            var slot = as(() -> asSetup(), () -> service.timingSlots(942,NB,"NOTEBOOKS",false)).stream().filter(row -> row.step()==5).findFirst().orElseThrow();
+            assertTrue(slot.overridden());assertNull(slot.effective());
+            as(() -> asSetup(), () -> {service.clearTimingSlot(942,NB,"NOTEBOOKS",false,5);return null;});
+            assertEquals(8, as(() -> asSetup(), () -> service.timingSlots(942,NB,"NOTEBOOKS",false)).stream().filter(row -> row.step()==5).findFirst().orElseThrow().effective().value());
+            assertEquals(WorkflowRuleViolation.SUPERADMIN_ONLY, as(() -> asSuper(), () -> codeOf(() -> service.setTimingDefault(NB,"NOTEBOOKS",true,5,Sla.hours(1)))));
+        } finally {owner.sql("TRUNCATE workflow.workflow_category_school_sla,workflow.workflow_category_step_sla").update();}
+    }
+
+    @Test void anOldOwnerCannotActivateConfiguredStagesButExistingActiveRowsRemainEditable() {
+        String order = create(GENERAL, true, 943, OP_A);
+        try {
+            as(() -> asSetup(), () -> service.setTimingDefault(GENERAL,"CERTIFICATES",null,2,Sla.hours(13)));
+            assertThrows(org.springframework.dao.DataAccessException.class, () -> owner.sql("UPDATE workflow.workflow_instance_steps SET status='ACTIVE',started_at=now(),due_at=now()+interval '72 hours' WHERE step_order=2 AND instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:order)").param("order",order).update());
+            owner.sql("UPDATE workflow.workflow_instance_steps SET data=data||'{\"historicalNote\":\"retained\"}'::jsonb WHERE step_order=1 AND instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:order)").param("order",order).update();
+            assertEquals(now.plusSeconds(13*3600),step(advance(order,1),2).dueAt().toInstant());
+        } finally {owner.sql("TRUNCATE workflow.workflow_category_school_sla,workflow.workflow_category_step_sla").update();}
     }
 
     // ==== history (D40) and the generic workflow API ====================================================================
