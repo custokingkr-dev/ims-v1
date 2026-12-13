@@ -1,5 +1,7 @@
 # API Contracts and Client Migration
 
+At application commit `80d57ef7`, `generate-openapi-typescript-client.js --check` verifies **20 clients/191 canonical operations**; `generate-api-route-inventory.js --check` verifies 543 endpoints, 91 compatibility mappings and 12 diagnostic aliases. [Telegram messaging and scoped date-alert history](../codebase/telegram-operations.md#portal-and-targeted-browser-contracts-task4) traces the 13 new operations, their mounted callers and role boundaries. The tables below retain the dated original inventory.
+
 At `f687339f` on 2026-12-09 the generators verified **165 canonical operations across 16 browser clients**. The gateway inventory scanner found zero matching direct compatibility calls in browser source. Retained aliases can still have external callers. [Gateway reconciliation](../codebase/gateway.md) · [Browser method and caller index](../codebase/frontend-clients.md)
 
 ## Contract coverage
