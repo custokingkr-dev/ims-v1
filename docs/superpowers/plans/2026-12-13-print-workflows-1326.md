@@ -40,7 +40,7 @@ Files: `ProductOrderDetails.java`, its `CatalogOrderFormService.trackerSummary` 
 
 ## Task3: Final verification, dev release and evidence
 
-- [ ] Run final affected full Java suites, frontend/build/browser and contract/static checks; obtain one fresh whole-branch review, resolve important findings in one TDD fix pass and verify the changed scope.
+- [x] Run final affected full Java suites, frontend/build/browser and contract/static checks; obtain one fresh whole-branch review, resolve important findings in one TDD fix pass and verify the changed scope.
 - [ ] Publish one dev PR, require exact-head scoped CI, merge that head and monitor automatic migration/scan/signing/readiness evidence without duplicate full runs/deploys.
 - [ ] Verify hosted owned flex/flute/standee/certificate fixtures and the actual All orders entry, with messaging off, disabled temporary users/logged-out sessions and production serving-state comparison.
 - [ ] Save the final guide/index/evidence, publish documentation-only evidence follow-up, sync primary/generated clients, preserve private artifacts and clean only this owned worktree. Workspace handoff is recorded privately after the documentation merge.
@@ -53,3 +53,5 @@ Files: `ProductOrderDetails.java`, its `CatalogOrderFormService.trackerSummary` 
 Task1 complete: broad117 passed; final ordinary-owner migration1 also passed with duplicate/invalid/string-index fixtures. New template/guard behavior implemented without changing past arrays, CDR link, status paths or terminal rows.
 
 Task2 complete: catalog37/frontend131/TypeScript passed; all30 printed-workflow browser cases passed on the production bundle at desktop/mobile sizes, including actual All orders search/View, stale-field recovery with no replay, multiline flute tables and manual fresh-version completion. Full frontend1031/build and contract33 passed; all11 architecture audits passed. Full owner/final browser/review/release follow.
+
+Task3 local/review gate complete: Operations690pass; SchoolCore1309run/1308pass/1Windows symlink skip; browser170pass; frontend1031/build, gateway146, audit0vulnerabilities, contracts33/11audits/gitleaks passed. Fresh whole-branch reviewer aefd7926 approved with no findings. Hosted release evidence and exact original-session uncertainty are explicitly separated.

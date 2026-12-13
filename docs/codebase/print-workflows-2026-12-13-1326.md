@@ -11,7 +11,7 @@
 | Flute-board cutting and standee pasting follow-up | Same effective-template resolver: substitutes cutting/pasting only at follow-up index2 under separate keys. Belts already has its distinct five-check policy and must remain unchanged. |
 | Flute-board invalid PDF field / current browser refresh | [OrderWorkflowPage.refresh/reload](../../frontend/src/features/orders/workflow/OrderWorkflowPage.tsx) forces a current view/template read for Refresh, version conflict and identified unknown-field errors. [workflowApi.template](../../frontend/src/features/orders/workflow/api.ts) normally caches by saved category/customization/path; the explicit refresh option bypasses a warmed entry and protects newer entries from older rejected requests. [OrderDetailEntry](../../frontend/src/features/orders/workflow/OrderDetailEntry.tsx) serves All orders too. Exact screenshot-session cause is not yet verified. |
 
-Remaining: finish production-bundle browser/full owner checks, independent review, exact-head CI/dev/hosted acceptance and final evidence. Private progress: `.superpowers/sdd/2026-12-13-print-workflows-1326/`; logs: `artifacts/dec13-print-workflows-1326/`.
+Remaining: exact-head CI/dev/hosted acceptance and final evidence. Local checks and independent review are complete. Private progress: `.superpowers/sdd/2026-12-13-print-workflows-1326/`; logs: `artifacts/dec13-print-workflows-1326/`.
 
 ## Owner template flow and existing-data upgrade
 
@@ -55,3 +55,11 @@ Observed focused verification: catalog domain/integration **37 passed**; fronten
 TROPHIES has no registered workflow; its ordinary form detail is unchanged. Unknown future GENERAL categories use the generic quantity table; their deployment status must be checked separately. No discovered managed non-notebook category retains a PDF gate. Tests in `PrintedWorkflowPolicyTest` and `OrderWorkflowServiceIntegrationTest` reconcile the registry/served templates and notebook exception.
 
 Observed Task2 browser: `PLAYWRIGHT_USE_PREBUILT=1 npx playwright test e2e/print-order-workflows.spec.ts --workers=2` **30 passed**, desktop1440/mobile390, production bundle with fixture-backed APIs. Includes actual All orders search/View, two flute lines in intake/planning, no-PDF saves/completion, forced stale-template recovery without replay, flex/ribits/cutting/pasting and saved tables for the four added categories. Full frontend `npm test`: **1031 passed**; `npm run build`: exit0. Contract/routing tests **33 passed**, generated clients/current inventory19/178 and528/91/12, eleven architecture audits passed. These are local checks, not hosted acceptance.
+
+## Final local verification and independent review
+
+- `mvnw.cmd -o -f services/operations-service/pom.xml test --no-transfer-progress`: **690 passed**, no skips. Initial full run found one remaining obsolete cross-template PDF assertion; corrected the assertion to notebook-only, observed its eight-test class pass, then reran the whole suite successfully.
+- Equivalent full school-core command: **1309 run, 1308 passed, one skipped**, no failures/errors. `CatalogOrderAssetStorageTest.rejectsSymbolicParentsAndEncodedTraversal` skips when the Windows symbolic-link environment is unavailable; the Linux CI result must be checked separately.
+- Full `PLAYWRIGHT_USE_PREBUILT=1 npx playwright test --workers=2`: **170 passed**, including production bundle and actual-source cross-tab security projects.
+- Gateway `npm ci --include=dev` / `npm test`: **146 passed**. Frontend audit: **zero vulnerabilities**. Gitleaks reviewed commit range: no leaks. Generated contract/inventory checks and all eleven architecture audits passed.
+- One fresh-context whole-branch read-only review at `aefd7926` against `f27e531c`: approve, no Critical/Important/Minor findings. The reviewer explicitly left original-session causation and not-yet-observed hosted evidence unresolved; the latter is verified during release below.

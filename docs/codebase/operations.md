@@ -1,5 +1,7 @@
 # Operations service
 
+Current follow-up: the [13 December 13:26 print-workflow changes](print-workflows-2026-12-13-1326.md) supersede the earlier PDF/checklist/projection policy below for all managed non-notebook categories and add explicit template refresh/recovery. Check that note for implementation and release status; earlier dated observations remain historical evidence.
+
 The [13 December workflow corrections](workflow-corrections-2026-12-13.md) supersede the earlier non-custom notebook path and add Binder-only planning, custom bill-book pages/comments/final checks and five belt production checks. Read that note for current execution paths, existing-data upgrades and verified dev status.
 
 The [direct Meta order date-alert trace](whatsapp-date-alerts.md) covers the new contacts/consent, transactional date facts, signed peer handoff/policy, bounded delivery/settings, public receipt and browser paths across these subsystems. Check its current source/release evidence before relying on deployment.
