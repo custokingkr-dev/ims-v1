@@ -16,10 +16,12 @@ import java.util.*;
 @Repository
 public class WorkflowConfigurationRepository {
     private final JdbcClient jdbc; private final ObjectMapper json; private final String schema;
+    private final WorkflowRevisionTimingRepository timings;
     public WorkflowConfigurationRepository(JdbcClient jdbc,ObjectMapper json,@Value("${workflow.db.schema:workflow}") String schema) {
         if (!schema.matches("[A-Za-z_][A-Za-z0-9_]*")) throw new IllegalArgumentException("Invalid schema");
-        this.jdbc=jdbc;this.json=json;this.schema=schema;
+        this.jdbc=jdbc;this.json=json;this.schema=schema;this.timings=new WorkflowRevisionTimingRepository(jdbc,schema);
     }
+    public WorkflowRevisionTimingRepository timings(){return timings;}
     public void aware(){jdbc.sql("SET LOCAL app.workflow_configuration='v1'").update();}
     /** Startup-only owner transaction; SET LOCAL expires before any request obtains the connection. */
     public void bootstrap(WorkflowConfigurationCompiler compiler){
@@ -71,10 +73,23 @@ public class WorkflowConfigurationRepository {
         scope("INSERT INTO "+table("config_assignments")+"(definition_id,category_code,notebook_variant,revision_id,effective_at,assigned_by) VALUES(:definition,:category,:variant,:revision,:at,:actor)",draft.scope())
                 .param("revision",revision).param("at",at).param("actor",actor).update();
         jdbc.sql("UPDATE "+table("config_drafts")+" SET draft_version=draft_version+1,updated_at=:at,updated_by=:actor WHERE id=:id").param("at",at).param("actor",actor).param("id",id).update();
-        audit(id,revision,"PUBLISHED",actor,Map.of("draftVersion",expected,"contentHash",hash));return revision(revision);
+        var published=revision(revision);var source=current.orElseGet(()->revision(WorkflowConfigurationPolicy.bootstrapSeed(draft.scope(),false).id()));
+        timings.initialize(draft.scope(),published,source,actor);
+        audit(id,revision,"PUBLISHED",actor,Map.of("draftVersion",expected,"contentHash",hash));return published;
     }
     public RevisionView revision(UUID id){aware();return jdbc.sql("SELECT * FROM "+table("config_revisions")+" WHERE id=:id").param("id",id).query(this::revisionRow).optional().orElseThrow(WorkflowConfigurationRepository::missing);}
     public List<RevisionView> versions(UUID workflowId){aware();return jdbc.sql("SELECT * FROM "+table("config_revisions")+" WHERE workflow_id=:id ORDER BY revision_number DESC").param("id",workflowId).query(this::revisionRow).list();}
+    private record OpenRevision(UUID id,boolean legacy,long count) { }
+    public List<TimingRevision> timingRevisions(Scope s){
+        aware();var original=WorkflowConfigurationPolicy.bootstrapSeed(s,false).id();UUID assigned=assigned(s,null).map(RevisionView::id).orElse(original);
+        var rows=jdbc.sql("SELECT i.workflow_revision_id,NOT t.customised AND t.definition_id='NOTEBOOK_ORDER_TRACKER' AND EXISTS(SELECT 1 FROM "+table("instance_steps")+" w WHERE w.instance_id=i.id AND w.retired_at IS NULL AND w.step_order BETWEEN 6 AND 9) AS legacy,count(*) AS open_orders FROM "+table("notebook_trackers")+" t JOIN "+table("instances")+" i ON i.id=t.instance_id WHERE t.definition_id=:definition AND t.category_code=:category AND (:notebook=false OR t.customised=:customised) AND i.status='IN_PROGRESS' GROUP BY i.workflow_revision_id,legacy")
+                .param("definition",s.definitionId()).param("category",s.categoryCode()).param("notebook",com.custoking.ims.operationsservice.application.orderworkflow.template.WorkflowTemplates.NOTEBOOK.equals(s.definitionId())).param("customised",Boolean.TRUE.equals(s.customised()))
+                .query((r,n)->new OpenRevision(r.getObject("workflow_revision_id",UUID.class),r.getBoolean("legacy"),r.getLong("open_orders"))).list();
+        var counts=new HashMap<UUID,Long>();for(var row:rows){UUID id=row.id()==null?WorkflowConfigurationPolicy.bootstrapSeed(s,row.legacy()).id():row.id();counts.merge(id,row.count(),Long::sum);}
+        var ids=new LinkedHashSet<UUID>();ids.add(assigned);ids.add(original);ids.addAll(counts.keySet());
+        return ids.stream().map(this::revision).sorted(Comparator.comparing((RevisionView r)->!r.id().equals(assigned)).thenComparing(RevisionView::builtin).thenComparing(RevisionView::publishedAt,Comparator.reverseOrder()))
+                .map(r->new TimingRevision(r.id(),r.compiled().document().name(),r.revisionNumber(),r.builtin(),r.builtin()&&Boolean.FALSE.equals(s.customised())&&r.id().equals(WorkflowConfigurationPolicy.bootstrapSeed(s,true).id()),r.id().equals(assigned),counts.getOrDefault(r.id(),0L))).toList();
+    }
     /** null time means latest assignment; otherwise use trusted placement time, including delayed creation retries. */
     public Optional<RevisionView> assigned(Scope s,OffsetDateTime at){
         aware();var statement=scope("SELECT r.* FROM "+table("config_revisions")+" r WHERE r.id=(SELECT revision_id FROM "+table("config_assignments")+" WHERE "+SCOPE+(at==null?"":" AND effective_at<=:at")+" ORDER BY effective_at DESC LIMIT 1)",s);

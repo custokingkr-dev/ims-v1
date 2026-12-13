@@ -52,6 +52,16 @@ public final class WorkflowConfigurationModel {
     public record RuntimeView(com.custoking.ims.operationsservice.application.orderworkflow.OrderWorkflowView view,
                               WorkflowTemplate template,UUID revisionId,UUID initialRevisionId,
                               Map<Integer,String> stageKeys,boolean configured) { }
+    public record TimingRevision(UUID revisionId,String name,int revisionNumber,boolean builtin,boolean retainedNotebookPath,
+                                 boolean assigned,long openOrders) { }
+    public record TimingStage(String stageKey,int step,String code,String title,
+                              com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla defaultSla,
+                              boolean overridden,com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla override,
+                              com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla effective) { }
+    public record TimingProfile(Scope scope,TimingRevision revision,long profileVersion,Long schoolId,
+                                WorkflowTemplate template,List<TimingStage> stages){
+        public TimingProfile{stages=List.copyOf(stages);}
+    }
     public record Compiled(Document document, WorkflowTemplate template, Map<Integer,String> stageKeys,
                            Map<String,String> ruleHashes) {
         public Compiled {

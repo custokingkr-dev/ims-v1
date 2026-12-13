@@ -11,11 +11,12 @@ import java.util.Optional;
 /** Owner-local timing configuration; callers retain setup/order authority and the existing transaction scope. */
 public final class WorkflowTimingRepository {
     private final JdbcClient jdbc;
-    private final String steps,sharedSchool,defaults,schools;
+    private final String steps,sharedSchool,defaults,schools,versionProfiles;
     public WorkflowTimingRepository(JdbcClient jdbc,String schema){
         if(!schema.matches("[A-Za-z_][A-Za-z0-9_]*"))throw new IllegalArgumentException("Invalid schema name");
         this.jdbc=jdbc;steps=schema+".workflow_steps";sharedSchool=schema+".workflow_school_step_sla";
         defaults=schema+".workflow_category_step_sla";schools=schema+".workflow_category_school_sla";
+        versionProfiles=schema+".workflow_revision_timing_profiles";
     }
     public record Slot(int step,Optional<Sla> defaultSla,boolean overridden,Optional<Sla> override){
         public Optional<Sla> effective(){return overridden?override:defaultSla;}
@@ -48,12 +49,19 @@ public final class WorkflowTimingRepository {
         if(!scope.scoped())throw new IllegalArgumentException("A category timing profile is required");
         if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Timing writes require an owner transaction");
         jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))").param("key","workflow-timing|"+scope.lockKey()).query((r,n)->1).single();
+        boolean versioned=scoped("SELECT EXISTS(SELECT 1 FROM "+versionProfiles+" WHERE definition_id=:definition AND category_code=:category AND notebook_variant=:variant)",scope).query(Boolean.class).single();
+        if(versioned)throw WorkflowConfigurationRepository.conflict("Choose a workflow revision before editing timings");
         boolean exists=scoped("SELECT EXISTS(SELECT 1 FROM "+defaults+" WHERE definition_id=:definition AND category_code=:category AND notebook_variant=:variant)",scope).query(Boolean.class).single();
         if(exists)return;
         scoped("INSERT INTO "+defaults+"(definition_id,category_code,notebook_variant,step_order,sla_value,sla_unit,updated_by,updated_at) "
                 +"SELECT definition_id,:category,:variant,step_order,default_sla_value,default_sla_unit,updated_by,COALESCE(updated_at,now()) FROM "+steps+" WHERE definition_id=:definition",scope).update();
         scoped("INSERT INTO "+schools+"(definition_id,category_code,notebook_variant,step_order,school_id,sla_value,sla_unit,updated_by,updated_at) "
                 +"SELECT definition_id,:category,:variant,step_order,school_id,sla_value,sla_unit,updated_by,COALESCE(updated_at,now()) FROM "+sharedSchool+" WHERE definition_id=:definition",scope).update();
+    }
+    public void requireLegacyShared(String definition){
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))").param("key","workflow-timing-shared|"+definition).query((r,n)->0).single();
+        if(jdbc.sql("SELECT EXISTS(SELECT 1 FROM "+versionProfiles+" WHERE definition_id=:definition)").param("definition",definition).query(Boolean.class).single())
+            throw WorkflowConfigurationRepository.conflict("Choose a category and workflow revision before editing timings");
     }
     public void setDefault(WorkflowTimingScope scope,int step,Sla sla,long user){
         initialize(scope);

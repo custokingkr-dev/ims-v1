@@ -20,6 +20,28 @@ public class WorkflowConfigurationController {
     public record CreateRequest(Scope scope,String name,UUID copyRevisionId,Boolean minimum) { }
     public record SaveRequest(Long expectedDraftVersion,Document document) { }
     public record PublishRequest(Long expectedDraftVersion,UUID expectedAssignmentRevisionId) { }
+    public record TimingChange(Scope scope,String stageKey,Long expectedProfileVersion,Integer value,String unit) { }
+    public record TimingReset(Scope scope,String stageKey,Long expectedProfileVersion) { }
+    @GetMapping("/timing-revisions") public List<TimingRevision> timingRevisions(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,
+            @RequestParam String definitionId,@RequestParam String categoryCode,@RequestParam(required=false)Boolean customised){
+        check(token);return service.timingRevisions(new Scope(definitionId,categoryCode,customised));
+    }
+    @GetMapping("/timing-profiles/{revisionId}") public TimingProfile timingProfile(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,
+            @PathVariable UUID revisionId,@RequestParam String definitionId,@RequestParam String categoryCode,@RequestParam(required=false)Boolean customised,@RequestParam(required=false)Long schoolId){
+        check(token);return service.timingProfile(new Scope(definitionId,categoryCode,customised),revisionId,schoolId);
+    }
+    @PutMapping("/timing-profiles/{revisionId}/defaults") public TimingProfile setTimingDefault(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,
+            @PathVariable UUID revisionId,@RequestParam(required=false)Long schoolId,@RequestBody TimingChange body){
+        check(token);timingBody(body);return service.setTimingDefault(body.scope(),revisionId,timingKey(body.stageKey()),profileVersion(body.expectedProfileVersion()),sla(body),schoolId);
+    }
+    @PutMapping("/timing-profiles/{revisionId}/schools/{schoolId}") public TimingProfile setTimingSchool(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,
+            @PathVariable UUID revisionId,@PathVariable long schoolId,@RequestBody TimingChange body){
+        check(token);timingBody(body);return service.setTimingSchool(body.scope(),revisionId,schoolId,timingKey(body.stageKey()),profileVersion(body.expectedProfileVersion()),sla(body));
+    }
+    @PostMapping("/timing-profiles/{revisionId}/schools/{schoolId}/reset") public TimingProfile clearTimingSchool(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,
+            @PathVariable UUID revisionId,@PathVariable long schoolId,@RequestBody TimingReset body){
+        check(token);if(body==null||body.scope()==null)throw bad("Timing scope is required");return service.clearTimingSchool(body.scope(),revisionId,schoolId,timingKey(body.stageKey()),profileVersion(body.expectedProfileVersion()));
+    }
     @GetMapping public List<DraftView> list(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,
             @RequestParam String definitionId,@RequestParam String categoryCode,@RequestParam(required=false)Boolean customised){
         check(token);return service.list(new Scope(definitionId,categoryCode,customised));
@@ -36,5 +58,14 @@ public class WorkflowConfigurationController {
     @ExceptionHandler(WorkflowRuleViolation.class) public ResponseEntity<Map<String,Object>> rule(WorkflowRuleViolation e){return ResponseEntity.status(e.httpStatus()).body(Map.of("code",e.code(),"message",e.getMessage()));}
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class) public ResponseEntity<Map<String,String>> unreadable(){return ResponseEntity.badRequest().body(Map.of("message","The workflow document is not valid JSON of the expected shape"));}
     private static long version(Long value){if(value==null||value<0)throw bad("expectedDraftVersion is required");return value;}
+    private static long profileVersion(Long value){if(value==null||value<0)throw bad("expectedProfileVersion is required");return value;}
+    private static String timingKey(String key){if(key==null||key.isBlank()||key.length()>150)throw bad("A stable stage key is required");return key;}
+    private static void timingBody(TimingChange body){if(body==null||body.scope()==null)throw bad("Timing scope is required");}
+    private static com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla sla(TimingChange body){
+        if(body.value()==null&&(body.unit()==null||body.unit().isBlank()))return null;
+        if(body.value()==null||body.unit()==null)throw bad("Provide both timer value and unit");
+        try{return new com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla(body.value(),com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.Unit.valueOf(body.unit()));}
+        catch(IllegalArgumentException e){throw bad("Timer must use 1 to 10000 HOURS or WORKING_DAYS");}
+    }
     private void check(String supplied){if(token.isEmpty()||supplied==null||!MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),supplied.getBytes(StandardCharsets.UTF_8)))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid workflow service token");}
 }

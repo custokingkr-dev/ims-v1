@@ -39,9 +39,7 @@ public class WorkflowRuntimeResolver {
         return configs.revision(revisionId==null?WorkflowConfigurationPolicy.bootstrapSeed(scope,legacy).id():revisionId).compiled().template();
     }
     public List<Slot> slots(Resolution resolution,long school){
-        if(!resolution.configured())return orders.timings().slots(new WorkflowTimingScope(resolution.scope().definitionId(),resolution.scope().categoryCode(),resolution.scope().customised()),school);
-        orders.configurationTimingsAware();
-        return resolution.template().steps().stream().map(s->new Slot(s.order(),Optional.ofNullable(s.defaultSla()),false,Optional.empty())).toList();
+        return configs.timings().slots(resolution.scope(),resolution.revision(),school);
     }
     public static Scope scope(TrackerRow t){return new Scope(t.definitionId(),t.categoryCode(),WorkflowTemplates.NOTEBOOK.equals(t.definitionId())?t.customised():null);}
 }

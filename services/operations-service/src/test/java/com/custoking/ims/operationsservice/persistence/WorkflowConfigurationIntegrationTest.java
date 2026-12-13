@@ -30,6 +30,7 @@ class WorkflowConfigurationIntegrationTest {
         admin.sql("GRANT CREATE ON DATABASE "+pg.getDatabaseName()+" TO workflow_owner").update();
         Flyway.configure().dataSource(pg.getJdbcUrl(),"workflow_owner","owner_test").schemas("workflow").defaultSchema("workflow").locations("classpath:db/migration/workflow").load().migrate();
         ds=new DriverManagerDataSource(pg.getJdbcUrl(),"workflow_owner","owner_test");
+        tx(j->{repo(j).bootstrap(new WorkflowConfigurationCompiler());return null;});
     }
     @AfterAll static void stop(){if(pg!=null)pg.stop();}
     static <T>T tx(Function<JdbcClient,T> action){return new TransactionTemplate(new DataSourceTransactionManager(ds)).execute(s->{var jdbc=JdbcClient.create(ds);jdbc.sql("SET LOCAL app.bypass_rls='on'").update();return action.apply(jdbc);});}

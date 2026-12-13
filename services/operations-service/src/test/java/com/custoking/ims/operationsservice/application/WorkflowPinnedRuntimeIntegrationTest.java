@@ -165,4 +165,33 @@ class WorkflowPinnedRuntimeIntegrationTest {
         asSetup();var snapshot=service.runtime(historic);assertEquals(9,snapshot.view().steps().size());assertEquals(WorkflowConfigurationPolicy.bootstrapSeed(new Scope(NB,"NOTEBOOKS",false),true).id(),snapshot.revisionId());
         WorkflowRevisionContext.set(snapshot.revisionId());assertEquals(9,service.reopenStep(historic,5,"Review retained history",version(historic,5)).progress().total());
     }
+    @Test void runtimeActivationUsesVersionSchoolTimingAndKeepsItsExistingDeadline(){
+        var s=scope();var revision=publish(s,"Timed packing",null);String nextKey=revision.compiled().stageKeys().get(2);
+        asSetup();transactions.executeWithoutResult(x->configs.timings().setSchool(s,revision,7,nextKey,0,com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.hours(9),SUPER));
+        String id=place(s,revision.publishedAt().plusSeconds(1));asSetup();WorkflowRevisionContext.set(revision.id());var originalDue=step(service.runtime(id).view(),1).dueAt();
+        transactions.executeWithoutResult(x->configs.timings().setDefault(s,revision,revision.compiled().stageKeys().get(1),1,com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.hours(40),SUPER));
+        assertEquals(originalDue,step(service.runtime(id).view(),1).dueAt());service.saveStepData(id,1,Map.of("introChecks",List.of(0)),0);var active=service.completeStep(id,1,version(id,1));
+        assertEquals(9,java.time.Duration.between(step(active,2).startedAt(),step(active,2).dueAt()).toHours());
+        var due=step(active,2).dueAt();transactions.executeWithoutResult(x->configs.timings().setSchool(s,revision,7,nextKey,2,null,SUPER));assertEquals(due,step(service.runtime(id).view(),2).dueAt());
+        var blocked=assertThrows(org.springframework.dao.DataAccessException.class,()->transactions.executeWithoutResult(x->{var j=JdbcClient.create(dataSource);orders.configurationAware();j.sql("SET LOCAL app.workflow_timing_profiles='on'").update();j.sql("UPDATE workflow.workflow_instance_steps SET status='ACTIVE',started_at=now(),due_at=now()+interval '1 hour' WHERE instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id) AND step_order=3").param("id",id).update();}));
+        assertTrue(blocked.getMessage().contains("Workflow revision timings changed"),blocked.getMessage());
+    }
+    @Test void setupTimingSnapshotHasOneVersionAndListsOlderOpenOrders(){
+        var s=scope();String old=place(s,OffsetDateTime.now().minusMinutes(1));var revision=publish(s,"Version timings",null);place(s,revision.publishedAt().plusSeconds(1));asSetup();
+        var setup=new WorkflowConfigurationService(configs,catalog,transactions);var choices=setup.timingRevisions(s);
+        assertEquals(2,choices.stream().filter(v->v.openOrders()==1).count());assertTrue(choices.stream().anyMatch(v->v.revisionId().equals(revision.id())&&v.assigned()));
+        var profile=setup.timingProfile(s,revision.id(),7L);assertEquals(0,profile.profileVersion());String key=profile.stages().getFirst().stageKey();
+        var saved=setup.setTimingDefault(s,revision.id(),key,0,com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.hours(17),7L);assertEquals(1,saved.profileVersion());assertEquals(17,saved.stages().getFirst().effective().value());
+        var noTimer=setup.setTimingSchool(s,revision.id(),7,key,1,null);assertTrue(noTimer.stages().getFirst().overridden());assertNull(noTimer.stages().getFirst().effective());
+        var reset=setup.clearTimingSchool(s,revision.id(),7,key,2);assertEquals(3,reset.profileVersion());assertFalse(reset.stages().getFirst().overridden());assertEquals(17,reset.stages().getFirst().effective().value());
+        var original=service.runtime(old).revisionId();assertTrue(setup.timingRevisions(s).stream().anyMatch(v->v.revisionId().equals(original)&&v.builtin()));
+        asSuper();assertEquals(403,status(()->setup.timingProfile(s,revision.id(),7L)));asOperator(OP_A,7L);assertEquals(403,status(()->setup.timingProfile(s,revision.id(),7L)));
+    }
+    @Test void unpinnedOriginalOrdersRequireTheNewTimingOwnerAfterVersionSettingsExist(){
+        var s=scope();var oldOwner=serviceWith(orders,new StaffNames(ids->Map.of(),CLOCK));String id="OLD-TIME-"+ORDERS.incrementAndGet();asNobody();oldOwner.create(command(id,s,OffsetDateTime.now().minusMinutes(1)));
+        asSetup();var setup=new WorkflowConfigurationService(configs,catalog,transactions);var original=WorkflowConfigurationPolicy.bootstrapSeed(s,false).id();var profile=setup.timingProfile(s,original,7L);setup.setTimingDefault(s,original,profile.stages().get(1).stageKey(),0,com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.hours(17),7L);
+        oldOwner.saveStepData(id,1,Map.of("introChecks",List.of(0)),0);long version=step(oldOwner.view(id),1).version();
+        var blocked=assertThrows(org.springframework.dao.DataAccessException.class,()->oldOwner.completeStep(id,1,version));assertTrue(blocked.getMessage().contains("Workflow revision timings changed"),blocked.getMessage());
+        var next=service.completeStep(id,1,version);assertEquals(17,java.time.Duration.between(step(next,2).startedAt(),step(next,2).dueAt()).toHours());
+    }
 }

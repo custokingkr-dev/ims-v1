@@ -78,9 +78,9 @@ Consumes publication store/compiler; produces consistent `Runtime(view,template,
 
 Produces `TimingProfile` and setters keyed by revision/stable stage with current category/variant. Existing V31 profiles stay the original-version compatibility data.
 
-- [ ] RED mapped defaults and every school override survive a revision; genuinely new stages use declared defaults; copy between categories never imports another category's school overrides; null overrides remain distinct; inactive stage deadlines stay unchanged; stale version/wrong scope rejected.
-- [ ] Implement profile inheritance under publish lock and revision-aware resolve/set/clear routes. Original/older revisions with open orders remain selectable. Old scoped writes fail closed where version context is required.
-- [ ] Exercise actual stage activation under both original/new revisions and real SQL override/reset/RLS cases. Trace/progress/commit.
+- [x] RED mapped defaults and every school override survive a revision; genuinely new stages use declared defaults; copy between categories never imports another category's school overrides; null overrides remain distinct; inactive stage deadlines stay unchanged; stale version/wrong scope rejected.
+- [x] Implement profile inheritance under publish lock and revision-aware resolve/set/clear routes. Original/older revisions with open orders remain selectable. Old scoped writes fail closed where version context is required.
+- [x] Exercise actual stage activation under both original/new revisions and real SQL override/reset/RLS cases. Trace/progress/commit.
 
 ### Task 5: Reviewed migration planning and atomic apply
 
