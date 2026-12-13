@@ -142,11 +142,11 @@ export function createCatalogClient(http: AxiosInstance): CatalogClient {
       const form = new FormData();
       form.append("assetKind", request.assetKind);
       form.append("file", request.file);
-      const response = await http.post<OrderAsset>(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets`, form, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<OrderAsset>(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets`, form) : http.post<OrderAsset>(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets`, form, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async deleteOrderAsset(parameters: { id: string; assetId: number; workflowRevision?: string; }) {
-      await http.delete(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets/${encodeURIComponent(String(parameters.assetId))}`, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      await (parameters.workflowRevision === undefined ? http.delete(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets/${encodeURIComponent(String(parameters.assetId))}`) : http.delete(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets/${encodeURIComponent(String(parameters.assetId))}`, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
     },
     async getOrderAssetContent(parameters: { id: string; assetId: number; }) {
       const response = await http.get<Blob>(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets/${encodeURIComponent(String(parameters.assetId))}/content`, { responseType: 'blob' });

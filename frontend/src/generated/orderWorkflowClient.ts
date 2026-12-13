@@ -223,55 +223,55 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
       return response.data;
     },
     async saveStepData(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepDataRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/data`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/data`, request) : http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/data`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async completeStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepVersionRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/complete`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/complete`, request) : http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/complete`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async reopenStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepReopenRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/reopen`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/reopen`, request) : http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/reopen`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async signOffStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepVersionRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/sign-off`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/sign-off`, request) : http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/sign-off`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async approveDesign(parameters: { orderId: string; workflowRevision?: string; }, request: HeadApprovalRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/head-approval/approve`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/head-approval/approve`, request) : http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/head-approval/approve`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async requestDesignChanges(parameters: { orderId: string; workflowRevision?: string; }, request: HeadApprovalRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/head-approval/request-changes`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/head-approval/request-changes`, request) : http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/head-approval/request-changes`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async assignStep(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: AssigneeRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/assignee`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/assignee`, request) : http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/assignee`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async assignOrder(parameters: { orderId: string; workflowRevision?: string; }, request: AssigneeRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/assignee`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/assignee`, request) : http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/assignee`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async claimOrder(parameters: { orderId: string; workflowRevision?: string; }) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/claim`, undefined, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/claim`) : http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/claim`, undefined, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async setVendorSelections(parameters: { orderId: string; workflowRevision?: string; }, request: VendorSelectionsRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/vendor-selections`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/vendor-selections`, request) : http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/vendor-selections`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async setDesigner(parameters: { orderId: string; workflowRevision?: string; }, request: DesignerChoiceRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/designer`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/designer`, request) : http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/designer`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async setContacts(parameters: { orderId: string; workflowRevision?: string; }, request: OrderContactsRequest) {
-      const response = await http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/contacts`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/contacts`, request) : http.put<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/contacts`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async addNote(parameters: { orderId: string; workflowRevision?: string; }, request: OrderNoteRequest) {
-      const response = await http.post<NoteEntry>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/notes`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<NoteEntry>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/notes`, request) : http.post<NoteEntry>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/notes`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async listCalls(parameters: { orderId: string; limit?: number; }) {
@@ -279,7 +279,7 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
       return response.data;
     },
     async logCall(parameters: { orderId: string; workflowRevision?: string; }, request: CallLogRequest) {
-      const response = await http.post<CallLogEntry>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/calls`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<CallLogEntry>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/calls`, request) : http.post<CallLogEntry>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/calls`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async getOrderActivity(parameters: { orderId: string; before?: string; limit?: number; step?: number; }) {
@@ -291,7 +291,7 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
       return response.data;
     },
     async setOrderSchoolGroup(parameters: { orderId: string; workflowRevision?: string; }, request: InviteLinkRequest) {
-      const response = await http.put<ResolvedGroups>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/whatsapp-groups/school`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.put<ResolvedGroups>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/whatsapp-groups/school`, request) : http.put<ResolvedGroups>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/whatsapp-groups/school`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async getInternalApprovalGroup() {
@@ -349,7 +349,7 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
       return response.data;
     },
     async requestOrderWorkflowReview(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StepVersionRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/request-review`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/request-review`, request) : http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/request-review`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async listOrderTelegramAlerts(parameters: { orderId: string; }) {
@@ -379,11 +379,11 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
       return response.data;
     },
     async approveStage(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StageApprovalRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/approval`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/approval`, request) : http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/approval`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
     async requestStageChanges(parameters: { orderId: string; step: number; workflowRevision?: string; }, request: StageApprovalRequest) {
-      const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/request-changes`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } });
+      const response = await (parameters.workflowRevision === undefined ? http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/request-changes`, request) : http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/request-changes`, request, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
   };

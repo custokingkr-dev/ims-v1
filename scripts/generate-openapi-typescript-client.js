@@ -225,8 +225,14 @@ function renderClient(spec, sourceName) {
     if (['post', 'put', 'patch'].includes(op.method) && (body || options.length)) args.push(body ? (body.mediaType === 'multipart/form-data' ? 'form' : 'request') : 'undefined');
     if (options.length) args.push(`{ ${options.join(', ')} }`);
     const call = `http.${op.method}${response.type === 'void' ? '' : `<${response.type}>`}(${args.join(', ')})`;
-    if (response.type === 'void') lines.push(`      await ${call};`);
-    else lines.push(`      const response = await ${call};`, '      return response.data;');
+    // Preserve the legacy call exactly when no optional confirmation was supplied.
+    const optionalHeadersOnly = headers.length && headers.every(p => !p.required) && !requestOptions.length && !query.length && !response.binary;
+    const legacyArgs = [url];
+    if (['post', 'put', 'patch'].includes(op.method) && body) legacyArgs.push(body.mediaType === 'multipart/form-data' ? 'form' : 'request');
+    const legacyCall = `http.${op.method}${response.type === 'void' ? '' : `<${response.type}>`}(${legacyArgs.join(', ')})`;
+    const chosenCall = optionalHeadersOnly ? `(${headers.map(p => `parameters.${parameterName(p)} === undefined`).join(' && ')} ? ${legacyCall} : ${call})` : call;
+    if (response.type === 'void') lines.push(`      await ${chosenCall};`);
+    else lines.push(`      const response = await ${chosenCall};`, '      return response.data;');
     lines.push('    },');
   }
   lines.push('  };', '}', '');
