@@ -206,7 +206,7 @@ class TelegramRepositoryIntegrationTest {
             new com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsapp.Recipient("OPERATOR:77","OPERATOR",77L,null,false,0,"MISSING_PHONE",eligible)),"ACTIVE");
     }
     UUID enrolled(String binding,long subject,String chat){
-        var id=destination("PERSON",chat);owner.sql("UPDATE notification.telegram_destinations SET binding_type=:binding,subject_id=:subject,created_at=:past,updated_at=:past WHERE id=:id")
+        var id=destination("PERSON",chat);owner.sql("UPDATE notification.telegram_destinations SET binding_type=:binding,subject_id=:subject,school_id=CASE WHEN :binding='SCHOOL' THEN :subject ELSE NULL END,created_at=:past,updated_at=:past WHERE id=:id")
             .param("binding",binding).param("subject",subject).param("past",clock.instant().minusSeconds(10).atOffset(ZoneOffset.UTC)).param("id",id).update();return id;
     }
     @Test void dateHandoffIsIdempotentAndDeduplicatesFixedEnrolledBindingsWithoutWhatsappConsent(){
@@ -265,5 +265,33 @@ class TelegramRepositoryIntegrationTest {
         var legacy=db(()->ledger.dateStatus(event.eventId(),event.orderId()));assertEquals("NOT_RECORDED",legacy.recordedMode());assertEquals("NOT_RECORDED",legacy.status());assertTrue(legacy.messages().isEmpty());
         assertEquals(404,assertThrows(ResponseStatusException.class,()->db(()->ledger.dateStatus(event.eventId(),"OTHER"))).getStatusCode().value());
         db(()->ledger.captureDate(event));assertEquals("DISABLED",db(()->ledger.dateStatus(event.eventId(),event.orderId())).recordedMode());
+    }
+    @Test void sameBotTokenRotationPreservesItsCursorAndADuplicateBatchCannotStrandStop(){
+        configured("DISABLED",100);var d=destination("PERSON","1234");var first=db(()->ledger.beginPoll(123456,FP)).orElseThrow();
+        for(long id=100;id<110;id++){long update=id;db(()->ledger.recordUpdate(first,update,"IGNORED_MESSAGE"));}
+        db(()->{ledger.endPoll(first,null);return null;});String rotated="b".repeat(64);db(()->ledger.verifyBot(123456,"CustokingOpsBot",rotated,2,99));
+        assertEquals(110,db(ledger::settings).pollOffset());var second=db(()->ledger.beginPoll(123456,rotated)).orElseThrow();
+        // Recovery also repairs an older cursor when every returned update was already committed.
+        owner.sql("UPDATE notification.telegram_settings SET poll_offset=0").update();
+        for(long id=100;id<110;id++){long update=id;assertEquals("DUPLICATE",db(()->ledger.recordUpdate(second,update,"IGNORED_MESSAGE")));}
+        assertEquals(110,db(ledger::settings).pollOffset());db(()->{ledger.stop(second,110,"1234");return null;});assertFalse(db(()->ledger.destination(d)).active());assertEquals(111,db(ledger::settings).pollOffset());
+    }
+    @Test void anUnseenProviderUpdateAfterAQuietWeekMayStartALowerSequence(){
+        configured("DISABLED",100);var d=destination("PERSON","1234");var before=db(()->ledger.beginPoll(123456,FP)).orElseThrow();db(()->ledger.recordUpdate(before,899999999,"IGNORED_MESSAGE"));
+        db(()->{ledger.endPoll(before,null);return null;});clock.advance(8*86400);var poll=db(()->ledger.beginPoll(123456,FP)).orElseThrow();assertEquals(900000000,poll.pollOffset());
+        db(()->{ledger.stop(poll,100000000,"1234");return null;});assertFalse(db(()->ledger.destination(d)).active());assertEquals(100000001,db(ledger::settings).pollOffset());
+        assertEquals("DUPLICATE",db(()->ledger.recordUpdate(poll,100000000,"DESTINATION_STOPPED")));assertEquals(100000001,db(ledger::settings).pollOffset());
+    }
+    @Test void schoolInvitationsCannotContradictTheirFixedSchoolIdentity(){
+        configured("DISABLED",100);assertEquals(400,assertThrows(ResponseStatusException.class,()->db(()->ledger.issueLink(OSA,new LinkSpec("PERSON","SCHOOL",1L,null,"School A",2L,null),"d".repeat(64)))).getStatusCode().value());
+        var link=db(()->ledger.issueLink(OSA,new LinkSpec("PERSON","SCHOOL",1L,null,"School A",null,null),"e".repeat(64)));assertEquals(1L,link.spec().schoolId());
+        var poll=db(()->ledger.beginPoll(123456,FP)).orElseThrow();assertEquals("REGISTERED",db(()->ledger.register(poll,1,link,"1234","Contact",true)));
+        var d=db(()->ledger.destinations(OSA)).getFirst();assertEquals(d.subjectId(),d.schoolId());
+    }
+    @Test void aSchoolContactCannotBeReassignedByEditingItsSchoolMetadata(){
+        configured("DISABLED",100);var id=enrolled("SCHOOL",1,"1234");
+        assertEquals(400,assertThrows(ResponseStatusException.class,()->db(()->ledger.updateDestination(OSA,id,0,"School B",2L,null,true,Set.of()))).getStatusCode().value());
+        var renamed=db(()->ledger.updateDestination(OSA,id,0,"Renamed contact",null,null,true,Set.of()));assertEquals(1L,renamed.subjectId());assertEquals(1L,renamed.schoolId());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->owner.sql("UPDATE notification.telegram_destinations SET school_id=2 WHERE id=:id").param("id",id).update());
     }
 }

@@ -44,7 +44,7 @@ public class TelegramPoller {
         return processed;
     });}
     private void handle(Settings poll,JsonNode update){
-        long id=update.path("update_id").asLong();if(id<poll.pollOffset())return;
+        long id=update.path("update_id").asLong();
         var member=update.path("my_chat_member");var status=member.path("new_chat_member");
         if(status.path("user").path("id").asLong(0)==poll.botId()&&status.path("user").path("is_bot").asBoolean()
             &&Set.of("left","kicked").contains(status.path("status").asText(""))){

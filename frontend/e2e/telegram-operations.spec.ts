@@ -4,16 +4,18 @@ import AxeBuilder from '@axe-core/playwright';
 import { signInAs } from './support/session';
 import { indiaInput, scheduleInstant } from '../src/features/telegram/time';
 import { makeSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
+import type { TelegramDestination } from '../src/generated/telegramClient';
 
-const group = { id: '00000000-0000-0000-0000-000000000001', kind: 'GROUP', bindingType: 'GROUP', subjectId: null, label: 'DPS · production group', chatTitle: 'DPS production team', schoolId: 7, vendorId: null, active: true, version: 0, grantedUserIds: [42] };
-const person = { ...group, id: '00000000-0000-0000-0000-000000000002', kind: 'PERSON', bindingType: 'CONTACT', label: 'Ravi · dispatch', chatTitle: 'Ravi', schoolId: null };
+const group: TelegramDestination = { id: '00000000-0000-0000-0000-000000000001', kind: 'GROUP', bindingType: 'GROUP', subjectId: null, label: 'DPS · production group', chatTitle: 'DPS production team', schoolId: 7, vendorId: null, active: true, version: 0, grantedUserIds: [42] };
+const person: TelegramDestination = { ...group, id: '00000000-0000-0000-0000-000000000002', kind: 'PERSON', bindingType: 'CONTACT', label: 'Ravi · dispatch', chatTitle: 'Ravi', schoolId: null };
 const now = () => new Date().toISOString();
 type Message = { id: string; sequence: number; actorId: number; destinationId: string; text: string; dueAt: string; state: string; mode: string; eventId: string | null; orderId: string | null; version: number; attempts: number; reason: string | null; telegramMessageId: number | null; createdAt: string };
-async function fixture(page: Page, options: { unconfigured?: boolean; lostFirstResponse?: boolean; history?: Message[]; role?: string } = {}) {
+async function fixture(page: Page, options: { unconfigured?: boolean; lostFirstResponse?: boolean; rejectFirstCreate?: boolean; schoolContact?: boolean; history?: Message[]; role?: string } = {}) {
   const role = options.role ?? 'OPERATOR_SUPERADMIN';
   await signInAs(page, { role, branchId: role === 'OPERATIONS' ? 7 : null, modules: ['ORDERS'], permissions: ['telegram:read', 'telegram:send', ...(role === 'OPERATOR_SUPERADMIN' ? ['telegram:manage', 'user:read', 'school:read'] : []), 'notebook-tracker:read', 'order:read'] });
   let settings = { mode: options.unconfigured ? 'DISABLED' : 'DRY_RUN', dailyLimit: 100, version: 0, username: options.unconfigured ? null : 'CustokingOpsBot', configured: !options.unconfigured, verified: !options.unconfigured, liveAdmission: false, readiness: options.unconfigured ? ['Create the company bot in @BotFather and configure its server token', 'Verify the configured bot before registering destinations', 'Live sending is disabled in deployment settings'] : ['Live sending is disabled in deployment settings'], lastFailure: null };
-  const destinations = options.unconfigured ? [] : [group, person];const messages = options.history ?? [];const requests: Record<string, unknown>[] = [];const byRequest = new Map<string, Message>();
+  const destinations: TelegramDestination[] = options.unconfigured ? [] : [group, person];if (options.schoolContact) destinations.push({ ...person, id: '00000000-0000-0000-0000-000000000003', bindingType: 'SCHOOL', subjectId: 7, schoolId: 7, label: 'DPS school contact' });
+  const messages = options.history ?? [];const requests: Record<string, unknown>[] = [];const byRequest = new Map<string, Message>();
   await page.route('**/api/v1/**', async route => {
     const request = route.request();const path = new URL(request.url()).pathname.replace('/api/v1', '');const method = request.method();
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -28,7 +30,7 @@ async function fixture(page: Page, options: { unconfigured?: boolean; lostFirstR
     if (method === 'POST' && path.endsWith('/sync')) return json({ processed: 0 });
     if (method === 'POST' && path.endsWith('/invitations')) {const body = request.postDataJSON();return json({ url: `https://t.me/CustokingOpsBot?${body.kind === 'GROUP' ? 'startgroup' : 'start'}=${'a'.repeat(32)}`, expiresAt: new Date(Date.now() + 1800000).toISOString(), kind: body.kind, label: body.label });}
     if (method === 'POST' && path.endsWith('/messages')) {
-      const body = request.postDataJSON();requests.push(body);let message = byRequest.get(body.requestId);
+      const body = request.postDataJSON();requests.push(body);if (options.rejectFirstCreate && requests.length === 1) return json({ message: 'The selected schedule is in the past. Review the intended time.' }, 400);let message = byRequest.get(body.requestId);
       if (!message) {message = { id: '00000000-0000-0000-0000-000000000010', sequence: messages.length + 1, actorId: 42, destinationId: body.destinationId, text: body.text, dueAt: body.dueAt ?? now(), state: body.draft ? 'DRAFT' : body.dueAt ? 'SCHEDULED' : 'QUEUED', mode: settings.mode, eventId: null, orderId: null, version: 0, attempts: 0, reason: null, telegramMessageId: null, createdAt: now() };byRequest.set(body.requestId, message);messages.unshift(message);}
       if (options.lostFirstResponse && requests.length === 1) return route.abort('connectionreset');return json(message);
     }
@@ -56,6 +58,16 @@ test('a lost response survives reload and reuses one request identity', async ({
   const state = await fixture(page, { role: 'OPERATIONS', lostFirstResponse: true });await page.goto('/dashboard?panel=telegram');await page.getByLabel('Recipient', { exact: true }).selectOption(group.id);await page.getByLabel('Message', { exact: true }).fill('Please check the updated production plan.');await page.getByRole('button', { name: 'Queue dry run', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Retry pending request' })).toBeVisible();await page.reload();await page.getByRole('button', { name: 'Retry pending request' }).click();await expect(page.getByRole('button', { name: 'Retry pending request' })).toHaveCount(0);
   expect(state.requests).toHaveLength(2);expect(state.requests[1]).toEqual(state.requests[0]);expect(state.byRequest.size).toBe(1);
+});
+test('a confirmed first rejection leaves a correctable draft rather than a locked request', async ({ page }) => {
+  const state = await fixture(page, { role: 'OPERATIONS', rejectFirstCreate: true });await page.goto('/dashboard?panel=telegram');await page.getByLabel('Recipient', { exact: true }).selectOption(person.id);await page.getByLabel('Message', { exact: true }).fill('Original update');await page.getByRole('button', { name: 'Queue dry run', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('schedule is in the past');await expect(page.getByLabel('Message', { exact: true })).toBeEnabled();await expect(page.getByRole('button', { name: 'Retry pending request' })).toHaveCount(0);
+  await page.getByLabel('Message', { exact: true }).fill('Corrected update');await page.getByRole('button', { name: 'Queue dry run', exact: true }).click();await expect(page.getByText('Queued', { exact: true })).toBeVisible();expect(state.requests).toHaveLength(2);expect(state.requests[1].requestId).not.toBe(state.requests[0].requestId);expect(state.byRequest.size).toBe(1);
+});
+test('a school enrollment is visibly fixed in the destination editor', async ({ page }) => {
+  await fixture(page, { schoolContact: true });await page.goto('/dashboard?panel=telegram');await page.getByRole('button', { name: 'Destinations', exact: true }).click();await page.getByRole('button', { name: 'Edit destination DPS school contact' }).click();const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Enrolled school')).toHaveValue('Delhi Public School');await expect(dialog.getByLabel('Enrolled school')).toHaveAttribute('readonly', '');await expect(dialog.getByLabel('School (optional)')).toHaveCount(0);await expect(dialog.getByText('Use a new invitation to change the enrolled school.')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 960 });await fit(page);await page.screenshot({ path: test.info().outputPath('telegram-fixed-school-mobile.png'), fullPage: true });
 });
 test('Operator Superadmin creates a group invitation without a browser bot token', async ({ page }) => {
   await fixture(page);await page.goto('/dashboard?panel=telegram');await page.getByRole('button', { name: 'Destinations', exact: true }).click();await page.getByRole('button', { name: 'Connect a destination' }).click();

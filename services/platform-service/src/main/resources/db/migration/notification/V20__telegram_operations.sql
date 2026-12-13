@@ -20,7 +20,8 @@ CREATE TABLE notification.telegram_destinations (
  created_by bigint NOT NULL,created_at timestamptz NOT NULL,updated_at timestamptz NOT NULL,
  CHECK((kind='GROUP' AND chat_id<0 AND binding_type='GROUP' AND subject_id IS NULL)
     OR (kind='PERSON' AND chat_id>0 AND binding_type IN ('STAFF','SCHOOL','CONTACT'))),
- CHECK((binding_type IN ('STAFF','SCHOOL') AND subject_id IS NOT NULL) OR (binding_type IN ('GROUP','CONTACT') AND subject_id IS NULL))
+ CHECK((binding_type IN ('STAFF','SCHOOL') AND subject_id IS NOT NULL) OR (binding_type IN ('GROUP','CONTACT') AND subject_id IS NULL)),
+ CHECK(binding_type<>'SCHOOL' OR (school_id IS NOT NULL AND school_id=subject_id))
 );
 CREATE UNIQUE INDEX telegram_destination_identity ON notification.telegram_destinations(bot_id,chat_id,binding_type,coalesce(subject_id,0));
 CREATE UNIQUE INDEX telegram_active_subject ON notification.telegram_destinations(binding_type,subject_id) WHERE active AND binding_type IN ('STAFF','SCHOOL');

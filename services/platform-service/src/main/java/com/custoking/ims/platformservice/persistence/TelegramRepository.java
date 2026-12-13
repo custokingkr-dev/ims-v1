@@ -43,13 +43,13 @@ public class TelegramRepository {
     public Settings verifyBot(long id,String username,String fingerprint,long expectedVersion,long actor){
         if(id<=0||username==null||!username.matches("[A-Za-z0-9_]{5,32}")||fingerprint==null||!fingerprint.matches("[a-f0-9]{64}"))throw bad("Verified bot identity required");
         var before=settings(true);if(before.version()!=expectedVersion)throw conflict();
-        boolean changed=!Objects.equals(before.botId(),id)||!Objects.equals(before.fingerprint(),fingerprint);
+        boolean botChanged=!Objects.equals(before.botId(),id),changed=botChanged||!Objects.equals(before.fingerprint(),fingerprint);
         jdbc.sql("""
                 UPDATE notification.telegram_settings SET bot_id=:bot,username=:username,token_fingerprint=:fingerprint,
                  mode=CASE WHEN :changed THEN 'DISABLED' ELSE mode END,
                  activation_id=CASE WHEN :changed THEN NULL ELSE activation_id END,live_since=CASE WHEN :changed THEN NULL ELSE live_since END,
-                 poll_offset=CASE WHEN :changed THEN 0 ELSE poll_offset END,poll_token=NULL,poll_until=NULL,last_failure=NULL,version=version+1 WHERE singleton=1
-                """).param("bot",id).param("username",username).param("fingerprint",fingerprint).param("changed",changed).update();
+                 poll_offset=CASE WHEN :botChanged THEN 0 ELSE poll_offset END,poll_token=NULL,poll_until=NULL,last_failure=NULL,version=version+1 WHERE singleton=1
+                """).param("bot",id).param("username",username).param("fingerprint",fingerprint).param("changed",changed).param("botChanged",botChanged).update();
         audit(actor,"VERIFY_BOT",Long.toString(id));return settings();
     }
     public Settings changeMode(String mode,int daily,long expectedVersion,long actor,String fingerprint){
@@ -228,9 +228,11 @@ public class TelegramRepository {
         transaction();if(!actor.admin())throw denied();validateLabel(label);positive(school);positive(vendor);
         if(grants==null||grants.size()>200||grants.stream().anyMatch(i->i==null||i<=0))throw bad("Valid Operator account IDs required");
         settings(true);var d=destination(id);if(d.version()!=expected||active&&!d.active())throw conflict();
+        if(d.bindingType().equals("SCHOOL")&&school!=null&&!Objects.equals(school,d.subjectId()))throw bad("Use a new invitation to change the enrolled school");
+        Long effectiveSchool=d.bindingType().equals("SCHOOL")?d.subjectId():school;
         // Reactivation and mapping edits always invalidate previous queued bindings.
         jdbc.sql("UPDATE notification.telegram_destinations SET label=:label,school_id=:school,vendor_id=:vendor,active=:active,binding_version=binding_version+1,version=version+1,updated_at=:now WHERE id=:id")
-            .param("label",label).param("school",school,Types.BIGINT).param("vendor",vendor,Types.BIGINT).param("active",active).param("now",sqlTime(now())).param("id",id).update();
+            .param("label",label).param("school",effectiveSchool,Types.BIGINT).param("vendor",vendor,Types.BIGINT).param("active",active).param("now",sqlTime(now())).param("id",id).update();
         jdbc.sql("DELETE FROM notification.telegram_grants WHERE destination_id=:id").param("id",id).update();
         for(long user:grants)jdbc.sql("INSERT INTO notification.telegram_grants(destination_id,user_id) VALUES(:id,:user)").param("id",id).param("user",user).update();
         audit(actor.userId(),"EDIT_DESTINATION",id.toString());return destination(id);
@@ -249,13 +251,15 @@ public class TelegramRepository {
             ||spec.subjectId()!=null&&spec.subjectId()<=0||type.equals("STAFF")&&!Set.of("OPERATIONS","OPERATOR_SUPERADMIN").contains(spec.subjectRole()==null?"":spec.subjectRole())
             ||secretHash==null||!secretHash.matches("[a-f0-9]{64}"))throw bad("Invalid registration type");
         if(!actor.admin()&&(!type.equals("STAFF")||!Objects.equals(spec.subjectId(),actor.userId())||!Objects.equals(spec.subjectRole(),actor.role())||spec.schoolId()!=null||spec.vendorId()!=null))throw denied();
+        if(type.equals("SCHOOL")&&spec.schoolId()!=null&&!Objects.equals(spec.schoolId(),spec.subjectId()))throw bad("The invitation must match its enrolled school");
+        LinkSpec normalized=type.equals("SCHOOL")?new LinkSpec(kind,type,spec.subjectId(),spec.subjectRole(),spec.label(),spec.subjectId(),spec.vendorId()):spec;
         var s=settings(true);if(s.botId()==null)throw conflict();
-        var link=new Link(UUID.randomUUID(),s.botId(),spec,actor.userId(),actor.role(),now().plusSeconds(1800));
+        var link=new Link(UUID.randomUUID(),s.botId(),normalized,actor.userId(),actor.role(),now().plusSeconds(1800));
         jdbc.sql("""
             INSERT INTO notification.telegram_links(id,secret_hash,bot_id,kind,binding_type,subject_id,subject_role,label,school_id,vendor_id,issued_by,issuer_role,expires_at,created_at)
             VALUES(:id,:hash,:bot,:kind,:binding,:subject,:role,:label,:school,:vendor,:issuer,:issuerRole,:expires,:now)
             """).param("id",link.id()).param("hash",secretHash).param("bot",s.botId()).param("kind",kind).param("binding",type).param("subject",spec.subjectId(),Types.BIGINT)
-            .param("role",spec.subjectRole(),Types.VARCHAR).param("label",spec.label()).param("school",spec.schoolId(),Types.BIGINT).param("vendor",spec.vendorId(),Types.BIGINT)
+            .param("role",spec.subjectRole(),Types.VARCHAR).param("label",spec.label()).param("school",normalized.schoolId(),Types.BIGINT).param("vendor",spec.vendorId(),Types.BIGINT)
             .param("issuer",actor.userId()).param("issuerRole",actor.role()).param("expires",sqlTime(link.expiresAt())).param("now",sqlTime(now())).update();
         audit(actor.userId(),"ISSUE_REGISTRATION",link.id().toString());return link;
     }
@@ -276,13 +280,18 @@ public class TelegramRepository {
     private boolean duplicate(Settings poll,long update){return jdbc.sql("SELECT EXISTS(SELECT 1 FROM notification.telegram_updates WHERE bot_id=:bot AND update_id=:id)").param("bot",poll.botId()).param("id",update).query(Boolean.class).single();}
     public String recordUpdate(Settings poll,long update,String outcome){
         if(update<0||update==Long.MAX_VALUE)throw bad("Invalid update identity");
-        if(!pollCurrent(poll))return "POLL_EXPIRED";if(duplicate(poll,update))return "DUPLICATE";
+        if(!pollCurrent(poll))return "POLL_EXPIRED";
+        if(duplicate(poll,update)){
+            jdbc.sql("UPDATE notification.telegram_settings SET poll_offset=greatest(poll_offset,:offset) WHERE singleton=1").param("offset",update+1).update();return "DUPLICATE";
+        }
         jdbc.sql("INSERT INTO notification.telegram_updates(bot_id,update_id,outcome,processed_at) VALUES(:bot,:id,:outcome,:now)")
             .param("bot",poll.botId()).param("id",update).param("outcome",outcome).param("now",sqlTime(now())).update();
-        jdbc.sql("UPDATE notification.telegram_settings SET poll_offset=greatest(poll_offset,:offset) WHERE singleton=1").param("offset",update+1).update();return outcome;
+        // A provider-confirmed unseen ID may begin a lower sequence after a quiet week.
+        // Persist its handling and its next cursor together; a stale lease cannot change either.
+        jdbc.sql("UPDATE notification.telegram_settings SET poll_offset=:offset WHERE singleton=1").param("offset",update+1).update();return outcome;
     }
     public String register(Settings poll,long update,Link link,String chat,String title,boolean authority){
-        if(!pollCurrent(poll))return "POLL_EXPIRED";if(duplicate(poll,update))return "DUPLICATE";
+        if(!pollCurrent(poll))return "POLL_EXPIRED";if(duplicate(poll,update))return recordUpdate(poll,update,"DUPLICATE");
         var stored=jdbc.sql("SELECT * FROM notification.telegram_links WHERE id=:id AND consumed_at IS NULL AND expires_at>:now FOR UPDATE").param("id",link.id()).param("now",sqlTime(now())).query(TelegramRepository::link).optional();
         if(stored.isEmpty()||!stored.get().equals(link)||!Objects.equals(poll.botId(),link.botId()))return recordUpdate(poll,update,"LINK_UNAVAILABLE");
         boolean group=link.spec().kind().equals("GROUP");
@@ -307,7 +316,7 @@ public class TelegramRepository {
         audit(link.issuedBy(),"REGISTER_DESTINATION",id.toString());return recordUpdate(poll,update,"REGISTERED");
     }
     public void stop(Settings poll,long update,String chat){
-        if(!pollCurrent(poll)||duplicate(poll,update))return;
+        if(!pollCurrent(poll))return;if(duplicate(poll,update)){recordUpdate(poll,update,"DUPLICATE");return;}
         jdbc.sql("UPDATE notification.telegram_destinations SET active=false,binding_version=binding_version+1,version=version+1,updated_at=:now WHERE bot_id=:bot AND chat_id=:chat AND active")
             .param("now",sqlTime(now())).param("bot",poll.botId()).param("chat",Long.parseLong(chat)).update();recordUpdate(poll,update,"DESTINATION_STOPPED");
     }

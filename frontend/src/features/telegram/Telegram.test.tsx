@@ -95,3 +95,20 @@ it('lets Operator Superadmin grant a named Operator destination access with the 
   fireEvent.click(await screen.findByRole('checkbox', { name: /Ravi Operator/ }));fireEvent.click(screen.getByRole('button', { name: 'Save destination' }));
   await waitFor(() => expect(api.put).toHaveBeenCalledWith('/notifications/telegram/destinations/' + destination.id, expect.objectContaining({ expectedVersion: 0, grantedUserIds: [77] })));
 });
+it('unlocks a first definitively rejected create so its time and content can be corrected', async () => {
+  vi.mocked(api.post).mockRejectedValueOnce({ response: { status: 400, data: { message: 'Schedule is in the past' } } }).mockResolvedValueOnce({ data: message() });await compose();
+  fireEvent.click(screen.getByRole('button', { name: 'Queue dry run' }));await waitFor(() => expect(screen.getByLabelText('Message')).not.toBeDisabled());expect(screen.queryByRole('button', { name: 'Retry pending request' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Corrected update' } });fireEvent.click(screen.getByRole('button', { name: 'Queue dry run' }));await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+  const [first, second] = vi.mocked(api.post).mock.calls.map(call => call[1] as { requestId: string });expect(first.requestId).not.toBe(second.requestId);
+});
+it('keeps an earlier uncertain request locked when its retry later loses permission', async () => {
+  vi.mocked(api.post).mockRejectedValueOnce(new Error('lost response')).mockRejectedValueOnce({ response: { status: 403 } });await compose();fireEvent.click(screen.getByRole('button', { name: 'Queue dry run' }));
+  const retry = await screen.findByRole('button', { name: 'Retry pending request' });await waitFor(() => expect(retry).not.toBeDisabled());fireEvent.click(retry);await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));expect(screen.getByLabelText('Message')).toBeDisabled();
+  expect(vi.mocked(api.post).mock.calls[1][1]).toEqual(vi.mocked(api.post).mock.calls[0][1]);
+});
+it('shows a school contact’s enrolled school as fixed and requires a new invitation to reassign it', async () => {
+  auth.role = 'OPERATOR_SUPERADMIN';auth.permissions.push('telegram:manage', 'school:read');const schoolContact = { ...destination, kind: 'PERSON', bindingType: 'SCHOOL', subjectId: 7, schoolId: 7, label: 'School A contact' };
+  vi.mocked(api.get).mockImplementation(async path => ({ data: String(path).endsWith('/settings') ? settings : String(path).endsWith('/destinations') ? [schoolContact] : String(path).endsWith('/sa/schools') ? [{ id: 7, name: 'School A' }, { id: 8, name: 'School B' }] : [] }));render(<TelegramPanel />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Destinations' }));fireEvent.click(screen.getByRole('button', { name: 'Edit destination School A contact' }));const dialog = screen.getByRole('dialog');
+  expect(await within(dialog).findByDisplayValue('School A')).toHaveAttribute('readonly');expect(within(dialog).queryByLabelText('School (optional)')).toBeNull();expect(within(dialog).getByText('Use a new invitation to change the enrolled school.')).toBeInTheDocument();
+});

@@ -74,4 +74,10 @@ class TelegramDispatchTest {
         var m=message("LIVE");when(config.liveAdmission()).thenReturn(false);when(ledger.claim()).thenReturn(Optional.of(m),Optional.empty());
         assertEquals(0,new TelegramWorker(store,ledger,identity,bot,config).drainBatch());verify(ledger).pauseForDeployment(m);verifyNoInteractions(identity,bot);
     }
+    @Test void aReturnedUnseenStopBelowTheSavedOffsetIsStillHandled()throws Exception{
+        poll=new Settings("DISABLED",1,123456L,"CustokingOpsBot","a".repeat(64),null,null,100,900000000,UUID.randomUUID(),Instant.now().plusSeconds(180),null);
+        when(ledger.settings()).thenReturn(poll);when(ledger.beginPoll(123456,"a".repeat(64))).thenReturn(Optional.of(poll));
+        when(bot.updates(900000000)).thenReturn(List.of(JsonMapper.builder().build().readTree("{\"update_id\":100000000,\"message\":{\"from\":{\"id\":81},\"chat\":{\"id\":81,\"type\":\"private\"},\"text\":\"/stop\"}}")));
+        assertEquals(1,new TelegramPoller(store,ledger,config,bot,identity).sync());verify(ledger).stop(poll,100000000,"81");
+    }
 }

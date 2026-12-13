@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Field } from '../../pages/workspace/ui';
 import type { TelegramDestination, TelegramMessage, TelegramMessageCreate, TelegramSettings } from '../../generated/telegramClient';
-import { readMessage, telegram, workflowError } from './api';
+import { httpStatus, readMessage, telegram, workflowError } from './api';
 import { indiaInput, scheduleInstant } from './time';
 
 type Props = { userId: number; settings: TelegramSettings; destinations: TelegramDestination[]; canSend: boolean; onSaved: (message: TelegramMessage) => void };
@@ -13,6 +13,8 @@ function persist(user: number, value: TelegramMessageCreate | null) {try {if (va
 
 export function Composer({ userId, settings, destinations, canSend, onSaved }: Props) {
   const [pending, setPending] = useState(() => recover(userId));
+  // A recovered request may have committed before the previous page disappeared.
+  const [ambiguous, setAmbiguous] = useState(() => pending !== null);
   const [target, setTarget] = useState(pending?.destinationId ?? '');const [text, setText] = useState(pending?.text ?? '');
   const [scheduled, setScheduled] = useState(!!pending?.dueAt);const [local, setLocal] = useState(pending?.dueAt ? indiaInput(pending.dueAt) : '');
   const [busy, setBusy] = useState(false);const [error, setError] = useState('');const [notice, setNotice] = useState('');
@@ -25,13 +27,24 @@ export function Composer({ userId, settings, destinations, canSend, onSaved }: P
       let due: string | null = null;
       try {if (scheduled) {due = scheduleInstant(local);if (Date.parse(due) <= Date.now() || Date.parse(due) > Date.now() + 90 * 86400000) throw new Error('Choose a future time within 90 days.');}} catch (e) {setError((e as Error).message);return;}
       request = { requestId: crypto.randomUUID(), destinationId: target, text, dueAt: due, draft, expectedVersion: null };
-      persist(userId, request);setPending(request);
+      persist(userId, request);setPending(request);setAmbiguous(false);
     }
     setBusy(true);setError('');setNotice('');
     try {
-      const saved = readMessage(await telegram.createTelegramMessage(request));onSaved(saved);persist(userId, null);setPending(null);setText('');setScheduled(false);setLocal('');
+      const saved = readMessage(await telegram.createTelegramMessage(request));onSaved(saved);persist(userId, null);setPending(null);setAmbiguous(false);setText('');setScheduled(false);setLocal('');
       setNotice(saved.state === 'DRAFT' ? 'Draft saved.' : `Request saved. ${saved.mode === 'DRY_RUN' ? 'Queued in dry run.' : 'Watch its status below.'}`);
-    } catch (e) {setError(workflowError(e, 'We could not confirm this request. Retry the same request to check or queue it once.'));}
+    } catch (e) {
+      const rejected = [400, 401, 403, 404, 409, 422].includes(httpStatus(e) ?? 0);
+      if (!ambiguous && rejected) {
+        // The first observed response rejected this command before acceptance. Keep the
+        // typed draft editable; a later correction starts a new request identity.
+        persist(userId, null);setPending(null);setAmbiguous(false);
+        setError(workflowError(e, 'Request rejected. Review its details, then try again.'));
+      } else {
+        setAmbiguous(true);
+        setError(workflowError(e, 'We could not confirm this request. Retry the same request to check or queue it once.'));
+      }
+    }
     finally {setBusy(false);}
   };
   return <section className="ck-tg-card ck-tg-composer"><div className="ck-tg-section-title"><span className="ck-tg-kicker">NEW MESSAGE</span><h3>A clear message. The right people.</h3></div>

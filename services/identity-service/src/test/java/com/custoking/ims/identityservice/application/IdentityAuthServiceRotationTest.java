@@ -478,7 +478,7 @@ class IdentityAuthServiceRotationTest {
     }
 
     @Test
-    void login_itemScopedOperator_getsTrackerCodesOnlyAndNoSchoolOutsideTheirSchoolWideSet() {
+    void login_itemScopedOperator_getsTrackerAndCurrentTelegramCodesWithoutSchoolAdministration() {
         AppUserEntity user = mockUser();
         when(user.getRole()).thenReturn("OPERATIONS");
         when(user.getPasswordHash()).thenReturn("hashed-password");
@@ -492,16 +492,17 @@ class IdentityAuthServiceRotationTest {
         when(rbacRead.effectivePermissions(7L, 5L, null)).thenReturn(List.of());
         when(rbacRead.operatorSchoolIds(7L)).thenReturn(List.of());
         when(rbacRead.operatorScopeKeys(7L)).thenReturn(List.of("5:NOTEBOOKS"));
+        when(rbacRead.permissionCodesForRole("OPERATIONS")).thenReturn(List.of("telegram:read","telegram:send","telegram:manage","student:read"));
 
         IdentityAuthService.LoginResult result = service.login(new IdentityAuthService.LoginRequest(EMAIL, "secret"));
 
         assertThat(result.authResponse().permissions()).containsExactlyInAnyOrder(
-                "workspace:access", "notebook-tracker:read", "notebook-tracker:act", "order:read", "order:update");
+                "workspace:access", "notebook-tracker:read", "notebook-tracker:act", "order:read", "order:update", "telegram:read", "telegram:send");
         assertThat(result.authResponse().branchId()).isNull();
         assertThat(result.authResponse().branchName()).isNull();
         ArgumentCaptor<AuthenticatedUserSnapshot> token = ArgumentCaptor.forClass(AuthenticatedUserSnapshot.class);
         verify(jwtService).generateAccessToken(token.capture(), any(), any(), any());
         assertThat(token.getValue().branchId()).as("the token carries no school id").isNull();
-        verify(rbacRead, never()).permissionCodesForRole("OPERATIONS");
+        verify(rbacRead, times(2)).permissionCodesForRole("OPERATIONS");
     }
 }

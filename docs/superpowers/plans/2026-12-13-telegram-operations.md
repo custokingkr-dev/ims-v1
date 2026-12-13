@@ -65,7 +65,7 @@ Files: new frontend/features/telegram; workspace navigation/panels/icons; genera
 
 ## Task5: Final review, release and handoff
 
-- [ ] Run affected full suites/required checks; one whole-branch review; resolve Important findings in one RED/GREEN fix pass and relevant suite.
+- [x] Run affected full suites/required checks; one whole-branch review; resolve Important findings in one RED/GREEN fix pass and relevant suite. Platform718/Operations697/Identity273(one skip), frontend1,061/build, browser44+15; scoped audits/parity passed. Four Important findings fixed; no Critical findings.
 - [ ] Publish exact-head dev PR, verify scoped CI/evidence, merge and reuse automatic CD without duplicate validation/deploy.
 - [ ] Hosted synthetic/off-mode API/browser acceptance, production serving comparison and temporary account/session cleanup. Actual bot/delivery remains external.
 - [ ] Save guide/index/release evidence, documentation followup, primary sync/generated checks, hash-preserved private evidence and owned cleanup. Record actual workspace handoff privately after merge.
