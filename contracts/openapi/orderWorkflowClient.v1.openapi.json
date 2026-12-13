@@ -3199,6 +3199,7 @@
         "type": "string",
         "enum": [
           "ORDER_PDF_LINK",
+          "LATEST_DESIGN",
           "INTRO_MESSAGE",
           "SCHOOL_GROUP",
           "DESIGN_FILES",

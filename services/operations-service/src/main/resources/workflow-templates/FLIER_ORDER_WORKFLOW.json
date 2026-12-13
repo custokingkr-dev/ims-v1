@@ -23,10 +23,16 @@
           "title": "Flier order details"
         },
         {
+          "type": "LATEST_DESIGN",
+          "title": "Latest uploaded design"
+        },
+        {
           "type": "INTRO_MESSAGE",
           "title": "School Group Chat & Introduction Message",
           "checklist": "introChecks",
-          "fields": ["introText"]
+          "fields": [
+            "introText"
+          ]
         }
       ],
       "fields": {

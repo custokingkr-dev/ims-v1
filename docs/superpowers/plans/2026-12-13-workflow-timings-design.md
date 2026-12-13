@@ -29,9 +29,9 @@
 Files: workflow templates/BlockType, frontend workflow Sidebar/blocks/designFiles/context, tests and OpenAPI block enum. No data deletion.
 
 - [x] Read affected implementation/callers/tests; baseline owner4 and frontend122 passed.
-- [ ] Write/run RED for all-template PDF retirement, retained old values and newest-design rendering/races.
-- [ ] Implement owner template policy/new read-only block, remove sidebar preview, fix relevant asset request races.
-- [ ] Run affected owner/frontend checks, save feature trace/progress and commit.
+- [x] Write/run RED for all-template PDF retirement, retained old values and newest-design rendering/races.
+- [x] Implement owner template policy/new read-only block, remove sidebar preview, fix relevant asset request races.
+- [x] Run affected owner/frontend checks, save feature trace/progress and commit. Owner6 and affected frontend129 passed; broader checks follow after timing changes.
 
 ## Task2: Independent timing profiles and catalogue choices
 

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { workflowApi, workflowError } from './api';
 import type {
   CallContacted, CallOutcome, DesignFile, OrderWorkflowSummary, OrderWorkflowView, Stage, Tab, VendorCategoryView, VendorView,
@@ -64,20 +64,23 @@ export function useWorkflow(): WorkflowContextValue {
 
 /** The order's design files, read from school-core and re-read after every upload or removal. */
 export function useDesignFiles(orderId: string): DesignFilesState {
-  const [files, setFiles] = useState<DesignFile[] | null>(null);
-  const [error, setError] = useState('');
-  const current = useRef(orderId);
+  const scope = useMemo(() => ({ orderId }), [orderId]);
+  const current = useRef(scope); current.current = scope;
+  const request = useRef(0);
+  const mounted = useRef(true);
+  const [state, setState] = useState<{ scope: typeof scope; files: DesignFile[] | null; error: string }>({ scope, files: null, error: '' });
   const reload = useCallback(async () => {
-    current.current = orderId;
+    if (!mounted.current || current.current !== scope) return;
+    const reading = ++request.current;
     try {
       const next = await workflowApi.designFiles(orderId);
-      if (current.current === orderId) { setFiles(next); setError(''); }
+      if (mounted.current && current.current === scope && reading === request.current) setState({ scope, files: next, error: '' });
     } catch (e) {
-      if (current.current === orderId) setError(workflowError(e, 'The design files could not be loaded.'));
+      if (mounted.current && current.current === scope && reading === request.current) setState(previous => ({ scope, files: previous.scope === scope ? previous.files : null, error: workflowError(e, 'The design files could not be loaded.') }));
     }
-  }, [orderId]);
-  useEffect(() => { setFiles(null); void reload(); }, [reload]);
-  return { files, error, reload };
+  }, [orderId, scope]);
+  useEffect(() => { mounted.current = true; void reload(); return () => { mounted.current = false; ++request.current; }; }, [reload]);
+  return { files: state.scope === scope ? state.files : null, error: state.scope === scope ? state.error : '', reload };
 }
 
 /** The vendor directory (active vendors and the categories), loaded once, on first use. */
