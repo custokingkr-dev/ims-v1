@@ -41,9 +41,11 @@ Files: `ProductOrderDetails.java`, its `CatalogOrderFormService.trackerSummary` 
 ## Task3: Final verification, dev release and evidence
 
 - [x] Run final affected full Java suites, frontend/build/browser and contract/static checks; obtain one fresh whole-branch review, resolve important findings in one TDD fix pass and verify the changed scope.
-- [ ] Publish one dev PR, require exact-head scoped CI, merge that head and monitor automatic migration/scan/signing/readiness evidence without duplicate full runs/deploys.
-- [ ] Verify hosted owned flex/flute/standee/certificate fixtures and the actual All orders entry, with messaging off, disabled temporary users/logged-out sessions and production serving-state comparison.
-- [ ] Save the final guide/index/evidence, publish documentation-only evidence follow-up, sync primary/generated clients, preserve private artifacts and clean only this owned worktree. Workspace handoff is recorded privately after the documentation merge.
+- [x] Publish one dev PR, require exact-head scoped CI, merge that head and monitor automatic migration/scan/signing/readiness evidence without duplicate full runs/deploys.
+- [x] Verify hosted owned flex/flute/standee/certificate fixtures and the actual All orders entry, with messaging off, disabled temporary users/logged-out sessions and production serving-state comparison.
+- [x] Save the final guide/index/evidence and prepare the documentation-only evidence follow-up.
+
+Post-merge finalization: sync primary/generated clients, preserve and hash-check private artifacts, then remove only the owned worktree. Actual documentation merge/sync/cleanup outcomes are recorded in `artifacts/dec13-print-workflows-1326/workspace-completion.json` after they occur, rather than asserted in this pre-merge commit.
 
 ## Execution ledger
 
@@ -52,6 +54,8 @@ Files: `ProductOrderDetails.java`, its `CatalogOrderFormService.trackerSummary` 
 
 Task1 complete: broad117 passed; final ordinary-owner migration1 also passed with duplicate/invalid/string-index fixtures. New template/guard behavior implemented without changing past arrays, CDR link, status paths or terminal rows.
 
-Task2 complete: catalog37/frontend131/TypeScript passed; all30 printed-workflow browser cases passed on the production bundle at desktop/mobile sizes, including actual All orders search/View, stale-field recovery with no replay, multiline flute tables and manual fresh-version completion. Full frontend1031/build and contract33 passed; all11 architecture audits passed. Full owner/final browser/review/release follow.
+Task2 complete: catalog37/frontend131/TypeScript passed; all30 printed-workflow browser cases passed on the production bundle at desktop/mobile sizes, including actual All orders search/View, stale-field recovery with no replay, multiline flute tables and manual fresh-version completion. Full frontend 1031/build and contract 33 passed; all11 architecture audits passed. Full owner/final browser/review/release follow.
 
-Task3 local/review gate complete: Operations690pass; SchoolCore1309run/1308pass/1Windows symlink skip; browser170pass; frontend1031/build, gateway146, audit0vulnerabilities, contracts33/11audits/gitleaks passed. Fresh whole-branch reviewer aefd7926 approved with no findings. Hosted release evidence and exact original-session uncertainty are explicitly separated.
+Task3 local/review gate complete: Operations690pass; SchoolCore1309run/1308pass/1Windows symlink skip; browser 170pass; frontend 1031/build, gateway 146, audit0vulnerabilities, contracts33/11audits/gitleaks passed. Fresh whole-branch reviewer aefd7926 approved with no findings. Hosted release evidence and exact original-session uncertainty are explicitly separated.
+
+Task3 release/acceptance complete: PR443/f1494542, CI49093432229attempt2, CD49094668953, three trusted ready images, workflow V30/catalog V43; seven dev100%, eight prod tuples unchanged. Hosted CK1068FLEX/1069FLUTE/1070STAND/1071CERT passed All orders tables/checklists; flute noPDF save/complete + multiline desktop/mobile planning. User189 disabled/loginreject, all sessions loggedout, messagingDISABLED0costdelta. Final documentation-only followup and workspace handoff remain.
