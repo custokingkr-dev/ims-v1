@@ -5,7 +5,6 @@ import { Field } from '../../../../pages/workspace/ui';
 import { safeEvidenceHref } from '../../shared/invite';
 import { formatStamp } from '../../shared/slaFormat';
 import { APPROVAL_COMMENT_MAX_CHARS, APPROVAL_COMMENT_MAX_WORDS, wordLimit } from '../../shared/words';
-import { workflowApi } from '../api';
 import { useWorkflow } from '../context';
 import { stageWithField, valueText } from '../model';
 import type { BlockSpec, DesignDecision } from '../types';
@@ -70,7 +69,7 @@ function DecisionRecord({ design, cdrLink }: { design: DesignDecision; cdrLink: 
  * Activity. A comment is required either way. Everyone else sees who decided, when and why.
  */
 export function HeadApprovalBlock({ block }: { block: BlockSpec }) {
-  const { view, stages, mutate, busy, user } = useWorkflow();
+  const { view, stages, mutate, busy, user, api: workflowApi } = useWorkflow();
   const { stage } = useStage();
   const { link, stage: cdrStage } = useCdrLink();
   const [comment, setComment] = useState('');

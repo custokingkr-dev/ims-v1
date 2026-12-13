@@ -1,11 +1,10 @@
 import { formatStamp } from '../../shared/slaFormat';
-import { workflowApi } from '../api';
 import { useWorkflow } from '../context';
 import { useStage } from './shared';
 
 /** A saved request for the current evidence; review decisions remain separate server-authorized actions. */
 export function ReviewRequestControls({ reviewer, label }: { reviewer: string; label: string }) {
-  const { view, busy, mutate } = useWorkflow();
+  const { view, busy, mutate, api: workflowApi } = useWorkflow();
   const { stage, flush } = useStage();
   const pending = stage.view.reviewRequest;
   const request = async () => {

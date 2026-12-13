@@ -201,3 +201,21 @@ describe('call history', () => {
     expect(await screen.findByRole('list', { name: 'Logged calls' })).toBeInTheDocument();
   });
 });
+
+
+it('carries the workflow revision shown by its host when logging a call', async () => {
+  vi.mocked(callsApi.log).mockResolvedValue(entry(1));
+  const revision = '11111111-1111-4111-8111-111111111111';
+  renderPanel({ workflowRevision: revision });
+  fireEvent.click(within(form()).getByRole('button', { name: 'Log call' }));
+  await waitFor(() => expect(callsApi.log).toHaveBeenCalledWith('CK-1015', expect.objectContaining({ stepOrder: 6 }), revision));
+});
+
+it('refreshes a refused workflow revision without retrying or reporting a logged call', async () => {
+  vi.mocked(callsApi.log).mockRejectedValue({ response: { status: 428, data: { message: 'Reload the workflow' } } });
+  const reload = vi.fn();
+  const { onLogged } = renderPanel({ workflowRevision: '11111111-1111-4111-8111-111111111111', onRevisionRefused: reload });
+  fireEvent.click(within(form()).getByRole('button', { name: 'Log call' }));
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  expect(callsApi.log).toHaveBeenCalledTimes(1);expect(onLogged).not.toHaveBeenCalled();
+});

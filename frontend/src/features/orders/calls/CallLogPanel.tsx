@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { Phone, RefreshCw } from 'lucide-react';
 import type { VendorSummary } from '../../../generated/orderWorkflowClient';
 import { Field } from '../../../pages/workspace/ui';
-import { workflowError } from '../shared/errors';
+import { httpStatus, workflowError } from '../shared/errors';
 import { CALL_NOTES_MAX_WORDS, wordLimit } from '../shared/words';
 import { callsApi, type CallLogEntry } from './api';
 import {
@@ -13,6 +13,8 @@ import './calls.css';
 
 export interface CallLogPanelProps {
   orderId: string;
+  workflowRevision?: string;
+  onRevisionRefused?(): void;
   currentStep: number;
   contacts: { school?: Contact; designer?: Contact; factory?: Contact };
   vendors: VendorSummary[];
@@ -49,7 +51,7 @@ function newestFirst(entries: CallLogEntry[]): CallLogEntry[] {
 }
 
 /** "Log a call or discussion" and the order's call history (design section 4.6, D35), shown in the School & vendor tab. */
-export function CallLogPanel({ orderId, currentStep, contacts, vendors, preset, canLog, onLogged, onShowAll, onToast }: CallLogPanelProps) {
+export function CallLogPanel({ orderId, workflowRevision, onRevisionRefused, currentStep, contacts, vendors, preset, canLog, onLogged, onShowAll, onToast }: CallLogPanelProps) {
   const ids = useId();
   const notesRef = useRef<HTMLTextAreaElement>(null);
   const draftFor = useCallback((start?: CallLogPanelProps['preset']): CallDraft => {
@@ -112,7 +114,8 @@ export function CallLogPanel({ orderId, currentStep, contacts, vendors, preset, 
     if (Object.keys(validateCall(current, Date.now())).length > 0) return;
     setSaving(true); setServerError('');
     try {
-      await callsApi.log(orderId, callRequest(current, { contacts, vendors, currentStep }));
+      const request = callRequest(current, { contacts, vendors, currentStep });
+      await (workflowRevision ? callsApi.log(orderId, request, workflowRevision) : callsApi.log(orderId, request));
       // A preset is for one call: the form starts clean for the next.
       setDraft(draftFor()); setTried(false);
       if (onToast) onToast('Call logged'); else setToast('Call logged');
@@ -120,6 +123,7 @@ export function CallLogPanel({ orderId, currentStep, contacts, vendors, preset, 
       onLogged();
     } catch (error) {
       setServerError(workflowError(error, 'Unable to log the call.'));
+      if ([409, 428].includes(httpStatus(error) ?? 0)) onRevisionRefused?.();
     } finally {
       setSaving(false);
     }

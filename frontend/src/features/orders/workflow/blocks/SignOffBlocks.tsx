@@ -4,7 +4,6 @@ import { Modal } from '../../../../components/Modal';
 import { Field } from '../../../../pages/workspace/ui';
 import { formatStamp } from '../../shared/slaFormat';
 import { REASON_MAX_CHARS, REASON_MAX_WORDS, wordLimit } from '../../shared/words';
-import { workflowApi } from '../api';
 import { useWorkflow } from '../context';
 import { legacyEntries, stageByCode, valueText } from '../model';
 import type { BlockSpec } from '../types';
@@ -16,7 +15,7 @@ import { ReviewRequestControls } from './ReviewRequestControls';
  * so typed changes are saved first; a later change voids it on the server, and the banner comes back.
  */
 export function SignOffBlock({ block }: { block: BlockSpec }) {
-  const { view, mutate, busy } = useWorkflow();
+  const { view, mutate, busy, api: workflowApi } = useWorkflow();
   const { stage, flush } = useStage();
   const spec = stage.spec.signOff;
   if (!spec) return null;
@@ -50,7 +49,7 @@ export function SignOffBlock({ block }: { block: BlockSpec }) {
  * without that stage (a wholesale notebook order) waits here until the school verifies.
  */
 export function SendBackBlock({ block }: { block: BlockSpec }) {
-  const { view, stages, mutate, goToStage } = useWorkflow();
+  const { view, stages, mutate, goToStage, api: workflowApi } = useWorkflow();
   const { stage } = useStage();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');

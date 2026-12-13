@@ -4,7 +4,6 @@ import { Modal } from '../../../components/Modal';
 import { Field } from '../../../pages/workspace/ui';
 import { CategoryIcon } from '../../catalog/categoryIcons';
 import { orderLabel } from '../shared/orderLabel';
-import { workflowApi } from './api';
 import { useWorkflow } from './context';
 import { capitalise, estimatedCompletion, pluralise } from './model';
 import type { BillBookLine, OperatorChoice } from './types';
@@ -100,7 +99,7 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
 
 /** Point of contact: superadmin assigns the order; an eligible operator takes an unassigned one (D37). */
 function PointOfContact() {
-  const { view, mutate } = useWorkflow();
+  const { view, mutate, api: workflowApi } = useWorkflow();
   const [open, setOpen] = useState(false);
   const [operators, setOperators] = useState<OperatorChoice[] | null>(null);
   const [error, setError] = useState('');

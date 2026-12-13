@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { ExternalLink, Phone } from 'lucide-react';
 import { safeInviteHref } from '../../shared/invite';
-import { workflowApi } from '../api';
 import { useWorkflow } from '../context';
 import { useServerDraft } from '../hooks';
 import { initials } from '../model';
@@ -144,7 +143,7 @@ function selectionKey(source: Record<string, number[]>): string {
  * every selection at once; later stages then show only the vendors chosen here.
  */
 export function VendorSelectionBlock({ block }: { block: BlockSpec }) {
-  const { view, directory, mutate, busy } = useWorkflow();
+  const { view, directory, mutate, busy, api: workflowApi } = useWorkflow();
   const name = useCategoryNames();
   const downstream = useDownstreamStages();
   // Unsaved ticks survive any other change to the order (a checklist tick saves at once); they give way only when the

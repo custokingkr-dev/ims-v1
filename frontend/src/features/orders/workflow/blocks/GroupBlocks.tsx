@@ -5,7 +5,6 @@ import { Copy, ExternalLink, House } from 'lucide-react';
 import { Field } from '../../../../pages/workspace/ui';
 import { INVALID_INVITE_MESSAGE, fillIntroMessage, hasUnfilledPlaceholders, normaliseInvite, safeInviteHref } from '../../shared/invite';
 import { orderHeadline } from '../../shared/orderLabel';
-import { workflowApi } from '../api';
 import { useWorkflow } from '../context';
 import { checkedItems } from '../model';
 import type { BlockSpec } from '../types';
@@ -45,7 +44,7 @@ export function OpenSchoolGroup({ primary = true }: { primary?: boolean }) {
  * groups stay in Workflow set-up → Groups.
  */
 function SchoolGroupLinkEditor() {
-  const { view, user, run } = useWorkflow();
+  const { view, user, run, api: workflowApi } = useWorkflow();
   const { user: principal } = useAuth();
   const { can } = usePermissions();
   const [text, setText] = useState('');

@@ -26,6 +26,9 @@ export interface DirectoryState {
 export interface CallPreset { contacted: CallContacted; outcome: CallOutcome }
 
 export interface WorkflowContextValue {
+  /** Every mutation uses the revision this screen loaded, including notes and managed files. */
+  api: typeof workflowApi;
+  revisionId: string;
   view: OrderWorkflowView;
   template: WorkflowTemplate;
   stages: Stage[];
