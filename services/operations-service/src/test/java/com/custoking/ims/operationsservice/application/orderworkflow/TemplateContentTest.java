@@ -36,7 +36,7 @@ class TemplateContentTest {
     static final List<String> NINE_STEP = List.of(FE, FX, BBK, GENERAL);
     static final List<String> ALL = List.of(NB, FE, FX, BBK, GENERAL);
 
-    static final Set<String> BLOCK_TYPES = Set.of("ORDER_PDF_LINK", "INTRO_MESSAGE", "SCHOOL_GROUP", "DESIGN_FILES", "FIELDS",
+    static final Set<String> BLOCK_TYPES = Set.of("LATEST_DESIGN", "ORDER_PDF_LINK", "INTRO_MESSAGE", "SCHOOL_GROUP", "DESIGN_FILES", "FIELDS",
             "CHECKLIST", "CDR_FOR_APPROVAL", "HEAD_APPROVAL", "ORDER_FOLDER", "TITLE_CARD_QUANTITIES", "SAVED_TITLE_CARDS",
             "ITEM_QUANTITIES", "VENDOR_DIRECTORY", "VENDOR_SELECTION", "VENDOR_GROUPS", "INTERNAL_APPROVAL_GROUP", "SIGN_OFF",
             "SEND_BACK", "LEGACY_DETAILS");
@@ -120,7 +120,7 @@ class TemplateContentTest {
             assertEquals(List.of("introText"), card.get("fields"), id);
             assertEquals("introChecks", card.get("checklist"), id);
             assertEquals(Map.of("kind", "TEXT", "max", 1000), kindAndMax(field(id, 1, "introText")), id);
-            assertEquals(id.equals(NB) ? List.of("FIELDS_PRESENT:orderPdfLink", "ALL_CHECKED:introChecks") : List.of("ALL_CHECKED:introChecks"), gates(id).getFirst(), id);
+            assertEquals(List.of("ALL_CHECKED:introChecks"), gates(id).getFirst(), id);
         }
     }
 
@@ -334,7 +334,7 @@ class TemplateContentTest {
     @Test
     void notebookGatesAreTheDecidedOnes() {
         assertEquals(List.of(
-                List.of("FIELDS_PRESENT:orderPdfLink", "ALL_CHECKED:introChecks"),
+                List.of("ALL_CHECKED:introChecks"),
                 List.of("DESIGN_FILES_PRESENT"),
                 List.of("FIELDS_PRESENT:cdrLink", "ALL_CHECKED:cdrChecks"),
                 List.of("HEAD_APPROVED"),
@@ -405,7 +405,7 @@ class TemplateContentTest {
 
     @Test
     void evidenceDocumentsAreLinks() {
-        List<String> nbLinks = List.of("1/orderPdfLink", "3/cdrLink", "6/boardBillLink", "7/sampleLink", "11/varianceReportLink",
+        List<String> nbLinks = List.of("3/cdrLink", "6/boardBillLink", "7/sampleLink", "11/varianceReportLink",
                 "11/deliveryChallanLink", "11/billsLink", "12/proofLink");
         for (String entry : nbLinks) {
             String[] parts = entry.split("/");

@@ -72,13 +72,13 @@ async function expectFluteLines(page: Page) {
 }
 
 for (const width of [1440, 390]) {
-  test(`All orders recovers a stale PDF template without replaying the save at ${width}px`, async ({ page }) => {
+  test(`All orders recovers a stale field template without replaying the save at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     const summary = makeProductSummary('FLUTE_BOARDS');
     const current = templates.FLUTE_BOARDS;
     const stale = normaliseTemplate({ ...current, steps: current.steps.map(spec => spec.order === 1 ? {
-      ...spec, fields: { ...spec.fields, orderPdfLink: { kind: 'URL', label: 'School order PDF link' } },
-      blocks: [{ type: 'ORDER_PDF_LINK', title: 'School order PDF link', fields: ['orderPdfLink'], save: 'Save PDF link' },
+      ...spec, fields: { ...spec.fields, retiredReference: { kind: 'URL', label: 'Retired reference' } },
+      blocks: [{ type: 'FIELDS', title: 'Earlier reference details', fields: ['retiredReference'], save: 'Save retired reference' },
         ...spec.blocks.filter(block => block.type !== 'ITEM_QUANTITIES')],
     } : spec) });
     await openProduct(page, summary, stale, 'OPERATOR_SUPERADMIN', true);
@@ -93,16 +93,16 @@ for (const width of [1440, 390]) {
       if (route.request().url().endsWith('/data')) {
         writes.push(body.data);
         expect(writes).toHaveLength(1);
-        return route.fulfill({ status: 400, json: { code: 'INVALID_STEP_DATA', message: 'orderPdfLink is not a field of Order Details' } });
+        return route.fulfill({ status: 400, json: { code: 'INVALID_STEP_DATA', message: 'retiredReference is not a field of Order Details' } });
       }
       completions++;
       expect(body.expectedVersion).toBe(7);
       return route.fulfill({ json: makeView(current, { orderId: summary.orderId, categoryCode: summary.category, active: 2 }) });
     });
-    await page.getByLabel('School order PDF link', { exact: true }).fill('https://legacy.example.test/stale');
-    await page.getByRole('button', { name: 'Save PDF link', exact: true }).click();
+    await page.getByLabel('Retired reference', { exact: true }).fill('https://legacy.example.test/stale');
+    await page.getByRole('button', { name: 'Save retired reference', exact: true }).click();
     await expect(page.getByText('The order fields have changed. Review the latest workflow and try again.', { exact: true })).toBeVisible();
-    await expect(page.getByLabel('School order PDF link', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Retired reference', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('table', { name: 'Product line 1', exact: true })).toBeVisible();
     expect(writes).toHaveLength(1); expect(completions).toBe(0);
     await page.getByRole('button', { name: /Complete stage & continue/ }).click();

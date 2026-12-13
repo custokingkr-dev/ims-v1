@@ -76,6 +76,8 @@ function serveOrder(view: OrderWorkflowView) {
   let current = view;
   on('GET', '/workflows/item-orders', { items: [NB_ITEM], total: 1, counts: { open: 1, overdue: 0, dueToday: 1, unassigned: 0, mine: 1 }, now: NOW });
   on('GET', '/workflows/item-orders/templates', [NB]);
+    on('GET', '/workflows/item-orders/timing-profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS', NB);
+    on('GET', '/supply/product-catalog/admin/categories', [CATEGORY]);
   on('GET', '/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER', NB);
   on('GET', '/supply/product-catalog/categories', [CATEGORY]);
   on('GET', '/workflows/item-orders/CK-1015', () => current);
@@ -252,7 +254,9 @@ describe('Workflow set-up against the served endpoints', () => {
       email: null, city: 'Delhi', whatsappGroupUrl: null, notes: null, sample: false, active: true, updatedAt: NOW, updatedBy: 1 }]);
     on('GET', '/workflows/designers', [{ id: 3, name: 'Priya Singh', phone: '98100 00003', active: true }]);
     on('GET', '/workflows/item-orders/templates', [NB]);
-    on('GET', /^\/workflows\/time-slots\/7$/, NB.steps.map((step) => ({ step: step.order, code: step.code, title: step.title, defaultSla: step.defaultSla,
+    on('GET', '/workflows/item-orders/timing-profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS', NB);
+    on('GET', '/supply/product-catalog/admin/categories', [CATEGORY]);
+    on('GET', '/workflows/time-slots/7/profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS', NB.steps.map((step) => ({ step: step.order, code: step.code, title: step.title, defaultSla: step.defaultSla, overridden:false,
       effective: step.defaultSla ? { ...step.defaultSla, source: 'DEFAULT' } : null })));
     on('GET', '/workflows/settings/internal-approval-group', { inviteUrl: null, updatedAt: null, updatedBy: null });
     on('GET', '/workflows/school-whatsapp-groups/7', {});
@@ -269,8 +273,8 @@ describe('Workflow set-up against the served endpoints', () => {
     expect(await screen.findByRole('table', { name: /Default time slots/ })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('School'), { target: { value: '7' } });
     expect(await screen.findByRole('table', { name: 'Time slots at the chosen school' })).toBeInTheDocument();
-    const slots = sent.find((request) => request.url === '/workflows/time-slots/7');
-    expect(slots?.params).toEqual({ definitionId: 'NOTEBOOK_ORDER_TRACKER' });
+    const slots = sent.find((request) => request.url === '/workflows/time-slots/7/profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS');
+    expect(slots?.params).toEqual({ customised:true });
     await waitFor(() => expect(sent.length).toBeGreaterThan(5));
   }, 15000);
 });
