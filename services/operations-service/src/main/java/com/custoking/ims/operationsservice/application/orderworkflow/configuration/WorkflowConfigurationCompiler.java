@@ -18,6 +18,12 @@ public final class WorkflowConfigurationCompiler {
         var template = policy.builtin(scope,false);
         return new Document(template.title(),template.introMessage(),policy.seedSteps(scope).stream().map(this::seedStage).toList());
     }
+    public Document seed(Scope scope,Protection protection) {
+        var full=seed(scope);
+        if(protection==Protection.FULL)return full;
+        if(!policy.minimumAllowed(scope))throw bad("This category requires its full domain controls");
+        return new Document(full.name(),full.introMessage(),full.stages().stream().filter(s -> Set.of("ORDER_DETAILS","DELIVERY_INVOICING").contains(s.spec().code())).toList());
+    }
     private Stage seedStage(StepSpec spec) {
         var items = new LinkedHashMap<String,List<String>>();
         spec.checklists().forEach((key,list) -> items.put(key,java.util.stream.IntStream.range(0,list.items().size())
@@ -27,6 +33,13 @@ public final class WorkflowConfigurationCompiler {
         return new Stage("sys:" + spec.code(),spec,new ArrayList<>(spec.fields().keySet()),
                 new ArrayList<>(spec.checklists().keySet()),items,required,null);
     }
+    /** Historical full templates preserve sparse notebook positions; configured drafts compile contiguous positions. */
+    public Compiled bootstrap(Scope scope,boolean legacy){
+        var template=policy.builtin(scope,legacy);var stages=template.steps().stream().map(this::seedStage).toList();
+        var keys=new LinkedHashMap<Integer,String>();var hashes=new LinkedHashMap<String,String>();
+        stages.forEach(s->{keys.put(s.spec().order(),s.key());hashes.put(s.key(),ruleHash(s));});
+        return new Compiled(new Document(template.title(),template.introMessage(),stages),template,keys,hashes);
+    }
     public Stage newStage(String title, Phase phase) {
         String id = UUID.randomUUID().toString();
         return new Stage(id,new StepSpec(1,"USER_" + id.replace("-","").toUpperCase(Locale.ROOT),title,
@@ -34,9 +47,13 @@ public final class WorkflowConfigurationCompiler {
                 List.of(),Map.of(),Map.of(),List.of(),null,false),List.of(),List.of(),Map.of(),List.of(),null);
     }
     public Compiled compile(Scope scope, Document input) {
+        return compile(scope,input,Protection.FULL);
+    }
+    public Compiled compile(Scope scope, Document input, Protection protection) {
         if (input == null || input.stages().isEmpty() || input.stages().size() > 30) throw bad("A workflow needs 1 to 30 stages");
         if (JSON.writeValueAsBytes(input).length > 512 * 1024) throw bad("Draft exceeds 512 KiB");
         if (input.name() == null || input.name().isBlank() || input.name().length() > 200) throw bad("Workflow name must have 1 to 200 characters");
+        if(input.introMessage()==null || input.introMessage().length()>1000)throw bad("Introduction must have at most 1000 characters");
         var originals = new LinkedHashMap<String,Stage>();
         for (var s : policy.seedSteps(scope)) originals.put("sys:" + s.code(),seedStage(s));
         var keys = new HashSet<String>(); var codes = new HashSet<String>(); var identities = new HashSet<String>();
@@ -52,12 +69,13 @@ public final class WorkflowConfigurationCompiler {
                         || spec.blocks().stream().anyMatch(b -> !ORDINARY_BLOCKS.contains(b.type()))
                         || spec.gates().stream().anyMatch(g -> !Set.of(GateType.FIELDS_PRESENT,GateType.ALL_CHECKED,GateType.SIGNED_OFF).contains(g.type())))
                     throw bad("Custom stages cannot impersonate system controls");
-            } else checkProtected(old,stage);
+            } else checkProtected(scope,old,stage);
             checkIdentities(stage,identities);
+            validateRaw(scope,stage.spec());
             var compiled = compileStage(stage,result.size()+1);
             result.add(new Stage(stage.key(),compiled,stage.fieldOrder(),stage.checklistOrder(),stage.checklistItemKeys(),stage.requiredFields(),stage.approval()));
         }
-        policy.checkSequence(scope,result);
+        policy.checkSequence(scope,result,protection);
         var template = new WorkflowTemplate(scope.definitionId(),input.name(),input.introMessage(),result.stream().map(Stage::spec).toList());
         try { template = WorkflowTemplateLoader.parse(runtimeJson(template),"configured-workflow"); }
         catch (InvalidTemplateException invalid) { throw bad(String.join("; ",invalid.problems())); }
@@ -71,6 +89,8 @@ public final class WorkflowConfigurationCompiler {
     }
     private void checkIdentities(Stage stage, Set<String> identities) {
         var spec = stage.spec();
+        if(spec.title().length()>200 || spec.description()==null || spec.description().length()>2000)throw bad("Stage name/description exceeds 200/2000 characters");
+        for(var field:spec.fields().values())if(field.label().length()>200 || (field.placeholder()!=null && field.placeholder().length()>1000))throw bad("Field label/placeholder exceeds 200/1000 characters");
         if (spec.fields().size() > 50) throw bad("A stage permits at most 50 fields");
         exactOrder(stage.fieldOrder(),spec.fields().keySet(),"field");
         exactOrder(stage.checklistOrder(),spec.checklists().keySet(),"checklist");
@@ -82,6 +102,7 @@ public final class WorkflowConfigurationCompiler {
         for (var entry : spec.checklists().entrySet()) {
             if (RESERVED.contains(entry.getKey())) throw bad("Reserved checklist key");
             var list = entry.getValue(); var ids = stage.checklistItemKeys().get(entry.getKey());
+            if(list.items().stream().anyMatch(item->item.length()>1000))throw bad("Checklist text exceeds 1000 characters");
             count += list.items().size();
             if (ids.size() != list.items().size()) throw bad("Every checklist item needs its stable identity");
             for (String id : ids) if (id == null || !id.matches("[A-Za-z0-9][A-Za-z0-9:_-]{0,149}") || !identities.add(id))
@@ -94,9 +115,14 @@ public final class WorkflowConfigurationCompiler {
     private static void exactOrder(List<String> order, Set<String> keys, String label) {
         if (order.size() != keys.size() || !new HashSet<>(order).equals(keys)) throw bad("Every " + label + " must appear once in display order");
     }
-    private void checkProtected(Stage original, Stage changed) {
+    private static void validateRaw(Scope scope,StepSpec s){
+        var single=new StepSpec(1,s.code(),s.title(),s.description(),s.phase(),s.defaultSla(),false,s.icon(),s.tabs(),s.blocks(),s.fields(),s.checklists(),s.gates(),s.signOff(),s.superadminCompletes());
+        try{WorkflowTemplateLoader.parse(runtimeJson(new WorkflowTemplate(scope.definitionId(),"Draft validation","{Name}",List.of(single))),"draft-stage");}
+        catch(InvalidTemplateException invalid){throw bad(String.join("; ",invalid.problems()));}
+    }
+    private void checkProtected(Scope scope,Stage original, Stage changed) {
         var old = original.spec(); var next = changed.spec();
-        if (!old.code().equals(next.code()) || old.phase() != next.phase() || old.superadminCompletes() != next.superadminCompletes())
+        if (!old.code().equals(next.code()) || (policy.required(scope).contains(old.code()) && old.phase() != next.phase()) || old.superadminCompletes() != next.superadminCompletes())
             throw bad("System stage identity, phase and authority are protected");
         if (old.hasSignOff() || old.hasGate(GateType.HEAD_APPROVED)) {
             if (changed.approval() != null || !Objects.equals(old.signOff(),next.signOff())) throw bad("System approval authority is protected");
@@ -154,6 +180,7 @@ public final class WorkflowConfigurationCompiler {
         return new StepSpec(order,s.code(),s.title(),s.description(),s.phase(),s.defaultSla(),false,s.icon(),s.tabs(),blocks,fields,checks,gates,signOff,s.superadminCompletes());
     }
     private static SignOffSpec approvalSpec(ApprovalRule a) {
+        if(a.approverRole()==null || !Set.of("ASSIGNED_OPERATOR","OPERATOR_SUPERADMIN","SUPERADMIN").contains(a.approverRole()))throw new IllegalArgumentException("Unknown approverRole");
         return new SignOffSpec("Approve stage","ASSIGNED_OPERATOR".equals(a.approverRole()) ? Role.OPERATOR : Role.SUPERADMIN,
                 "Stage approval is required",a.approverRole(),a.commentRequired());
     }
@@ -165,6 +192,10 @@ public final class WorkflowConfigurationCompiler {
     }
     /** Null record members must be omitted for the loader's closed gate/card schemas. */
     public static String runtimeJson(WorkflowTemplate template) { return JSON.writeValueAsString(prune(JSON.convertValue(template,Object.class),false)); }
+    public static String contentHash(Compiled compiled) {
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(prune(JSON.convertValue(compiled,Object.class),true)))); }
+        catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
+    }
     public static String ruleHash(Stage stage) {
         var rule = new LinkedHashMap<String,Object>();
         var s = stage.spec();

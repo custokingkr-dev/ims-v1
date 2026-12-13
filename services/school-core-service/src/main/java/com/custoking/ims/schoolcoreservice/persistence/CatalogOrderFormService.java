@@ -262,25 +262,31 @@ public class CatalogOrderFormService {
             }
             default -> throw bad("Unsupported order transition");
         }
+        var placementAt = "PLACE".equals(action) && startsTracker
+                ? new CatalogWorkflowPlacementProtocol(jdbc).placementTime(definition,string(order.get("category")),custom) : null;
         jdbc.sql("""
                 UPDATE catalog.catalog_orders SET status = :status, design_status = :design,
                     superadmin_approval_status = :approval, approved_design_asset_id = :asset,
-                    placed_at = CASE WHEN :placing THEN now() ELSE placed_at END,
+                    placed_at = CASE WHEN :placing THEN coalesce(CAST(:placementAt AS timestamptz),clock_timestamp()) ELSE placed_at END,
                     placed_by = CASE WHEN :placing THEN :actor ELSE placed_by END,
                     delivered_at = CASE WHEN :delivering THEN now() ELSE delivered_at END,
                     delivered_by = CASE WHEN :delivering THEN :actor ELSE delivered_by END,
                     updated_by = :actorString, version = version + 1 WHERE id = :id
                 """).param("id", id).param("status", nextStatus).param("design", design).param("approval", approval)
                 .param("asset", approvedAsset).param("placing", "PLACE".equals(action)).param("delivering", "DELIVERED".equals(action))
-                .param("actor", TenantContext.get().userId()).param("actorString", actorString()).update();
+                .param("placementAt",placementAt).param("actor", TenantContext.get().userId()).param("actorString", actorString()).update();
         if ("PLACE".equals(action)) OrderNumberAllocator.mint(jdbc, id);
         if (startsTracker) startTracker(id, number(order.get("school_id")), definition, isNotebook(order));
     }
 
     /** The template a placement of this category starts, or null when the category has no order workflow (design D3). */
     private String workflowDefinition(String category) {
-        return jdbc.sql("SELECT workflow_definition FROM catalog.product_categories WHERE code = :code")
+        return jdbc.sql("SELECT workflow_definition FROM catalog.product_categories WHERE code = :code FOR SHARE")
                 .param("code", category).query(String.class).optional().orElse(null);
+    }
+
+    public CatalogWorkflowPlacementProtocol.Capability workflowConfigurationCapability(String category){
+        return new CatalogWorkflowPlacementProtocol(jdbc).capability(category);
     }
 
     @Transactional

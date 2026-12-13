@@ -56,12 +56,12 @@ Produces `Scope` (validated logical family/category/variant), stable-keyed `Docu
 
 Consumes Task1; produces list/create/get/save/preview/publish/version methods, assignment history and immutable compiled definitions. `publish(id,expectedDraftVersion)` returns immutable RevisionView; no draft edit affects an assigned runtime.
 
-- [ ] RED real PostgreSQL ordinary-owner integration for draft optimistic conflict, publish/clone, immutable revision/audit, scope isolation, concurrent publication, temporal as-of lookup, compiler failure rollback and private compiled definition exclusion from generic reads/start.
-- [ ] Add workflow V32 with config/revision/history/audit/preview/receipt structures and runtime columns, forced RLS, no runtime update/delete on immutable ledgers, old-owner guards and role-repair parity. Confirm actual latest migration first. Seed frozen builtin resources; legacy existing physical definitions stay unchanged.
-- [ ] Implement repository and setup service/controller lifecycle with existing `requireSetup`, typed bodies, read-only preview and no peer calls under SQL transaction.
-- [ ] RED catalogue protocol tests: shared placement/exclusive publication lock, timestamp after waiting, capability mismatch/unavailable rejection before publish, old structured writer blocked, non-workflow placement unaffected, conditional mapping conflict.
-- [ ] Add owner-local protocol/capability endpoint over existing signed machine channel; catalogue placement lock/marker/clock and migration V44 guard; compare owner database fingerprints outside publish transaction. Conditional mapping checks old family/order code under row lock.
-- [ ] Verify focused new integration/API/protocol checks and existing catalogue placement checks; trace/progress/commit.
+- [x] RED real PostgreSQL ordinary-owner integration for draft optimistic conflict, publish/clone, immutable revision/audit, scope isolation, concurrent publication, temporal as-of lookup, compiler failure rollback and private compiled definition exclusion from generic reads/start.
+- [x] Add workflow V32 with config/revision/history/audit/preview/receipt structures and runtime columns, forced RLS, no runtime update/delete on immutable ledgers, old-owner guards and role-repair parity. Confirm actual latest migration first. Seed frozen builtin resources; legacy existing physical definitions stay unchanged.
+- [x] Implement repository and setup service/controller lifecycle with existing `requireSetup`, typed bodies, read-only preview and no peer calls under SQL transaction.
+- [x] RED catalogue protocol tests: shared placement/exclusive publication lock, timestamp after waiting, capability mismatch/unavailable rejection before publish, old structured writer blocked, non-workflow placement unaffected, conditional mapping conflict.
+- [x] Add owner-local protocol/capability endpoint over existing signed machine channel; catalogue placement lock/marker/clock and migration V44 guard; compare owner database fingerprints outside publish transaction. Conditional mapping checks old family/order code under row lock.
+- [x] Verify focused new integration/API/protocol checks and existing catalogue placement checks; trace/progress/commit.
 
 ### Task 3: Pinned order runtime, revision guard and approvals
 

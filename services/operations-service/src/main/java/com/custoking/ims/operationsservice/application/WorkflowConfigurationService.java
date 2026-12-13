@@ -1,0 +1,53 @@
+package com.custoking.ims.operationsservice.application;
+
+import com.custoking.ims.operationsservice.application.orderworkflow.configuration.*;
+import com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.*;
+import com.custoking.ims.operationsservice.infrastructure.CatalogOrderGateway;
+import com.custoking.ims.operationsservice.persistence.WorkflowConfigurationRepository;
+import com.custoking.ims.operationsservice.security.TenantContext;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.*;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.*;
+
+/** Setup authority and peer preflight surround owner-local transactions; publishing never calls a peer under a lock. */
+@Service
+public class WorkflowConfigurationService {
+    private final WorkflowConfigurationRepository repo;private final CatalogOrderGateway catalog;private final TransactionTemplate tx;
+    private final WorkflowConfigurationCompiler compiler=new WorkflowConfigurationCompiler();
+    public WorkflowConfigurationService(WorkflowConfigurationRepository repo,CatalogOrderGateway catalog,TransactionTemplate tx){this.repo=repo;this.catalog=catalog;this.tx=tx;}
+    public List<DraftView> list(Scope s){OrderWorkflowAccess.requireSetup();return tx.execute(x->repo.list(s));}
+    public DraftView get(UUID id){OrderWorkflowAccess.requireSetup();return tx.execute(x->repo.get(id,false));}
+    public DraftView create(Scope s,String name,UUID copyRevisionId,boolean minimum){
+        OrderWorkflowAccess.requireSetup();var capability=capability(s);Protection protection=Protection.FULL;
+        if(minimum){if(capability.workflowDefinition()!=null || !new WorkflowConfigurationPolicy().minimumAllowed(s))throw WorkflowConfigurationModel.bad("Minimum workflow is available only for an unconfigured generic category");protection=Protection.MINIMUM;}
+        Document document=compiler.seed(s,protection);
+        if(copyRevisionId!=null){var source=tx.execute(x->repo.revision(copyRevisionId));if(!source.scope().definitionId().equals(s.definitionId()))throw WorkflowConfigurationModel.bad("Copy a workflow of the same domain family");document=source.compiled().document();}
+        if(name!=null)document=new Document(name,document.introMessage(),document.stages());
+        var valid=compiler.compile(s,document,protection);var chosen=protection;
+        return tx.execute(x->repo.create(s,valid.document(),chosen,actor()));
+    }
+    public DraftView save(UUID id,long version,Document d){OrderWorkflowAccess.requireSetup();return tx.execute(x->repo.save(id,version,d,actor()));}
+    public Compiled preview(UUID id,Document d){OrderWorkflowAccess.requireSetup();return tx.execute(x->{var draft=repo.get(id,false);return compiler.compile(draft.scope(),d==null?draft.document():d,draft.protection());});}
+    public List<RevisionView> versions(UUID id){OrderWorkflowAccess.requireSetup();return tx.execute(x->{repo.get(id,false);return repo.versions(id);});}
+    public RevisionView revision(UUID id){OrderWorkflowAccess.requireSetup();return tx.execute(x->repo.revision(id));}
+    public RevisionView publish(UUID id,long expected,UUID assignment){
+        OrderWorkflowAccess.requireSetup();
+        if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Publication peer preflight requires no ambient transaction");
+        var draft=tx.execute(x->repo.get(id,false));var capability=capability(draft.scope());
+        String identity=tx.execute(x->repo.databaseIdentity());
+        if(capability.protocolVersion()!=1 || !Objects.equals(identity,capability.databaseIdentity()))throw unavailable("Catalogue placement protocol is unavailable or uses a different database");
+        return tx.execute(x->repo.publish(id,expected,assignment,actor(),compiler));
+    }
+    private CatalogOrderGateway.WorkflowCapability capability(Scope scope){
+        if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Catalogue preflight requires no ambient transaction");
+        CatalogOrderGateway.WorkflowCapability result;
+        try{result=catalog.workflowConfiguration(scope.categoryCode());}catch(IllegalStateException e){throw unavailable("Catalogue workflow capability is unavailable; retry after it recovers");}
+        if(result==null || !scope.categoryCode().equals(result.categoryCode()))throw unavailable("Invalid catalogue workflow capability");
+        if(result.workflowDefinition()!=null && !result.workflowDefinition().equals(scope.definitionId()))throw WorkflowConfigurationRepository.conflict("Catalogue category now uses a different workflow family");
+        return result;
+    }
+    private static long actor(){return TenantContext.get().userId();}
+    private static ResponseStatusException unavailable(String message){return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,message);}
+}

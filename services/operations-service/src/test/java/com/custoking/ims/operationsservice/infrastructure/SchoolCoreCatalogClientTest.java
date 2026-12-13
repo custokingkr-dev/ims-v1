@@ -15,6 +15,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** The order workflow engine's calls to school-core use the internal catalogue routes and carry no shared token or user context. */
 class SchoolCoreCatalogClientTest {
+    @Test void workflowCapabilityUsesTheSignedMachineRouteWithoutUserCredentials()throws Exception{
+        var capability=clientFor(200,"{\"protocolVersion\":1,\"databaseIdentity\":\"db-hash\",\"categoryCode\":\"NOTEBOOKS\",\"workflowDefinition\":\"NOTEBOOK_ORDER_TRACKER\",\"orderCode\":\"NB\"}").workflowConfiguration("NOTEBOOKS");
+        assertEquals(1,capability.protocolVersion());assertEquals("db-hash",capability.databaseIdentity());assertEquals(List.of("GET /api/v1/internal/catalog-orders/workflow-capability/NOTEBOOKS"),requests);
+        assertTrue(headerNames.stream().noneMatch(n->n.toLowerCase(Locale.ROOT).startsWith("x-authenticated-")||n.toLowerCase(Locale.ROOT).endsWith("-service-token")));
+    }
     private HttpServer server;
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final List<String> headerNames = new CopyOnWriteArrayList<>();

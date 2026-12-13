@@ -16,11 +16,12 @@ import com.custoking.ims.operationsservice.application.orderworkflow.rules.Role;
  */
 public record SignOffSpec(String label, Role role, String banner,
                          @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String approverRole,
-                         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT) boolean commentRequired) {
+                         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT) Boolean commentRequired) {
 
     public SignOffSpec(String label, Role role, String banner) { this(label,role,banner,null,false); }
 
     public SignOffSpec {
+        commentRequired = Boolean.TRUE.equals(commentRequired);
         if (label == null || label.isBlank()) throw new IllegalArgumentException("A sign-off needs a label");
         if (approverRole == null) {
             if (role != Role.SUPERADMIN || commentRequired) throw new IllegalArgumentException("Legacy sign-off requires SUPERADMIN and no comment rule");

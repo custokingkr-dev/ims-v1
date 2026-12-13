@@ -4,6 +4,7 @@ import com.custoking.ims.operationsservice.application.orderworkflow.template.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.*;
+import java.time.OffsetDateTime;
 
 /** Configuration identities are independent of display positions and compiled database definition IDs. */
 public final class WorkflowConfigurationModel {
@@ -11,7 +12,7 @@ public final class WorkflowConfigurationModel {
 
     public record Scope(String definitionId, String categoryCode, Boolean customised) {
         public Scope {
-            if (!WorkflowTemplates.DEFINITION_IDS.contains(definitionId) || categoryCode == null
+            if (definitionId == null || !WorkflowTemplates.DEFINITION_IDS.contains(definitionId) || categoryCode == null
                     || !categoryCode.matches("[A-Z][A-Z0-9_]{1,59}")) throw bad("Unknown workflow scope");
             String required = switch (categoryCode) {
                 case "NOTEBOOKS" -> WorkflowTemplates.NOTEBOOK;
@@ -41,6 +42,12 @@ public final class WorkflowConfigurationModel {
         }
     }
     public record ApprovalRule(String approverRole, boolean commentRequired) { }
+    public enum Protection { FULL, MINIMUM }
+    public record DraftView(UUID id, Scope scope, Protection protection, long draftVersion, Document document,
+                            UUID assignedRevisionId, OffsetDateTime updatedAt, long updatedBy) { }
+    public record RevisionView(UUID id, UUID workflowId, Scope scope, Protection protection, int revisionNumber,
+                               String physicalDefinitionId, Compiled compiled, String contentHash,
+                               OffsetDateTime publishedAt, long publishedBy, boolean builtin) { }
     public record Compiled(Document document, WorkflowTemplate template, Map<Integer,String> stageKeys,
                            Map<String,String> ruleHashes) {
         public Compiled {

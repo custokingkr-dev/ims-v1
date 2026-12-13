@@ -7,6 +7,8 @@ import java.util.List;
  * its progress as the order's status (design §3.5, §3.6).
  */
 public interface CatalogOrderGateway {
+    record WorkflowCapability(int protocolVersion,String databaseIdentity,String categoryCode,String workflowDefinition,String orderCode) { }
+    default WorkflowCapability workflowConfiguration(String categoryCode) { throw new IllegalStateException("Catalogue workflow capability is unavailable"); }
 
     record DraftImage(long id, String contentType, String originalFilename) { }
 

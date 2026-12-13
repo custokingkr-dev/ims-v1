@@ -1,0 +1,48 @@
+package com.custoking.ims.operationsservice.application;
+import com.custoking.ims.operationsservice.application.orderworkflow.configuration.*;
+import com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.*;
+import com.custoking.ims.operationsservice.infrastructure.CatalogOrderGateway;
+import com.custoking.ims.operationsservice.persistence.WorkflowConfigurationRepository;
+import com.custoking.ims.operationsservice.security.TenantContext;
+import org.junit.jupiter.api.*;
+import org.springframework.transaction.*;
+import org.springframework.transaction.support.*;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.*;
+import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class WorkflowConfigurationServiceTest {
+    final WorkflowConfigurationRepository repo=mock(WorkflowConfigurationRepository.class);
+    final CatalogOrderGateway catalog=mock(CatalogOrderGateway.class);
+    final Scope scope=new Scope("GENERAL_ITEM_ORDER_WORKFLOW","NEW_CATEGORY",null);
+    final UUID id=UUID.randomUUID();
+    final WorkflowConfigurationCompiler compiler=new WorkflowConfigurationCompiler();
+    final TransactionTemplate tx=new TransactionTemplate(new AbstractPlatformTransactionManager(){
+        protected Object doGetTransaction(){return new Object();}protected void doBegin(Object x,TransactionDefinition d){}protected void doCommit(DefaultTransactionStatus s){}protected void doRollback(DefaultTransactionStatus s){}
+    });
+    final WorkflowConfigurationService service=new WorkflowConfigurationService(repo,catalog,tx);
+    @BeforeEach void actor(){TenantContext.set(new TenantContext(7L,"test@example.invalid","OPERATOR_SUPERADMIN",null,null,Set.of("workflow:setup")));when(repo.get(id,false)).thenReturn(new DraftView(id,scope,Protection.FULL,0,compiler.seed(scope),null,null,7));}
+    @AfterEach void clear(){TenantContext.clear();}
+    @Test void publishingRequiresMatchingProtocolAndDatabaseBeforeAnyWrite(){
+        when(repo.databaseIdentity()).thenReturn("same-db");
+        when(catalog.workflowConfiguration(scope.categoryCode())).thenReturn(new CatalogOrderGateway.WorkflowCapability(0,"same-db",scope.categoryCode(),null,null));
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->service.publish(id,0,null)).getStatusCode().value());
+        when(catalog.workflowConfiguration(scope.categoryCode())).thenReturn(new CatalogOrderGateway.WorkflowCapability(1,"other-db",scope.categoryCode(),null,null));
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->service.publish(id,0,null)).getStatusCode().value());verify(repo,never()).publish(any(),anyLong(),any(),anyLong(),any());
+    }
+    @Test void peerCheckRunsOutsideTransactionAndSuccessUsesTheExpectedDraftAndAssignment(){
+        when(repo.databaseIdentity()).thenReturn("same-db");when(catalog.workflowConfiguration(scope.categoryCode())).thenAnswer(x->{assertFalse(TransactionSynchronizationManager.isActualTransactionActive());return new CatalogOrderGateway.WorkflowCapability(1,"same-db",scope.categoryCode(),null,null);});
+        service.publish(id,0,null);verify(repo).publish(eq(id),eq(0L),isNull(),eq(7L),any());
+    }
+    @Test void rootSuperadminAndOperatorCannotEditOrPublish(){
+        for(String role:List.of("SUPERADMIN","OPERATOR")){
+            TenantContext.set(new TenantContext(7L,"test@example.invalid",role,null,null,Set.of("workflow:setup")));
+            assertEquals(403,assertThrows(com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowRuleViolation.class,()->service.list(scope)).httpStatus());
+        }verifyNoInteractions(catalog);verify(repo,never()).list(any());
+    }
+    @Test void mappedCategoriesCannotRequestAMinimumProfile(){
+        when(catalog.workflowConfiguration(scope.categoryCode())).thenReturn(new CatalogOrderGateway.WorkflowCapability(1,"same-db",scope.categoryCode(),scope.definitionId(),"NEW"));
+        assertEquals(400,assertThrows(ResponseStatusException.class,()->service.create(scope,"New",null,true)).getStatusCode().value());verify(repo,never()).create(any(),any(),any(),anyLong());
+    }
+}

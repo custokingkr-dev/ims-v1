@@ -35,6 +35,31 @@ class WorkflowConfigurationCompilerTest {
         assertEquals(shipped.find(notebook.definitionId(),"NOTEBOOKS",true,false).orElseThrow(),frozen.builtin(notebook,false));
         for(boolean legacy:List.of(false,true))assertEquals(shipped.find(plain.definitionId(),"NOTEBOOKS",false,legacy).orElseThrow(),frozen.builtin(plain,legacy));
     }
+    @Test void minimumProfileKeepsBoundariesAndRequiresTheWholeDesignChainWhenEnabled(){
+        var scope=new Scope(WorkflowTemplates.GENERAL_ITEM,"NEW_CATEGORY",null);
+        var minimum=compiler.seed(scope,Protection.MINIMUM);assertEquals(2,compiler.compile(scope,minimum,Protection.MINIMUM).template().steps().size());
+        var all=new ArrayList<>(minimum.stages());all.add(1,byCode(compiler.seed(scope),"DESIGNING_ACTIVITY"));
+        bad(()->compiler.compile(scope,stages(minimum,all),Protection.MINIMUM));
+        bad(()->compiler.seed(notebook,Protection.MINIMUM));bad(()->compiler.seed(belt,Protection.MINIMUM));
+    }
+    @Test void snapshotChecksumsArePortableAndNamesAndLabelsAreBounded()throws Exception{
+        var loader=getClass().getClassLoader();String root="workflow-configuration/bootstrap-v1/";
+        try(var input=loader.getResourceAsStream(root+"SHA256SUMS")){
+            for(String line:new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().toList()){
+                var parts=line.split("  ",2);try(var resource=loader.getResourceAsStream(root+parts[1])){
+                    assertEquals(parts[0],java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(resource.readAllBytes())));
+                }
+            }
+        }
+        var doc=compiler.seed(belt);var custom=compiler.newStage("x".repeat(201),Phase.PRODUCTION);var all=new ArrayList<>(doc.stages());all.add(5,custom);bad(()->compiler.compile(belt,stages(doc,all)));
+    }
+    @Test void missingFamilyOrApprovalRoleAndUnknownRawGateReferencesAreBadRequests(){
+        bad(()->new Scope(null,"NEW_CATEGORY",null));var doc=compiler.seed(belt);var custom=compiler.newStage("Review",Phase.PRODUCTION);
+        var missingRole=new Stage(custom.key(),custom.spec(),List.of(),List.of(),Map.of(),List.of(),new ApprovalRule(null,false));
+        var all=new ArrayList<>(doc.stages());all.add(5,missingRole);bad(()->compiler.compile(belt,stages(doc,all)));
+        var unknown=spec(custom,change(custom.spec(),custom.spec().title(),Map.of(),Map.of(),List.of(GateSpec.fieldsPresent(List.of("missingField")))));
+        var second=new ArrayList<>(doc.stages());second.add(5,unknown);bad(()->compiler.compile(belt,stages(doc,second)));
+    }
 
     @Test void builtinSeedsMatchEffectiveShippedPoliciesAndPlainNotebookHasFiveStages(){
         var definitions=new ClasspathWorkflowTemplates();

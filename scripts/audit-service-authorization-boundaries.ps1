@@ -80,6 +80,8 @@ $iamOnlyControllerContracts["services/operations-service/src/main/java/com/custo
        GatewayRoute = "/api/v1/internal/order-workflows"; CallerEnv = "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false }
 )
 $iamOnlyControllerContracts["services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogTrackerMachineController.java"] = @(
+    @{ MethodMappings = @('@GetMapping("/workflow-capability/{categoryCode}")'); Route = '/api/v1/internal/catalog-orders/workflow-capability/[A-Z][A-Z0-9_]{1,59}'; Service = "school-core-service"
+       GatewayRoute = "/api/v1/internal/catalog-orders"; CallerEnv = "CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
     @{ MethodMappings = @('@GetMapping("/{orderId}/whatsapp-context")'); Route = '/api/v1/internal/catalog-orders/[A-Za-z0-9_-]{1,255}/whatsapp-context'; Service = "school-core-service"
        GatewayRoute = "/api/v1/internal/catalog-orders"; CallerEnv = "CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
     @{ MethodMappings = @('@GetMapping("/{orderId}/draft-images")'); Route = '/api/v1/internal/catalog-orders/[A-Za-z0-9_-]{1,255}/draft-images'; Service = "school-core-service"

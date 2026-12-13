@@ -90,6 +90,45 @@ class CatalogOrderFormIntegrationTest {
     @AfterEach void clearContext() { TenantContext.clear(); }
     @AfterAll static void stop() { if (pg != null) pg.stop(); }
 
+    @Test void oldStructuredWorkflowWriterIsRefusedAndAwarePlacementUsesDatabaseTime(){
+        var created=create(false,400,600);
+        assertThatThrownBy(()->tx(()->jdbc.sql("UPDATE catalog.catalog_orders SET placed_at=now(),status='ORDER_DETAILS' WHERE id=:id").param("id",created.id()).update()))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class).hasMessageContaining("placement protocol");
+        tx(()->orders.placeOrder(created.id(),7L));
+        assertThat(jdbc.sql("SELECT placed_at IS NOT NULL FROM catalog.catalog_orders WHERE id=:id").param("id",created.id()).query(Boolean.class).single()).isTrue();
+    }
+    @Test void placementWaitsForPublicationAndSamplesTimeAfterTheLock()throws Exception{
+        var pool=java.util.concurrent.Executors.newSingleThreadExecutor();var started=new java.util.concurrent.CountDownLatch(1);
+        var future=new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.Future<java.time.OffsetDateTime>>();
+        try{
+            var barrier=tx(()->{
+                jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('workflow-configuration|NOTEBOOK_ORDER_TRACKER|NOTEBOOKS|NON_CUSTOMISED',0))").query((r,n)->0).single();
+                future.set(pool.submit(()->tx(()->{started.countDown();return new CatalogWorkflowPlacementProtocol(jdbc).placementTime("NOTEBOOK_ORDER_TRACKER","NOTEBOOKS",false);})));
+                try{assertThat(started.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.TimeoutException.class,()->future.get().get(150,java.util.concurrent.TimeUnit.MILLISECONDS));}catch(InterruptedException e){throw new IllegalStateException(e);}
+                return jdbc.sql("SELECT clock_timestamp()").query(java.time.OffsetDateTime.class).single();
+            });
+            assertThat(future.get().get(5,java.util.concurrent.TimeUnit.SECONDS)).isAfterOrEqualTo(barrier);
+        }finally{pool.shutdownNow();}
+    }
+    @Test void catalogueCapabilityReportsItsDatabaseAndConditionalAssignmentRejectsAStaleReader(){
+        var protocol=new CatalogWorkflowPlacementProtocol(jdbc);var cap=tx(()->protocol.capability("NOTEBOOKS"));
+        assertThat(cap.protocolVersion()).isEqualTo(1);assertThat(cap.databaseIdentity()).hasSize(64);assertThat(cap.workflowDefinition()).isEqualTo("NOTEBOOK_ORDER_TRACKER");
+        assertThatThrownBy(()->tx(()->products.assignWorkflow("NOTEBOOKS",null,null,"NOTEBOOK_ORDER_TRACKER","NB","notebook")))
+                .isInstanceOf(ResponseStatusException.class).extracting(e->((ResponseStatusException)e).getStatusCode().value()).isEqualTo(409);
+    }
+    @Test void conditionalAssignmentEnablesOnlyTheCategoryTheCallerReviewed(){
+        tx(()->products.create("categories",Map.of("code","CONFIG_TEST","label","Configuration fixture","active",false,"formEnabled",false)));
+        var assigned=tx(()->products.assignWorkflow("CONFIG_TEST",null,null,"GENERAL_ITEM_ORDER_WORKFLOW","QZZZ","fixture"));
+        assertThat(assigned.get("workflowDefinition")).isEqualTo("GENERAL_ITEM_ORDER_WORKFLOW");assertThat(assigned.get("orderCode")).isEqualTo("QZZZ");
+        assertThatThrownBy(()->tx(()->products.assignWorkflow("CONFIG_TEST",null,null,"GENERAL_ITEM_ORDER_WORKFLOW","QZZZ","fixture")))
+                .isInstanceOf(ResponseStatusException.class).extracting(e->((ResponseStatusException)e).getStatusCode().value()).isEqualTo(409);
+    }
+    @Test void capabilityDoesNotClaimTheProtocolWhenItsDatabaseGuardIsDisabled(){
+        tx(()->{jdbc.sql("ALTER TABLE catalog.catalog_orders DISABLE TRIGGER require_workflow_placement_protocol").update();
+            try{assertThat(new CatalogWorkflowPlacementProtocol(jdbc).capability("NOTEBOOKS").protocolVersion()).isZero();}
+            finally{jdbc.sql("ALTER TABLE catalog.catalog_orders ENABLE TRIGGER require_workflow_placement_protocol").update();}return null;});
+    }
+
     @Test
     void trophyOrderKeepsItsCategoryAndModelSizeThroughQuoteAndDelivery() {
         var data = Map.of("orderSelections", Map.of(), "lines", List.of(
@@ -660,11 +699,13 @@ class CatalogOrderFormIntegrationTest {
 
     /** Puts a draft where placement left notebook orders before the tracker existed: on the approval flow, no tracker attributes. */
     private static void placeBeforeTheTracker(String id, boolean custom) {
+        // Historical import fixture: explicitly use the current placement protocol, then preserve the old flow facts.
+        tx(()->{new CatalogWorkflowPlacementProtocol(jdbc).placementTime("NOTEBOOK_ORDER_TRACKER","NOTEBOOKS",custom);
         jdbc.sql("""
                 UPDATE catalog.catalog_orders SET status = :status, design_status = :design, superadmin_approval_status = :approval,
                     pricing_status = 'PENDING_PRICING', placed_at = now(), placed_by = 7, attributes = '{}'::jsonb WHERE id = :id
                 """).param("id", id).param("status", custom ? "DESIGN_APPROVAL" : "PROCESSING")
-                .param("design", custom ? "PENDING" : "NOT_REQUIRED").param("approval", custom ? "NOT_SUBMITTED" : "PENDING").update();
+                .param("design", custom ? "PENDING" : "NOT_REQUIRED").param("approval", custom ? "NOT_SUBMITTED" : "PENDING").update();return null;});
     }
 
     private static boolean managed(String id) {
