@@ -2,7 +2,7 @@
 
 [Feature trace](../codebase/telegram-operations.md) · [Design](../superpowers/specs/2026-12-13-telegram-operations-design.md)
 
-Implementation is in progress and unreleased. No company bot, token or live destination has been supplied. Telegram and WhatsApp live sending remain off. The bot speaks as the company; portal history identifies the staff member who queued a message.
+The implementation is deployed to dev as `80d57ef7` ([PR #445](https://github.com/custokingkr-dev/ims-v1/pull/445)); [release and hosted evidence](../codebase/deployment-evidence.md#telegram-operations-messaging-in-dev) records its verification scope. No company bot, token or live destination has been supplied. Telegram and WhatsApp remain **DISABLED**. The bot speaks as the company; portal history identifies the staff member who queued a message. Complete the setup below before any real enrollment or designated live test.
 
 ## Create the company bot
 
