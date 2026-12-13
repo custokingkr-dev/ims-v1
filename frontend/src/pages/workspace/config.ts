@@ -79,7 +79,7 @@ export type PanelKey =
   | 'addstudent' | 'bulkimport' | 'photoimport' | 'studentexport' | 'staff' | 'catalog' | 'orders' | 'planning' | 'classsetup'
   | 'ff-dashboard' | 'ff-new' | 'ff-approvals' | 'ff-orders'
   | 'sa-all-orders' | 'sa-new-order' | 'sa-invoices' | 'nb-work' | 'sa-nb-admin' | 'vendor-categories'
-  | 'sa-schools' | 'sa-erp' | 'sa-revenue' | 'sa-catalog' | 'whatsapp-alerts'
+  | 'sa-schools' | 'sa-erp' | 'sa-revenue' | 'sa-catalog' | 'whatsapp-alerts' | 'telegram'
   | 'za-overview' | 'za-schools';
 
 export type WorkspaceNavItem = { key: PanelKey; label: string; icon: string; module?: ModuleCode };
@@ -151,6 +151,7 @@ export const OPERATIONS_NAV_SECTIONS: WorkspaceNavSection[] = [
       { key: 'catalog', label: 'Supply Details', icon: '⊞', module: 'SUPPLY_OS' },
       { key: 'orders',  label: 'School Orders',  icon: '📦', module: 'SUPPLY_OS' },
       { key: 'nb-work', label: 'Order workflows', icon: '', module: 'SUPPLY_OS' },
+      { key: 'telegram', label: 'Telegram', icon: '' },
       { key: 'ff-dashboard', label: 'Urgent Pipeline', icon: '📋', module: 'SUPPLY_OS' },
       { key: 'ff-new',       label: 'Urgent request',  icon: '➕', module: 'SUPPLY_OS' },
       { key: 'ff-orders',    label: 'Urgent orders',   icon: '📦', module: 'SUPPLY_OS' },
@@ -240,6 +241,7 @@ export const OPERATOR_SUPERADMIN_NAV_SECTIONS: Array<{
       { key: 'nb-work', label: 'Order workflows', icon: '' },
       { key: 'sa-nb-admin', label: 'Workflow set-up', icon: '' },
       { key: 'whatsapp-alerts', label: 'WhatsApp date alerts', icon: '' },
+      { key: 'telegram', label: 'Telegram', icon: '' },
       { key: 'vendor-categories', label: 'Vendor categories', icon: '' },
       { key: 'sa-new-order', label: 'New order request', icon: '✏️' },
       { key: 'sa-invoices', label: 'Invoices', icon: '🧾' },
@@ -292,6 +294,7 @@ export const PANEL_TITLES: Record<PanelKey, string> = {
   'sa-all-orders': 'All orders',
   'nb-work': 'Order workflows',
   'whatsapp-alerts': 'WhatsApp date alerts',
+  'telegram': 'Telegram',
   'sa-nb-admin': 'Workflow set-up',
   'vendor-categories': 'Vendor categories',
   'sa-new-order': 'New order request',

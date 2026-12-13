@@ -336,8 +336,13 @@ public class TelegramRepository {
     }
     public String dateState(UUID id){transaction();return jdbc.sql("SELECT state FROM notification.telegram_date_events WHERE event_id=:id").param("id",id).query(String.class).single();}
     public DateStatus dateStatus(UUID id,String order){
-        transaction();var base=jdbc.sql("SELECT * FROM notification.telegram_date_events WHERE event_id=:id AND order_id=:order").param("id",id).param("order",order)
-            .query((r,n)->new DateStatus(id,order,r.getString("mode"),r.getString("state"),r.getString("reason"),List.of())).optional().orElseThrow(TelegramRepository::missing);
+        transaction();var stored=jdbc.sql("SELECT * FROM notification.telegram_date_events WHERE event_id=:id AND order_id=:order").param("id",id).param("order",order)
+            .query((r,n)->new DateStatus(id,order,r.getString("mode"),r.getString("state"),r.getString("reason"),List.of())).optional();
+        if(stored.isEmpty()){
+            boolean known=jdbc.sql("SELECT EXISTS(SELECT 1 FROM notification.order_date_alert_events WHERE event_id=:id AND order_id=:order)").param("id",id).param("order",order).query(Boolean.class).single();
+            if(!known)throw missing();return new DateStatus(id,order,"NOT_RECORDED","NOT_RECORDED","NO_TELEGRAM_RECORD",List.of());
+        }
+        var base=stored.get();
         var messages=jdbc.sql("SELECT * FROM notification.telegram_messages WHERE event_id=:id AND order_id=:order ORDER BY sequence LIMIT 202").param("id",id).param("order",order).query(TelegramRepository::message).list();
         return new DateStatus(id,order,base.recordedMode(),base.status(),base.reason(),messages.stream().map(m->new DateMessageStatus(m.id(),bindings(m).stream().map(DateBinding::key).distinct().toList(),m.state(),m.reason(),m.attempts(),m.updatedAt())).toList());
     }

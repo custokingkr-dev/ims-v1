@@ -44,7 +44,7 @@ public class PlatformDateAlertClient {
     private record RetryCommand(String orderId) { }
     public record TelegramMessageStatus(UUID id,List<String> recipientKeys,String state,String reason,int attempts,Instant updatedAt) { }
     public record TelegramEventStatus(UUID eventId,String orderId,String recordedMode,String status,String reason,List<TelegramMessageStatus> messages) { }
-    private static final java.util.Set<String> TELEGRAM_STATES=java.util.Set.of("QUEUED","CLAIMED","PREPARED","DRY_RUN","SUPPRESSED","PAUSED","SCHEDULED","SUBMITTING","SENT","REJECTED","UNKNOWN","CANCELLED","DRAFT");
+    private static final java.util.Set<String> TELEGRAM_STATES=java.util.Set.of("QUEUED","CLAIMED","PREPARED","DRY_RUN","SUPPRESSED","PAUSED","SCHEDULED","SUBMITTING","SENT","REJECTED","UNKNOWN","CANCELLED","DRAFT","NOT_RECORDED");
     private static boolean safeReason(String reason){return reason==null||reason.matches("[A-Z][A-Z0-9_]{0,63}");}
     public List<TelegramEventStatus> telegramStatuses(String order,List<UUID> events){
         if(order==null||!order.matches("[A-Za-z0-9_-]{1,255}")||events==null||events.isEmpty()||events.size()>20||events.stream().anyMatch(java.util.Objects::isNull)||events.stream().distinct().count()!=events.size())throw new IllegalArgumentException("Order and up to 20 distinct events required");
@@ -54,8 +54,9 @@ public class PlatformDateAlertClient {
                 .body(new StatusBatch(order,events)).retrieve().body(new ParameterizedTypeReference<List<TelegramEventStatus>>(){});
             if(result==null||result.size()!=events.size()||result.stream().anyMatch(java.util.Objects::isNull)||result.stream().map(TelegramEventStatus::eventId).distinct().count()!=result.size())throw new IllegalStateException("Invalid Telegram event batch");
             for(var status:result){
-                if(!events.contains(status.eventId())||!order.equals(status.orderId())||!java.util.Set.of("DISABLED","DRY_RUN","LIVE").contains(status.recordedMode()==null?"":status.recordedMode())
+                if(!events.contains(status.eventId())||!order.equals(status.orderId())||!java.util.Set.of("DISABLED","DRY_RUN","LIVE","NOT_RECORDED").contains(status.recordedMode()==null?"":status.recordedMode())
                     ||!TELEGRAM_STATES.contains(status.status()==null?"":status.status())||!safeReason(status.reason())||status.messages()==null||status.messages().size()>202)throw new IllegalStateException("Invalid Telegram event scope");
+                if("NOT_RECORDED".equals(status.status())!= "NOT_RECORDED".equals(status.recordedMode())||"NOT_RECORDED".equals(status.status())&&!status.messages().isEmpty())throw new IllegalStateException("Contradictory Telegram history");
                 var ids=new java.util.HashSet<UUID>();
                 for(var message:status.messages())if(message==null||message.id()==null||!ids.add(message.id())||!TELEGRAM_STATES.contains(message.state()==null?"":message.state())||!safeReason(message.reason())||message.attempts()<0||message.attempts()>5||message.updatedAt()==null
                     ||message.recipientKeys()==null||message.recipientKeys().isEmpty()||message.recipientKeys().size()>202||message.recipientKeys().stream().anyMatch(key->key==null||!key.matches("SCHOOL|(?:OPERATOR|OPERATOR_SUPERADMIN):[1-9][0-9]{0,18}")))throw new IllegalStateException("Invalid Telegram recipient status");

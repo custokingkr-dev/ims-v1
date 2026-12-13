@@ -86,4 +86,8 @@ class OperationalWhatsappPeerClientsTest {
         var client=new PlatformDateAlertClient(serve("[{\"eventId\":\""+id+"\",\"orderId\":\"OTHER\",\"recordedMode\":\"LIVE\",\"status\":\"UNKNOWN\",\"reason\":\"raw provider details\",\"messages\":[]}]"),"never",1000,1000);
         assertThrows(IllegalStateException.class,()->client.telegramStatuses("CK-1",List.of(id)));
     }
+    @Test void existingDateEventsWithoutATelegramRecordRemainExplicitlyUnknown()throws Exception{
+        var client=new PlatformDateAlertClient(serve("[{\"eventId\":\""+id+"\",\"orderId\":\"CK-1\",\"recordedMode\":\"NOT_RECORDED\",\"status\":\"NOT_RECORDED\",\"reason\":\"NO_TELEGRAM_RECORD\",\"messages\":[]}]"),"never",1000,1000);
+        assertEquals("NOT_RECORDED",client.telegramStatuses("CK-1",List.of(id)).getFirst().recordedMode());
+    }
 }

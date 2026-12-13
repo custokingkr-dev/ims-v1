@@ -260,4 +260,10 @@ class TelegramRepositoryIntegrationTest {
         var fresh=dateEvent();db(()->ledger.captureDate(fresh));var c=db(ledger::claimDate).orElseThrow();db(()->ledger.prepareDate(c,policy(fresh,true)));clock.advance(901);
         var job=db(ledger::claim).orElseThrow();assertTrue(db(()->ledger.reserveDate(job,Set.of("SCHOOL"),123456,FP)).isEmpty());assertEquals("SCHEDULE_MISSED",db(()->ledger.visible(OSA,job.id())).reason());
     }
+    @Test void legacyDateHistoryReportsNoTelegramRecordWithoutHidingNewerEvents(){
+        configured("DISABLED",100);var event=dateEvent();var old=new OperationalWhatsappRepository(app,tools.jackson.databind.json.JsonMapper.builder().build(),clock);db(()->old.enqueue(event));
+        var legacy=db(()->ledger.dateStatus(event.eventId(),event.orderId()));assertEquals("NOT_RECORDED",legacy.recordedMode());assertEquals("NOT_RECORDED",legacy.status());assertTrue(legacy.messages().isEmpty());
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->db(()->ledger.dateStatus(event.eventId(),"OTHER"))).getStatusCode().value());
+        db(()->ledger.captureDate(event));assertEquals("DISABLED",db(()->ledger.dateStatus(event.eventId(),event.orderId())).recordedMode());
+    }
 }

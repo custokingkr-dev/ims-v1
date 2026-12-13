@@ -44,6 +44,15 @@ function PlatformNav({ role, granted }: { role: Role; granted: string[] }) {
 }
 
 describe('platform role boundaries', () => {
+  it.each(['OPERATIONS', 'OPERATOR_SUPERADMIN', 'SUPERADMIN'] as Role[])('Telegram requires an operational role and its explicit capability: %s', async role => {
+    render(<MemoryRouter initialEntries={['/dashboard?panel=telegram']}><PlatformNav role={role} granted={['telegram:read', 'notebook-tracker:read', 'order:read']} /></MemoryRouter>);
+    if (role === 'SUPERADMIN') expect(screen.getByLabelText('Panels').textContent?.split(',')).not.toContain('telegram');
+    else {expect(screen.getByLabelText('Panels').textContent?.split(',')).toContain('telegram');await waitFor(() => expect(screen.getByLabelText('Task URL')).toHaveTextContent('panel=telegram'));}
+  });
+  it('allows an item-scoped Operator Telegram without widening school features', () => {
+    render(<MemoryRouter initialEntries={['/dashboard?panel=telegram']}><NavItems granted={['notebook-tracker:read', 'telegram:read']} itemOnlyOperator={true} /></MemoryRouter>);
+    expect(navLabels()).toEqual(['Order workflows', 'Telegram']);
+  });
   it.each(['OPERATOR_SUPERADMIN', 'SUPERADMIN', 'OPERATIONS'] as Role[])('limits WhatsApp settings to Operator Superadmin: %s', async role => {
     render(<MemoryRouter initialEntries={['/dashboard?panel=whatsapp-alerts']}><PlatformNav role={role} granted={['notebook-tracker:read', 'order:read', 'notification:read']} /></MemoryRouter>);
     if (role === 'OPERATOR_SUPERADMIN') {

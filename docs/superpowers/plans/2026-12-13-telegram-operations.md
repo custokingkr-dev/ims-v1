@@ -58,10 +58,10 @@ Files: existing OrderDateAlertPolicy, Platform OperationalWhatsapp recipient met
 
 Files: new frontend/features/telegram; workspace navigation/panels/icons; generated browser contract; workflow Telegram history/entry; Platform/Gateway auth routing; deployment settings/runbook/secret helper. Tests: navigation/setup/forms/idempotency/IST scheduling/edit/cancel/history, production desktop/mobile journeys and contract/gateway checks.
 
-- [ ] Write/run RED for role-specific setup, permitted destinations, stable request identity, IST schedule and honest acceptance/unknown states.
-- [ ] Implement accessible portal using existing tokens and generated clients. No bot token in browser.
-- [ ] Prepare BotFather/managed-secret setup and explicit activation/verification instructions; assume no credentials.
-- [ ] Generate/check clients/inventory; run frontend/build/browser/contract checks, save guide and commit.
+- [x] Write/run RED for role-specific setup, permitted destinations, stable request identity, IST schedule and honest acceptance/unknown states.
+- [x] Implement accessible portal using existing tokens and generated clients. No bot token in browser.
+- [x] Prepare BotFather/managed-secret setup and explicit activation/verification instructions; assume no credentials.
+- [x] Generate/check clients/inventory; run frontend/build/browser/contract checks, save guide and commit.
 
 ## Task5: Final review, release and handoff
 

@@ -136,6 +136,12 @@ export type WhatsAppGroupLinkChangePage = { "changes": Array<WhatsAppGroupLinkCh
 
 export type ReviewRequest = { "by": number; "byName": string | null; "at": string; };
 
+export type TelegramDateMessageStatus = { "id": string; "recipientKeys": Array<string>; "state": "DRAFT" | "SCHEDULED" | "QUEUED" | "CLAIMED" | "SUBMITTING" | "SENT" | "DRY_RUN" | "PAUSED" | "REJECTED" | "UNKNOWN" | "CANCELLED" | "SUPPRESSED"; "reason": string | null; "attempts": number; "updatedAt": string; };
+
+export type TelegramDateStatus = { "eventId": string; "orderId": string; "recordedMode": "DISABLED" | "DRY_RUN" | "LIVE" | "NOT_RECORDED"; "status": "QUEUED" | "CLAIMED" | "PREPARED" | "SUPPRESSED" | "DRY_RUN" | "PAUSED" | "NOT_RECORDED"; "reason": string | null; "messages": Array<TelegramDateMessageStatus>; };
+
+export type OrderTelegramAlert = { "eventId": string; "orderId": string; "stepOrder": number; "stepTitle": string; "stepVersion": number; "oldDate": string | null; "newDate": string | null; "occurredAt": string; "handoffStatus": string; "handoffReason": string | null; "delivery": (TelegramDateStatus | null); };
+
 export interface OrderWorkflowClient {
   listOrderWorkflows(parameters?: { item?: string; step?: string; phase?: "INTAKE" | "PLANNING" | "PRODUCTION" | "VERIFICATION" | "DELIVERY"; assignee?: string; schoolId?: number; sla?: "OVERDUE" | "DUE_SOON" | "ON_TRACK" | "NO_TIMER" | "DUE_TODAY"; q?: string; includeFinished?: boolean; sort?: "due" | "placed" | "number"; limit?: number; offset?: number; }): Promise<OrderWorkflowPage>;
   listWorkflowTemplates(): Promise<Array<WorkflowTemplate>>;
@@ -175,6 +181,7 @@ export interface OrderWorkflowClient {
   importWhatsAppGroupLinks(request: WhatsAppGroupImportRequest): Promise<WhatsAppGroupImportResult>;
   listWhatsAppGroupLinkChanges(parameters?: { schoolId?: number; before?: number; limit?: number; }): Promise<WhatsAppGroupLinkChangePage>;
   requestOrderWorkflowReview(parameters: { orderId: string; step: number; }, request: StepVersionRequest): Promise<OrderWorkflowView>;
+  listOrderTelegramAlerts(parameters: { orderId: string; }): Promise<Array<OrderTelegramAlert>>;
 }
 
 export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowClient {
@@ -327,6 +334,10 @@ export function createOrderWorkflowClient(http: AxiosInstance): OrderWorkflowCli
     },
     async requestOrderWorkflowReview(parameters: { orderId: string; step: number; }, request: StepVersionRequest) {
       const response = await http.post<OrderWorkflowView>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/steps/${encodeURIComponent(String(parameters.step))}/request-review`, request);
+      return response.data;
+    },
+    async listOrderTelegramAlerts(parameters: { orderId: string; }) {
+      const response = await http.get<Array<OrderTelegramAlert>>(`/workflows/item-orders/${encodeURIComponent(String(parameters.orderId))}/telegram-alerts`);
       return response.data;
     },
   };

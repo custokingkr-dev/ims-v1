@@ -3080,6 +3080,36 @@
           }
         }
       }
+    },
+    "/api/v1/workflows/item-orders/{orderId}/telegram-alerts": {
+      "get": {
+        "operationId": "listOrderTelegramAlerts",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderTelegramAlert"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -6130,6 +6160,194 @@
         "x-ims-java-record": {
           "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/OrderWorkflowView.java",
           "name": "ReviewRequest",
+          "requireAll": true
+        }
+      },
+      "TelegramDateMessageStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "recipientKeys",
+          "state",
+          "reason",
+          "attempts",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "recipientKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SCHEDULED",
+              "QUEUED",
+              "CLAIMED",
+              "SUBMITTING",
+              "SENT",
+              "DRY_RUN",
+              "PAUSED",
+              "REJECTED",
+              "UNKNOWN",
+              "CANCELLED",
+              "SUPPRESSED"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/infrastructure/PlatformDateAlertClient.java",
+          "name": "TelegramMessageStatus",
+          "requireAll": true
+        }
+      },
+      "TelegramDateStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "orderId",
+          "recordedMode",
+          "status",
+          "reason",
+          "messages"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "recordedMode": {
+            "type": "string",
+            "enum": [
+              "DISABLED",
+              "DRY_RUN",
+              "LIVE",
+              "NOT_RECORDED"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "CLAIMED",
+              "PREPARED",
+              "SUPPRESSED",
+              "DRY_RUN",
+              "PAUSED",
+              "NOT_RECORDED"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TelegramDateMessageStatus"
+            }
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/infrastructure/PlatformDateAlertClient.java",
+          "name": "TelegramEventStatus",
+          "requireAll": true
+        }
+      },
+      "OrderTelegramAlert": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "orderId",
+          "stepOrder",
+          "stepTitle",
+          "stepVersion",
+          "oldDate",
+          "newDate",
+          "occurredAt",
+          "handoffStatus",
+          "handoffReason",
+          "delivery"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "stepOrder": {
+            "type": "integer"
+          },
+          "stepTitle": {
+            "type": "string"
+          },
+          "stepVersion": {
+            "type": "integer"
+          },
+          "oldDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "newDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurredAt": {
+            "type": "string"
+          },
+          "handoffStatus": {
+            "type": "string"
+          },
+          "handoffReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TelegramDateStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/OrderDateAlertQueries.java",
+          "name": "TelegramAlertView",
           "requireAll": true
         }
       }
