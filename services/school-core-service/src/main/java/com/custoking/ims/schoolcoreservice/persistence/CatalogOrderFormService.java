@@ -445,6 +445,9 @@ public class CatalogOrderFormService {
      * transaction of its own: call it with none open.
      */
     public Map<String, Object> upload(String id, String assetKind, byte[] bytes, String filename) {
+        return upload(id,assetKind,bytes,filename,null);
+    }
+    public Map<String,Object> upload(String id,String assetKind,byte[] bytes,String filename,java.util.UUID revision){
         TenantScope.requirePermissionIfAuthenticated("order:update");
         String kind = string(assetKind).toUpperCase(Locale.ROOT);
         boolean draft = DesignDraftRules.KIND.equals(kind);
@@ -455,7 +458,7 @@ public class CatalogOrderFormService {
                 requireDraftEligible(order);
                 return null;
             });
-            requireTrackerDraftAccess(id);
+            requireTrackerDraftAccess(id,revision);
         }
         return write(() -> store(id, kind, draft, bytes, filename));
     }
@@ -519,6 +522,9 @@ public class CatalogOrderFormService {
      * none open.
      */
     public void removeAsset(String id, long assetId) {
+        removeAsset(id,assetId,null);
+    }
+    public void removeAsset(String id,long assetId,java.util.UUID revision){
         TenantScope.requirePermissionIfAuthenticated("order:update");
         boolean draft = Boolean.TRUE.equals(read(() -> {
             Map<String, Object> unlocked = load(id, false);
@@ -531,7 +537,7 @@ public class CatalogOrderFormService {
             }
             return isDraft;
         }));
-        if (draft) requireTrackerDraftAccess(id);
+        if (draft) requireTrackerDraftAccess(id,revision);
         write(() -> {
             Map<String, Object> order = load(id, true);
             requireV2(order);
@@ -1167,7 +1173,7 @@ public class CatalogOrderFormService {
      * order takes design files. The workflow is asked with no transaction open, so a slow peer holds neither a pooled
      * connection nor the order lock; asking it from inside a transaction is a programming error.
      */
-    private void requireTrackerDraftAccess(String id) {
+    private void requireTrackerDraftAccess(String id,java.util.UUID revision) {
         if (TransactionSynchronizationManager.isActualTransactionActive() || TransactionSynchronizationManager.isSynchronizationActive()) {
             throw new IllegalStateException("The order workflow must be asked about design files with no transaction open");
         }
@@ -1175,7 +1181,9 @@ public class CatalogOrderFormService {
         TenantContext ctx = TenantContext.get();
         TrackerGateway.ImageAccess access;
         try {
-            access = tracker.imageAccess(id, ctx.userId() == null ? 0 : ctx.userId(), ctx.role());
+            access = tracker.imageAccess(id,ctx.userId()==null?0:ctx.userId(),ctx.role(),revision);
+        } catch(TrackerGateway.RevisionRefusal refused){
+            throw new ResponseStatusException(org.springframework.http.HttpStatusCode.valueOf(refused.status()),refused.getMessage());
         } catch (IllegalStateException unavailable) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The order workflow is not available");
         }

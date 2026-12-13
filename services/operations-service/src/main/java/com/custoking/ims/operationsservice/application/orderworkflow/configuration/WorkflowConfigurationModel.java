@@ -39,6 +39,7 @@ public final class WorkflowConfigurationModel {
             var items = new LinkedHashMap<String,List<String>>();
             if (checklistItemKeys != null) checklistItemKeys.forEach((k,v) -> items.put(k,copy(v)));
             checklistItemKeys = Collections.unmodifiableMap(items);
+            if(spec!=null)spec=displayOrder(spec,fieldOrder,checklistOrder);
         }
     }
     public record ApprovalRule(String approverRole, boolean commentRequired) { }
@@ -54,9 +55,24 @@ public final class WorkflowConfigurationModel {
     public record Compiled(Document document, WorkflowTemplate template, Map<Integer,String> stageKeys,
                            Map<String,String> ruleHashes) {
         public Compiled {
+            if(document.stages().size()!=template.steps().size())throw new IllegalArgumentException("Compiled workflow stage mapping is inconsistent");
+            var steps=new ArrayList<StepSpec>();
+            for(int i=0;i<template.steps().size();i++){
+                var stage=document.stages().get(i);steps.add(displayOrder(template.steps().get(i),stage.fieldOrder(),stage.checklistOrder()));
+            }
+            template=new WorkflowTemplate(template.definitionId(),template.title(),template.introMessage(),steps);
             stageKeys = Collections.unmodifiableMap(new LinkedHashMap<>(stageKeys));
             ruleHashes = Collections.unmodifiableMap(new LinkedHashMap<>(ruleHashes));
         }
+    }
+    private static StepSpec displayOrder(StepSpec s,List<String> fields,List<String> checklists){
+        return new StepSpec(s.order(),s.code(),s.title(),s.description(),s.phase(),s.defaultSla(),s.customisedOnly(),s.icon(),s.tabs(),s.blocks(),
+                ordered(s.fields(),fields),ordered(s.checklists(),checklists),s.gates(),s.signOff(),s.superadminCompletes());
+    }
+    private static <T>Map<String,T> ordered(Map<String,T> values,List<String> order){
+        // Preserve malformed input for the compiler's focused 400 response; never silently discard an unknown key.
+        if(order.size()!=values.size()||!new HashSet<>(order).equals(values.keySet()))return values;
+        var result=new LinkedHashMap<String,T>();order.forEach(k->result.put(k,values.get(k)));return result;
     }
     private static <T> List<T> copy(List<T> values) { return values == null ? List.of() : List.copyOf(values); }
     public static ResponseStatusException bad(String message) { return new ResponseStatusException(HttpStatus.BAD_REQUEST,message); }

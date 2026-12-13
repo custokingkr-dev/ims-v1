@@ -60,6 +60,25 @@ class WorkflowConfigurationCompilerTest {
         var unknown=spec(custom,change(custom.spec(),custom.spec().title(),Map.of(),Map.of(),List.of(GateSpec.fieldsPresent(List.of("missingField")))));
         var second=new ArrayList<>(doc.stages());second.add(5,unknown);bad(()->compiler.compile(belt,stages(doc,second)));
     }
+    @Test void copyingABuiltinDoesNotInventExtraCardsForExistingSystemFields(){
+        for(var seed:WorkflowConfigurationPolicy.bootstrapSeeds()){
+            if(seed.legacy())continue;var doc=compiler.seed(seed.scope());var compiled=compiler.compile(seed.scope(),doc);
+            for(int i=0;i<doc.stages().size();i++)assertEquals(doc.stages().get(i).spec().blocks(),compiled.template().steps().get(i).blocks(),seed.key()+" "+doc.stages().get(i).spec().code());
+        }
+    }
+    @Test void newFieldsCannotImpersonateSystemCdrOrCompletionDateInputs(){
+        var doc=compiler.seed(belt);var custom=compiler.newStage("Extra",Phase.PRODUCTION);
+        for(String key:List.of("cdrLink","targetCompletion","revisedCompletion")){
+            var field=new FieldSpec(key.equals("cdrLink")?FieldKind.URL:FieldKind.DATE,"Reserved",null,null,key.equals("cdrLink")?1000L:null,null,false);
+            var stage=new Stage(custom.key(),change(custom.spec(),"Extra",Map.of(key,field),Map.of(),List.of()),List.of(key),List.of(),Map.of(),List.of(),null);
+            var all=new ArrayList<>(doc.stages());all.add(1,stage);bad(()->compiler.compile(belt,stages(doc,all)));
+        }
+    }
+    @Test void customStageIdsMustUseCanonicalUuidShape(){
+        var doc=compiler.seed(belt);var custom=compiler.newStage("Extra",Phase.PRODUCTION);var old=custom.spec();String key="000000000-0000-0000-0000-000000000000";
+        var spec=new StepSpec(1,"USER_"+key.replace("-",""),old.title(),old.description(),old.phase(),null,false,old.icon(),old.tabs(),old.blocks(),Map.of(),Map.of(),List.of(),null,false);
+        var all=new ArrayList<>(doc.stages());all.add(1,new Stage(key,spec,List.of(),List.of(),Map.of(),List.of(),null));bad(()->compiler.compile(belt,stages(doc,all)));
+    }
 
     @Test void builtinSeedsMatchEffectiveShippedPoliciesAndPlainNotebookHasFiveStages(){
         var definitions=new ClasspathWorkflowTemplates();

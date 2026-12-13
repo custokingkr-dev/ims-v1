@@ -82,4 +82,13 @@ class WorkflowConfigurationIntegrationTest {
     @Test void allBuiltinRevisionsAreSeededOnceAndNeverRefreshedFromMutableTemplates(){
         tx(j->{repo(j).bootstrap(compiler);repo(j).bootstrap(compiler);assertEquals(11,j.sql("SELECT count(*) FROM workflow.workflow_config_revisions WHERE builtin").query(Integer.class).single());return null;});
     }
+    @Test void jsonbRoundTripPreservesExplicitFieldAndChecklistDisplayOrder(){
+        var revision=publish(create(unique()),null);var loaded=tx(j->repo(j).revision(revision.id()));
+        for(int i=0;i<loaded.compiled().document().stages().size();i++){
+            var stage=loaded.compiled().document().stages().get(i);var spec=loaded.compiled().template().steps().get(i);
+            assertEquals(stage.fieldOrder(),new ArrayList<>(spec.fields().keySet()),stage.spec().code());
+            assertEquals(stage.fieldOrder(),new ArrayList<>(stage.spec().fields().keySet()),stage.spec().code());
+            assertEquals(stage.checklistOrder(),new ArrayList<>(spec.checklists().keySet()),stage.spec().code());
+        }
+    }
 }

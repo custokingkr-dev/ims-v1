@@ -67,12 +67,12 @@ Consumes Task1; produces list/create/get/save/preview/publish/version methods, a
 
 Consumes publication store/compiler; produces consistent `Runtime(view,template,revisionId,stageKeys)` and revision-aware execution. Keep legacy family identifiers public; physical compiled IDs remain private.
 
-- [ ] RED create/advance/reopen tests: publish leaves an existing order unchanged; placement predating publication stays on original even when create retries later; new placement pins assigned revision; retries do not repin; custom stage metadata projects correctly; category/variant isolation and original non-custom/retained paths survive.
-- [ ] Implement runtime resolver and bootstrap pinning under row locks. Wire OrderWorkflowService.item/create/template/assemble/slaOf and list/outbox physical-step joins. Add consistent per-order runtime endpoint; preserve builtin compatibility endpoint.
-- [ ] RED old/new runtime RLS/permission checks: configured reads/writes old owner fail closed, bootstrap compatibility allowed, missing revision428, stale409, stale step versions across migration never match, notes/calls cannot bind to a different stage.
-- [ ] Implement revision context and same-transaction access checks across workflow/actions/notes/calls; propagate expected revision through relevant managed asset calls. Keep shared duplicated security classes stable.
-- [ ] RED generic approvals: assigned Operator ownership, exact OSA/Superadmin roles, comment requirement, content change invalidation, request changes and notebook QC policy. Implement owner action and audit; reuse valid sign-off gate semantics and extend renderer later.
-- [ ] Verify relevant owner, machine, extras, calls and status outbox tests; trace/progress/commit.
+- [x] RED create/advance/reopen tests: publish leaves an existing order unchanged; placement predating publication stays on original even when create retries later; new placement pins assigned revision; retries do not repin; custom stage metadata projects correctly; category/variant isolation and original non-custom/retained paths survive.
+- [x] Implement runtime resolver and bootstrap pinning under row locks. Wire OrderWorkflowService.item/create/template/assemble/slaOf and list/outbox physical-step joins. Add consistent per-order runtime endpoint; preserve builtin compatibility endpoint.
+- [x] RED old/new runtime RLS/permission checks: configured reads/writes old owner fail closed, bootstrap compatibility allowed, missing revision428, stale409, stale step versions across migration never match, notes/calls cannot bind to a different stage.
+- [x] Implement revision context and same-transaction access checks across workflow/actions/notes/calls; propagate expected revision through relevant managed asset calls. Keep shared duplicated security classes stable.
+- [x] RED generic approvals: assigned Operator ownership, exact OSA/Superadmin roles, comment requirement, content change invalidation, request changes and notebook QC policy. Implement owner action and audit; reuse valid sign-off gate semantics and extend renderer later.
+- [x] Verify relevant owner, machine, extras, calls and status outbox tests; trace/progress/commit.
 
 ### Task 4: Version-aware timings
 

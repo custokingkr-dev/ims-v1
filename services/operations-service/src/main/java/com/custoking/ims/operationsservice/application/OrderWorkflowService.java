@@ -70,6 +70,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 import com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowRuntimeResolver;
+import com.custoking.ims.operationsservice.application.orderworkflow.configuration.ConfiguredApprovalProof;
+import com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationCompiler;
+import com.custoking.ims.operationsservice.persistence.WorkflowApprovalRepository;
 import com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel;
 import com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.RuntimeView;
 
@@ -154,6 +157,9 @@ public class OrderWorkflowService {
     private final CallbackSource callbacks;
     private final ObjectMapper json;
     private WorkflowRuntimeResolver runtime;
+    private WorkflowApprovalRepository approvalAudit;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureStageApprovals(WorkflowApprovalRepository audit){this.approvalAudit=audit;}
 
     @org.springframework.beans.factory.annotation.Autowired
     public void configureRuntime(WorkflowRuntimeResolver runtime){this.runtime=runtime;}
@@ -472,12 +478,18 @@ public class OrderWorkflowService {
      * delete and has already checked the caller's school and item scope; the workflow decides by stage and assignment.
      */
     public DesignFileAccess designFileAccess(String orderId, long userId, String role) {
+        return designFileAccess(orderId,userId,role,null);
+    }
+    public DesignFileAccess designFileAccess(String orderId,long userId,String role,java.util.UUID expectedRevision){
         return tx.execute(status -> {
             repo.applyBypassScope();
-            Optional<TrackerRow> found = repo.findByOrder(orderId, false);
+            Optional<TrackerRow> found = repo.findByOrder(orderId, true);
             if (found.isEmpty()) return new DesignFileAccess(false, "This order has no workflow yet");
             TrackerRow t = found.get();
             WorkflowTemplate template = template(t);
+            var link=repo.runtimeLink(t.instanceId(),true);
+            if(link.configured()&&expectedRevision==null)throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,"Workflow revision is required; reload the order");
+            if(expectedRevision!=null&&!expectedRevision.equals(link.revisionId()))throw conflict("Workflow revision changed; reload the order");
             List<StepRow> rows = repo.steps(t.instanceId());
             WorkflowProgress progress = progress(template, t, rows);
             Optional<StepSpec> design = progress.designStep();
@@ -851,13 +863,13 @@ public class OrderWorkflowService {
      * locked, and the gates are checked again under the lock.
      */
     public OrderWorkflowView completeStep(String orderId, int step, long expectedVersion) {
-        Integer designFiles = designFilesFor(orderId, step);
+        List<Long> designFiles = designFilesFor(orderId,step);
         return mutate(orderId, work -> {
             StepRow row = work.row(step);
             StepSpec spec = work.progress.step(step);
             requireWorker(work, row, spec);
             WorkflowProgress next = work.progress.complete(step, work.role,
-                    facts(work.t, spec, row.data(), currentCdrLink(work.progress, work.byOrder), designFiles == null ? 0 : designFiles));
+                    facts(work.t,spec,row.data(),currentCdrLink(work.progress,work.byOrder),designFiles==null?0:designFiles.size(),designFiles));
             requireVersion(row, expectedVersion);
             requireSaved(repo.completeStep(work.t.instanceId(), step, work.userId, expectedVersion));
             Optional<StepSpec> following = next.current();
@@ -875,17 +887,18 @@ public class OrderWorkflowService {
     }
 
     /** The design files the completion of {@code step} needs counted, asked with no transaction open; null when none. */
-    private Integer designFilesFor(String orderId, int step) {
+    private List<Long> designFilesFor(String orderId,int step){return designFilesFor(orderId,step,false);}
+    private List<Long> designFilesFor(String orderId,int step,boolean approvalOnly){
         String order = tx.execute(status -> {
             Cleared cleared = access.clear(orderId, true, false);
             TrackerRow t = cleared.tracker();
             WorkflowProgress progress = progress(template(t), t, repo.steps(t.instanceId()));
-            if (!progress.onPath(step) || !progress.step(step).hasGate(GateType.DESIGN_FILES_PRESENT)) return null;
+            if(!progress.onPath(step)||!progress.step(step).hasGate(GateType.DESIGN_FILES_PRESENT)||(approvalOnly&&!configuredApproval(progress.step(step))))return null;
             return t.orderId();
         });
         if (order == null) return null;
         try {
-            return catalog.draftImages(order).size();
+            return catalog.draftImages(order).stream().map(CatalogOrderGateway.DraftImage::id).distinct().sorted().toList();
         } catch (IllegalStateException unavailable) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The order catalogue is unavailable; try again");
         }
@@ -934,29 +947,52 @@ public class OrderWorkflowService {
      * Final notebook QC requires the Operator Superadmin primary role. It carries the stage version the reviewer loaded and ticks
      * the checklist's protected sign-off item.
      */
-    public OrderWorkflowView signOff(String orderId, int step, long expectedVersion) {
-        return mutate(orderId, work -> {
-            StepRow row = work.row(step);
-            StepSpec spec = work.progress.step(step);
-            if (!spec.hasSignOff()) throw new WorkflowRuleViolation(NO_SIGN_OFF, spec.title() + " has no sign-off");
-            requireSuperadmin(work.role, "Only superadmin can record a sign-off");
-            if (!maySignOff(work.t, spec)) {
-                throw new WorkflowRuleViolation(WorkflowRuleViolation.SUPERADMIN_ONLY,
-                        "Only Operator Superadmin can record final notebook QC sign-off");
+    public OrderWorkflowView signOff(String orderId,int step,long expectedVersion){return recordSignOff(orderId,step,expectedVersion,null,false);}
+    public OrderWorkflowView approveStage(String orderId,int step,long expectedVersion,String comment){return recordSignOff(orderId,step,expectedVersion,comment,true);}
+    private OrderWorkflowView recordSignOff(String orderId,int step,long expectedVersion,String comment,boolean configuredOnly){
+        List<Long> assets=designFilesFor(orderId,step,true);
+        return mutate(orderId,work->{
+            StepRow row=work.row(step);StepSpec spec=work.progress.step(step);boolean configured=configuredApproval(spec);
+            if(!spec.hasSignOff())throw new WorkflowRuleViolation(NO_SIGN_OFF,spec.title()+" has no sign-off");
+            if(configuredOnly&&!configured)throw bad("Use this stage's specialized sign-off action");
+            if(!configured)requireSuperadmin(work.role,"Only superadmin can record a sign-off");
+            if(!maySignOff(work.t,spec,row)){
+                if(!configured)throw new WorkflowRuleViolation(WorkflowRuleViolation.SUPERADMIN_ONLY,"Only Operator Superadmin can record final notebook QC sign-off");
+                throw forbidden("The stage's declared reviewer must record this approval");
             }
-            if (!work.progress.canSignOff(work.role, step)) {
-                work.progress.requireEditable(work.role, step);
-                throw new WorkflowRuleViolation(WorkflowRuleViolation.STEP_NOT_EDITABLE, spec.title() + " cannot be signed off now");
+            if(!work.progress.canSignOff(work.role,step)){
+                if(configured)throw conflict("Stage approval is available only while this stage is open to its reviewer");
+                work.progress.requireEditable(work.role,step);throw new WorkflowRuleViolation(WorkflowRuleViolation.STEP_NOT_EDITABLE,spec.title()+" cannot be signed off now");
             }
-            requireVersion(row, expectedVersion);
-            Map<String, Object> signed = StepDataRules.applySignOff(spec, row.data(), work.userId, now().toInstant());
-            requireSaved(repo.saveStepData(work.t.instanceId(), step, signed, work.userId, expectedVersion));
-            repo.recordAction(work.t.instanceId(), work.t.schoolId(), step, "STEP_SIGNED_OFF", null);
+            requireVersion(row,expectedVersion);
+            String clean=configured?(spec.signOff().commentRequired()?NoteRules.required(comment,100,1000,"Approval comment"):NoteRules.optional(comment,100,1000,"Approval comment")):null;
+            Map<String,Object> signed=StepDataRules.applySignOff(spec,row.data(),work.userId,now().toInstant());
+            if(configured){
+                var evidence=approvalEvidence(work.t,spec,row.data(),currentCdrLink(work.progress,work.byOrder),assets);
+                signed=ConfiguredApprovalProof.attach(signed,evidence.resolution().revision().id(),evidence.stageKey(),evidence.ruleHash(),evidence.hash(),spec.signOff().approverRole(),clean,assets);
+                recordApproval(work,spec,"APPROVED",clean,evidence.facts());
+            }
+            requireSaved(repo.saveStepData(work.t.instanceId(),step,signed,work.userId,expectedVersion));
+            repo.recordAction(work.t.instanceId(),work.t.schoolId(),step,configured?"STAGE_APPROVED":"STEP_SIGNED_OFF",clean);
+        });
+    }
+    public OrderWorkflowView requestStageChanges(String orderId,int step,long expectedVersion,String reason){
+        return mutate(orderId,work->{
+            var row=work.row(step);var spec=work.progress.step(step);
+            if(!configuredApproval(spec))throw bad("Use this stage's specialized change-request action");
+            if(!maySignOff(work.t,spec,row))throw forbidden("Only the stage's declared reviewer may request changes");
+            if(work.progress.status(step)!=StepStatus.ACTIVE)throw conflict("Changes can be requested only on the active stage");
+            requireVersion(row,expectedVersion);String clean=NoteRules.required(reason,100,1000,"Change reason");
+            var data=StepDataRules.clearSignOff(spec,row.data());var request=new LinkedHashMap<String,Object>(StepDataRules.signOff(work.userId,now().toInstant()));
+            request.put("comment",clean);request.put("decision","CHANGES_REQUESTED");data.put(StepDataRules.REVIEW_REQUEST_KEY,request);
+            requireSaved(repo.saveStepData(work.t.instanceId(),step,data,work.userId,expectedVersion));
+            recordApproval(work,spec,"CHANGES_REQUESTED",clean,Map.of());repo.recordAction(work.t.instanceId(),work.t.schoolId(),step,"STAGE_CHANGES_REQUESTED",clean);
         });
     }
 
     /** Saves a review request on the active approval or notebook QC stage, against the evidence version seen. */
     public OrderWorkflowView requestReview(String orderId, int step, long expectedVersion) {
+        List<Long> assets=designFilesFor(orderId,step,true);
         return mutate(orderId, work -> {
             StepRow row = work.row(step);
             StepSpec spec = work.progress.step(step);
@@ -966,11 +1002,12 @@ public class OrderWorkflowService {
                 throw new WorkflowRuleViolation(WorkflowRuleViolation.STEP_NOT_ACTIVE, spec.title() + " is not the active stage");
             }
             requireVersion(row, expectedVersion);
-            if (!reviewNeeded(work.t, spec, row.data(), currentCdrLink(work.progress, work.byOrder))) {
+            if (!reviewNeeded(work.t,spec,row.data(),currentCdrLink(work.progress,work.byOrder),assets)) {
                 throw conflict("This evidence has already been reviewed");
             }
             if (StepDataRules.reviewRequestOf(row.data()).isPresent()) throw conflict("Review has already been requested");
             repo.replaceStepData(work.t.instanceId(), step, StepDataRules.requestReview(row.data(), work.userId, now().toInstant()));
+            if(configuredApproval(spec))recordApproval(work,spec,"REVIEW_REQUESTED",null,Map.of());
             repo.recordAction(work.t.instanceId(), work.t.schoolId(), step, "REVIEW_REQUESTED", null);
         });
     }
@@ -1043,15 +1080,23 @@ public class OrderWorkflowService {
         return WorkflowTemplates.NOTEBOOK.equals(tracker.definitionId()) && "PRE_PRINT_QUALITY_GATE".equals(step.code());
     }
 
-    private static boolean maySignOff(TrackerRow tracker, StepSpec step) {
-        return !notebookQc(tracker, step) || TenantContext.get().isOperatorSuperAdmin();
+    private static boolean configuredApproval(StepSpec step){return step.signOff()!=null&&step.signOff().approverRole()!=null;}
+    private static boolean maySignOff(TrackerRow tracker,StepSpec step,StepRow row){
+        var actor=TenantContext.get();
+        if(configuredApproval(step))return switch(step.signOff().approverRole()){
+            case "ASSIGNED_OPERATOR"->actor.isOperations()&&Objects.equals(actor.userId(),row.assigneeUserId());
+            case "OPERATOR_SUPERADMIN"->actor.isOperatorSuperAdmin();case "SUPERADMIN"->actor.isSuperAdmin();default->false;
+        };
+        return !notebookQc(tracker,step)||actor.isOperatorSuperAdmin();
     }
 
     private static boolean reviewStage(TrackerRow tracker, StepSpec step) {
-        return step.hasGate(GateType.HEAD_APPROVED) || notebookQc(tracker, step);
+        return configuredApproval(step)||step.hasGate(GateType.HEAD_APPROVED)||notebookQc(tracker,step);
     }
 
-    private static boolean reviewNeeded(TrackerRow tracker, StepSpec step, Map<String, Object> data, String currentCdr) {
+    private boolean reviewNeeded(TrackerRow tracker,StepSpec step,Map<String,Object> data,String currentCdr){return reviewNeeded(tracker,step,data,currentCdr,null);}
+    private boolean reviewNeeded(TrackerRow tracker,StepSpec step,Map<String,Object> data,String currentCdr,List<Long> assets){
+        if(configuredApproval(step))return !approvalValid(tracker,step,data,currentCdr,assets);
         return step.hasGate(GateType.HEAD_APPROVED)
                 ? !("APPROVED".equals(tracker.designState()) && currentCdr != null && currentCdr.equals(tracker.approvedCdrLink()))
                 : !StepDataRules.signedOff(data);
@@ -1549,10 +1594,11 @@ public class OrderWorkflowService {
 
     /** The view built in the transaction, and what is needed to finish it once the transaction has committed. */
     private record Assembled(OrderWorkflowView view, WorkflowProgress progress, GateFacts activeFacts, OffsetDateTime lastCompletedAt,
-                             OffsetDateTime currentDueAt, List<OpenCallback> callbacks, ZoneId zone, Instant now) {
+                             OffsetDateTime currentDueAt, List<OpenCallback> callbacks, ZoneId zone, Instant now,List<Long> approvalAssets) {
         boolean needsDesignFiles() {
             return progress.current().map(step -> step.hasGate(GateType.DESIGN_FILES_PRESENT)).orElse(false);
         }
+        boolean assetApproval(){return progress.current().map(s->configuredApproval(s)&&s.hasGate(GateType.DESIGN_FILES_PRESENT)).orElse(false);}
     }
 
     /**
@@ -1561,17 +1607,20 @@ public class OrderWorkflowService {
      */
     private OrderWorkflowView finish(Assembled assembled) {
         OrderWorkflowView view = assembled.view();
+        SignOffRecord candidate=assembled.assetApproval()?view.steps().stream().filter(s->s.step()==assembled.progress().current().orElseThrow().order()).map(StepView::signOff).filter(Objects::nonNull).findFirst().orElse(null):null;
+        if(assembled.assetApproval())view=view.withActiveStep(assembled.progress().current().orElseThrow().order(),view.steps().stream().filter(s->s.step()==assembled.progress().current().orElseThrow().order()).findFirst().orElseThrow().unmet(),view.upcomingActions(),null);
         if (assembled.needsDesignFiles()) {
             try {
-                int count = catalog.draftImages(view.orderId()).size();
+                var assets=catalog.draftImages(view.orderId()).stream().map(CatalogOrderGateway.DraftImage::id).distinct().sorted().toList();int count=assets.size();
                 StepSpec active = assembled.progress().current().orElseThrow();
                 GateFacts known = assembled.activeFacts();
-                GateFacts facts = new GateFacts(known.data(), known.signedOff(), known.designState(), known.approvedCdrLink(),
+                boolean signed=known.signedOff()&&(!assembled.assetApproval()||Objects.equals(assembled.approvalAssets(),assets));
+                GateFacts facts = new GateFacts(known.data(), signed, known.designState(), known.approvedCdrLink(),
                         known.currentCdrLink(), count, known.vendorSelections(), known.orderedCount(), known.categoryNames());
                 List<GateFailure> unmet = Gates.unmet(active, facts);
                 List<UpcomingAction> actions = UpcomingActions.derive(assembled.progress(), assembled.lastCompletedAt(),
                         assembled.currentDueAt(), unmet, assembled.callbacks(), assembled.now(), assembled.zone());
-                view = view.withActiveStep(active.order(), unmet, actions);
+                view=assembled.assetApproval()?view.withActiveStep(active.order(),unmet,actions,signed?candidate:null):view.withActiveStep(active.order(),unmet,actions);
             } catch (IllegalStateException unavailable) {
                 LOG.warn("Design files of order {} not counted; the catalogue is unavailable: {}", view.orderId(), unavailable.toString());
             }
@@ -1606,14 +1655,15 @@ public class OrderWorkflowService {
                     canAct && worker && progress.canEdit(role, spec.order()),
                     canAct && worker && progress.canComplete(role, spec.order()),
                     canAct && progress.canReopen(role, spec.order()),
-                    canAct && maySignOff(t, spec) && progress.canSignOff(role, spec.order()),
+                    canAct && maySignOff(t,spec,row) && progress.canSignOff(role,spec.order()),
                     canAct && progress.canAddNote(spec.order()),
                     canAct && worker && status == StepStatus.ACTIVE && reviewStage(t, spec)
                             && reviewNeeded(t, spec, row.data(), currentCdr) && StepDataRules.reviewRequestOf(row.data()).isEmpty());
             SignOffRecord signOff = StepDataRules.signOffOf(row.data())
-                    .map(record -> new SignOffRecord(record.by(), null, OffsetDateTime.ofInstant(record.at(), ZoneOffset.UTC))).orElse(null);
+                    .map(record -> new SignOffRecord(record.by(),null,OffsetDateTime.ofInstant(record.at(),ZoneOffset.UTC),ConfiguredApprovalProof.text(row.data(),"comment"),ConfiguredApprovalProof.text(row.data(),"approverRole"))).orElse(null);
+            if(configuredApproval(spec)&&status==StepStatus.ACTIVE&&!approvalValid(t,spec,row.data(),currentCdr,null))signOff=null;
             ReviewRequest reviewRequest = StepDataRules.reviewRequestOf(row.data())
-                    .map(record -> new ReviewRequest(record.by(), null, OffsetDateTime.ofInstant(record.at(), ZoneOffset.UTC))).orElse(null);
+                    .map(record -> new ReviewRequest(record.by(),null,OffsetDateTime.ofInstant(record.at(),ZoneOffset.UTC),reviewText(row.data(),"comment"),reviewText(row.data(),"decision"))).orElse(null);
             List<NoteEntry> stageNotes = notes.stream().filter(note -> Objects.equals(note.stepOrder(), spec.order()))
                     .map(OrderWorkflowService::noteEntry).toList();
             boolean active = status == StepStatus.ACTIVE;
@@ -1669,7 +1719,8 @@ public class OrderWorkflowService {
                 t.itemNoun(), t.schoolId(), t.schoolName(), t.customised(), t.orderedCount(), t.placedAt(), t.timeZone(),
                 t.instanceStatus(), progress.statusCode(), progressView, pointOfContact, null, design, t.vendorSelections(), resolved,
                 designer, contacts, internalNotes, upcoming, can, now, t.version(), steps);
-        return new Assembled(view, progress, activeFacts, lastCompletedAt, currentDueAt, open, zone, now.toInstant());
+        var approvalAssets=current.filter(s->configuredApproval(s)&&s.hasGate(GateType.DESIGN_FILES_PRESENT)).map(s->ConfiguredApprovalProof.assets(byOrder.get(s.order()).data())).orElse(null);
+        return new Assembled(view,progress,activeFacts,lastCompletedAt,currentDueAt,open,zone,now.toInstant(),approvalAssets);
     }
 
     private static NoteEntry noteEntry(NoteRow note) {
@@ -1718,10 +1769,39 @@ public class OrderWorkflowService {
      * gate that names its categories names them as the directory does now, since superadmin may rename one (D31).
      */
     private GateFacts facts(TrackerRow t, StepSpec step, Map<String, Object> data, String currentCdrLink, int designFiles) {
+        return facts(t,step,data,currentCdrLink,designFiles,null);
+    }
+    private GateFacts facts(TrackerRow t,StepSpec step,Map<String,Object> data,String currentCdrLink,int designFiles,List<Long> assets){
         boolean namesCategories = step.gates().stream()
                 .anyMatch(gate -> gate.type() == GateType.VENDORS_SELECTED && gate.categories() != null && !gate.categories().isEmpty());
-        return new GateFacts(data, step.hasSignOff() && StepDataRules.signedOff(data), t.designState(), t.approvedCdrLink(),
+        return new GateFacts(data,step.hasSignOff()&&(configuredApproval(step)?approvalValid(t,step,data,currentCdrLink,assets):StepDataRules.signedOff(data)),t.designState(),t.approvedCdrLink(),
                 currentCdrLink, designFiles, t.vendorSelections(), t.orderedCount(), namesCategories ? vendors.categoryNames() : Map.of());
+    }
+    private record ApprovalEvidence(WorkflowRuntimeResolver.Resolution resolution,String stageKey,String ruleHash,String hash,Map<String,Object> facts) { }
+    private ApprovalEvidence approvalEvidence(TrackerRow t,StepSpec step,Map<String,Object> data,String cdr,List<Long> assets){
+        if(runtime==null)throw new IllegalStateException("Configured approvals require the pinned runtime");
+        var resolved=runtime.resolve(t);var key=resolved.revision().compiled().stageKeys().get(step.order());var rule=resolved.revision().compiled().ruleHashes().get(key);
+        var facts=new LinkedHashMap<String,Object>();facts.put("instanceId",t.instanceId());facts.put("schoolId",t.schoolId());facts.put("revisionId",resolved.revision().id());facts.put("stageKey",key);facts.put("ruleHash",rule);
+        facts.put("data",StepDataRules.visible(data));facts.put("vendors",t.vendorSelections());facts.put("designerId",t.designerId());facts.put("designState",t.designState());facts.put("approvedCdrLink",t.approvedCdrLink());facts.put("currentCdrLink",cdr);facts.put("orderedCount",t.orderedCount());
+        if(step.hasGate(GateType.DESIGN_FILES_PRESENT))facts.put("assetIds",assets);
+        return new ApprovalEvidence(resolved,key,rule,WorkflowConfigurationCompiler.fingerprint(facts),facts);
+    }
+    private boolean approvalValid(TrackerRow t,StepSpec step,Map<String,Object> data,String cdr,List<Long> assets){
+        if(StepDataRules.signOffOf(data).isEmpty())return false;
+        if(!Objects.equals(step.signOff().approverRole(),ConfiguredApprovalProof.text(data,"approverRole")))return false;
+        if(step.signOff().commentRequired()&&blank(ConfiguredApprovalProof.text(data,"comment")))return false;
+        if(assets==null&&step.hasGate(GateType.DESIGN_FILES_PRESENT))assets=ConfiguredApprovalProof.assets(data);
+        if(step.hasGate(GateType.DESIGN_FILES_PRESENT)&&assets==null)return false;
+        var evidence=approvalEvidence(t,step,data,cdr,assets);
+        return ConfiguredApprovalProof.matches(data,evidence.resolution().revision().id(),evidence.stageKey(),evidence.ruleHash(),evidence.hash());
+    }
+    private void recordApproval(Work work,StepSpec step,String decision,String comment,Map<String,Object> proof){
+        if(approvalAudit==null||runtime==null)throw new IllegalStateException("Configured approval audit is required");
+        var resolved=runtime.resolve(work.t);String key=resolved.revision().compiled().stageKeys().get(step.order());
+        approvalAudit.record(work.t.instanceId(),work.t.schoolId(),resolved.revision().id(),key,step.order(),decision,work.userId,TenantContext.get().role(),now(),comment,proof);
+    }
+    private static String reviewText(Map<String,Object> data,String key){
+        if(!(data.get(StepDataRules.REVIEW_REQUEST_KEY)instanceof Map<?,?> record))return null;var value=record.get(key);return value instanceof String s?s:null;
     }
 
     /** The CDR link saved now: the first stage on the path that declares the CDR link field. */

@@ -22,7 +22,7 @@ class WorkflowPinnedRuntimeIntegrationTest {
         var jdbc=JdbcClient.create(dataSource);configs=new WorkflowConfigurationRepository(jdbc,MAPPER,"workflow");orders=new OrderWorkflowRepository(jdbc,MAPPER,"workflow");
         transactions.executeWithoutResult(x->configs.bootstrap(new WorkflowConfigurationCompiler()));
         runtime=new WorkflowRuntimeResolver(configs,orders);
-        service=serviceWith(orders,new StaffNames(ids->Map.of(),CLOCK));service.configureRuntime(runtime);statuses.configureRuntime(runtime);
+        service=serviceWith(orders,new StaffNames(ids->Map.of(),CLOCK));service.configureRuntime(runtime);service.configureStageApprovals(new WorkflowApprovalRepository(jdbc,MAPPER,"workflow"));statuses.configureRuntime(runtime);
     }
     @BeforeEach void prepare(){new OrderWorkflowServiceIntegrationTest().reset();now=Instant.now();}
     @AfterEach void clear(){WorkflowRevisionContext.clear();TenantContext.clear();}
@@ -37,7 +37,27 @@ class WorkflowPinnedRuntimeIntegrationTest {
         service.create(command(id,s,at));return id;
     }
     OrderWorkflowService.CreateWorkflow command(String id,Scope s,OffsetDateTime at){return new OrderWorkflowService.CreateWorkflow(id,7,Boolean.TRUE.equals(s.customised()),1000,at,"Asia/Kolkata",77L,OP_A,"Fixture school",s.definitionId(),s.categoryCode(),"ZZZ","fixture",null,List.of());}
-    static int status(Runnable action){return assertThrows(ResponseStatusException.class,action::run).getStatusCode().value();}
+    static int status(Runnable action){var error=assertThrows(RuntimeException.class,action::run);return error instanceof com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowRuleViolation rule?rule.httpStatus():assertInstanceOf(ResponseStatusException.class,error).getStatusCode().value();}
+    record ReadyApproval(String order,RevisionView revision) { }
+    ReadyApproval approval(String role,boolean design){
+        return approval(role,design,true);
+    }
+    ReadyApproval approval(String role,boolean design,boolean commentRequired){
+        var s=scope();asSetup();var revision=transactions.execute(x->{
+            var doc=compiler.seed(s);var stages=new ArrayList<>(doc.stages());
+            var stage=design?stages.get(1):compiler.newStage("Inspection approval",Phase.PRODUCTION);var spec=stage.spec();
+            if(!design){
+                spec=new StepSpec(spec.order(),spec.code(),spec.title(),spec.description(),spec.phase(),null,false,spec.icon(),spec.tabs(),spec.blocks(),Map.of("inspection",new FieldSpec(FieldKind.TEXT,"Inspection",null,null,1000L,null,false)),Map.of(),List.of(),null,false);
+                stage=new Stage(stage.key(),spec,List.of("inspection"),List.of(),Map.of(),List.of("inspection"),null);
+            }
+            stage=new Stage(stage.key(),stage.spec(),stage.fieldOrder(),stage.checklistOrder(),stage.checklistItemKeys(),stage.requiredFields(),new ApprovalRule(role,commentRequired));
+            if(design)stages.set(1,stage);else stages.add(1,stage);
+            var draft=configs.create(s,new Document(doc.name(),doc.introMessage(),stages),Protection.FULL,SUPER);return configs.publish(draft.id(),0,null,SUPER,compiler);
+        });
+        var id=place(s,revision.publishedAt().plusSeconds(1));asSetup();WorkflowRevisionContext.set(revision.id());service.saveStepData(id,1,Map.of("introChecks",List.of(0)),0);service.completeStep(id,1,version(id,1));
+        if(!design)service.saveStepData(id,2,Map.of("inspection","Checked"),version(id,2));
+        return new ReadyApproval(id,revision);
+    }
 
     @Test void existingAndDelayedOrdersKeepOriginalWhileNewPlacementsPinPublishedVersion(){
         var s=scope();var before=OffsetDateTime.now().minusMinutes(1);String existing=place(s,before);var revision=publish(s,"Packing review",null);
@@ -74,5 +94,75 @@ class WorkflowPinnedRuntimeIntegrationTest {
         var s=scope();var revision=publish(s,"Concurrent",null);var id="PIN-RACE-"+ORDERS.incrementAndGet();var placed=command(id,s,revision.publishedAt().plusSeconds(1));
         var start=new java.util.concurrent.CountDownLatch(1);var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
         try{var futures=java.util.stream.IntStream.range(0,2).mapToObj(i->pool.submit(()->{start.await();return service.create(placed);})).toList();start.countDown();var a=futures.get(0).get(10,java.util.concurrent.TimeUnit.SECONDS);var b=futures.get(1).get(10,java.util.concurrent.TimeUnit.SECONDS);assertEquals(a.instanceId(),b.instanceId());assertNotEquals(a.created(),b.created());asSetup();assertEquals(revision.id(),service.runtime(id).revisionId());}finally{pool.shutdownNow();}
+    }
+    @Test void managedDesignFilesRequireThePinnedRevisionBeforePermissionIsGranted(){
+        var s=scope();var revision=publish(s,"Asset review",null);var id=place(s,revision.publishedAt().plusSeconds(1));asSetup();WorkflowRevisionContext.set(revision.id());
+        service.saveStepData(id,1,Map.of("introChecks",List.of(0)),0);service.completeStep(id,1,version(id,1));service.completeStep(id,2,version(id,2));
+        asNobody();assertEquals(428,status(()->service.designFileAccess(id,OP_A,"OPERATIONS",null)));
+        assertEquals(409,status(()->service.designFileAccess(id,OP_A,"OPERATIONS",UUID.randomUUID())));
+        assertTrue(service.designFileAccess(id,OP_A,"OPERATIONS",revision.id()).allowed());
+    }
+    @Test void configurableApprovalsUseOnlyTheDeclaredPrimaryRoleAndNeverCompleteAutomatically(){
+        for(String role:List.of("ASSIGNED_OPERATOR","OPERATOR_SUPERADMIN","SUPERADMIN")){
+            var ready=approval(role,false);String id=ready.order();
+            if(!role.equals("SUPERADMIN")){asSuper();assertEquals(403,status(()->service.approveStage(id,2,version(id,2),"Reviewed")));}
+            if(!role.equals("OPERATOR_SUPERADMIN")){asSetup();assertEquals(403,status(()->service.approveStage(id,2,version(id,2),"Reviewed")));}
+            asOperator(OP_B,7L);assertEquals(403,status(()->service.approveStage(id,2,version(id,2),"Reviewed")));
+            if(!role.equals("ASSIGNED_OPERATOR")){asOperator(OP_A,7L);assertEquals(403,status(()->service.approveStage(id,2,version(id,2),"Reviewed")));}
+            switch(role){case "ASSIGNED_OPERATOR"->asOperator(OP_A,7L);case "OPERATOR_SUPERADMIN"->asSetup();default->asSuper();}
+            assertEquals(400,status(()->service.approveStage(id,2,version(id,2)," ")));
+            var view=service.approveStage(id,2,version(id,2),"Reviewed inspection");assertEquals("ACTIVE",step(view,2).status());assertEquals("Reviewed inspection",step(view,2).signOff().comment());
+            asSetup();assertNotNull(step(service.runtime(id).view(),2).signOff());
+            assertEquals(1,owner.sql("SELECT count(*) FROM workflow.workflow_stage_approvals WHERE instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id) AND decision='APPROVED'").param("id",id).query(Integer.class).single());
+        }
+    }
+    @Test void approvalCannotBeForgedAndChangedSavedContentNeedsAnotherApproval(){
+        var ready=approval("ASSIGNED_OPERATOR",false);String id=ready.order();asOperator(OP_A,7L);
+        assertEquals(400,status(()->service.saveStepData(id,2,Map.of("signOff",Map.of("by",OP_A,"at",Instant.now().toString())),version(id,2))));
+        service.approveStage(id,2,version(id,2),"Checked");service.saveStepData(id,2,Map.of("inspection","Revised inspection"),version(id,2));
+        assertNull(step(service.runtime(id).view(),2).signOff());assertTrue(unmet(id,2).contains("SIGNED_OFF"));
+        service.approveStage(id,2,version(id,2),"Checked revised work");service.completeStep(id,2,version(id,2));assertEquals("COMPLETED",step(service.runtime(id).view(),2).status());
+    }
+    @Test void requestChangesRecordsReasonAndReturnsTheStageToItsWorker(){
+        var ready=approval("OPERATOR_SUPERADMIN",false);String id=ready.order();asOperator(OP_A,7L);service.requestReview(id,2,version(id,2));
+        asSetup();assertEquals(400,status(()->service.requestStageChanges(id,2,version(id,2)," ")));
+        var view=service.requestStageChanges(id,2,version(id,2),"Check packing count again");assertEquals("ACTIVE",step(view,2).status());assertNull(step(view,2).signOff());assertEquals("Check packing count again",step(view,2).reviewRequest().comment());assertEquals("CHANGES_REQUESTED",step(view,2).reviewRequest().decision());
+        asOperator(OP_A,7L);service.saveStepData(id,2,Map.of("inspection","Count checked again"),version(id,2));service.requestReview(id,2,version(id,2));
+        asSetup();service.approveStage(id,2,version(id,2),"Rechecked");
+    }
+    @Test void designApprovalBindsAssetIdentitiesEvenWhenTheFileCountDoesNotChange(){
+        var ready=approval("ASSIGNED_OPERATOR",true);String id=ready.order();asOperator(OP_A,7L);service.approveStage(id,2,version(id,2),"Reviewed design");
+        DRAFT_IDS.clear();DRAFT_IDS.add(502L);
+        assertTrue(unmet(id,2).contains("SIGNED_OFF"));assertNull(step(service.runtime(id).view(),2).signOff());
+        assertTrue(step(service.runtime(id).view(),2).can().canRequestReview());service.requestReview(id,2,version(id,2));
+        service.approveStage(id,2,version(id,2),"Reviewed replacement");service.completeStep(id,2,version(id,2));
+        assertTrue(DRAFT_FETCH_IN_TRANSACTION.stream().noneMatch(Boolean::booleanValue));
+    }
+    @Test void notesCallsAndApprovalAuditKeepRevisionAndStageProvenance(){
+        var ready=approval("ASSIGNED_OPERATOR",false);String id=ready.order();asOperator(OP_A,7L);
+        var jdbc=JdbcClient.create(dataSource);var calls=new CallLogService(new CallLogRepository(jdbc,"workflow"),new VendorRepository(jdbc,"workflow"),new OrderWorkflowAccess(orders),new WorkflowRequestScope(jdbc),transactions,CLOCK,new StaffNames(ids->Map.of(),CLOCK));
+        var call=new CallLogService.NewCall("SCHOOL","CONNECTED","School contact",null,null,2,"Discussed inspection",null);
+        WorkflowRevisionContext.clear();assertEquals(428,status(()->service.addNote(id,"Inspection note",2)));assertEquals(428,status(()->calls.log(id,call)));
+        WorkflowRevisionContext.set(UUID.randomUUID());assertEquals(409,status(()->service.addNote(id,"Inspection note",2)));assertEquals(409,status(()->calls.log(id,call)));
+        WorkflowRevisionContext.set(ready.revision().id());service.addNote(id,"Inspection note",2);calls.log(id,call);service.approveStage(id,2,version(id,2),"Checked");
+        String key=ready.revision().compiled().stageKeys().get(2);
+        for(String table:List.of("workflow_internal_notes","workflow_call_logs","workflow_actions")){
+            assertEquals(1,owner.sql("SELECT count(DISTINCT workflow_stage_key) FROM workflow."+table+" WHERE instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id) AND step_order=2 AND workflow_revision_id=:revision AND workflow_stage_key=:key").param("id",id).param("revision",ready.revision().id()).param("key",key).query(Integer.class).single(),table);
+        }
+        asSetup();transactions.executeWithoutResult(x->{orders.configurationAware();assertEquals(0,jdbc.sql("UPDATE workflow.workflow_stage_approvals SET comment='forged'").update());assertEquals(0,jdbc.sql("DELETE FROM workflow.workflow_stage_approvals").update());});
+        asOperator(OP_B,8L);transactions.executeWithoutResult(x->{orders.applyOperatorScope();assertEquals(0,jdbc.sql("SELECT count(*) FROM workflow.workflow_stage_approvals").query(Integer.class).single());});
+    }
+    @Test void optionalApprovalCommentCanBeOmitted(){
+        var ready=approval("ASSIGNED_OPERATOR",false,false);asOperator(OP_A,7L);var view=service.approveStage(ready.order(),2,version(ready.order(),2),null);assertNull(step(view,2).signOff().comment());service.completeStep(ready.order(),2,version(ready.order(),2));
+    }
+    @Test void originalNonCustomNotebookSnapshotsRetainBothCurrentAndHistoricalPaths(){
+        String current=create(NB,false,10L,OP_A);asSetup();assertEquals(5,service.runtime(current).view().steps().size());
+        var configured=service;String historic;
+        try{service=serviceWith(orders,new StaffNames(ids->Map.of(),CLOCK));historic=create(NB,false,10L,OP_A);advance(historic,12);}
+        finally{service=configured;}
+        long instance=owner.sql("SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id").param("id",historic).query(Long.class).single();
+        owner.sql("INSERT INTO workflow.workflow_instance_steps(instance_id,school_id,definition_id,step_order,status,started_at,completed_at,completed_by) SELECT id,school_id,definition_id,n,'COMPLETED',now()-interval '1 hour',now(),:by FROM workflow.workflow_instances CROSS JOIN generate_series(6,9) n WHERE id=:id").param("id",instance).param("by",SUPER).update();
+        asSetup();var snapshot=service.runtime(historic);assertEquals(9,snapshot.view().steps().size());assertEquals(WorkflowConfigurationPolicy.bootstrapSeed(new Scope(NB,"NOTEBOOKS",false),true).id(),snapshot.revisionId());
+        WorkflowRevisionContext.set(snapshot.revisionId());assertEquals(9,service.reopenStep(historic,5,"Review retained history",version(historic,5)).progress().total());
     }
 }

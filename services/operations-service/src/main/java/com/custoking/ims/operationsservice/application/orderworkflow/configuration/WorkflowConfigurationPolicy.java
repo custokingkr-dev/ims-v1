@@ -15,6 +15,10 @@ public final class WorkflowConfigurationPolicy {
     private static final List<String> ITEM_REQUIRED = List.of("ORDER_DETAILS","DESIGNING_ACTIVITY","CDR_CONVERSION",
             "HEAD_APPROVAL","PRODUCTION_PLANNING","FINAL_APPROVAL","DELIVERY_INVOICING");
     private final Map<String,WorkflowTemplate> snapshots = new HashMap<>();
+    private Set<String> reservedFields;
+    public synchronized Set<String> reservedFieldKeys(){
+        if(reservedFields==null){var keys=new HashSet<String>();for(var seed:bootstrapSeeds())builtin(seed.scope(),seed.legacy()).steps().forEach(s->keys.addAll(s.fields().keySet()));reservedFields=Set.copyOf(keys);}return reservedFields;
+    }
     public record BootstrapSeed(String key,Scope scope,boolean legacy) {
         public UUID id(){return UUID.nameUUIDFromBytes((BOOTSTRAP+"|"+key).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
     }

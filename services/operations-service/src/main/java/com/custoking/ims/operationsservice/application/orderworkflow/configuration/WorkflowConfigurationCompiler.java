@@ -63,14 +63,15 @@ public final class WorkflowConfigurationCompiler {
             var old = originals.get(stage.key()); var spec = stage.spec();
             if (!codes.add(spec.code())) throw bad("Duplicate stage code");
             if (old == null) {
-                try { UUID.fromString(stage.key()); } catch (IllegalArgumentException e) { throw bad("Unknown system stage identity"); }
+                try { if(!UUID.fromString(stage.key()).toString().equalsIgnoreCase(stage.key()))throw new IllegalArgumentException(); }
+                catch (IllegalArgumentException e) { throw bad("Unknown or noncanonical stage identity"); }
                 if (!spec.code().equals("USER_" + stage.key().replace("-","").toUpperCase(Locale.ROOT))) throw bad("Custom stage code must match its identity");
                 if (spec.superadminCompletes() || spec.customisedOnly() || !approvalMatches(stage)
                         || spec.blocks().stream().anyMatch(b -> !ORDINARY_BLOCKS.contains(b.type()))
                         || spec.gates().stream().anyMatch(g -> !Set.of(GateType.FIELDS_PRESENT,GateType.ALL_CHECKED,GateType.SIGNED_OFF).contains(g.type())))
                     throw bad("Custom stages cannot impersonate system controls");
             } else checkProtected(scope,old,stage);
-            checkIdentities(stage,identities);
+            checkIdentities(stage,identities,old);
             validateRaw(scope,stage.spec());
             var compiled = compileStage(stage,result.size()+1);
             result.add(new Stage(stage.key(),compiled,stage.fieldOrder(),stage.checklistOrder(),stage.checklistItemKeys(),stage.requiredFields(),stage.approval()));
@@ -87,7 +88,7 @@ public final class WorkflowConfigurationCompiler {
         }
         return new Compiled(new Document(input.name(),input.introMessage(),result),template,positions,hashes);
     }
-    private void checkIdentities(Stage stage, Set<String> identities) {
+    private void checkIdentities(Stage stage,Set<String> identities,Stage original) {
         var spec = stage.spec();
         if(spec.title().length()>200 || spec.description()==null || spec.description().length()>2000)throw bad("Stage name/description exceeds 200/2000 characters");
         for(var field:spec.fields().values())if(field.label().length()>200 || (field.placeholder()!=null && field.placeholder().length()>1000))throw bad("Field label/placeholder exceeds 200/1000 characters");
@@ -98,6 +99,7 @@ public final class WorkflowConfigurationCompiler {
         if (stage.requiredFields().size() != new HashSet<>(stage.requiredFields()).size()
                 || !spec.fields().keySet().containsAll(stage.requiredFields())) throw bad("Required fields must exist once");
         for (String key : spec.fields().keySet()) if (RESERVED.contains(key)) throw bad("Reserved field: " + key);
+        for(String key:spec.fields().keySet())if(policy.reservedFieldKeys().contains(key)&&(original==null||!original.spec().fields().containsKey(key)))throw bad("System field cannot be added to another stage: "+key);
         int count = 0;
         for (var entry : spec.checklists().entrySet()) {
             if (RESERVED.contains(entry.getKey())) throw bad("Reserved checklist key");
@@ -193,7 +195,10 @@ public final class WorkflowConfigurationCompiler {
     /** Null record members must be omitted for the loader's closed gate/card schemas. */
     public static String runtimeJson(WorkflowTemplate template) { return JSON.writeValueAsString(prune(JSON.convertValue(template,Object.class),false)); }
     public static String contentHash(Compiled compiled) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(prune(JSON.convertValue(compiled,Object.class),true)))); }
+        return fingerprint(compiled);
+    }
+    public static String fingerprint(Object value){
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(prune(JSON.convertValue(value,Object.class),true)))); }
         catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
     }
     public static String ruleHash(Stage stage) {

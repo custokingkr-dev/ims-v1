@@ -85,13 +85,19 @@ public record OrderWorkflowView(String orderId, String orderNumber, String defin
                                    boolean canRequestReview) { }
 
     /** A pending request saved by the current worker, with no external delivery implied. */
-    public record ReviewRequest(long by, String byName, OffsetDateTime at) {
-        ReviewRequest withName(Map<Long, String> names) { return new ReviewRequest(by, names.get(by), at); }
+    public record ReviewRequest(long by,String byName,OffsetDateTime at,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)String comment,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)String decision) {
+        public ReviewRequest(long by,String byName,OffsetDateTime at){this(by,byName,at,null,null);}
+        ReviewRequest withName(Map<Long,String> names){return new ReviewRequest(by,names.get(by),at,comment,decision);}
     }
 
     /** A recorded sign-off: who and when. */
-    public record SignOffRecord(long by, String byName, OffsetDateTime at) {
-        SignOffRecord withName(Map<Long, String> names) { return new SignOffRecord(by, names.get(by), at); }
+    public record SignOffRecord(long by,String byName,OffsetDateTime at,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)String comment,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)String approverRole) {
+        public SignOffRecord(long by,String byName,OffsetDateTime at){this(by,byName,at,null,null);}
+        SignOffRecord withName(Map<Long,String> names){return new SignOffRecord(by,names.get(by),at,comment,approverRole);}
     }
 
     /** A stage note ({@code stepOrder} set) or an order-level internal note. */
@@ -119,6 +125,12 @@ public record OrderWorkflowView(String orderId, String orderNumber, String defin
             return new StepView(step, code, title, phase, customisedOnly, status, assigneeUserId, assigneeName, startedAt, dueAt, overdue,
                     sla, completedAt, completedBy, completedByName, data, dataSavedAt, dataSavedBy, dataSavedByName, signOff, notes,
                     failures, version, can, reviewRequest);
+        }
+        public StepView withSignOff(SignOffRecord record){
+            var capabilities=new StepCapabilities(can.canEdit(),can.canComplete(),can.canReopen(),can.canSignOff(),can.canAddNote(),
+                    can.canEdit()&&"ACTIVE".equals(status)&&reviewRequest==null&&record==null);
+            return new StepView(step,code,title,phase,customisedOnly,status,assigneeUserId,assigneeName,startedAt,dueAt,overdue,sla,
+                    completedAt,completedBy,completedByName,data,dataSavedAt,dataSavedBy,dataSavedByName,record,notes,unmet,version,capabilities,reviewRequest);
         }
 
         StepView withNames(Map<Long, String> names) {
@@ -180,8 +192,14 @@ public record OrderWorkflowView(String orderId, String orderNumber, String defin
 
     /** The view with the active step's unmet requirements and the live list replaced (once the design files are counted). */
     public OrderWorkflowView withActiveStep(int stepOrder, List<GateFailure> unmet, List<UpcomingAction> actions) {
+        return withActiveStep(stepOrder,unmet,actions,null,false);
+    }
+    public OrderWorkflowView withActiveStep(int stepOrder,List<GateFailure> unmet,List<UpcomingAction> actions,SignOffRecord signOff){
+        return withActiveStep(stepOrder,unmet,actions,signOff,true);
+    }
+    private OrderWorkflowView withActiveStep(int stepOrder,List<GateFailure> unmet,List<UpcomingAction> actions,SignOffRecord signOff,boolean replace){
         List<StepView> updated = new ArrayList<>(steps.size());
-        for (StepView step : steps) updated.add(step.step() == stepOrder ? step.withUnmet(unmet) : step);
+        for(StepView step:steps)updated.add(step.step()==stepOrder?(replace?step.withUnmet(unmet).withSignOff(signOff):step.withUnmet(unmet)):step);
         return new OrderWorkflowView(orderId, orderNumber, definitionId, categoryCode, itemCode, itemNoun, schoolId, schoolName,
                 customised, orderedCount, placedAt, timeZone, instanceStatus, status, progress, assigneeUserId, assigneeName, design,
                 vendorSelections, groups, designer, contacts, internalNotes, actions, can, now, version, updated);

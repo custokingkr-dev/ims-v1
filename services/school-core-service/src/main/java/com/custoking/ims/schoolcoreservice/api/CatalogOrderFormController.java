@@ -124,21 +124,25 @@ public class CatalogOrderFormController {
     @PostMapping(value = "/{id}/assets", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Map<String, Object> upload(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
                                       @PathVariable String id, @RequestParam String assetKind,
-                                      @RequestParam MultipartFile file) throws IOException {
+                                      @RequestParam MultipartFile file,
+                                      @RequestHeader(value="X-Workflow-Revision",required=false)java.util.UUID revision) throws IOException {
         requireToken(token, "order:update");
         if (file.getSize() > com.custoking.ims.schoolcoreservice.infrastructure.CatalogOrderAssetStorage.ABSOLUTE_MAX_BYTES) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Upload a file of 25 MB or smaller");
         }
-        return forms.upload(id, assetKind, file.getBytes(), file.getOriginalFilename());
+        return revision==null?forms.upload(id,assetKind,file.getBytes(),file.getOriginalFilename()):forms.upload(id,assetKind,file.getBytes(),file.getOriginalFilename(),revision);
     }
+    public Map<String,Object> upload(String token,String id,String assetKind,MultipartFile file)throws IOException{return upload(token,id,assetKind,file,null);}
 
     @DeleteMapping("/{id}/assets/{assetId}")
     public ResponseEntity<Void> remove(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
-                                       @PathVariable String id, @PathVariable long assetId) {
+                                       @PathVariable String id,@PathVariable long assetId,
+                                       @RequestHeader(value="X-Workflow-Revision",required=false)java.util.UUID revision) {
         requireToken(token, "order:update");
-        forms.removeAsset(id, assetId);
+        if(revision==null)forms.removeAsset(id,assetId);else forms.removeAsset(id,assetId,revision);
         return ResponseEntity.noContent().build();
     }
+    public ResponseEntity<Void> remove(String token,String id,long assetId){return remove(token,id,assetId,null);}
 
     @GetMapping("/{id}/assets/{assetId}/content")
     public ResponseEntity<byte[]> content(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
