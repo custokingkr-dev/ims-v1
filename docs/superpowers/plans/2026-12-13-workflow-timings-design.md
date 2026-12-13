@@ -1,0 +1,51 @@
+# Category timings and latest-design implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans inline, task by task. One fresh whole-branch review at the end; no implementation agents.
+
+**Goal:** Independent category/notebook-variant timings and a latest uploaded design card replacing the school PDF feature.
+
+**Architecture:** Existing Operations workflow definitions plus scoped owner configuration; existing School Core assets and React workflow renderer. No new service/provider/dependency.
+
+**Tech Stack:** Java/Spring/JDBC/Flyway/PostgreSQL; React/TypeScript/Vitest/Playwright; existing generated contracts.
+
+**Spec:** [Design](../specs/2026-12-13-workflow-timings-design.md).
+
+## Global constraints
+
+- Base b2f7beff; isolated feat/workflow-timings-design. Preserve primary settings/unrelated worktrees. Dev-only release authority persists; both messaging channels stay off.
+- Independent timing profiles preserve existing values; no renumbering stages or destructive historical-data cleanup. Unconfigured categories have no invented workflow.
+- Keep setup, upload, approval and file-read permissions. Latest-design presentation never creates an intake upload gate.
+
+## Review focus
+
+- Category/variant/default/school isolation, null no-timer semantics and Use default after first-write initialization.
+- Concurrent first writes cannot lose overrides or reset an edited profile; current stage due dates cannot change retroactively.
+- Catalogue option remapping, stale reads after selection/order changes and legacy non-custom notebook paths.
+- Newest active file with tied/unsorted timestamps; loading/error/removed files; authenticated blob cleanup and file types.
+- Retired PDF values stay historical and cannot reappear as editable inputs or completion gates.
+
+## Task1: Replace PDF controls with latest uploaded design
+
+Files: workflow templates/BlockType, frontend workflow Sidebar/blocks/designFiles/context, tests and OpenAPI block enum. No data deletion.
+
+- [x] Read affected implementation/callers/tests; baseline owner4 and frontend122 passed.
+- [ ] Write/run RED for all-template PDF retirement, retained old values and newest-design rendering/races.
+- [ ] Implement owner template policy/new read-only block, remove sidebar preview, fix relevant asset request races.
+- [ ] Run affected owner/frontend checks, save feature trace/progress and commit.
+
+## Task2: Independent timing profiles and catalogue choices
+
+Files: new workflow V31 and timing scope/repository helper, OrderWorkflowService/Controller/Repository, setupApi/TimeSlotsTab, contracts/generated client, owner/UI/integration tests.
+
+- [x] Confirm independent category and notebook-variant timings with user.
+- [ ] Write/run RED for scoped defaults/school reset/inheritance/concurrent initialization and real stage activation.
+- [ ] Implement transactional profile initialization, owner reads/writes and optional scope parameters preserving legacy APIs.
+- [ ] Discover catalogue choices, load category templates and applicable stages, version selection requests/drafts, save correct scope.
+- [ ] Generate/check contracts, run affected checks, save trace and commit.
+
+## Task3: Final verification, review and dev release
+
+- [ ] Relevant full owner/frontend/build/browser/ACL checks; one fresh whole-branch review and one fix pass with regressions.
+- [ ] Publish exact-head PR and verify CI evidence; merge dev and reuse automatic CD.
+- [ ] Bind images/migrations/serving health; hosted synthetic timing/asset/PDF/browser checks, production comparison and cleanup.
+- [ ] Save guide/index/release evidence, docs followup, primary sync/preserved settings and private evidence hashes. Retain ignored scratch if required by finishing guidance.
