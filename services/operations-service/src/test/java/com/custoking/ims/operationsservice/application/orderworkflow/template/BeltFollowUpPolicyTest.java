@@ -17,7 +17,7 @@ class BeltFollowUpPolicyTest {
         assertFalse(belt.checklists().containsKey("followUpChecks"));
         assertEquals("beltFollowUpChecks",belt.gates().stream().filter(g->g.type()==GateType.ALL_CHECKED).findFirst().orElseThrow().checklist());
         assertTrue(belt.blocks().stream().anyMatch(b->"beltFollowUpChecks".equals(b.checklist())));
-        for(String category:List.of("TIES","FLUTE_BOARDS","CERTIFICATES","REPORT_CARDS","BROCHURES","STANDEES","OTHER")) {
+        for(String category:List.of("TIES","CERTIFICATES","REPORT_CARDS","BROCHURES","OTHER")) {
             assertEquals(base.step(7),EffectiveWorkflowTemplate.resolve(base,category).step(7),category);
         }
         assertTrue(base.step(7).orElseThrow().checklists().containsKey("followUpChecks"));

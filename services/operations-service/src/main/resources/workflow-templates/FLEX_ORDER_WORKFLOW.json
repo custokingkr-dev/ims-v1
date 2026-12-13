@@ -115,7 +115,7 @@
         {
           "type": "CHECKLIST",
           "title": "Conversion checks",
-          "checklist": "cdrChecks"
+          "checklist": "flexCdrChecks"
         }
       ],
       "fields": {
@@ -132,8 +132,8 @@
         }
       },
       "checklists": {
-        "cdrChecks": {
-          "items": ["Fonts outlined", "Colours checked", "Artwork matches approved version"],
+        "flexCdrChecks": {
+          "items": ["Design is in same dimensions as order details", "Fonts clearly visible", "Artwork is in coreldraw file"],
           "source": "note"
         }
       },
@@ -144,7 +144,7 @@
         },
         {
           "type": "ALL_CHECKED",
-          "checklist": "cdrChecks"
+          "checklist": "flexCdrChecks"
         }
       ]
     },
@@ -259,7 +259,7 @@
         {
           "type": "CHECKLIST",
           "title": "Pre-print quality checklist",
-          "checklist": "qcChecks"
+          "checklist": "flexQcChecks"
         }
       ],
       "fields": {
@@ -271,15 +271,15 @@
         }
       },
       "checklists": {
-        "qcChecks": {
-          "items": ["Checked the size of the flex", "Verified the quantity of the flex", "Verified the design file"],
+        "flexQcChecks": {
+          "items": ["Checked the size of the flex", "Verified the quantity of the flex", "Verified the design file", "CHECKED THE REQUIREMENTS OF RIBITS"],
           "source": "note"
         }
       },
       "gates": [
         {
           "type": "ALL_CHECKED",
-          "checklist": "qcChecks"
+          "checklist": "flexQcChecks"
         }
       ]
     },
@@ -305,7 +305,7 @@
         {
           "type": "CHECKLIST",
           "title": "Production Follow-up Checklist",
-          "checklist": "followUpChecks"
+          "checklist": "flexFollowUpChecks"
         },
         {
           "type": "FIELDS",
@@ -320,20 +320,20 @@
         }
       },
       "checklists": {
-        "followUpChecks": {
+        "flexFollowUpChecks": {
           "items": [
             "Print job confirmed with the vendor and schedule agreed",
             "Printing completed",
-            "Finishing completed (cutting, lamination or binding as applicable)",
+            "Checked the required ribits",
             "Finished items counted, packed and ready for dispatch"
           ],
-          "source": "ours"
+          "source": "note"
         }
       },
       "gates": [
         {
           "type": "ALL_CHECKED",
-          "checklist": "followUpChecks"
+          "checklist": "flexFollowUpChecks"
         }
       ]
     },

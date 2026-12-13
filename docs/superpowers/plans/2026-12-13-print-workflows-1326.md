@@ -23,10 +23,10 @@
 
 Files: `FLEX_ORDER_WORKFLOW.json`, `FLIER_ORDER_WORKFLOW.json`, `GENERAL_ITEM_ORDER_WORKFLOW.json`, `EffectiveWorkflowTemplate.java`; new `V30__printing_checklist_meanings.sql`; owner template/service tests and a populated ordinary-owner migration regression.
 
-- [ ] Read callers/approval binding and run focused baseline checks.
-- [ ] Write/run behavioral RED for all new labels/keys, non-notebook PDF/table policy, notebook preservation and ordinary-owner semantic mappings/old-writer protection.
-- [ ] Implement minimal templates/category policies and migration with explicit RLS scope, immutable legacy arrays and new completion guards. Preserve unrelated categories, CDR link, stages/statuses and terminal evidence.
-- [ ] Run focused owner/service/migration checks, save the subsystem trace/progress and commit.
+- [x] Read callers/approval binding and run focused baseline checks.
+- [x] Write/run behavioral RED for all new labels/keys, non-notebook PDF/table policy, notebook preservation and ordinary-owner semantic mappings/old-writer protection.
+- [x] Implement minimal templates/category policies and migration with explicit RLS scope, immutable legacy arrays and new completion guards. Preserve unrelated categories, CDR link, stages/statuses and terminal evidence.
+- [x] Run focused owner/service/migration checks, save the subsystem trace/progress and commit.
 
 ## Task2: Saved details and stale-template recovery
 
@@ -49,3 +49,5 @@ Files: `ProductOrderDetails.java`, its `CatalogOrderFormService.trackerSummary` 
 
 - Captured latest text/HTML at `20261213T083727Z`; new text7634 bytes and 51 images. Earlier41 pixels match, new42–51 inspected. Remote dev remains `f27e531c`. Isolated `feat/dec13-print-workflows-1326` at `D:/Projects/ims-wt/dec13-print-workflows-1326`; primary settings excluded. First npm log redirection used a missing parent directory; corrected the setup path and npm ci then exited0.
 - Current source already provides flute-board variants/table projection; screenshot exact-session cause remains unverified. Current Refresh explicitly keeps the cached template, an observed source defect to reproduce and fix. All orders calls the same `OrderDetailEntry`/page; exercise that entry as well.
+
+Task1 complete: broad117 passed; final ordinary-owner migration1 also passed with duplicate/invalid/string-index fixtures. New template/guard behavior implemented without changing past arrays, CDR link, status paths or terminal rows.

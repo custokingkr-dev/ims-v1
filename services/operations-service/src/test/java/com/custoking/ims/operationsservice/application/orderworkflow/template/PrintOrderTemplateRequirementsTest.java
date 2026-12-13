@@ -7,12 +7,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class PrintOrderTemplateRequirementsTest {
     private final WorkflowTemplates templates = new ClasspathWorkflowTemplates();
 
-    @Test void flierIntakeAddsSavedDetailsAndRetainsTheRequestedPdfPolicy() {
+    @Test void flierIntakeAddsSavedDetailsWithoutTheNowRemovedPdfPolicy() {
         StepSpec intake = templates.get(WorkflowTemplates.FLIER).step(1).orElseThrow();
         assertTrue(intake.hasBlock(BlockType.ITEM_QUANTITIES));
-        assertTrue(intake.hasBlock(BlockType.ORDER_PDF_LINK));
-        assertTrue(intake.fields().containsKey("orderPdfLink"));
-        assertTrue(intake.gates().stream().anyMatch(g -> g.fields() != null && g.fields().contains("orderPdfLink")));
+        assertFalse(intake.hasBlock(BlockType.ORDER_PDF_LINK));
+        assertFalse(intake.fields().containsKey("orderPdfLink"));
+        assertTrue(intake.gates().stream().noneMatch(g -> g.fields() != null && g.fields().contains("orderPdfLink")));
     }
 
     @Test void flexIntakeAndPlanningUseSavedDetailsWithoutThePdfOrRetiredFolder() {
