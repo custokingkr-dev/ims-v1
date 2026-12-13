@@ -1,6 +1,6 @@
 # Workflow configuration and reviewed order migration
 
-Status: proposed design, awaiting user approval after a builder check. No product implementation has started.
+Status: approved by the user’s “proceed” on14 December2026. Execute inline using recommended Mode A. Builder check completed with the stage-policy boundary made explicit below.
 
 Reviewed baseline: `75402db6ecaa28244332aa59ae5ad24e20010622` on dev. Application cut `f7d45ee5` already supplies independent category/notebook timings and latest uploaded design. Worktree: `D:/Projects/ims-wt/workflow-configurator`, branch `feat/workflow-configurator`. The primary checkout's existing `.vscode/settings.json` edit is excluded and preserved (SHA256`c5e45c027b50bd1f0b24ee71399146214776210b497295a7f11619b7cd0034de`).
 
@@ -12,7 +12,7 @@ Reviewed baseline: `75402db6ecaa28244332aa59ae5ad24e20010622` on dev. Applicatio
 - Earlier accepted requirements remain: independent timing profiles per category/notebook variant, non-custom notebook path, Operator Superadmin-only final notebook QC, separate Superadmin/Operator Superadmin accounts and Superadmin-only creation of the latter. Retired school PDF controls stay retired; latest uploaded design stays in main content.
 - Existing standing release scope is dev only. Live Telegram and WhatsApp remain disabled; no real messaging recipient/provider contact is needed.
 
-## Proposed experience and choices for approval
+## Approved experience and implementation choices
 
 Add **Configure workflows** as a tab in the existing Workflow Set Up screen, between Designers and Time slots. Keep current setup access: Operator Superadmin with `workflow:setup`. Operators execute published workflows through their existing order/school/category scope; publishing does not grant account administration or financial permissions.
 
@@ -49,11 +49,11 @@ A category with no order workflow can be configured here too. Publishing its def
 - Required system functions determine the valid milestone order. Custom stages can be freely arranged within that valid sequence. A new generic workflow needs intake and delivery boundaries; specialized families start with their required milestones. Ordinary checklist wording and added fields are configurable; server-owned evidence, consistency and authority controls are not client-defined checkboxes.
 - Proposed initial guardrails, chosen by the implementer: at most30 stages,50 fields per stage,100 checklist items per stage, and512KiB per draft. Names/labels and field limits are bounded. Validation returns errors on the relevant stage/field before publish; referential errors and missing gate targets are refused server-side.
 
-## Remaining stage-policy choice
+## Approved stage policy
 
-The builder check found one question that changes permitted edits: whether existing production stages/checklists are editable or only additions are allowed. The user-facing question is pending. No policy below has been applied to product code.
+The builder check identified the stage-policy boundary. The user subsequently said “proceed”; implement the recommended Mode A and the saved design. Existing production stages/checklists are editable within the minimum controls below.
 
-**Mode A (recommended proposal): existing production stages/checklists can change, with these minimum controls retained.** Names/descriptions may change; server function identities and approval/evidence guards remain. Required milestones retain their relative prerequisite order, with custom/production stages arranged around them. Protected controls cannot be bypassed by changing the logical family.
+**Mode A (selected): existing production stages/checklists can change, with these minimum controls retained.** Names/descriptions may change; server function identities and approval/evidence guards remain. Required milestones retain their relative prerequisite order, with custom/production stages arranged around them. Protected controls cannot be bypassed by changing the logical family.
 
 | Existing workflow | Required system milestones/controls | Existing production stages that may be removed/reordered in a draft |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ Ordinary manual checklist wording/order/items can be edited, including in retain
 
 **Mode B (alternative): all current stages and required checklist items/gates stay mandatory.** Their relative stage order and checked-item meaning stay fixed; the editor adds custom stages, fields and extra checklist items without removing or weakening existing requirements. New workflows retain the relevant required system milestones. The migration/version/audit design otherwise stays the same.
 
-This table makes the proposed defaults explicit for approval; choose the pending policy before implementation. No other user-owned question was found by the builder check. The single-role approval model, category/variant scope, preview/apply protocol and technical guardrails elsewhere are the implementer's stated proposals, not earlier user instructions.
+This table is the implementation boundary approved with the saved design. No additional approval round is needed for the implementation plan. The single-role approval model, category/variant scope, preview/apply protocol and guardrails were stated in that design; routine implementation choices remain the builder’s responsibility.
 
 ## Approaches and rationale
 
@@ -144,3 +144,9 @@ Before implementation, run the relevant existing owner/frontend setup/template b
 Required coverage: draft isolation/optimistic conflict and publish validation; all family/variant bootstrap snapshots; preserved original/retained notebook paths; category activation conflict/pending state; real create/advance/reopen against pinned versions and custom stages; edits/publish between placement and delayed create; RLS and allowed primary roles; field/checklist stable mapping, content-bound approvals and specialized QC; version-aware default/school/no-timer timing isolation; migration preview/apply agreement, stale/concurrent/expired preview, mixed batches/rollback, repeat/uncertain response receipts, unchanged active deadlines/dates, incompatible completed history and callback blockers; history labels and monotonic consumer projection; old binaries/clients fail closed; keyboard/mobile editor and order renderer with no retired PDF regression.
 
 Run affected full suites, generated contract/routing checks, required migration/runtime-ACL checks and production-bundle browser checks once the relevant changes are complete. One fresh whole-branch review at the end of inline implementation; no implementation agents. Dev release reuses exact-head CI proof and automatic CD. Hosted acceptance uses owned synthetic category/workflow/order/account fixtures, an actual reviewed migration, no live messaging and verified cleanup/history retention. Record exact commit, images/schema receipts, production comparison, commands/results and gaps in the codebase guide. Preserve primary settings and old worktrees.
+
+## Temporal ordering implementation clarification
+
+The current owners share a PostgreSQL database with separate schemas. Publication and structured-order placement must share a schema-independent advisory-lock protocol keyed by logical family/category/variant: publish takes an exclusive transaction lock; placement takes a shared transaction lock and sets its placement timestamp with `clock_timestamp()` after acquiring that lock. Publication assigns its monotonic effective timestamp after acquiring the exclusive lock. This prevents a queued create from selecting a revision that was not yet committed at placement. No cross-owner table query is needed.
+
+Add a small, existing-channel internal catalogue capability read outside the publish transaction. It confirms the protocol version and a hash of the database identity obtained from standard PostgreSQL connection functions; publishing is unavailable if the owners cannot synchronize in the same database. The catalogue migration refuses old structured-workflow placement writers without the new protocol marker during rollout; ordinary existing-order actions and non-workflow orders remain supported. Test concurrent placement/publication and old-writer rejection. Future separate owner databases require a different protocol rather than silently dropping this guarantee.
