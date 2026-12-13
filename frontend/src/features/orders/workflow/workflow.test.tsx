@@ -18,6 +18,13 @@ const GENERAL = load('GENERAL_ITEM_ORDER_WORKFLOW');
 const BB = load('BILL_BOOK_ORDER_WORKFLOW');
 const TEMPLATES: Record<string, WorkflowTemplate> = { NOTEBOOK_ORDER_TRACKER: NB, FLIER_ORDER_WORKFLOW: FE, GENERAL_ITEM_ORDER_WORKFLOW: GENERAL, BILL_BOOK_ORDER_WORKFLOW: BB };
 
+// A pre-update template paired with the current owner view reproduces the reported invalid PDF field.
+const stalePdfTemplate = () => normaliseTemplate({ ...GENERAL, steps: GENERAL.steps.map(spec => spec.order === 1 ? {
+  ...spec, fields: { ...spec.fields, orderPdfLink: { kind: 'URL', label: 'School order PDF link' } },
+  blocks: [{ type: 'ORDER_PDF_LINK', title: 'School order PDF link', fields: ['orderPdfLink'], save: 'Save PDF link' },
+    ...spec.blocks.filter(b => b.type !== 'ITEM_QUANTITIES')],
+} : spec.order === 5 ? { ...spec, blocks: [{ type: 'ORDER_FOLDER', title: 'School order folder' }, ...spec.blocks] } : spec) });
+
 const auth = vi.hoisted(() => ({ user: { role: 'OPERATIONS', userId: 42, fullName: 'Asha Operator' } as { role: string; userId: number; fullName: string; permissions?: string[] } | null }));
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }));
 // The School & vendor tab mounts the real call log; only its transport is replaced.
@@ -1183,6 +1190,91 @@ describe('roles, tabs and the sidebar', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Fonts outlined' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Someone else changed this stage. The order has been reloaded with the latest changes.');
     expect(await screen.findByDisplayValue('Their notes')).toBeInTheDocument();
+    expect(api.template).toHaveBeenLastCalledWith('NOTEBOOK_ORDER_TRACKER', 'NOTEBOOKS', true, false, true);
+  });
+});
+
+describe('template freshness and order isolation', () => {
+  it('Refresh replaces stale cards while preserving a supported planning draft', async () => {
+    const initial = makeView(GENERAL, { active: 5, categoryCode: 'FLUTE_BOARDS' });
+    api.template.mockResolvedValueOnce(stalePdfTemplate()).mockResolvedValue(GENERAL);
+    api.view.mockResolvedValue(makeView(GENERAL, { active: 5, categoryCode: 'FLUTE_BOARDS', steps: { 5: { version: 7, data: { targetCompletion: '2026-12-20' } } } }));
+    renderPage(initial);
+    await heading('Step 5: Production Planning');
+    expect(screen.getByRole('region', { name: 'School order folder' })).toBeInTheDocument();
+    const label = GENERAL.steps.find(s => s.order === 5)!.fields.targetCompletion.label;
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '2026-12-25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(api.template).toHaveBeenLastCalledWith('GENERAL_ITEM_ORDER_WORKFLOW', 'FLUTE_BOARDS', initial.customised, false, true));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'School order folder' })).not.toBeInTheDocument());
+    expect(screen.getByLabelText(label)).toHaveValue('2026-12-25');
+    expect(api.saveStepData).not.toHaveBeenCalled();
+  });
+
+  it('recovers a rejected PDF field through the All orders entry without replaying the write', async () => {
+    const options = { orderId: 'CK-FLUTE', categoryCode: 'FLUTE_BOARDS', active: 1 };
+    const initial = makeView(GENERAL, { ...options, steps: { 1: { data: { introChecks: [0] } } } });
+    const current = makeView(GENERAL, { ...options, steps: { 1: { version: 7, data: { introChecks: [0] } } } });
+    api.view.mockResolvedValueOnce(initial).mockResolvedValue(current);
+    api.template.mockResolvedValueOnce(stalePdfTemplate()).mockResolvedValue(GENERAL);
+    api.summary.mockResolvedValue(makeProductSummary('FLUTE_BOARDS', { orderId: options.orderId }));
+    api.saveStepData.mockRejectedValue({ response: { status: 400, data: { code: 'INVALID_STEP_DATA', message: 'orderPdfLink is not a field of Order Details' } } });
+    api.complete.mockResolvedValue(makeView(GENERAL, { ...options, active: 2 }));
+    render(<OrderDetailEntry orderId={options.orderId} trackerManaged onBack={() => undefined} />);
+    await heading('Step 1: Order Details');
+    fireEvent.change(screen.getByLabelText('School order PDF link'), { target: { value: 'https://example.invalid/retired.pdf' } });
+    fireEvent.click(screen.getByRole('button', { name: /Complete stage & continue/ }));
+    await waitFor(() => expect(screen.queryByLabelText('School order PDF link')).not.toBeInTheDocument());
+    expect(screen.getByRole('table', { name: 'Product line 1' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Review.*try again/i);
+    expect(api.saveStepData).toHaveBeenCalledTimes(1);
+    expect(api.complete).not.toHaveBeenCalled();
+    expect(api.template).toHaveBeenLastCalledWith('GENERAL_ITEM_ORDER_WORKFLOW', 'FLUTE_BOARDS', initial.customised, false, true);
+    fireEvent.click(screen.getByRole('button', { name: /Complete stage & continue/ }));
+    await heading('Step 2: Designing Activity');
+    expect(api.complete).toHaveBeenCalledWith(options.orderId, 1, 7);
+    expect(api.saveStepData).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an ordinary validation refusal visible without replacing the template or retrying', async () => {
+    api.saveStepData.mockRejectedValue({ response: { status: 400, data: { code: 'INVALID_STEP_DATA', message: 'CDR link must use https' } } });
+    renderPage(nb({ active: 3 }));await heading('Step 3: CDR Conversion');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Fonts outlined' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('CDR link must use https');
+    expect(api.view).not.toHaveBeenCalled();expect(api.template).toHaveBeenCalledTimes(1);
+    expect(api.saveStepData).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not claim a reload succeeded when the fresh read fails', async () => {
+    api.saveStepData.mockRejectedValue({ response: { status: 409, data: { code: 'STALE', message: 'Someone else changed this stage.' } } });
+    api.view.mockRejectedValue(new Error('Read unavailable'));
+    renderPage(nb({ active: 3 }));await heading('Step 3: CDR Conversion');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Fonts outlined' }));
+    const alert=await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The latest workflow could not be loaded. Refresh and try again.');
+    expect(alert).not.toHaveTextContent('has been reloaded');
+    expect(api.saveStepData).toHaveBeenCalledTimes(1);expect(api.complete).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late Refresh from another order and does not carry its draft into the new order', async () => {
+    let finishOld: (view: OrderWorkflowView) => void = () => undefined;
+    const first = makeView(GENERAL, { orderId: 'CK-A', orderNumber: 'FLUTE-A', categoryCode: 'FLUTE_BOARDS', active: 5 });
+    const second = makeView(GENERAL, { orderId: 'CK-B', orderNumber: 'STAND-B', categoryCode: 'STANDEES', active: 5, steps: { 5: { data: { targetCompletion: '2026-12-30' } } } });
+    api.view.mockImplementation(async () => new Promise(resolve => { finishOld = resolve; }));
+    api.template.mockResolvedValue(GENERAL);
+    api.summary.mockImplementation(async id => makeSummary({ orderId: id, orderNumber: id === 'CK-A' ? 'FLUTE-A' : 'STAND-B', productDetails: null }));
+    const { rerender } = render(<OrderWorkflowPage orderId="CK-A" initial={first} onBack={() => undefined} />);
+    await heading('Step 5: Production Planning');
+    const label = GENERAL.steps.find(s => s.order === 5)!.fields.targetCompletion.label;
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '2026-12-25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(api.view).toHaveBeenCalledWith('CK-A'));
+    rerender(<OrderWorkflowPage orderId="CK-B" initial={second} onBack={() => undefined} />);
+    expect(await screen.findByRole('heading', { level: 2, name: 'STAND-B' })).toBeInTheDocument();
+    expect(screen.getByLabelText(label)).toHaveValue('2026-12-30');
+    await act(async () => finishOld(first));
+    expect(screen.getByRole('heading', { level: 2, name: 'STAND-B' })).toBeInTheDocument();
+    expect(screen.getByLabelText(label)).toHaveValue('2026-12-30');
   });
 });
 

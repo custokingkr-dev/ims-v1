@@ -1,5 +1,7 @@
 # Supply orders, urgent procurement and workflow tracking
 
+Current follow-up: the [13 December 13:26 print-workflow changes](print-workflows-2026-12-13-1326.md) supersede the earlier PDF/checklist/projection policy below for all managed non-notebook categories and add explicit template refresh/recovery. Check that note for implementation and release status; earlier dated observations remain historical evidence.
+
 The [13 December workflow corrections](workflow-corrections-2026-12-13.md) supersede the earlier non-custom notebook path and add Binder-only planning, custom bill-book pages/comments/final checks and five belt production checks. Read that note for current execution paths, existing-data upgrades and verified dev status.
 
 The later [printed-item tables and form corrections](print-order-details.md) extends saved details to fliers, belts, ties, flex and flute boards; it narrows their PDF policy, adds custom bill-book slips and PC buckles, and enrolls eligible open ties. Read its current verification/release checkpoint before treating source registration as hosted behavior. [WhatsApp target-date alerts](whatsapp-date-alerts.md) now have a separate direct Meta implementation; its trace distinguishes source, deployment and external live-activation evidence.

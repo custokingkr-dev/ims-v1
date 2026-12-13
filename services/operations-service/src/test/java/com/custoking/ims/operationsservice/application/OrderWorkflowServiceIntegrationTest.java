@@ -753,7 +753,7 @@ class OrderWorkflowServiceIntegrationTest {
 
     @Test
     void selectedGeneralCategoriesCompleteIntakeWithoutAPdfAndKeepTheirSavedHistoricalEvidence() {
-        for (String category : List.of("BELTS", "TIES", "FLUTE_BOARDS")) {
+        for (String category : List.of("BELTS", "TIES", "FLUTE_BOARDS", "CERTIFICATES", "REPORT_CARDS", "BROCHURES", "STANDEES")) {
             String order = "ORD-" + ORDERS.incrementAndGet();
             asNobody();
             service.create(new CreateWorkflow(order, 10, true, 1000, PLACED, "Asia/Kolkata", 77L, OP_A, "School A",
@@ -788,7 +788,8 @@ class OrderWorkflowServiceIntegrationTest {
         String certificate = create(GENERAL, true, 10L, OP_A);
         asOperator(OP_A, 10L);
         save(certificate, 1, Map.of("introChecks", List.of(0)));
-        assertEquals(List.of("FIELDS_PRESENT"), unmet(certificate, 1), "the shared certificate PDF gate remains");
+        assertTrue(step(service.view(certificate),1).unmet().isEmpty(), "certificate intake no longer requires PDF");
+        assertEquals(2,complete(certificate,1).progress().currentStep());
     }
 
     @Test
@@ -822,12 +823,14 @@ class OrderWorkflowServiceIntegrationTest {
                     .header("X-Workflow-Service-Token", "workflow-token").param("categoryCode", category))
                     .andExpect(status().isOk()).andReturn();
             var template = MAPPER.readValue(result.getResponse().getContentAsString(), WorkflowTemplate.class);
-            assertTrue(template.step(1).orElseThrow().hasBlock(
+            assertFalse(template.step(1).orElseThrow().hasBlock(
                     BlockType.ORDER_PDF_LINK), category);
+            assertTrue(template.step(1).orElseThrow().hasBlock(BlockType.ITEM_QUANTITIES),category);
             assertFalse(template.step(6).orElseThrow().hasBlock(
                     BlockType.SCHOOL_GROUP), category);
         }
-        assertTrue(service.template(GENERAL).step(1).orElseThrow().fields().containsKey("orderPdfLink"));
+        assertFalse(service.template(GENERAL).step(1).orElseThrow().fields().containsKey("orderPdfLink"));
+        assertTrue(service.template(NB).step(1).orElseThrow().fields().containsKey("orderPdfLink"));
     }
 
     /** Every notebook gate through the service: Complete lists every unmet requirement until each is met. */
@@ -1335,12 +1338,12 @@ class OrderWorkflowServiceIntegrationTest {
     void operatorsWorkOnlyTheStagesAssignedToThem() {
         String order = create(FE, true, 10L, OP_A);
         assertEquals(WorkflowRuleViolation.NOT_ASSIGNEE, as(() -> asOperator(OP_B, 10L),
-                () -> codeOf(() -> save(order, 1, Map.of("orderPdfLink", LINK)))));
+                () -> codeOf(() -> save(order, 1, Map.of("introText", "Earlier introduction")))));
         assertEquals(WorkflowRuleViolation.NOT_ASSIGNEE, as(() -> asOperator(OP_B, 10L), () -> codeOf(() -> complete(order, 1))));
         OrderWorkflowView seen = as(() -> asOperator(OP_B, 10L), () -> service.view(order));
         assertFalse(step(seen, 1).can().canEdit(), "another operator of the school may look but not work");
         assertTrue(seen.can().canAddNote(), "but may add notes and log calls (D35, D38)");
-        assertTrue(as(() -> asOperator(OP_A, 10L), () -> step(save(order, 1, Map.of("orderPdfLink", LINK)), 1).can().canEdit()));
+        assertTrue(as(() -> asOperator(OP_A, 10L), () -> step(save(order, 1, Map.of("introText", "Earlier introduction")), 1).can().canEdit()));
         // The assigned operator completes Head Approval after the reviewer approves the current CDR.
         advance(order, 3);
         asSetup();
@@ -1706,14 +1709,14 @@ class OrderWorkflowServiceIntegrationTest {
         PUSHED.clear();
         PUSHED_STEPS.clear();
         asOperator(OP_A, 10L);
-        save(order, 1, Map.of("orderPdfLink", LINK, "introChecks", List.of(0)));
+        save(order, 1, Map.of("introText", "Earlier introduction", "introChecks", List.of(0)));
         service.addNote(order, "Introduced myself", null);
         assertTrue(PUSHED.isEmpty(), "saves and notes do not move the stage");
         complete(order, 1);
         assertEquals(List.of(order + ":DESIGNING_ACTIVITY"), PUSHED);
         assertEquals(new CatalogOrderGateway.WorkflowStep(FE, 2, "Designing Activity", 9, 1), PUSHED_STEPS.get(0));
         asSuper();
-        service.reopenStep(order, 1, "Wrong PDF", version(order, 1));
+        service.reopenStep(order, 1, "Review introduction", version(order, 1));
         assertEquals(order + ":ORDER_DETAILS", PUSHED.get(PUSHED.size() - 1));
         assertTrue(PUSHED_VERSIONS.get(1) > PUSHED_VERSIONS.get(0), "a reopen carries a newer version");
     }
@@ -1725,7 +1728,7 @@ class OrderWorkflowServiceIntegrationTest {
         PUSHED_STEPS.clear();
         catalogDown = true;
         asOperator(OP_A, 10L);
-        save(order, 1, Map.of("orderPdfLink", LINK, "introChecks", List.of(0)));
+        save(order, 1, Map.of("introText", "Earlier introduction", "introChecks", List.of(0)));
         assertEquals(2, complete(order, 1).progress().currentStep(), "the user's action stands although the push failed");
         TenantContext.clear();
         assertTrue(PUSHED.isEmpty());
@@ -1852,9 +1855,9 @@ class OrderWorkflowServiceIntegrationTest {
     void everyChangeIsRecordedAndTheIntroductionNamesTheItem() {
         String order = create(GENERAL, true, 10L, OP_A);
         asOperator(OP_A, 10L);
-        save(order, 1, Map.of("orderPdfLink", LINK));
-        assertTrue(actionNotes(order, "STEP_DATA_SAVED").contains("\"fields\":[\"orderPdfLink\"]"), "the changed field names, never the values");
-        assertFalse(actionNotes(order, "STEP_DATA_SAVED").contains(LINK));
+        save(order, 1, Map.of("introText", "Earlier introduction"));
+        assertTrue(actionNotes(order, "STEP_DATA_SAVED").contains("\"fields\":[\"introText\"]"), "the changed field names, never the values");
+        assertFalse(actionNotes(order, "STEP_DATA_SAVED").contains("Earlier introduction"));
         // The tick saves the message as the operator sent it (name filled in, edited by hand), and that is what is recorded (D28).
         String sent = "My name is Asha, and I will be handling your certificate order for the annual day. Please reach out any time.";
         save(order, 1, Map.of("introChecks", List.of(0), "introText", " " + sent + " "));

@@ -8,7 +8,8 @@ import java.util.Map;
 /** Category-specific presentation and gates over the shared definition, without changing stage or SLA identity. */
 public final class EffectiveWorkflowTemplate {
     private static final Map<String, String> DETAIL_TITLES = Map.of(
-            "BELTS", "Belt order details", "TIES", "Tie order details", "FLUTE_BOARDS", "Flute board order details");
+            "BELTS", "Belt order details", "TIES", "Tie order details", "FLUTE_BOARDS", "Flute board order details",
+            "STANDEES", "Standee order details");
 
     private EffectiveWorkflowTemplate() { }
 
@@ -26,7 +27,13 @@ public final class EffectiveWorkflowTemplate {
             case "ORDER_DETAILS" -> intake(step, title);
             case "PRODUCTION_PLANNING" -> planning(step, title);
             case "PRE_PRINT_QUALITY_CHECK" -> schoolQc ? schoolGroup(step) : step;
-            case "PRODUCTION_FOLLOW_UP" -> "BELTS".equals(categoryCode) ? beltFollowUp(step) : step;
+            case "PRODUCTION_FOLLOW_UP" -> switch (categoryCode) {
+                case "BELTS" -> followUp(step, "beltFollowUpChecks", List.of("BUCKLE DESIGN PRINTED", "NIWAR PRINTED",
+                        "BUCKLE READY FOR STITCHING", "STITCHING COMPLETED", "PACKED"));
+                case "FLUTE_BOARDS" -> finishing(step, "fluteBoardFollowUpChecks", "Cutting completed");
+                case "STANDEES" -> finishing(step, "standeeFollowUpChecks", "Pasting completed");
+                default -> step;
+            };
             default -> step;
         }).toList();
         return new WorkflowTemplate(base.definitionId(), base.title(), base.introMessage(), steps);
@@ -69,8 +76,13 @@ public final class EffectiveWorkflowTemplate {
         return new BlockSpec(BlockType.ITEM_QUANTITIES, title, null, null, null, null, null);
     }
 
-    private static StepSpec beltFollowUp(StepSpec step) {
-        String key = "beltFollowUpChecks";
+    private static StepSpec finishing(StepSpec step, String key, String label) {
+        var items = new ArrayList<>(step.checklists().get("followUpChecks").items());
+        items.set(2, label);
+        return followUp(step, key, items);
+    }
+
+    private static StepSpec followUp(StepSpec step, String key, List<String> items) {
         var blocks = step.blocks().stream().map(block -> "followUpChecks".equals(block.checklist())
                 ? new BlockSpec(block.type(), block.title(), block.fields(), key, block.save(), block.categories(), block.suggestedByItem())
                 : block).toList();
@@ -78,8 +90,7 @@ public final class EffectiveWorkflowTemplate {
                 ? GateSpec.allChecked(key, null) : gate).toList();
         var checks = new LinkedHashMap<>(step.checklists());
         checks.remove("followUpChecks");
-        checks.put(key, new ChecklistSpec(List.of("BUCKLE DESIGN PRINTED", "NIWAR PRINTED", "BUCKLE READY FOR STITCHING",
-                "STITCHING COMPLETED", "PACKED"), null, "note"));
+        checks.put(key, new ChecklistSpec(items, null, "note"));
         return new StepSpec(step.order(), step.code(), step.title(), step.description(), step.phase(), step.defaultSla(),
                 step.customisedOnly(), step.icon(), step.tabs(), blocks, step.fields(), checks, gates, step.signOff(), step.superadminCompletes());
     }

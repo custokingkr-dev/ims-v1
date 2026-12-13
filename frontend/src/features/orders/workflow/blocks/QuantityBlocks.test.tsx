@@ -175,6 +175,8 @@ describe('saved product specifications', () => {
   it.each([
     ['FLIERS', 'Size', 'A5', null], ['FLEX', 'Length', '6.5', 'ft'], ['BELTS', 'Buckle type', 'PC', null],
     ['TIES', 'Length', 'Long Tie · 48 inch', null], ['FLUTE_BOARDS', 'Height', '3.25', 'ft'],
+    ['CERTIFICATES', 'Size', 'Original A4', null], ['REPORT_CARDS', 'Pages inside', '8', null],
+    ['BROCHURES', 'Height after folding', '8.5 in', null], ['STANDEES', 'Height', '6.5', 'ft'],
   ])('renders %s saved line fields with quantity, identity and safe design link', (category, label, value, unit) => {
     setupProduct(category!, [{ code: 'SAVED', label: label!, value: value!, unit }]);
     render(<ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Saved product details')} />);

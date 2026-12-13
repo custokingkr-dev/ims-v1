@@ -120,8 +120,7 @@ class TemplateContentTest {
             assertEquals(List.of("introText"), card.get("fields"), id);
             assertEquals("introChecks", card.get("checklist"), id);
             assertEquals(Map.of("kind", "TEXT", "max", 1000), kindAndMax(field(id, 1, "introText")), id);
-            assertEquals(List.of(BBK, FX).contains(id) ? List.of("ALL_CHECKED:introChecks")
-                    : List.of("FIELDS_PRESENT:orderPdfLink", "ALL_CHECKED:introChecks"), gates(id).getFirst(), id);
+            assertEquals(id.equals(NB) ? List.of("FIELDS_PRESENT:orderPdfLink", "ALL_CHECKED:introChecks") : List.of("ALL_CHECKED:introChecks"), gates(id).getFirst(), id);
         }
     }
 
@@ -255,11 +254,14 @@ class TemplateContentTest {
                 "PAPER FILLING", "PINNING", "CUTTING", "PACKING"), items(NB, 10, "productionChecks"));
     }
 
+    private static String cdrKey(String id) { return id.equals(FX) ? "flexCdrChecks" : "cdrChecks"; }
+    private static String followKey(String id) { return id.equals(BBK) ? "billBookFollowUpChecks" : id.equals(FX) ? "flexFollowUpChecks" : "followUpChecks"; }
+
     @Test
     void nineStepChecklistsAreVerbatim() {
         assertEquals(List.of("Flier artwork and print specifications checked and approved"), items(FE, 6, "qcChecks"));
-        assertEquals(List.of("Checked the size of the flex", "Verified the quantity of the flex", "Verified the design file"),
-                items(FX, 6, "qcChecks"));
+        assertEquals(List.of("Checked the size of the flex", "Verified the quantity of the flex", "Verified the design file", "CHECKED THE REQUIREMENTS OF RIBITS"),
+                items(FX, 6, "flexQcChecks"));
         assertEquals(List.of("Verified the size of bill books", "Verified the number of copies of bill books",
                 "Verified the color of first page and copy pages",
                 "Verified the print color on bill books first page and copy pages",
@@ -269,8 +271,8 @@ class TemplateContentTest {
                 items(GENERAL, 6, "qcChecks"));
         for (String id : NINE_STEP) {
             assertEquals(List.of("Introduction message sent in the school group"), items(id, 1, "introChecks"), id);
-            assertEquals(List.of("Fonts outlined", "Colours checked", "Artwork matches approved version"), items(id, 3, "cdrChecks"), id);
-            assertEquals(id.equals(BBK) ? List.of("PAPER PROCURED", "PAPER SENT FOR PRINTING", "COMPLETION OF PRINTING", "BINDING COMPLETED") : FOLLOW_UP_ITEMS, items(id, 7, id.equals(BBK) ? "billBookFollowUpChecks" : "followUpChecks"), id);
+            assertEquals(id.equals(FX) ? List.of("Design is in same dimensions as order details", "Fonts clearly visible", "Artwork is in coreldraw file") : List.of("Fonts outlined", "Colours checked", "Artwork matches approved version"), items(id, 3, cdrKey(id)), id);
+            assertEquals(id.equals(BBK) ? List.of("PAPER PROCURED", "PAPER SENT FOR PRINTING", "COMPLETION OF PRINTING", "BINDING COMPLETED") : id.equals(FX) ? List.of(FOLLOW_UP_ITEMS.get(0), FOLLOW_UP_ITEMS.get(1), "Checked the required ribits", FOLLOW_UP_ITEMS.get(3)) : FOLLOW_UP_ITEMS, items(id, 7, followKey(id)), id);
             assertEquals(id.equals(BBK) ? List.of("Verified the order of first page and copy pages", "Verified the numbering in bill books", "Verified the size of bill books", "Verified the Perforation") : List.of("Finished items checked against approved specifications"), items(id, 8, id.equals(BBK) ? "billBookFinalChecks" : "finalChecks"), id);
         }
     }
@@ -288,12 +290,12 @@ class TemplateContentTest {
         expected.put(NB + "/10/productionChecks", "prototype");
         for (String id : NINE_STEP) {
             expected.put(id + "/1/introChecks", "ours");
-            expected.put(id + "/3/cdrChecks", "note");
-            expected.put(id + (id.equals(BBK) ? "/7/billBookFollowUpChecks" : "/7/followUpChecks"), id.equals(BBK) ? "note" : "ours");
+            expected.put(id + "/3/" + cdrKey(id), "note");
+            expected.put(id + "/7/" + followKey(id), List.of(BBK,FX).contains(id) ? "note" : "ours");
             expected.put(id + (id.equals(BBK) ? "/8/billBookFinalChecks" : "/8/finalChecks"), "note");
         }
         expected.put(FE + "/6/qcChecks", "prototype");
-        expected.put(FX + "/6/qcChecks", "note");
+        expected.put(FX + "/6/flexQcChecks", "note");
         expected.put(BBK + "/6/billBookQcChecks", "prototype");
         expected.put(GENERAL + "/6/qcChecks", "ours");
 
@@ -352,14 +354,13 @@ class TemplateContentTest {
     void nineStepGatesAreTheDecidedOnes() {
         for (String id : NINE_STEP) {
             assertEquals(List.of(
-                    List.of(BBK, FX).contains(id) ? List.of("ALL_CHECKED:introChecks")
-                            : List.of("FIELDS_PRESENT:orderPdfLink", "ALL_CHECKED:introChecks"),
+                    List.of("ALL_CHECKED:introChecks"),
                     List.of("DESIGN_FILES_PRESENT"),
-                    List.of("FIELDS_PRESENT:cdrLink", "ALL_CHECKED:cdrChecks"),
+                    List.of("FIELDS_PRESENT:cdrLink", "ALL_CHECKED:" + cdrKey(id)),
                     List.of("HEAD_APPROVED"),
                     List.of("VENDORS_SELECTED:any"),
-                    List.of(id.equals(BBK) ? "ALL_CHECKED:billBookQcChecks" : "ALL_CHECKED:qcChecks"),
-                    List.of(id.equals(BBK) ? "ALL_CHECKED:billBookFollowUpChecks" : "ALL_CHECKED:followUpChecks"),
+                    List.of(id.equals(BBK) ? "ALL_CHECKED:billBookQcChecks" : id.equals(FX) ? "ALL_CHECKED:flexQcChecks" : "ALL_CHECKED:qcChecks"),
+                    List.of("ALL_CHECKED:" + followKey(id)),
                     List.of(id.equals(BBK) ? "ALL_CHECKED:billBookFinalChecks" : "ALL_CHECKED:finalChecks", "FIELDS_PRESENT:finalValidationNotes", "SIGNED_OFF"),
                     List.of("FIELDS_PRESENT:transporter,dispatchDate,proofLink", "CHOICE_IN:deliveryStatus=DELIVERED", "SIGNED_OFF")),
                     gates(id), id);
@@ -411,8 +412,7 @@ class TemplateContentTest {
             assertEquals("URL", field(NB, Integer.parseInt(parts[0]), parts[1]).get("kind"), entry);
         }
         for (String id : NINE_STEP) {
-            for (String entry : List.of(BBK, FX).contains(id) ? List.of("3/cdrLink", "9/proofLink")
-                    : List.of("1/orderPdfLink", "3/cdrLink", "9/proofLink")) {
+            for (String entry : List.of("3/cdrLink", "9/proofLink")) {
                 String[] parts = entry.split("/");
                 assertEquals("URL", field(id, Integer.parseInt(parts[0]), parts[1]).get("kind"), id + " " + entry);
             }
