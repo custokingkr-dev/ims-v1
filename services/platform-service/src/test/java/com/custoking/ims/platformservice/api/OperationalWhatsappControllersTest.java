@@ -51,4 +51,20 @@ class OperationalWhatsappControllersTest {
         internalApi.perform(post("/api/v1/internal/notifications/order-date-alerts/"+id+"/retry").contentType("application/json").content("{\"orderId\":\"CK-1\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.queued").value(0));verify(commands).retry(id,"CK-1");
     }
+    @Test void acknowledgementWaitsForBothIndependentLedgersAndRetriesTheSameFacts()throws Exception{
+        var dates=mock(com.custoking.ims.platformservice.application.telegram.TelegramDateAlerts.class);
+        var controller=new OrderDateAlertCommandController(commands);controller.configureTelegram(dates);var api=MockMvcBuilders.standaloneSetup(controller).build();
+        var event=new DateAlertEvent(id,"CK-1",1,"TIES",5,"Planning",1,"2026-12-15","2026-12-18",99,Instant.now());when(commands.enqueue(event)).thenReturn(new Enqueued(id,"QUEUED"));
+        when(dates.capture(event)).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"Owner unavailable")).thenReturn("QUEUED");
+        String body=new ObjectMapper().writeValueAsString(event);String path="/api/v1/internal/notifications/order-date-alerts";
+        api.perform(post(path).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable());
+        api.perform(post(path).contentType("application/json").content(body)).andExpect(status().isAccepted());
+        verify(commands,times(2)).enqueue(event);verify(dates,times(2)).capture(event);
+    }
+    @Test void telegramHistoryHasAnIndependentOrderScopedBatch()throws Exception{
+        var dates=mock(com.custoking.ims.platformservice.application.telegram.TelegramDateAlerts.class);var controller=new OrderDateAlertCommandController(commands);controller.configureTelegram(dates);
+        var api=MockMvcBuilders.standaloneSetup(controller).build();when(dates.statuses("CK-1",List.of(id))).thenReturn(List.of());
+        api.perform(post("/api/v1/internal/notifications/order-date-alerts/telegram-status").contentType("application/json").content("{\"orderId\":\"CK-1\",\"eventIds\":[\""+id+"\"]}"))
+            .andExpect(status().isOk()).andExpect(content().json("[]"));verify(dates).statuses("CK-1",List.of(id));verifyNoInteractions(commands);
+    }
 }

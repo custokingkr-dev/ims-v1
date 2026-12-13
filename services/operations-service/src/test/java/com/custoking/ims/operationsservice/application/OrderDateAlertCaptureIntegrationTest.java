@@ -213,6 +213,17 @@ class OrderDateAlertCaptureIntegrationTest {
         var again=policy.resolve(order,event);
         assertEquals(first.recipients().stream().map(OrderDateAlertPolicy.Recipient::key).toList(),again.recipients().stream().map(OrderDateAlertPolicy.Recipient::key).toList());
         assertTrue(again.recipients().stream().filter(r->!r.key().equals("SCHOOL")).allMatch(r->"NO_LONGER_ELIGIBLE".equals(r.reason())));
+        assertTrue(again.recipients().stream().filter(r->!r.key().equals("SCHOOL")).noneMatch(OrderDateAlertPolicy.Recipient::identityEligible));
+    }
+
+    @Test void logicalTelegramEligibilityDoesNotDependOnWhatsappPhoneOrConsent(){
+        jdbc.sql("UPDATE workflow.workflow_instance_steps SET assignee_user_id=42 WHERE instance_id=:id AND step_order=5").param("id",instance()).update();
+        when(directory.whatsappRecipients(anyLong(),anyString(),any())).thenReturn(List.of(
+            new OperatorDirectoryClient.WhatsappContact(42,"Operator","OPERATIONS",null,false,0,null),
+            new OperatorDirectoryClient.WhatsappContact(99,"OSA","OPERATOR_SUPERADMIN",null,false,0,null)));
+        save(5,Map.of("targetCompletion","2026-12-18"));var result=policy.resolve(order,eventId());
+        assertEquals(3,result.recipients().size());assertTrue(result.recipients().stream().allMatch(OrderDateAlertPolicy.Recipient::identityEligible));
+        assertTrue(result.recipients().stream().noneMatch(OrderDateAlertPolicy.Recipient::enabled));
     }
 
     @Test void cancelledOrMissingOrdersSuppressDeliveryAndEventIdsCannotCrossOrders() {
@@ -270,6 +281,19 @@ class OrderDateAlertCaptureIntegrationTest {
         save(5,Map.of("targetCompletion","2026-12-18"));UUID id=eventId();jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
         when(platformAlerts.statuses(order,List.of(id))).thenThrow(new IllegalStateException("synthetic unavailable"));
         var view=alertQueries.history(order).getFirst();assertEquals("2026-12-18",view.newDate());assertEquals("STATUS_UNAVAILABLE",view.handoffReason());assertNull(view.delivery());
+    }
+    @Test void telegramHistoryChecksOrderAccessAndReadsOnlyItsRelayedFactsOutsideSql(){
+        save(5,Map.of("targetCompletion","2026-12-18"));var id=eventId();assertEquals("PENDING",alertQueries.telegramHistory(order).getFirst().handoffStatus());org.mockito.Mockito.verifyNoInteractions(platformAlerts);
+        jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
+        when(platformAlerts.telegramStatuses(order,List.of(id))).thenAnswer(call->{assertFalse(TransactionSynchronizationManager.isActualTransactionActive());return List.of(new PlatformDateAlertClient.TelegramEventStatus(id,order,"DRY_RUN","PREPARED",null,List.of()));});
+        assertEquals("DRY_RUN",alertQueries.telegramHistory(order).getFirst().delivery().recordedMode());
+        org.mockito.Mockito.clearInvocations(platformAlerts);TenantContext.set(new TenantContext(70L,"school@example.test","ADMIN",1L,null,Set.of("notebook-tracker:read","notebook-tracker:act"),Set.of()));
+        assertThrows(RuntimeException.class,()->alertQueries.telegramHistory(order));org.mockito.Mockito.verifyNoInteractions(platformAlerts);
+    }
+    @Test void telegramStatusFailureKeepsTheOriginalDateFactVisible(){
+        save(5,Map.of("targetCompletion","2026-12-18"));var id=eventId();jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
+        when(platformAlerts.telegramStatuses(order,List.of(id))).thenThrow(new IllegalStateException("unavailable"));var view=alertQueries.telegramHistory(order).getFirst();
+        assertEquals("2026-12-18",view.newDate());assertNull(view.delivery());assertEquals("STATUS_UNAVAILABLE",view.handoffReason());
     }
     @Test void unrelatedOrderRolesCannotReadStatusOrInvokeARetry() {
         save(5,Map.of("targetCompletion","2026-12-18"));UUID id=eventId();

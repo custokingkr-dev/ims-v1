@@ -11,11 +11,11 @@
   ],
   "summary": {
     "services": 5,
-    "controllers": 67,
-    "endpoints": 528,
-    "canonicalEndpoints": 409,
+    "controllers": 69,
+    "endpoints": 543,
+    "canonicalEndpoints": 422,
     "compatibilityEndpoints": 91,
-    "internalEndpoints": 28,
+    "internalEndpoints": 30,
     "diagnosticAliases": 12,
     "gatewayRoutes": 73,
     "frontendCompatibilityCalls": 0,
@@ -1132,6 +1132,16 @@
     },
     {
       "service": "identity-service",
+      "controller": "TelegramAuthorityController",
+      "classification": "internal",
+      "basePaths": [
+        "/api/v1/internal/operator-directory"
+      ],
+      "endpointCount": 1,
+      "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/internal/TelegramAuthorityController.java"
+    },
+    {
+      "service": "identity-service",
       "controller": "UserDirectoryController",
       "classification": "canonical",
       "basePaths": [
@@ -1197,7 +1207,7 @@
       "basePaths": [
         "/api/v1/workflows"
       ],
-      "endpointCount": 29,
+      "endpointCount": 30,
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java"
     },
     {
@@ -1397,7 +1407,7 @@
       "basePaths": [
         "/api/v1/internal/notifications/order-date-alerts"
       ],
-      "endpointCount": 4,
+      "endpointCount": 5,
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java"
     },
     {
@@ -1459,6 +1469,16 @@
       ],
       "endpointCount": 9,
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/SenderProfileController.java"
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "classification": "canonical",
+      "basePaths": [
+        "/api/v1/notifications/telegram"
+      ],
+      "endpointCount": 12,
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java"
     },
     {
       "service": "school-core-service",
@@ -1942,6 +1962,15 @@
       "classification": "internal",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/internal/OperatorDirectoryController.java",
       "line": 41
+    },
+    {
+      "service": "identity-service",
+      "controller": "TelegramAuthorityController",
+      "method": "POST",
+      "path": "/api/v1/internal/operator-directory/telegram-authority",
+      "classification": "internal",
+      "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/internal/TelegramAuthorityController.java",
+      "line": 17
     },
     {
       "service": "identity-service",
@@ -2571,7 +2600,7 @@
       "path": "/api/v1/workflows/designers",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 295
+      "line": 301
     },
     {
       "service": "operations-service",
@@ -2580,7 +2609,7 @@
       "path": "/api/v1/workflows/designers",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 301
+      "line": 307
     },
     {
       "service": "operations-service",
@@ -2589,7 +2618,7 @@
       "path": "/api/v1/workflows/designers/{id}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 309
+      "line": 315
     },
     {
       "service": "operations-service",
@@ -2769,7 +2798,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/notes",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 284
+      "line": 290
     },
     {
       "service": "operations-service",
@@ -2828,6 +2857,15 @@
     {
       "service": "operations-service",
       "controller": "OrderWorkflowController",
+      "method": "GET",
+      "path": "/api/v1/workflows/item-orders/{orderId}/telegram-alerts",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
+      "line": 271
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderWorkflowController",
       "method": "PUT",
       "path": "/api/v1/workflows/item-orders/{orderId}/vendor-selections",
       "classification": "canonical",
@@ -2850,7 +2888,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/whatsapp-alerts/{eventId}/retry",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 271
+      "line": 277
     },
     {
       "service": "operations-service",
@@ -2868,7 +2906,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/whatsapp-consent",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 277
+      "line": 283
     },
     {
       "service": "operations-service",
@@ -2985,7 +3023,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 318
+      "line": 324
     },
     {
       "service": "operations-service",
@@ -2994,7 +3032,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}/{definitionId}/{step}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 334
+      "line": 340
     },
     {
       "service": "operations-service",
@@ -3003,7 +3041,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}/{definitionId}/{step}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 325
+      "line": 331
     },
     {
       "service": "operations-service",
@@ -3273,7 +3311,7 @@
       "path": "/api/v1/internal/async/drain",
       "classification": "internal",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/AsyncWorkTriggerController.java",
-      "line": 45
+      "line": 51
     },
     {
       "service": "platform-service",
@@ -3291,7 +3329,7 @@
       "path": "/api/v1/internal/notifications/order-date-alerts",
       "classification": "internal",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java",
-      "line": 18
+      "line": 21
     },
     {
       "service": "platform-service",
@@ -3300,7 +3338,7 @@
       "path": "/api/v1/internal/notifications/order-date-alerts/{eventId}",
       "classification": "internal",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java",
-      "line": 25
+      "line": 37
     },
     {
       "service": "platform-service",
@@ -3309,7 +3347,7 @@
       "path": "/api/v1/internal/notifications/order-date-alerts/{eventId}/retry",
       "classification": "internal",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java",
-      "line": 27
+      "line": 39
     },
     {
       "service": "platform-service",
@@ -3318,7 +3356,16 @@
       "path": "/api/v1/internal/notifications/order-date-alerts/status",
       "classification": "internal",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java",
-      "line": 20
+      "line": 26
+    },
+    {
+      "service": "platform-service",
+      "controller": "OrderDateAlertCommandController",
+      "method": "POST",
+      "path": "/api/v1/internal/notifications/order-date-alerts/telegram-status",
+      "classification": "internal",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java",
+      "line": 31
     },
     {
       "service": "platform-service",
@@ -3535,6 +3582,114 @@
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/SenderProfileController.java",
       "line": 190
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "GET",
+      "path": "/api/v1/notifications/telegram/destinations",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 28
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "PUT",
+      "path": "/api/v1/notifications/telegram/destinations/{id}",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 30
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "POST",
+      "path": "/api/v1/notifications/telegram/invitations",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 32
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "GET",
+      "path": "/api/v1/notifications/telegram/messages",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 34
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "POST",
+      "path": "/api/v1/notifications/telegram/messages",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 38
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "GET",
+      "path": "/api/v1/notifications/telegram/messages/{id}",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 36
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "PUT",
+      "path": "/api/v1/notifications/telegram/messages/{id}",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 40
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "POST",
+      "path": "/api/v1/notifications/telegram/messages/{id}/cancel",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 42
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "GET",
+      "path": "/api/v1/notifications/telegram/settings",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 20
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "PUT",
+      "path": "/api/v1/notifications/telegram/settings",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 22
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "POST",
+      "path": "/api/v1/notifications/telegram/sync",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 26
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "POST",
+      "path": "/api/v1/notifications/telegram/verify",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 24
     },
     {
       "service": "platform-service",

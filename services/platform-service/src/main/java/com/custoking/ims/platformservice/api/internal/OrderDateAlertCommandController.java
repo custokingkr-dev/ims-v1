@@ -14,13 +14,25 @@ public class OrderDateAlertCommandController {
     public record StatusBatch(String orderId,List<UUID> eventIds) { }
     public record RetryCommand(String orderId) { }
     private final OperationalWhatsappCommands commands;
+    private com.custoking.ims.platformservice.application.telegram.TelegramDateAlerts telegram;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureTelegram(com.custoking.ims.platformservice.application.telegram.TelegramDateAlerts telegram){this.telegram=telegram;}
     public OrderDateAlertCommandController(OperationalWhatsappCommands commands) {this.commands=commands;}
     @PostMapping
-    public ResponseEntity<Enqueued> enqueue(@RequestBody(required=false) DateAlertEvent event) {return ResponseEntity.accepted().body(commands.enqueue(event));}
+    public ResponseEntity<Enqueued> enqueue(@RequestBody(required=false) DateAlertEvent event) {
+        var accepted=commands.enqueue(event);if(telegram!=null)telegram.capture(event);
+        return ResponseEntity.accepted().body(accepted);
+    }
     @PostMapping("/status")
     public List<EventStatus> statuses(@RequestBody(required=false) StatusBatch request) {
         if(request==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Order and event ids are required");
         return commands.statuses(request.orderId(),request.eventIds());
+    }
+    @PostMapping("/telegram-status")
+    public List<com.custoking.ims.platformservice.application.telegram.Telegram.DateStatus> telegramStatuses(@RequestBody(required=false) StatusBatch request){
+        if(request==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Order and event ids are required");
+        if(telegram==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Telegram owner unavailable");
+        return telegram.statuses(request.orderId(),request.eventIds());
     }
     @GetMapping("/{eventId}")
     public EventStatus status(@PathVariable UUID eventId,@RequestParam String orderId) {return commands.statuses(orderId,List.of(eventId)).getFirst();}

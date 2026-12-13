@@ -16,6 +16,9 @@ public final class PrimaryRolePolicy {
     }
 
     public static boolean allows(String role, String permission) {
+        if (permission.startsWith("telegram:")) return
+                "OPERATOR_SUPERADMIN".equalsIgnoreCase(role) && Set.of("telegram:read","telegram:send","telegram:manage").contains(permission)
+                || "OPERATIONS".equalsIgnoreCase(role) && Set.of("telegram:read","telegram:send").contains(permission);
         if ("vendor-category:manage".equals(permission)) return isPlatformRole(role);
         if ("SUPERADMIN".equalsIgnoreCase(role)) return SUPERADMIN_PERMISSIONS.contains(permission);
         if ("operator-superadmin:create".equals(permission)) return false;

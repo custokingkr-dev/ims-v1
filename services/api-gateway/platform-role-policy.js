@@ -27,6 +27,7 @@ function platformRoleAllowed(role, service, method, upstreamPath, search = '') {
   if (service === 'workflow') {
     if (['GET', 'PUT'].includes(method) && /^\/api\/v1\/workflows\/item-orders\/[^/]+\/whatsapp-consent$/.test(path)) return true;
     if (read && /^\/api\/v1\/workflows\/item-orders\/[^/]+\/whatsapp-alerts$/.test(path)) return true;
+    if (read && /^\/api\/v1\/workflows\/item-orders\/[^/]+\/telegram-alerts$/.test(path)) return true;
     if (method === 'POST' && /^\/api\/v1\/workflows\/item-orders\/[^/]+\/whatsapp-alerts\/[0-9a-fA-F-]{36}\/retry$/.test(path)) return true;
     if (method === 'POST' && path === '/api/v1/workflows/vendor-categories') return true;
     if (method === 'PUT' && /^\/api\/v1\/workflows\/vendor-categories\/[A-Z][A-Z0-9_]{1,39}$/.test(path)) return true;

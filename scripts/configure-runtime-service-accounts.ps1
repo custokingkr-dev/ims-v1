@@ -136,7 +136,7 @@ $invokerMatrix = [ordered]@{
   "school-core-service" = @("operations-service", "identity-service")
   # Notebook tracker: operator eligibility on identity.
   "operations-service" = @("school-core-service", "identity-service", "platform-service")
-  "platform-service" = @("school-core-service", "operations-service")
+  "platform-service" = @("school-core-service", "operations-service", "identity-service")
   "api-gateway" = @(
     "identity-service",
     "school-core-service",

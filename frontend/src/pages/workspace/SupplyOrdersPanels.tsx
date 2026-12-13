@@ -3,6 +3,7 @@ import type { PanelKey } from './config';
 import type { useSupplyOrders } from './useSupplyOrders';
 
 const SaOrderApprovalsPanel = lazy(() => import('./panels/SaOrderApprovalsPanel').then(module => ({ default: module.SaOrderApprovalsPanel })));
+const TelegramPanel = lazy(() => import('../../features/telegram/TelegramPanel').then(module => ({ default: module.TelegramPanel })));
 const NotebookWorklistPanel = lazy(() => import('./panels/NotebookWorklistPanel').then(module => ({ default: module.NotebookWorklistPanel })));
 const AdminOrdersPanel = lazy(() => import('./panels/AdminOrdersPanel').then(module => ({ default: module.AdminOrdersPanel })));
 const SaAllOrdersPanel = lazy(() => import('./panels/SaAllOrdersPanel').then(module => ({ default: module.SaAllOrdersPanel })));
@@ -39,6 +40,7 @@ export function SupplyOrdersPanels({ panel, panelAllowed, isPlatformAdmin, isOpe
     )}
     {/* Order workflows: superadmin and operators, school-wide or item-only (section 4.1). */}
     {panelAllowed && panel === 'nb-work' && (isPlatformAdmin || isOperations) && <NotebookWorklistPanel />}
+    {panelAllowed && panel === 'telegram' && (isPlatformAdmin || isOperations) && <TelegramPanel />}
     {panelAllowed && panel === 'orders' && isOperations && (
       <SaAllOrdersPanel onNewOrder={() => setPanel('catalog')} canManage={false} />
     )}

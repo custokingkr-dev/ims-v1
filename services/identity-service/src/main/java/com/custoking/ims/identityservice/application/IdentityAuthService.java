@@ -234,6 +234,8 @@ public class IdentityAuthService {
         }
         if (!operatorScopes.isEmpty()) {
             codes.addAll(ITEM_OPERATOR_PERMISSIONS);
+            codes.addAll(rbacRead.permissionCodesForRole("OPERATIONS").stream()
+                    .filter(code -> code.equals("telegram:read") || code.equals("telegram:send")).toList());
         }
         codes.removeIf(code -> !PrimaryRolePolicy.allows(user.getRole(), code));
         return new ArrayList<>(codes);

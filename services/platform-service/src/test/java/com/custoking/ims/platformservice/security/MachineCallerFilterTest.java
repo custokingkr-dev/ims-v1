@@ -10,7 +10,7 @@ class MachineCallerFilterTest {
     .withProperty("NOTIFICATION_DELIVERY_CALLER_SERVICE_ACCOUNTS","catalog@synthetic.iam.gserviceaccount.com");
   var filter=new MachineCallerFilter(env,token->Optional.of(token+"@synthetic.iam.gserviceaccount.com"));
   String base="/api/v1/internal/notifications/order-date-alerts",id="00000000-0000-0000-0000-000000000001";
-  for(String path:java.util.List.of(base,base+"/status",base+"/"+id,base+"/"+id+"/retry")) {
+  for(String path:java.util.List.of(base,base+"/status",base+"/telegram-status",base+"/"+id,base+"/"+id+"/retry")) {
    for(String caller:java.util.List.of("operations","catalog","gateway")) {
     var request=new MockHttpServletRequest(path.endsWith(id)?"GET":"POST",path);request.addHeader("Authorization","Bearer "+caller);
     var response=new MockHttpServletResponse();var chain=new MockFilterChain();filter.doFilter(request,response,chain);

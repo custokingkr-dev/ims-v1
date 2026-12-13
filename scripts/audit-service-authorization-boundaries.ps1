@@ -104,6 +104,15 @@ $iamOnlyControllerContracts["services/identity-service/src/main/java/com/custoki
 # route-level scope audit. Every mapped method must invoke the helper, and the helper must
 # continue to fail closed on the service token, actor role, and dedicated permission.
 $centralizedScopedGuardContracts = @{
+    "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java" = @{
+        MappedMethodCount = 12; Invocation = 'authorize(token);'
+        RequiredSources = @('services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java')
+        RequiredPatterns = @('serviceToken\.isBlank\(\) \|\| token==null \|\| !MessageDigest\.isEqual',
+            'TelegramService\.authorize\("telegram:read",false\);',
+            'Set\.of\("OPERATIONS","OPERATOR_SUPERADMIN"\)\.contains',
+            'manager&&!context\.isOperatorSuperAdmin\(\)', 'TenantScope\.requirePermission\(permission\)',
+            'authorize\("telegram:manage",true\)', 'authorize\("telegram:send",false\)')
+    }
     "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java" = @{
         MappedMethodCount = 5; Invocation = 'require(token);'
         RequiredSources = @('services/identity-service/src/main/java/com/custoking/ims/identityservice/application/StaffWhatsappContacts.java')
@@ -147,15 +156,19 @@ $iamOnlyControllerContracts['services/identity-service/src/main/java/com/custoki
     MethodMappings = @('@PostMapping("/whatsapp-recipients")'); Route = '/api/v1/internal/operator-directory/whatsapp-recipients'; Service = 'identity-service'
     CallerEnv = 'OPERATOR_DIRECTORY_ELIGIBILITY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
 }
+$iamOnlyControllerContracts['services/identity-service/src/main/java/com/custoking/ims/identityservice/api/internal/TelegramAuthorityController.java'] = @{
+    MethodMappings = @('@PostMapping("/telegram-authority")'); Route = '/api/v1/internal/operator-directory/telegram-authority'; Service = 'identity-service'
+    CallerEnv = 'TELEGRAM_AUTHORITY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+}
 $iamOnlyControllerContracts['services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderDateAlertPolicyController.java'] = @{
     MethodMappings = @('@GetMapping("/{orderId}/date-alerts/{eventId}/policy")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/date-alerts/[0-9a-fA-F-]{36}/policy'; Service = 'operations-service'
     GatewayRoute = '/api/v1/internal/order-workflows'; CallerEnv = 'ORDER_DATE_ALERT_POLICY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
 }
 $iamOnlyControllerContracts['services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java'] = @{
-    MethodMappings = @('@PostMapping', '@PostMapping("/status")', '@GetMapping("/{eventId}")', '@PostMapping("/{eventId}/retry")')
+    MethodMappings = @('@PostMapping', '@PostMapping("/status")', '@PostMapping("/telegram-status")', '@GetMapping("/{eventId}")', '@PostMapping("/{eventId}/retry")')
     Route = '/api/v1/internal/notifications/order-date-alerts'; GatewayRoute = '/api/v1/internal/notifications/order-date-alerts'; Service = 'platform-service'
     CallerEnv = 'ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
-    RegistryLine = 'if(path.equals("/api/v1/internal/notifications/order-date-alerts") || path.equals("/api/v1/internal/notifications/order-date-alerts/status") || path.matches("/api/v1/internal/notifications/order-date-alerts/[0-9a-fA-F-]{36}(?:/retry)?")) return "ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS";'
+    RegistryLine = 'if(path.equals("/api/v1/internal/notifications/order-date-alerts") || path.equals("/api/v1/internal/notifications/order-date-alerts/status") || path.equals("/api/v1/internal/notifications/order-date-alerts/telegram-status") || path.matches("/api/v1/internal/notifications/order-date-alerts/[0-9a-fA-F-]{36}(?:/retry)?")) return "ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS";'
 }
 
 $serviceContracts = @(

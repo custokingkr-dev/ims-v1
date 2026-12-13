@@ -22,13 +22,13 @@ interface WorkspaceNavigationOptions {
 /**
  * An operator assigned only to catalogue items (for example NOTEBOOKS or FLIERS at a school) and to no school as a whole.
  * They work those items' orders in the order workflows and nothing else (owner decision D2), so their workspace offers
- * only "Order workflows", even though they hold order:read for the workflow's order calls.
+ * order workflows and explicitly granted Telegram messaging, even though they hold order:read for workflow calls.
  */
 export function isItemOnlyOperator(user: Pick<AuthUser, 'role' | 'operatorSchools' | 'operatorScopes'> | null | undefined): boolean {
   return user?.role === 'OPERATIONS' && !user.operatorSchools?.length && !!user.operatorScopes?.length;
 }
 
-const ITEM_ONLY_PANELS: PanelKey[] = ['nb-work'];
+const ITEM_ONLY_PANELS: PanelKey[] = ['nb-work', 'telegram'];
 
 /** Owns task URLs and UI permission/entitlement policy; server authorization remains authoritative. */
 export function useWorkspaceNavigation({ role, activeModules, can, canAny, itemOnlyOperator = false }: WorkspaceNavigationOptions) {
@@ -112,6 +112,7 @@ export function useWorkspaceNavigation({ role, activeModules, can, canAny, itemO
       case 'sa-nb-admin': return ['workflow:setup'];
       case 'vendor-categories': return ['vendor-category:manage'];
       case 'whatsapp-alerts': return ['notification:read'];
+      case 'telegram': return ['telegram:read'];
       case 'sa-new-order': return ['order:create'];
       case 'sa-invoices': return ['invoice:read'];
       case 'sa-schools': return ['school:read'];
