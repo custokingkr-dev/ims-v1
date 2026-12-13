@@ -46,6 +46,6 @@ Files: new workflow V31 and timing scope/repository helper, OrderWorkflowService
 ## Task3: Final verification, review and dev release
 
 - [x] Full owner713/frontend1078, build, scoped browser47+2, ACL44 and contracts31 passed;11 audits/generation/secret scan clean. One fresh whole-branch review found no issues; no fix pass needed.
-- [ ] Publish exact-head PR and verify CI evidence; merge dev and reuse automatic CD.
-- [ ] Bind images/migrations/serving health; hosted synthetic timing/asset/PDF/browser checks, production comparison and cleanup.
-- [ ] Save guide/index/release evidence, docs followup, primary sync/preserved settings and private evidence hashes. Retain ignored scratch if required by finishing guidance.
+- [x] PR447/head85ee99b6 exact-tree CI49140817796 verified; merged f7d45ee5, automatic dev CD49141697117 passed with proof reuse.
+- [x] Three images and V31 bound;7dev ready/8prod unchanged. Hosted c47b passed; c47a fixture assumptions reconciled. Both accounts disabled/sessions logged out, categories removed, defaults restored and active assets superseded.
+- [x] Guide/index/release evidence refreshed; primary application cut f7d45ee5 and original settings hash verified. Private evidence archive and documentation publication complete the handoff; final documentation fast-forward is recorded in the private execution ledger after merge. Retain ignored scratch if required by finishing guidance.
