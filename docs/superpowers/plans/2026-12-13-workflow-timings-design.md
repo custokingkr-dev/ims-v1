@@ -45,7 +45,7 @@ Files: new workflow V31 and timing scope/repository helper, OrderWorkflowService
 
 ## Task3: Final verification, review and dev release
 
-- [ ] Relevant full owner/frontend/build/browser/ACL checks; one fresh whole-branch review and one fix pass with regressions.
+- [x] Full owner713/frontend1078, build, scoped browser47+2, ACL44 and contracts31 passed;11 audits/generation/secret scan clean. One fresh whole-branch review found no issues; no fix pass needed.
 - [ ] Publish exact-head PR and verify CI evidence; merge dev and reuse automatic CD.
 - [ ] Bind images/migrations/serving health; hosted synthetic timing/asset/PDF/browser checks, production comparison and cleanup.
 - [ ] Save guide/index/release evidence, docs followup, primary sync/preserved settings and private evidence hashes. Retain ignored scratch if required by finishing guidance.
