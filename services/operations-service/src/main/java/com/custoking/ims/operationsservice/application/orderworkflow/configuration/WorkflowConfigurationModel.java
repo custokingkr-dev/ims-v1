@@ -19,6 +19,7 @@ public final class WorkflowConfigurationModel {
                 case "FLIERS" -> WorkflowTemplates.FLIER;
                 case "FLEX" -> WorkflowTemplates.FLEX;
                 case "BILL_BOOKS", "BILLBOOKS" -> WorkflowTemplates.BILL_BOOK;
+                case "CERTIFICATES","FLUTE_BOARDS","REPORT_CARDS","BROCHURES","BELTS","STANDEES","TIES" -> WorkflowTemplates.GENERAL_ITEM;
                 default -> null;
             };
             if (required != null && !required.equals(definitionId)) throw bad("Category requires its domain workflow");

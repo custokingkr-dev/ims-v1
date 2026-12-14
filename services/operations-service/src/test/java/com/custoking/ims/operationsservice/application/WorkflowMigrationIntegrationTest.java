@@ -18,13 +18,25 @@ import static com.custoking.ims.operationsservice.application.WorkflowPinnedRunt
 class WorkflowMigrationIntegrationTest {
     static WorkflowMigrationService migrations;
     static WorkflowMigrationRepository migrationRows;
+    static final Map<String,String> CATALOG_STATES=new ConcurrentHashMap<>();
+    static boolean contextDown=false;
+    static final List<Boolean> CONTEXT_IN_TX=new CopyOnWriteArrayList<>();
     final WorkflowPinnedRuntimeIntegrationTest fixture=new WorkflowPinnedRuntimeIntegrationTest();
     final WorkflowConfigurationCompiler compiler=new WorkflowConfigurationCompiler();
     @BeforeAll static void start()throws Exception{
         WorkflowPinnedRuntimeIntegrationTest.start();var jdbc=JdbcClient.create(dataSource);migrationRows=new WorkflowMigrationRepository(jdbc,MAPPER,"workflow");
-        migrations=new WorkflowMigrationService(migrationRows,configs,orders,runtime,catalog,statuses,transactions);
+        var evidence=new com.custoking.ims.operationsservice.infrastructure.CatalogOrderGateway(){
+            public List<DraftImage> draftImages(String id){return catalog.draftImages(id);}
+            public void pushStatus(String id,String state,long version,WorkflowStep step){catalog.pushStatus(id,state,version,step);}
+            public WhatsappContext whatsappContext(String id){
+                CONTEXT_IN_TX.add(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+                if(contextDown)throw new IllegalStateException("Context unavailable");
+                return new WhatsappContext(id,7L,"Fixture school",null,null,CATALOG_STATES.getOrDefault(id,"PRODUCTION_PLANNING"));
+            }
+        };
+        migrations=new WorkflowMigrationService(migrationRows,configs,orders,runtime,evidence,statuses,transactions);
     }
-    @BeforeEach void reset(){fixture.prepare();}
+    @BeforeEach void reset(){fixture.prepare();CATALOG_STATES.clear();CONTEXT_IN_TX.clear();contextDown=false;}
     @AfterEach void clear(){fixture.clear();}
     @AfterAll static void stop(){WorkflowPinnedRuntimeIntegrationTest.stop();}
     RevisionView target(Scope s,UUID assigned){return target(s,assigned,null);}
@@ -125,4 +137,17 @@ class WorkflowMigrationIntegrationTest {
         var s=fixture.scope();String id=original(s);var target=target(s,null);asSetup();var preview=migrations.preview(target.id(),List.of(id));String before=fingerprint(id);DRAFT_IDS.add(600L);assertEquals(409,status(()->migrations.apply(preview.id())));assertEquals(before,fingerprint(id));
         var fresh=migrations.preview(target.id(),List.of(id));owner.sql("UPDATE workflow.workflow_instances SET status='CANCELLED' WHERE id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id)").param("id",id).update();assertEquals(409,status(()->migrations.apply(fresh.id())));assertTrue(migrations.candidates(target.id(),0).orders().isEmpty());
     }
+    @Test void catalogueClosureAfterPreviewBlocksTheWholeBatchEvenWhileOwnerStillInProgress(){
+        var s=fixture.scope();String first=original(s),second=original(s);var target=target(s,null);asSetup();
+        var preview=migrations.preview(target.id(),List.of(first,second));String before=fingerprint(first);
+        CATALOG_STATES.put(second,"CANCELLED");assertEquals(409,status(()->migrations.apply(preview.id())));
+        assertEquals(before,fingerprint(first));assertNull(migrations.receipt(preview.id()));
+        var closed=migrations.preview(target.id(),List.of(second));assertTrue(closed.orders().getFirst().plan().blockers().contains("ORDER_CLOSED"));
+        assertFalse(CONTEXT_IN_TX.isEmpty());assertTrue(CONTEXT_IN_TX.stream().noneMatch(Boolean::booleanValue));
+    }
+    @Test void catalogueContextUnavailableFailsClosedIncludingNonCustomNotebooks(){
+        var s=new Scope(WorkflowTemplates.NOTEBOOK,"CONFIG_PLAIN_"+UUID.randomUUID().toString().replace("-","").toUpperCase(Locale.ROOT),false);String id=original(s);var target=target(s,null);asSetup();
+        contextDown=true;assertEquals(503,status(()->migrations.preview(target.id(),List.of(id))));
+    }
+
 }

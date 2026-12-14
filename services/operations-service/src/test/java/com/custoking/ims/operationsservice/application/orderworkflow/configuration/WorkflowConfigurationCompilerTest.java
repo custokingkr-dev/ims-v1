@@ -182,4 +182,9 @@ class WorkflowConfigurationCompilerTest {
         var pdf=new Stage(custom.key(),change(custom.spec(),"Retired",Map.of("orderPdfLink",new FieldSpec(FieldKind.URL,"Old PDF",null,null,1000L,null,false)),Map.of(),List.of()),List.of("orderPdfLink"),List.of(),Map.of(),List.of(),null);
         all=new ArrayList<>(doc.stages());all.add(5,pdf);var forbidden=stages(doc,all);bad(()->compiler.compile(belt,forbidden));
     }
+    @Test void knownPrintedCategoryFamiliesCannotBeChangedToEvadeTheirDomainControls(){
+        for(String category:List.of("BELTS","TIES","FLUTE_BOARDS","STANDEES","CERTIFICATES","REPORT_CARDS","BROCHURES"))
+            bad(()->new Scope(WorkflowTemplates.NOTEBOOK,category,false));
+    }
+
 }

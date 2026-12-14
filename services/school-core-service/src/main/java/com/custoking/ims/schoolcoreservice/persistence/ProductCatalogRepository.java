@@ -287,6 +287,15 @@ public class ProductCatalogRepository {
         String definition = blankToNull(value.get("workflowDefinition"));
         if (definition != null && !WORKFLOW_DEFINITIONS.contains(definition)) throw error("workflowDefinition", "Unsupported value");
         if (definition != null && code == null) throw error("workflowDefinition", "Give the item an order code before choosing its workflow");
+        String required = switch (String.valueOf(value.get("code"))) {
+            case "NOTEBOOKS" -> "NOTEBOOK_ORDER_TRACKER";
+            case "FLIERS" -> "FLIER_ORDER_WORKFLOW";
+            case "FLEX" -> "FLEX_ORDER_WORKFLOW";
+            case "BILL_BOOKS", "BILLBOOKS" -> "BILL_BOOK_ORDER_WORKFLOW";
+            case "CERTIFICATES","FLUTE_BOARDS","REPORT_CARDS","BROCHURES","BELTS","STANDEES","TIES" -> "GENERAL_ITEM_ORDER_WORKFLOW";
+            default -> null;
+        };
+        if(definition!=null&&required!=null&&!required.equals(definition))throw error("workflowDefinition","Category requires its domain workflow");
         value.put("workflowDefinition", definition);
     }
 

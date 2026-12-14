@@ -116,6 +116,13 @@ class CatalogOrderFormIntegrationTest {
         assertThatThrownBy(()->tx(()->products.assignWorkflow("NOTEBOOKS",null,null,"NOTEBOOK_ORDER_TRACKER","NB","notebook")))
                 .isInstanceOf(ResponseStatusException.class).extracting(e->((ResponseStatusException)e).getStatusCode().value()).isEqualTo(409);
     }
+    @Test void knownSpecialisedCategoryCannotChangeFamilyThroughEitherAdministrationPath(){
+        assertThatThrownBy(()->tx(()->products.update("categories","NOTEBOOKS",Map.of("workflowDefinition","GENERAL_ITEM_ORDER_WORKFLOW"))))
+                .isInstanceOf(ProductFormValidationException.class).hasMessageContaining("domain workflow");
+        var existing=tx(()->ProductFormRuleEngine.map(products.form("FLIERS",true).get("category")));
+        assertThatThrownBy(()->tx(()->products.assignWorkflow("FLIERS",(String)existing.get("workflowDefinition"),(String)existing.get("orderCode"),"GENERAL_ITEM_ORDER_WORKFLOW","FE","flier")))
+                .isInstanceOf(ProductFormValidationException.class).hasMessageContaining("domain workflow");
+    }
     @Test void conditionalAssignmentEnablesOnlyTheCategoryTheCallerReviewed(){
         tx(()->products.create("categories",Map.of("code","CONFIG_TEST","label","Configuration fixture","active",false,"formEnabled",false)));
         var assigned=tx(()->products.assignWorkflow("CONFIG_TEST",null,null,"GENERAL_ITEM_ORDER_WORKFLOW","QZZZ","fixture"));

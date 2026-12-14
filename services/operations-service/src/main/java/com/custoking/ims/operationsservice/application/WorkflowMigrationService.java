@@ -31,7 +31,7 @@ public class WorkflowMigrationService {
     }
     public Candidates candidates(UUID target,int offset){OrderWorkflowAccess.requireSetup();if(offset<0)throw bad("Offset must not be negative");return tx.execute(x->{var revision=target(target);return repo.candidates(revision.scope(),target,offset);});}
     public Preview preview(UUID target,List<String> orderIds){
-        OrderWorkflowAccess.requireSetup();var ids=selection(orderIds);var assets=assets(ids);
+        OrderWorkflowAccess.requireSetup();var ids=selection(orderIds);var assets=evidence(ids);
         return tx.execute(x->{var revision=target(target);configs.lockScope(revision.scope());var result=new ArrayList<OrderPreview>();
             for(String id:ids)result.add(capture(id,revision,assets.get(id)).preview());
             var now=repo.now();var preview=new Preview(UUID.randomUUID(),target,revision.contentHash(),actor(),now,now.plusMinutes(15),result);repo.save(preview);return preview;
@@ -40,7 +40,7 @@ public class WorkflowMigrationService {
     public Receipt receipt(UUID id){OrderWorkflowAccess.requireSetup();return tx.execute(x->{configs.aware();repo.preview(id,actor());return repo.receipt(id,actor());});}
     public Receipt apply(UUID id){
         OrderWorkflowAccess.requireSetup();var preview=tx.execute(x->{configs.aware();return repo.preview(id,actor());});var existing=receipt(id);if(existing!=null)return existing;
-        var assets=assets(preview.orders().stream().map(OrderPreview::orderId).toList());
+        var assets=evidence(preview.orders().stream().map(OrderPreview::orderId).toList());
         var receipt=tx.execute(x->{var target=target(preview.targetRevisionId());configs.lockScope(target.scope());var done=repo.receipt(id,actor());if(done!=null)return done;
             if(repo.expired(id))throw conflict("Migration preview expired; refresh the preview");
             if(!preview.targetHash().equals(target.contentHash()))throw conflict("Target workflow changed; refresh the preview");
@@ -63,17 +63,20 @@ public class WorkflowMigrationService {
     }
     public List<History> history(String id){return tx.execute(x->{orders.configurationAware();var allowed=access.require(id,false);return repo.history(allowed.instanceId());});}
     private record Captured(TrackerRow tracker,WorkflowRuntimeResolver.Resolution resolution,List<StepRow> rows,OrderPreview preview) { }
-    private Captured capture(String id,RevisionView target,List<Long> assets){
-        orders.configurationAware();var tracker=orders.findByOrder(id,true).orElseThrow(WorkflowConfigurationRepository::missing);var resolved=runtime.inspect(tracker);var rows=orders.steps(tracker.instanceId());
+    private record Evidence(String orderId,long schoolId,String status,String requiredByDate,List<Long> assetIds) { }
+    private static final Set<String> CLOSED_CATALOGUE_STATES=Set.of("DRAFT","CANCELLED","DELIVERED","FULFILLED","REJECTED","RETURNED","COMPLETED","MISSING");
+    private Captured capture(String id,RevisionView target,Evidence evidence){
+        var assets=evidence.assetIds();
+        orders.configurationAware();var tracker=orders.findByOrder(id,true).orElseThrow(WorkflowConfigurationRepository::missing);if(tracker.schoolId()!=evidence.schoolId()||!id.equals(evidence.orderId()))throw conflict("Catalogue order identity changed; refresh the preview");var resolved=runtime.inspect(tracker);var rows=orders.steps(tracker.instanceId());
         var callbacks=repo.callbacks(tracker.instanceId());var callbackKeys=new HashSet<String>();for(var call:callbacks){Object key=call.get("origin_stage_key");
             if(key instanceof String text)callbackKeys.add(text);else if(call.get("step_order") instanceof Number step){String fallback=resolved.revision().compiled().stageKeys().get(step.intValue());callbackKeys.add(fallback==null?"UNKNOWN_CALLBACK_STAGE":fallback);}}
         var approvals=validApprovals(tracker,resolved.revision(),rows,assets);
-        var source=new Source(resolved.scope(),tracker.instanceStatus(),resolved.revision().id(),resolved.revision().compiled(),rows,callbackKeys,approvals);
+        var source=new Source(resolved.scope(),CLOSED_CATALOGUE_STATES.contains(evidence.status())?"CLOSED":tracker.instanceStatus(),resolved.revision().id(),resolved.revision().compiled(),rows,callbackKeys,approvals);
         var plan=planner.plan(source,target.scope(),target.id(),target.compiled());var facts=new LinkedHashMap<String,Object>();
         facts.put("snapshot",repo.snapshot(tracker));facts.put("sourceHash",resolved.revision().contentHash());facts.put("sourceRevision",resolved.revision().id());facts.put("targetHash",target.contentHash());
         facts.put("epoch",repo.epoch(tracker.instanceId()));facts.put("callbacks",callbacks);facts.put("assets",assets);
         facts.put("sourceTimings",configs.timings().slots(resolved.scope(),resolved.revision(),tracker.schoolId()));facts.put("sourceTimingVersion",configs.timings().versionIfPresent(resolved.scope(),resolved.revision()));
-        facts.put("targetTimings",configs.timings().slots(target.scope(),target,tracker.schoolId()));facts.put("targetTimingVersion",configs.timings().version(target.scope(),target));
+        facts.put("targetTimings",configs.timings().slots(target.scope(),target,tracker.schoolId()));facts.put("targetTimingVersion",configs.timings().version(target.scope(),target));facts.put("catalogueEvidence",evidence);
         var preview=new OrderPreview(id,tracker.schoolId(),resolved.revision().id(),resolved.revision().compiled().document().name(),tracker.version(),WorkflowConfigurationCompiler.fingerprint(facts),assets,plan);
         return new Captured(tracker,resolved,rows,preview);
     }
@@ -101,12 +104,18 @@ public class WorkflowMigrationService {
             mapped.add(new MappedStage(stage.stageKey(),stage.fromStep(),row,stage.approvalRetained(),stage.approvalInvalidated(),stage.unmetRequirements()));
         }return new Plan(plan.sourceRevisionId(),plan.targetRevisionId(),plan.activeStageKey(),mapped,plan.changes(),plan.blockers());
     }
-    private Map<String,List<Long>> assets(List<String> ids){
+    private Map<String,Evidence> evidence(List<String> ids){
         if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Migration evidence preflight requires no ambient transaction");
-        var result=new LinkedHashMap<String,List<Long>>();for(String id:ids){
-            boolean needed=tx.execute(x->{orders.configurationAware();var tracker=orders.findByOrder(id,false).orElseThrow(WorkflowConfigurationRepository::missing);return runtime.inspect(tracker).template().pathFor(tracker.customised()).stream().anyMatch(s->s.hasGate(GateType.DESIGN_FILES_PRESENT));});
-            try{result.put(id,needed?catalog.draftImages(id).stream().map(CatalogOrderGateway.DraftImage::id).distinct().sorted().toList():List.of());}
-            catch(IllegalStateException e){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Design evidence unavailable; retry the migration preview");}
+        var result=new LinkedHashMap<String,Evidence>();for(String id:ids){
+            record Need(long schoolId,boolean design) { }
+            var need=tx.execute(x->{orders.configurationAware();var tracker=orders.findByOrder(id,false).orElseThrow(WorkflowConfigurationRepository::missing);return new Need(tracker.schoolId(),runtime.inspect(tracker).template().pathFor(tracker.customised()).stream().anyMatch(stage->stage.hasGate(GateType.DESIGN_FILES_PRESENT)));});
+            try{
+                var context=catalog.whatsappContext(id); // Existing signed operational read; no provider is contacted.
+                if(context==null||!id.equals(context.orderId())||context.schoolId()!=need.schoolId()||context.status()==null||context.status().isBlank())throw new IllegalStateException("Invalid catalogue identity or state");
+                var assets=need.design()&&!CLOSED_CATALOGUE_STATES.contains(context.status())?catalog.draftImages(id).stream().map(CatalogOrderGateway.DraftImage::id).distinct().sorted().toList():List.<Long>of();
+                result.put(id,new Evidence(id,context.schoolId(),context.status(),context.requiredByDate(),assets));
+            }catch(CatalogOrderGateway.OrderClosedException closed){result.put(id,new Evidence(id,need.schoolId(),"MISSING",null,List.of()));}
+            catch(IllegalStateException unavailable){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Catalogue order evidence unavailable; retry the migration preview");}
         }return result;
     }
     private RevisionView target(UUID id){var target=configs.revision(id);if(target.builtin())throw bad("Choose a published configured workflow");return target;}
