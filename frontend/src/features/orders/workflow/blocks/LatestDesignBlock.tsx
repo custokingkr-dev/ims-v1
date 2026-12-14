@@ -39,7 +39,7 @@ function UploadedDesign({ orderId, file, zone }: { orderId: string; file: Design
     : <span className="ck-wf-file-art"><FileText size={36} aria-hidden="true" /><span>{designFileKind(file)}</span></span>;
   return <>
     <div className="ck-wf-preview">{art}</div>
-    <div className="ck-wf-preview-foot"><div className="ck-wf-design-meta"><strong>{name}</strong><div className="ck-wf-muted">{file.lineNo ? `Line ${file.lineNo} · ` : ''}{designFileSource(file)} · Uploaded {formatStamp(file.uploadedAt, zone)}</div></div>
+    <div className="ck-wf-preview-foot"><div className="ck-wf-design-meta"><strong>{name}</strong><div className="ck-wf-muted">{file.lineNo ? `Sub Item ${file.lineNo} · ` : ''}{designFileSource(file)} · Uploaded {formatStamp(file.uploadedAt, zone)}</div></div>
       <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" onClick={() => void open()}>{isCdr(file) ? 'Download file' : 'View file'}</button>
       {isRasterFile(file) && picture && <button type="button" className="ck-wf-icon-btn" aria-label={`Expand latest uploaded design: ${name}`} onClick={() => setExpanded(true)}><Maximize2 size={14} aria-hidden="true" /></button>}
     </div>

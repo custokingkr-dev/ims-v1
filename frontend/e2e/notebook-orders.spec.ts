@@ -164,11 +164,11 @@ test(`superadmin quotes persisted quantities before final approval at ${viewport
   await page.getByRole('row').filter({ hasText: 'CK-1001' }).getByRole('button', { name: 'View', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Approve order', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Approve design', exact: true })).toHaveCount(0);
-  const priceInput = page.getByLabel('Unit price for line 1');
+  const priceInput = page.getByLabel('Unit price for sub item 1');
   await priceInput.scrollIntoViewIfNeeded();
   await expect(priceInput).toBeInViewport({ ratio: 1 });
   await expect(page.getByText('GST amount (Rs.)', { exact: true })).toBeVisible();
-  await page.getByLabel('Unit price for line 1').fill('45.50');
+  await page.getByLabel('Unit price for sub item 1').fill('45.50');
   await page.getByLabel('GST amount in rupees').fill('546');
   await page.getByRole('button', { name: 'Save quote', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Quote saved' })).toBeVisible();

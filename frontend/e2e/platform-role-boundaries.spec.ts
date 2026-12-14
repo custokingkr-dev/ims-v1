@@ -166,8 +166,8 @@ for (const role of ['SUPERADMIN', 'OPERATOR_SUPERADMIN'] as const) {
     await page.goto('/dashboard?panel=nb-work&order=CK-1015');
     await expect(page.getByRole('heading', { name: 'NB-DPS_GUR-2611130042', exact: true })).toBeVisible();
     const planning = page.getByRole('region', { name: 'Placed notebook specifications', exact: true });
-    await expect(planning.getByRole('row', { name: '1 King · Single rule 196 8,600', exact: true })).toBeVisible();
-    await expect(planning.getByRole('row', { name: '2 Long · Math rule 140 4,000', exact: true })).toBeVisible();
+    await expect(planning.getByRole('row', { name: 'Sub Item 1 King · Single rule 196 8,600', exact: true })).toBeVisible();
+    await expect(planning.getByRole('row', { name: 'Sub Item 2 Long · Math rule 140 4,000', exact: true })).toBeVisible();
     await expect(planning.getByRole('row', { name: 'Total books 15,600', exact: true })).toBeVisible();
     await expect(page.getByText('FA notebooks', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Jumbo King', { exact: true })).toHaveCount(0);

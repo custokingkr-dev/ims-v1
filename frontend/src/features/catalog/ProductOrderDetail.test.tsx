@@ -53,9 +53,9 @@ it.each(['SUPERADMIN', 'OPERATOR_SUPERADMIN'])('%s quotes persisted lines in pai
   render(<ProductOrderDetail orderId="ORD-42" onBack={vi.fn()} />);
   expect(await screen.findByRole('button', { name: 'Approve order' })).toBeDisabled();
   expect(screen.getByText('GST amount (Rs.)')).toBeInTheDocument();
-  expect(screen.getByRole('row', { name: 'Order line 1' }).querySelector('[data-label="Line 1 - Size"]')).toHaveTextContent('Long');
-  expect(screen.getAllByLabelText('Unit price for line 1')).toHaveLength(1);
-  fireEvent.change(screen.getByLabelText('Unit price for line 1'), { target: { value: '45.50' } });
+  expect(screen.getByRole('row', { name: 'Order sub item 1' }).querySelector('[data-label="Sub Item 1 - Size"]')).toHaveTextContent('Long');
+  expect(screen.getAllByLabelText('Unit price for sub item 1')).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText('Unit price for sub item 1'), { target: { value: '45.50' } });
   fireEvent.change(screen.getByLabelText('GST amount in rupees'), { target: { value: '120' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
   await waitFor(() => expect(api.put).toHaveBeenCalledWith('/supply/orders/ORD-42/quote', { version: 0, lines: [{ id: 101, unitPricePaise: 4550 }], gstPaise: 12000 }));
@@ -69,19 +69,19 @@ it.each(['DESIGN_APPROVAL', 'PROCESSING', 'APPROVED'])('offers no quote, approva
   expect(detail.formDefinition.category.code).toBe('NOTEBOOKS');
   vi.mocked(api.get).mockResolvedValue({ data: detail });
   render(<ProductOrderDetail orderId="ORD-42" onBack={vi.fn()} />);
-  expect(await screen.findByRole('row', { name: 'Order line 1' })).toBeInTheDocument();
+  expect(await screen.findByRole('row', { name: 'Order sub item 1' })).toBeInTheDocument();
   for (const name of ['Save quote', 'Approve order', 'Approve design', 'Mark delivered']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
   expect(screen.queryByText('Pending pricing')).not.toBeInTheDocument();
   expect(screen.queryByText('Quoted')).not.toBeInTheDocument();
   expect(screen.queryByText(/Design approval (pending|completed)/)).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('Unit price for line 1')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Unit price for sub item 1')).not.toBeInTheDocument();
 });
 // Spec v4: notebook orders on the tracker leave the delivery flow; their delivery proof is tracker step 12.
 it.each(['ORDER_DETAILS', 'DELIVERY_INVOICING'])('asks the school for no pre-delivery photo on a %s notebook order the tracker runs', async (status) => {
   auth.role = 'ADMIN';
   vi.mocked(api.get).mockResolvedValue({ data: onTracker(status) });
   const { container } = render(<ProductOrderDetail orderId="ORD-42" onBack={vi.fn()} />);
-  expect(await screen.findByRole('row', { name: 'Order line 1' })).toBeInTheDocument();
+  expect(await screen.findByRole('row', { name: 'Order sub item 1' })).toBeInTheDocument();
   expect(screen.queryByText('Pre-delivery photo')).not.toBeInTheDocument();
   expect(screen.queryByText('Required before delivery')).not.toBeInTheDocument();
   expect(screen.queryByText('Pre-delivery photo required')).not.toBeInTheDocument();
@@ -101,7 +101,7 @@ it('tells its host when the loaded order turns out to be on the tracker, and sta
   const onTrackerManaged = vi.fn();
   vi.mocked(api.get).mockResolvedValue({ data: savedNotebook('PROCESSING') });
   const { unmount } = render(<ProductOrderDetail orderId="ORD-42" onBack={vi.fn()} onTrackerManaged={onTrackerManaged} />);
-  expect(await screen.findByRole('row', { name: 'Order line 1' })).toBeInTheDocument();
+  expect(await screen.findByRole('row', { name: 'Order sub item 1' })).toBeInTheDocument();
   expect(onTrackerManaged).not.toHaveBeenCalled();
   unmount();
   vi.mocked(api.get).mockResolvedValue({ data: onTracker('ORDER_DETAILS') });
@@ -236,7 +236,7 @@ it('keeps quoting a workflow order of a priced item until its workflow completes
   vi.mocked(api.put).mockResolvedValue({ data: {} });
   const { unmount } = render(<ProductOrderDetail orderId="CK-1015" onBack={vi.fn()} />);
   expect(await screen.findByText('Pending pricing', { selector: '.ck-status' })).toBeInTheDocument();
-  fireEvent.change(await screen.findByLabelText('Unit price for line 1'), { target: { value: '2' } });
+  fireEvent.change(await screen.findByLabelText('Unit price for sub item 1'), { target: { value: '2' } });
   fireEvent.change(screen.getByLabelText('GST amount in rupees'), { target: { value: '0' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
   await waitFor(() => expect(api.put).toHaveBeenCalledWith('/supply/orders/CK-1015/quote', expect.objectContaining({ lines: [{ id: 101, unitPricePaise: 200 }] })));

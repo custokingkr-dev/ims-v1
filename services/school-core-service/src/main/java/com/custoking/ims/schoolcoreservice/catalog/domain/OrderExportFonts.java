@@ -28,9 +28,9 @@ final class OrderExportFonts {
         }catch(java.io.IOException|com.lowagie.text.DocumentException error){throw new IllegalStateException("Order export font is unavailable",error);}
     }
     static Phrase text(String text,float size,int style) {
-        // FontSelector otherwise silently discards unsupported characters. Excel remains a lossless alternative.
+        // FontSelector otherwise silently discards unsupported characters; refuse a misleading PDF.
         if(text.codePoints().anyMatch(code->!Character.isWhitespace(code)&&Fonts.FACES.stream().noneMatch(font->font.charExists(code))))
-            throw new IllegalArgumentException("PDF cannot display a character in this order. Choose Excel to preserve all text.");
+            throw new IllegalArgumentException("PDF cannot display a character in this order. Contact support for help with this text.");
         var selector=new FontSelector();for(var face:Fonts.FACES)selector.addFont(new Font(face,size,style));
         return selector.process(text);
     }
@@ -42,7 +42,7 @@ final class OrderExportFonts {
         measure.setSimpleColumn(0,-100000,width-2*padding,0);measure.setLeading(leading);measure.go(true);
         float height=(float)Math.ceil(-measure.getYLine()+2*padding);
         if(height>com.lowagie.text.PageSize.A4.getHeight()-144)
-            throw new IllegalArgumentException("A saved field is too large for PDF. Choose Excel to preserve all text.");
+            throw new IllegalArgumentException("A saved field is too large for the PDF page. Contact support to export this order.");
         var cell=new com.lowagie.text.pdf.PdfPCell();cell.setPadding(padding);cell.setFixedHeight(height);
         cell.setCellEvent((saved,position,canvases)->{
             var canvas=canvases[com.lowagie.text.pdf.PdfPTable.TEXTCANVAS];

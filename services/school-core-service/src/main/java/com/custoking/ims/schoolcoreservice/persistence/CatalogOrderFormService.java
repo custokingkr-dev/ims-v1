@@ -49,6 +49,7 @@ public class CatalogOrderFormService {
     private NotebookTrackerCreationQueue trackers;
     private TransactionTemplate writes;
     private TransactionTemplate reads;
+    private TransactionTemplate exportReads;
 
     /**
      * An order of a category with a workflow template (product_categories.workflow_definition, design D3), placed now,
@@ -98,6 +99,9 @@ public class CatalogOrderFormService {
         this.writes = new TransactionTemplate(manager);
         this.reads = new TransactionTemplate(manager);
         this.reads.setReadOnly(true);
+        this.exportReads = new TransactionTemplate(manager);
+        this.exportReads.setReadOnly(true);
+        this.exportReads.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
     public boolean handlesCreation(String category) {
@@ -696,10 +700,46 @@ public class CatalogOrderFormService {
         return summary;
     }
 
-    @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    private record ExportImage(String key, long bytes, String checksum) { }
+    private record ExportSnapshot(Map<String,Object> summary, List<Map<String,Object>> assets, Map<Long,ExportImage> images) { }
+
+    /** Capture authorized immutable file references, release SQL, then read and render private raster previews. */
     public com.custoking.ims.schoolcoreservice.catalog.domain.OrderDetailsExport.File exportDetails(String id,String format,String portalOrigin) {
         TenantScope.requirePermissionIfAuthenticated("order:read");
-        return com.custoking.ims.schoolcoreservice.catalog.domain.OrderDetailsExport.create(format, trackerSummary(id), assets(id), portalOrigin);
+        if (!"pdf".equals(format)) throw bad("Only PDF export is available");
+        if (exportReads == null || TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Order export must start outside a transaction with transaction support configured");
+        ExportSnapshot snapshot = exportReads.execute(status -> {
+            var summary = trackerSummary(id);
+            var visible = assets(id);
+            var images = new LinkedHashMap<Long,ExportImage>();
+            for (var file : visible) {
+                if (!Set.of("DESIGN", "PRINT_REFERENCE", "DESIGN_DRAFT").contains(string(file.get("assetKind")))
+                    || !Set.of("image/png", "image/jpeg", "image/webp").contains(string(file.get("contentType")))) continue;
+                var stored = asset(id, number(file.get("id")));
+                images.put(number(file.get("id")), new ExportImage(string(stored.get("storage_key")),
+                    number(file.get("sizeBytes")), string(file.get("checksumSha256"))));
+            }
+            return new ExportSnapshot(summary, visible, images);
+        });
+        return com.custoking.ims.schoolcoreservice.catalog.domain.OrderDetailsExport.create(format, snapshot.summary(), snapshot.assets(), portalOrigin,
+            assetId -> exportPreview(snapshot.images().get(assetId)));
+    }
+
+    private com.custoking.ims.schoolcoreservice.catalog.domain.OrderDesignPreview.Preview exportPreview(ExportImage image) {
+        if (image == null) return com.custoking.ims.schoolcoreservice.catalog.domain.OrderDesignPreview.Preview.unavailable();
+        try {
+            byte[] bytes = storage.read(image.key());
+            if (bytes.length != image.bytes() || !image.checksum().isBlank() && !image.checksum().equals(
+                java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes))))
+                return com.custoking.ims.schoolcoreservice.catalog.domain.OrderDesignPreview.Preview.unavailable();
+            try (var budget = com.custoking.ims.schoolcoreservice.infrastructure.MediaWorkBudget.acquire()) {
+                return com.custoking.ims.schoolcoreservice.catalog.domain.OrderDesignPreview.render(bytes);
+            }
+        } catch (ResponseStatusException unavailable) {
+            if (!Set.of(400,404,502).contains(unavailable.getStatusCode().value())) throw unavailable;
+            return com.custoking.ims.schoolcoreservice.catalog.domain.OrderDesignPreview.Preview.unavailable();
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException("SHA-256 is unavailable", impossible); }
     }
 
     /**
@@ -736,7 +776,7 @@ public class CatalogOrderFormService {
             total += quantity;
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("lineNo", line.get("lineNo"));
-            row.put("label", parts.isEmpty() ? "Line " + line.get("lineNo") : parts.getFirst());
+            row.put("label", parts.isEmpty() ? "Sub Item " + line.get("lineNo") : parts.getFirst());
             row.put("details", parts.size() < 2 ? null : String.join(" · ", parts.subList(1, parts.size())));
             row.put("quantity", quantity);
             lines.add(row);

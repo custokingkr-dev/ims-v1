@@ -633,16 +633,34 @@ class CatalogOrderFormIntegrationTest {
     }
     @Test void exportsUseTheSameOrderScopeAndIncludeActualSavedDimensions() throws Exception {
         String id=flexDraft();
+        var persisted=detailLines(tx(()->forms.detail(id)));
+        uploadLine(id,String.valueOf(persisted.get(0).get("lineKey")),1);
+        uploadLine(id,String.valueOf(persisted.get(1).get("lineKey")),2);
         tx(()->jdbc.sql("UPDATE catalog.catalog_orders SET attributes='{\"trackerManaged\":true}'::jsonb,status='ORDER_DETAILS' WHERE id=:id").param("id",id).update());
+        var reads=new java.util.concurrent.atomic.AtomicInteger();
+        var checkedStorage=new CatalogOrderAssetStorage("","local",assets.toString()) {
+            @Override public byte[] read(String key) {
+                assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                reads.incrementAndGet();return super.read(key);
+            }
+        };
+        var exporter=new CatalogOrderFormService(jdbc,products,new ProductFormRuleEngine(),checkedStorage,
+            new OutboxWriter(jdbc,new ObjectMapper(),"tenant_school"),null);
+        exporter.configureTransactions(transaction.getTransactionManager());
         TenantContext.set(new TenantContext(9L,"ops@example.test","OPERATIONS",null,null,Set.of(2L),Set.of("order:read")));
-        assertThatThrownBy(()->tx(()->forms.exportDetails(id,"xlsx","https://portal.example.test"))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->exporter.exportDetails(id,"pdf","https://portal.example.test")).isInstanceOf(ResponseStatusException.class);
+        assertThat(reads.get()).isZero();
         TenantContext.set(new TenantContext(9L,"ops@example.test","OPERATIONS",null,null,Set.of(1L),Set.of("order:read")));
-        var file=tx(()->forms.exportDetails(id,"xlsx","https://portal.example.test"));
-        try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(file.bytes()))) {
-            var sheet=book.getSheet("Order Details");assertThat(sheet.getLastRowNum()).isEqualTo(2);
-            assertThat(sheet.getRow(1).getCell(5).getStringCellValue()).isEqualTo("32");
-            assertThat(sheet.getRow(2).getCell(5).getStringCellValue()).isEqualTo("3");
+        var file=exporter.exportDetails(id,"pdf","https://portal.example.test");
+        assertThat(reads.get()).isEqualTo(2);
+        try(var reader=new com.lowagie.text.pdf.PdfReader(file.bytes())) {
+            var text=new StringBuilder();for(int page=1;page<=reader.getNumberOfPages();page++)text.append(new com.lowagie.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(page));
+            assertThat(text.toString()).contains("32","22","321","11");
+            int images=0;for(int index=1;index<reader.getXrefSize();index++)
+                if(reader.getPdfObject(index)instanceof com.lowagie.text.pdf.PdfDictionary object&&com.lowagie.text.pdf.PdfName.IMAGE.equals(object.getAsName(com.lowagie.text.pdf.PdfName.SUBTYPE)))images++;
+            assertThat(images).isEqualTo(2);
         }
+        assertThatThrownBy(()->exporter.exportDetails(id,"xlsx","https://portal.example.test")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("Only PDF");
     }
     private Map<String,Object> uploadLine(String id,String key,int color) {
         try {

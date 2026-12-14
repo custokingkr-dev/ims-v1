@@ -40,6 +40,7 @@ class CatalogOrderFormControllerTest {
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control","private, no-store")).andExpect(header().string("Content-Type","application/pdf"))
                 .andExpect(header().string("Content-Disposition",org.hamcrest.Matchers.containsString("attachment")));
         mvc.perform(get("/api/v1/supply/orders/CK-1/export").param("format","html").header("X-Catalog-Service-Token","test-token")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/supply/orders/CK-1/export").param("format","xlsx").header("X-Catalog-Service-Token","test-token")).andExpect(status().isBadRequest());
     }
     @Test void managedAssetWritesForwardTheRevisionConfirmation()throws Exception{
         TenantContext.set(new TenantContext(1L,"operator@example.invalid","OPERATIONS",10L,null,Set.of(),Set.of("order:update")));

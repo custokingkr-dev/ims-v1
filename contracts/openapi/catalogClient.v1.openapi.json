@@ -1151,8 +1151,7 @@
             "schema": {
               "type": "string",
               "enum": [
-                "pdf",
-                "xlsx"
+                "pdf"
               ]
             }
           },
@@ -1169,7 +1168,7 @@
           "200": {
             "description": "Saved order details file",
             "content": {
-              "application/octet-stream": {
+              "application/pdf": {
                 "schema": {
                   "type": "string",
                   "format": "binary"

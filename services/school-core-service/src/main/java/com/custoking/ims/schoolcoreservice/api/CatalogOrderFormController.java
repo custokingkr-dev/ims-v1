@@ -103,7 +103,7 @@ public class CatalogOrderFormController {
                                                 @PathVariable String id,@RequestParam String format,
                                                 @RequestParam(required=false) String portalOrigin) {
         requireToken(token,"order:read");
-        if (!List.of("pdf","xlsx").contains(format)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose Excel or PDF");
+        if (!"pdf".equals(format)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Only PDF export is available");
         final com.custoking.ims.schoolcoreservice.catalog.domain.OrderDetailsExport.File file;
         try { file=forms.exportDetails(id,format,portalOrigin); }
         catch (IllegalArgumentException invalid) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST,invalid.getMessage()); }

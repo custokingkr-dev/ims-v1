@@ -80,15 +80,15 @@ export function ItemQuantitiesBlock({ block }: { block: BlockSpec }) {
   if (view.categoryCode === 'BILLBOOKS' || view.definitionId === 'BILL_BOOK_ORDER_WORKFLOW') return (
     <BlockCard title={blockTitle(block, 'Bill book order details')} badge={<Badge>Saved order form</Badge>}>
       <SummaryStatus />
-      <BillBookDetails />
       <OrderDetailsActions />
+      <BillBookDetails />
     </BlockCard>
   );
   if (detailedProductCategories.has(view.categoryCode)) return (
     <BlockCard title={blockTitle(block, 'Order details')} badge={<Badge>Saved order form</Badge>}>
       <SummaryStatus />
-      <ProductDetails />
       <OrderDetailsActions />
+      <ProductDetails />
     </BlockCard>
   );
   const quantities = summary?.quantities;
@@ -98,12 +98,13 @@ export function ItemQuantitiesBlock({ block }: { block: BlockSpec }) {
   return (
     <BlockCard title={blockTitle(block, `${capitalise(view.itemNoun || 'item')} quantities`)} badge={<Badge>From the school&apos;s order form</Badge>}>
       <SummaryStatus />
+      <OrderDetailsActions />
       {notebook && summary ? (
         <div className="ck-table-wrap">
           <table className="ck-table ck-wf-table">
-            <thead><tr><th scope="col">Line</th><th scope="col">Selections</th><th scope="col" className="ck-num">Pages per book</th><th scope="col" className="ck-num">Books</th></tr></thead>
+            <thead><tr><th scope="col">Sub Item</th><th scope="col">Selections</th><th scope="col" className="ck-num">Pages per book</th><th scope="col" className="ck-num">Books</th></tr></thead>
             <tbody>{lines.map(line => <tr key={line.lineNo}>
-              <td>{line.lineNo}</td><td>{Object.values(line.selections).map(selectionText).join(' · ') || '—'}</td>
+              <td>Sub Item {line.lineNo}</td><td>{Object.values(line.selections).map(selectionText).join(' · ') || '—'}</td>
               <td className="ck-num">{count(line.pageCount)}</td><td className="ck-num">{count(line.bookCount)}</td>
             </tr>)}</tbody>
             <tfoot><tr><th scope="row" colSpan={3}>Total books</th><td className="ck-num ck-wf-strong">{count(lines.reduce((total, line) => total + line.bookCount, 0))}</td></tr></tfoot>
@@ -112,15 +113,14 @@ export function ItemQuantitiesBlock({ block }: { block: BlockSpec }) {
       ) : quantities && (
         <div className="ck-table-wrap">
           <table className="ck-table ck-wf-table">
-            <thead><tr><th scope="col">Line</th><th scope="col">Details</th><th scope="col" className="ck-num">Quantity</th></tr></thead>
+            <thead><tr><th scope="col">Sub Item</th><th scope="col">Details</th><th scope="col" className="ck-num">Quantity</th></tr></thead>
             <tbody>
-              {quantities.lines.map((line) => <tr key={line.lineNo}><td>{line.label}</td><td>{line.details ?? '—'}</td><td className="ck-num">{count(line.quantity)}</td></tr>)}
+              {quantities.lines.map((line) => <tr key={line.lineNo}><td><strong>Sub Item {line.lineNo}</strong>{line.label !== `Sub Item ${line.lineNo}` && <div className="ck-wf-muted">{line.label}</div>}</td><td>{line.details ?? '—'}</td><td className="ck-num">{count(line.quantity)}</td></tr>)}
             </tbody>
             <tfoot><tr><th scope="row" colSpan={2}>Total</th><td className="ck-num ck-wf-strong">{count(quantities.total)}</td></tr></tfoot>
           </table>
         </div>
       )}
-      <OrderDetailsActions />
     </BlockCard>
   );
 }

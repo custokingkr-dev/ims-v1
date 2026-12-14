@@ -32,14 +32,14 @@ export function BillBookDetails() {
     <div className="ck-wf-bill-book">
       <FieldValues name="Bill book order" rows={[
         ['Order ID', summary.orderNumber ?? summary.orderId], ['School', display(summary.schoolName)],
-        ['Item', display(summary.itemLabel)], ['Expected completion', formatDay(summary.requiredByDate) ?? 'Not provided'],
-        ['Design file', <SavedDesignLink value={details?.designFileLink} label="Open bill book design file" />],
+        ['Item', display(summary.itemLabel)], ['Required by', formatDay(summary.requiredByDate) ?? 'Not provided'],
+        ...(details?.designFileLink ? [['Design link', <SavedDesignLink value={details.designFileLink} label="Open bill book design file" />] as [string, ReactNode]] : []),
       ]} />
       {!details?.lines.length && <p className="ck-wf-muted">Bill book specifications are not available for this saved order.</p>}
       {details?.lines.map((line) => (
         <div key={line.lineNo} className="ck-wf-bill-line">
-          {details.lines.length > 1 && <h5>Line {line.lineNo}</h5>}
-          <FieldValues name={`Bill book line ${line.lineNo}`} rows={lineRows(line)} />
+          <h5>Sub Item {line.lineNo}</h5>
+          <FieldValues name={`Bill book sub item ${line.lineNo}`} rows={lineRows(line)} />
         </div>
       ))}
     </div>
