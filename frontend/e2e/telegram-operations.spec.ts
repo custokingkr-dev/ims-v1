@@ -56,7 +56,7 @@ test('Operator queues a personal schedule using India time in a different browse
 });
 test('a lost response survives reload and reuses one request identity', async ({ page }) => {
   const state = await fixture(page, { role: 'OPERATIONS', lostFirstResponse: true });await page.goto('/dashboard?panel=telegram');await page.getByLabel('Recipient', { exact: true }).selectOption(group.id);await page.getByLabel('Message', { exact: true }).fill('Please check the updated production plan.');await page.getByRole('button', { name: 'Queue dry run', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Retry pending request' })).toBeVisible();await page.reload();await page.getByRole('button', { name: 'Retry pending request' }).click();await expect(page.getByRole('button', { name: 'Retry pending request' })).toHaveCount(0);
+  await expect.poll(() => state.requests.length).toBe(1);await expect(page.getByRole('button', { name: 'Retry pending request' })).toBeEnabled();await page.reload();await page.getByRole('button', { name: 'Retry pending request' }).click();await expect(page.getByRole('button', { name: 'Retry pending request' })).toHaveCount(0);
   expect(state.requests).toHaveLength(2);expect(state.requests[1]).toEqual(state.requests[0]);expect(state.byRequest.size).toBe(1);
 });
 test('a confirmed first rejection leaves a correctable draft rather than a locked request', async ({ page }) => {

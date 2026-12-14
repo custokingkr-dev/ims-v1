@@ -41,6 +41,19 @@ class WorkflowConfigurationServiceTest {
             assertEquals(403,assertThrows(com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowRuleViolation.class,()->service.list(scope)).httpStatus());
         }verifyNoInteractions(catalog);verify(repo,never()).list(any());
     }
+    @Test void anAlreadyApprovedMinimumRevisionCanBeCopiedForItsOwnActivatedCategory(){
+        var revisionId=UUID.randomUUID();var compiled=compiler.compile(scope,compiler.seed(scope,Protection.MINIMUM),Protection.MINIMUM);
+        when(repo.revision(revisionId)).thenReturn(new RevisionView(revisionId,id,scope,Protection.MINIMUM,1,"CFG_TEST",compiled,"a".repeat(64),null,7,false));
+        when(catalog.workflowConfiguration(scope.categoryCode())).thenReturn(new CatalogOrderGateway.WorkflowCapability(1,"same-db",scope.categoryCode(),scope.definitionId(),"NEW"));
+        service.create(scope,"Edit approved minimum",revisionId,false,UUID.randomUUID());
+        verify(repo).createOnce(any(),eq(scope),any(),eq(Protection.MINIMUM),eq(7L),anyString());
+    }
+    @Test void aMinimumCopyCannotWeakenAnotherActivatedCategory(){
+        var other=new Scope(scope.definitionId(),"OTHER_CATEGORY",null);var revisionId=UUID.randomUUID();var compiled=compiler.compile(other,compiler.seed(other,Protection.MINIMUM),Protection.MINIMUM);
+        when(repo.revision(revisionId)).thenReturn(new RevisionView(revisionId,id,other,Protection.MINIMUM,1,"CFG_TEST",compiled,"a".repeat(64),null,7,false));
+        when(catalog.workflowConfiguration(scope.categoryCode())).thenReturn(new CatalogOrderGateway.WorkflowCapability(1,"same-db",scope.categoryCode(),scope.definitionId(),"NEW"));
+        assertEquals(400,assertThrows(ResponseStatusException.class,()->service.create(scope,"Weaken",revisionId,false,UUID.randomUUID())).getStatusCode().value());verify(repo,never()).createOnce(any(),any(),any(),any(),anyLong(),anyString());
+    }
     @Test void mappedCategoriesCannotRequestAMinimumProfile(){
         when(catalog.workflowConfiguration(scope.categoryCode())).thenReturn(new CatalogOrderGateway.WorkflowCapability(1,"same-db",scope.categoryCode(),scope.definitionId(),"NEW"));
         assertEquals(400,assertThrows(ResponseStatusException.class,()->service.create(scope,"New",null,true)).getStatusCode().value());verify(repo,never()).create(any(),any(),any(),anyLong());

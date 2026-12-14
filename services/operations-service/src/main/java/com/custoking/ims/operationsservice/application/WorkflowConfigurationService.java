@@ -34,7 +34,12 @@ public class WorkflowConfigurationService {
         OrderWorkflowAccess.requireSetup();var capability=capability(s);Protection protection=Protection.FULL;
         if(minimum){if(capability.workflowDefinition()!=null || !new WorkflowConfigurationPolicy().minimumAllowed(s))throw WorkflowConfigurationModel.bad("Minimum workflow is available only for an unconfigured generic category");protection=Protection.MINIMUM;}
         Document document=compiler.seed(s,protection);
-        if(copyRevisionId!=null){var source=tx.execute(x->repo.revision(copyRevisionId));if(!source.scope().definitionId().equals(s.definitionId()))throw WorkflowConfigurationModel.bad("Copy a workflow of the same domain family");document=source.compiled().document();}
+        if(copyRevisionId!=null){var source=tx.execute(x->repo.revision(copyRevisionId));if(!source.scope().definitionId().equals(s.definitionId()))throw WorkflowConfigurationModel.bad("Copy a workflow of the same domain family");
+            if(source.protection()==Protection.MINIMUM){
+                if(!new WorkflowConfigurationPolicy().minimumAllowed(s)||capability.workflowDefinition()!=null&&!source.scope().equals(s))throw WorkflowConfigurationModel.bad("A minimum revision can be copied within its existing scope or to an eligible unconfigured category");
+                protection=Protection.MINIMUM;
+            }
+            document=source.compiled().document();}
         if(name!=null)document=new Document(name,document.introMessage(),document.stages());
         var valid=compiler.compile(s,document,protection);var chosen=protection;
         return tx.execute(x->repo.createOnce(operationId,s,valid.document(),chosen,actor(),hash));
