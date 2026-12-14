@@ -8,7 +8,7 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $serviceRoot = Join-Path $repositoryRoot "services/school-core-service"
 $maven = if ($env:OS -eq "Windows_NT") { Join-Path $repositoryRoot "mvnw.cmd" } else { Join-Path $repositoryRoot "mvnw" }
 # CI uses the same Maven executable and dependency cache as its passing owner-service job.
-if ($UseInstalledMaven) { $maven = (Get-Command mvn -CommandType Application -ErrorAction Stop).Source }
+if ($UseInstalledMaven) { $maven = (Get-Command mvn -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
 $testSelector = 'StudentExportArchiveWriterTest,StudentOnboardingScaleCertificationIntegrationTest#inMemoryExportIsChecksummedAndSchoolCoreEraseLeavesControlTenantUntouched'
 . (Join-Path $PSScriptRoot "local-java.ps1")
 $previousJavaHome = $env:JAVA_HOME
