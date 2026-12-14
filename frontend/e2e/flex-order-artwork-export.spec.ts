@@ -20,7 +20,7 @@ async function fixture(page:Page,role='OPERATIONS',active=1,designId?:number) {
   const replies:Record<string,unknown>={
     '/workflows/item-orders/templates':[template],[`/workflows/item-orders/${id}/runtime`]:makeRuntime(template,view),
     [`/workflows/item-orders/${id}`]:view,[`/supply/orders/${id}/form`]:form,
-    [`/catalog/orders/${id}/tracker-summary`]:summary,[`/catalog/orders/${id}/assets`]:[1,2].map(lineNo=>({id:lineNo,assetKind:'DESIGN',lineNo,lineKey:summary.lines[lineNo-1].lineKey,contentType:'image/png',sizeBytes:image.length,originalFilename:`line-${lineNo}.png`,uploadedAt:`2026-12-14T12:0${lineNo}:00Z`,supersededAt:null,designRootId:lineNo,revisionNumber:1,uploadedRole:'OPERATIONS',uploadedBy:42,subItemAtUpload:lineNo,itemLabelAtUpload:'Flex'})),
+    [`/catalog/orders/${id}/tracker-summary`]:summary,[`/catalog/orders/${id}/assets`]:[1,2].map(lineNo=>({id:lineNo,assetKind:'DESIGN',lineNo,lineKey:summary.lines[lineNo-1].lineKey,contentType:'image/png',sizeBytes:image.length,originalFilename:`line-${lineNo}.png`,uploadedAt:`2026-12-14T12:0${lineNo}:00Z`,supersededAt:null,designRootId:lineNo,revisionNumber:1,uploadedRole:'OPERATIONS',uploadedBy:42,subItemAtUpload:`Sub Item ${lineNo}`,itemLabelAtUpload:'Flex'})),
     [`/workflows/item-orders/${id}/calls`]:[],[`/workflows/item-orders/${id}/activity`]:{entries:[],nextBefore:null},'/workflows/designers':[],
   };
   const exports:string[]=[];const uploads:string[]=[];const revisions:string[]=[];

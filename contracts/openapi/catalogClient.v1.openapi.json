@@ -1648,9 +1648,10 @@
           },
           "subItemAtUpload": {
             "type": [
-              "integer",
+              "string",
               "null"
-            ]
+            ],
+            "description": "Recorded Sub Item label at upload, for example Sub Item 1. Null for unassociated or unknown history."
           },
           "workflowReceiptPending": {
             "type": "boolean",

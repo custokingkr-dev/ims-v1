@@ -7,7 +7,7 @@ import { indiaText } from './time';
 import { AutomationFilters } from './AutomationFilters';
 
 const roles: [AutomationRole, string][] = [['SCHOOL', 'Enrolled school contact'], ['OPERATOR', 'Assigned Operator'], ['OPERATOR_SUPERADMIN', 'Active Operator Superadmins']];
-const initial = (): AutomationChange => ({ requestId: crypto.randomUUID(), expectedVersion: null, name: '', trigger: 'OPERATIONS_IMAGE_UPLOADED', nthUpload: 4, includeAdmins: false, categoryCodes: [], schoolIds: [], destinationIds: [], recipientRoles: ['OPERATOR'], portalOrigin: window.location.origin, template: '{school_name}: Order {order_number}, Sub Item {sub_item}, upload {upload_number} ({filename}).\nReview: {order_link}', delayMinutes: 0, enabled: false, mode: 'DRY_RUN' });
+const initial = (): AutomationChange => ({ requestId: crypto.randomUUID(), expectedVersion: null, name: '', trigger: 'OPERATIONS_IMAGE_UPLOADED', nthUpload: 4, includeAdmins: false, categoryCodes: [], schoolIds: [], destinationIds: [], recipientRoles: ['OPERATOR'], portalOrigin: window.location.origin, template: '{school_name}: Order {order_number}, {sub_item}, upload {upload_number} ({filename}).\nReview: {order_link}', delayMinutes: 0, enabled: false, mode: 'DRY_RUN' });
 const editable = ({ id: _id, version, createdAt: _created, updatedAt: _updated, ...definition }: Automation): AutomationChange => ({ ...definition, requestId: null, expectedVersion: version });
 
 export function Automations({ settings, destinations }: { settings: TelegramSettings; destinations: TelegramDestination[] }) {

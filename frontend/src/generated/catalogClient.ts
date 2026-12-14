@@ -16,7 +16,7 @@ export type AnnualPlanReviewItem = { "id": string; "term": string | null; "categ
 
 export type AnnualPlanReview = { "schoolId": number; "academicYearId": string; "yearLabel": string; "items": Array<AnnualPlanReviewItem>; "fingerprint": string; "confirmation": (AnnualPlanConfirmation | null); [key: string]: unknown; };
 
-export type OrderAsset = { "id": number; "assetKind": string; "contentType": string; "sizeBytes": number; "checksumSha256"?: string; "originalFilename"?: string | null; "uploadedBy"?: number | null; "uploadedAt": string; "supersededAt"?: string | null; "supersededBy"?: number | null; "lineKey"?: string | null; "lineNo"?: number | null; "designRootId"?: number | null; "revisionNumber"?: number | null; "replacesAssetId"?: number | null; "changeReason"?: string | null; "uploadedRole"?: string | null; "itemLabelAtUpload"?: string | null; "subItemAtUpload"?: number | null; "workflowReceiptPending"?: boolean; "retirementReason"?: string | null; [key: string]: unknown; };
+export type OrderAsset = { "id": number; "assetKind": string; "contentType": string; "sizeBytes": number; "checksumSha256"?: string; "originalFilename"?: string | null; "uploadedBy"?: number | null; "uploadedAt": string; "supersededAt"?: string | null; "supersededBy"?: number | null; "lineKey"?: string | null; "lineNo"?: number | null; "designRootId"?: number | null; "revisionNumber"?: number | null; "replacesAssetId"?: number | null; "changeReason"?: string | null; "uploadedRole"?: string | null; "itemLabelAtUpload"?: string | null; "subItemAtUpload"?: string | null; "workflowReceiptPending"?: boolean; "retirementReason"?: string | null; [key: string]: unknown; };
 
 export type OrderAssetUpload = { "assetKind": string; "file": Blob; };
 

@@ -6,7 +6,7 @@ import type { DesignFile } from './types';
 const calls = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), open: vi.fn() }));
 vi.mock('./designRevisionApi', () => ({ readRevisionOrder: calls.read, saveDesignRevision: calls.save }));
 vi.mock('./designFiles', async original => ({ ...await original<typeof import('./designFiles')>(), openDesignFile: calls.open }));
-const first = { id: 10, assetKind: 'DESIGN', contentType: 'image/png', sizeBytes: 12, originalFilename: 'original.png', uploadedAt: '2026-12-15T02:00:00Z', lineKey: '11111111-1111-4111-8111-111111111111', lineNo: 1, designRootId: 10, revisionNumber: 1, uploadedBy: 7, uploadedRole: 'OPERATIONS', subItemAtUpload: 1, itemLabelAtUpload: 'Flex' } as DesignFile;
+const first = { id: 10, assetKind: 'DESIGN', contentType: 'image/png', sizeBytes: 12, originalFilename: 'original.png', uploadedAt: '2026-12-15T02:00:00Z', lineKey: '11111111-1111-4111-8111-111111111111', lineNo: 1, designRootId: 10, revisionNumber: 1, uploadedBy: 7, uploadedRole: 'OPERATIONS', subItemAtUpload: '1', itemLabelAtUpload: 'Flex' } as DesignFile;
 beforeEach(() => { vi.clearAllMocks(); calls.open.mockResolvedValue(undefined); calls.read.mockResolvedValue({ orderId: 'CK-1', version: 23, lines: [{ lineKey: first.lineKey, lineNo: 1 }], accept: 'image/png,image/jpeg,application/pdf', maxBytes: 5 * 1024 * 1024 }); calls.save.mockResolvedValue({ ...first, id: 12 }); });
 afterEach(cleanup);
 
