@@ -80,4 +80,20 @@ class TelegramDispatchTest {
         when(bot.updates(900000000)).thenReturn(List.of(JsonMapper.builder().build().readTree("{\"update_id\":100000000,\"message\":{\"from\":{\"id\":81},\"chat\":{\"id\":81,\"type\":\"private\"},\"text\":\"/stop\"}}")));
         assertEquals(1,new TelegramPoller(store,ledger,config,bot,identity).sync());verify(ledger).stop(poll,100000000,"81");
     }
+    @Test void managedDispatchReservesAndSendsWithOnePinnedCredentialSnapshot(){
+        var credentials=mock(TelegramCredentials.class);var snapshot=new TelegramConfiguration("123456:"+"b".repeat(35),true);var pinned=mock(TelegramBotClient.class);
+        var m=message("LIVE");var attempt=new Attempt(UUID.randomUUID(),m.id(),m.chatId(),m.text(),m.botId(),1);when(ledger.claim()).thenReturn(Optional.of(m),Optional.empty());
+        when(credentials.snapshot(poll)).thenReturn(snapshot);when(bot.using(snapshot)).thenReturn(pinned);when(ledger.reserve(m,true,123456,snapshot.fingerprint())).thenReturn(Optional.of(attempt));when(pinned.send("-1001","Hello",123456)).thenReturn(new TelegramBotClient.Outcome("ACCEPTED","17","TELEGRAM_ACCEPTED",0));
+        var worker=new TelegramWorker(store,ledger,identity,bot,config);worker.configureCredentials(credentials);assertEquals(1,worker.drainBatch());verify(credentials,times(1)).snapshot(poll);verify(pinned).send("-1001","Hello",123456);verify(bot,never()).send(anyString(),anyString(),anyLong());
+    }
+    @Test void managedDryRunDoesNotResolveSecretOrContactProvider(){
+        var credentials=mock(TelegramCredentials.class);var m=message("DRY_RUN");when(ledger.claim()).thenReturn(Optional.of(m),Optional.empty());
+        var worker=new TelegramWorker(store,ledger,identity,bot,config);worker.configureCredentials(credentials);assertEquals(0,worker.drainBatch());verifyNoInteractions(credentials,bot,identity);
+    }
+    @Test void managedPollerPinsCredentialForWebhookAndUpdates(){
+        var credentials=mock(TelegramCredentials.class);var snapshot=new TelegramConfiguration("123456:"+"b".repeat(35),false);var pinned=mock(TelegramBotClient.class);
+        poll=new Settings("DISABLED",1,123456L,"CustokingOpsBot",snapshot.fingerprint(),null,null,100,0,UUID.randomUUID(),Instant.now().plusSeconds(180),null,"MANAGED","projects/1087017280590/secrets/company-bot/versions/7");
+        when(ledger.settings()).thenReturn(poll);when(credentials.snapshot(poll)).thenReturn(snapshot);when(bot.using(snapshot)).thenReturn(pinned);when(ledger.beginPoll(123456,snapshot.fingerprint())).thenReturn(Optional.of(poll));when(pinned.hasNoWebhook()).thenReturn(true);when(pinned.updates(0)).thenReturn(List.of());
+        var poller=new TelegramPoller(store,ledger,config,bot,identity);poller.configureCredentials(credentials);assertEquals(0,poller.sync());verify(pinned).hasNoWebhook();verify(pinned).updates(0);verify(credentials,times(1)).snapshot(poll);verify(bot,never()).updates(anyLong());
+    }
 }

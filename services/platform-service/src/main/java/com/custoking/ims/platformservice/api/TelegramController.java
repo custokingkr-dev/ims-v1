@@ -5,6 +5,8 @@ import com.custoking.ims.platformservice.application.telegram.TelegramService.*;
 import com.custoking.ims.platformservice.application.telegram.Telegram.LinkSpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +25,10 @@ public class TelegramController {
     public SettingsView changeMode(@RequestHeader(value="X-Notification-Service-Token",required=false) String token,@RequestBody(required=false) ModeChange change){authorize(token);return service.changeMode(change);}
     @PostMapping("/verify")
     public SettingsView verify(@RequestHeader(value="X-Notification-Service-Token",required=false) String token,@RequestBody(required=false) Version version){authorize(token);if(version==null||version.expectedVersion()==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Current version required");return service.verify(version.expectedVersion());}
+    @PutMapping("/bot")
+    public SettingsView connectBot(@RequestHeader(value="X-Notification-Service-Token",required=false) String token,@RequestBody(required=false) BotChange change){authorize(token);return service.connectBot(change);}
+    @PostMapping("/bot/disconnect")
+    public SettingsView disconnectBot(@RequestHeader(value="X-Notification-Service-Token",required=false) String token,@RequestBody(required=false) Version change){authorize(token);return service.disconnectBot(change);}
     @PostMapping("/sync")
     public Map<String,Integer> sync(@RequestHeader(value="X-Notification-Service-Token",required=false) String token){authorize(token);return Map.of("processed",service.sync());}
     @GetMapping("/destinations")
@@ -45,4 +51,6 @@ public class TelegramController {
         if(serviceToken.isBlank() || token==null || !MessageDigest.isEqual(serviceToken.getBytes(StandardCharsets.UTF_8),token.getBytes(StandardCharsets.UTF_8)))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid notification service token");
         TelegramService.authorize("telegram:read",false);
     }
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String,String>> unreadableBody(){return ResponseEntity.badRequest().body(Map.of("message","Invalid Telegram request body"));}
 }

@@ -17,10 +17,12 @@ public class TelegramBotClient {
     private final TelegramConfiguration configuration;
     private final URI origin;
     private final Duration deadline;
-    private final TelegramHttp http=new TelegramHttp();
+    private final TelegramHttp http;
     @Autowired public TelegramBotClient(TelegramConfiguration configuration) {this(configuration,URI.create("https://api.telegram.org"),Duration.ofSeconds(8));}
     /** Package-only fixture origin. Production has no configurable origin or redirect path. */
-    TelegramBotClient(TelegramConfiguration configuration,URI origin,Duration deadline) {this.configuration=configuration;this.origin=origin;this.deadline=deadline;}
+    TelegramBotClient(TelegramConfiguration configuration,URI origin,Duration deadline) {this(configuration,origin,deadline,new TelegramHttp());}
+    private TelegramBotClient(TelegramConfiguration configuration,URI origin,Duration deadline,TelegramHttp http){this.configuration=configuration;this.origin=origin;this.deadline=deadline;this.http=http;}
+    public TelegramBotClient using(TelegramConfiguration credential){return new TelegramBotClient(credential,origin,deadline,http);}
     private TelegramHttp.Reply call(String method,Map<String,?> payload) {
         if(!configuration.configured()) throw new Failure("BOT_NOT_CONFIGURED");
         var request=HttpRequest.newBuilder(origin.resolve("/bot"+configuration.token()+"/"+method)).timeout(deadline)

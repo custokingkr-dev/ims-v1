@@ -29,3 +29,28 @@ it('makes a reload captured by an old order scope inert', async () => {
   const oldReload = page.result.current.reload;page.rerender({id:'B'});await waitFor(() => expect(page.result.current.files?.[0].id).toBe(2));
   await act(async () => oldReload());expect(workflowApi.designFiles).toHaveBeenCalledTimes(2);expect(page.result.current.files?.[0].id).toBe(2);
 });
+it('keeps an injected gallery reader scoped when the reader changes during an outstanding request', async () => {
+  const old = pending(), fresh = pending();
+  const first = vi.fn(() => old.promise), second = vi.fn(() => fresh.promise);
+  const page = renderHook(({read}) => useDesignFiles('A', read), { initialProps: { read: first } });
+  const oldReload = page.result.current.reload;
+  page.rerender({ read: second });
+  await act(async () => fresh.resolve([file(2)]));
+  await act(async () => old.resolve([file(1)]));
+  await act(async () => oldReload());
+  expect(page.result.current.files?.[0].id).toBe(2);expect(first).toHaveBeenCalledTimes(1);expect(second).toHaveBeenCalledTimes(1);
+  expect(workflowApi.designFiles).not.toHaveBeenCalled();
+});
+it('refreshes an injected gallery ledger after a draft refresh and rejects a stale gallery response', async () => {
+  const old = pending(), fresh = pending();
+  const read = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
+  const page = renderHook(({version}) => useDesignFiles('A', read, version), { initialProps: { version: 1 } });
+  page.rerender({version: 2});
+  await act(async () => fresh.resolve([file(2)]));await act(async () => old.resolve([file(1)]));
+  expect(page.result.current.files?.[0].id).toBe(2);expect(read).toHaveBeenCalledTimes(2);
+});
+it('does not read any service with a disabled reader for layout preview', async () => {
+  const page = renderHook(() => useDesignFiles('PREVIEW', null));
+  await act(async () => page.result.current.reload());
+  expect(workflowApi.designFiles).not.toHaveBeenCalled();
+});

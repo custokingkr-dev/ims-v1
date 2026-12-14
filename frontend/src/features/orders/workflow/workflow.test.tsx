@@ -35,11 +35,12 @@ vi.mock('../../catalog/ProductOrderDetail', () => ({ ProductOrderDetail: ({ orde
 vi.mock('./api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./api')>();
   const fn = () => vi.fn();
+  const designFiles = fn();
   const fake={
       list: fn(), templates: fn(), template: fn(), runtime:fn(), view: fn(), saveStepData: fn(), complete: fn(), reopen: fn(), signOff: fn(), approveDesign: fn(),
       requestChanges: fn(), requestReview: fn(), assignOrder: fn(), assignStep: fn(), claim: fn(), setVendorSelections: fn(), setDesigner: fn(), setContacts: fn(), addNote: fn(),
       calls: fn(), activity: fn(), setSchoolGroup: fn(), designers: fn(), vendors: fn(), vendorCategories: fn(), summary: fn(), ensure: fn(),
-      designFiles: fn(), uploadDesignFile: fn(), deleteDesignFile: fn(), designFileBlob: fn(), categories: fn(), operators: fn(), schools: fn(), approveStage:fn(),requestStageChanges:fn(),
+      designFiles, uploadedDesignFiles: designFiles, uploadDesignFile: fn(), deleteDesignFile: fn(), designFileBlob: fn(), categories: fn(), operators: fn(), schools: fn(), approveStage:fn(),requestStageChanges:fn(),
   };
   return {...actual,workflowApi:fake,workflowApiForRevision:vi.fn(()=>fake)};
 });

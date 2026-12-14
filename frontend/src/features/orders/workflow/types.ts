@@ -25,7 +25,7 @@ export type DefinitionId = WorkflowDefinitionId;
 export type ListQuery = NonNullable<Parameters<OrderWorkflowClient['listOrderWorkflows']>[0]>;
 /** The list's SLA filter: a row's SLA state, or DUE_TODAY (the "Due today" chip: due on the school's today, overdue or not). */
 export type SlaFilter = NonNullable<ListQuery['sla']>;
-/** A design file of the order as school-core lists it (asset kind DESIGN_DRAFT); a removed one carries supersededAt. */
+/** An order asset as school-core lists it; a removed/replaced one carries supersededAt. Draft management uses DESIGN_DRAFT only. */
 export type DesignFile = OrderAsset;
 export interface OperatorChoice { userId: number; fullName: string }
 

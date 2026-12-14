@@ -107,7 +107,7 @@ $iamOnlyControllerContracts["services/identity-service/src/main/java/com/custoki
 # continue to fail closed on the service token, actor role, and dedicated permission.
 $centralizedScopedGuardContracts = @{
     "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java" = @{
-        MappedMethodCount = 12; Invocation = 'authorize(token);'
+        MappedMethodCount = 14; Invocation = 'authorize(token);'
         RequiredSources = @('services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java')
         RequiredPatterns = @('serviceToken\.isBlank\(\) \|\| token==null \|\| !MessageDigest\.isEqual',
             'TelegramService\.authorize\("telegram:read",false\);',

@@ -1,6 +1,5 @@
 package com.custoking.ims.operationsservice.application;
 
-import com.custoking.ims.operationsservice.application.whatsapp.CompletionDate;
 import com.custoking.ims.operationsservice.application.whatsapp.OrderDateAlertEvent;
 import com.custoking.ims.operationsservice.persistence.OrderDateAlertRepository;
 
@@ -39,6 +38,7 @@ import com.custoking.ims.operationsservice.application.orderworkflow.rules.Upcom
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.UpcomingActions.UpcomingAction;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowProgress;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowRuleViolation;
+import com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowCompletionEstimate;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.BlockSpec;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.BlockType;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.ChecklistSpec;
@@ -741,7 +741,6 @@ public class OrderWorkflowService {
      */
     public OrderWorkflowView saveStepData(String orderId, int step, Map<String, Object> data, long expectedVersion) {
         if (data == null) throw bad("data is required");
-        PreparedDate preparedDate=prepareDateSave(orderId,step,data,expectedVersion);
         return mutate(orderId, work -> {
             StepRow row = work.row(step);
             StepSpec spec = work.progress.step(step);
@@ -750,19 +749,11 @@ public class OrderWorkflowService {
             // A finished stage keeps its sign-off for changes no gate reads, such as the invoice moving on after delivery.
             Map<String, Object> merged = StepDataRules.merge(spec, row.data(), data, work.progress.status(step) == StepStatus.COMPLETED);
             requireVersion(row, expectedVersion);
-            if (preparedDate!=null && (repo.instanceVersion(work.t.instanceId())!=preparedDate.workflowVersion()
-                    || !stepVersions(work).equals(preparedDate.stepVersions())))
-                throw new WorkflowRuleViolation(VERSION_CONFLICT,STAGE_CHANGED);
             // A save of the values already saved (an autosave repeating itself) changes nothing and records nothing.
             if (StepDataRules.sameValues(row.data(), merged) && StepDataRules.signedOff(row.data()) == StepDataRules.signedOff(merged)) return;
             requireSaved(repo.saveStepData(work.t.instanceId(), step, merged, work.userId, expectedVersion));
-            if (preparedDate!=null) {
-                String oldDate=CompletionDate.resolve(dateData(work,-1,null),preparedDate.requiredByDate());
-                String newDate=CompletionDate.resolve(dateData(work,step,merged),preparedDate.requiredByDate());
-                if (!Objects.equals(oldDate,newDate)) dateAlerts.record(work.t.instanceId(),new OrderDateAlertEvent(
-                        java.util.UUID.randomUUID(),work.t.orderId(),work.t.schoolId(),work.t.categoryCode(),step,spec.title(),
-                        row.version()+1,oldDate,newDate,work.userId,clock.instant()));
-            }
+            // Planning/follow-up dates are saved stage details. The completion tile uses the order's required date or
+            // its full-path SLA estimate, so changing these fields does not create a displayed-date alert.
             Map<String, Object> before = StepDataRules.visible(row.data());
             Map<String, Object> after = StepDataRules.visible(merged);
             List<String> changed = changedKeys(before, after);
@@ -784,51 +775,6 @@ public class OrderWorkflowService {
                                 StepDataRules.clearReviewRequest(work.byOrder.get(approval.order()).data())));
             }
         });
-    }
-
-    private record DatePreflight(long workflowVersion,Map<Integer,Long> stepVersions,long schoolId,boolean needsFallback) { }
-    private record PreparedDate(long workflowVersion,Map<Integer,Long> stepVersions,String requiredByDate) { }
-
-    /** A changed date uses the same authorization/schema/version checks before any private catalog lookup. */
-    private PreparedDate prepareDateSave(String orderId,int step,Map<String,Object> data,long expectedVersion) {
-        if (dateAlerts==null || !data.containsKey("targetCompletion") && !data.containsKey("revisedCompletion")) return null;
-        DatePreflight before=tx.execute(status->{
-            Work work=new Work(access.clear(orderId,true,true));
-            StepRow row=work.row(step);StepSpec spec=work.progress.step(step);
-            requireWorker(work,row,spec);work.progress.requireEditable(work.role,step);
-            Map<String,Object> merged=StepDataRules.merge(spec,row.data(),data,work.progress.status(step)==StepStatus.COMPLETED);
-            requireVersion(row,expectedVersion);
-            if (Objects.equals(row.data().get("targetCompletion"),merged.get("targetCompletion"))
-                    && Objects.equals(row.data().get("revisedCompletion"),merged.get("revisedCompletion"))) return null;
-            String oldDate=CompletionDate.resolve(dateData(work,-1,null),null);
-            String newDate=CompletionDate.resolve(dateData(work,step,merged),null);
-            return new DatePreflight(repo.instanceVersion(work.t.instanceId()),stepVersions(work),work.t.schoolId(),(oldDate==null)!=(newDate==null));
-        });
-        if (before==null) return null;
-        String required=null;
-        if(before.needsFallback()) {
-            try {
-                var context=catalog.whatsappContext(orderId);
-                if(!orderId.equals(context.orderId()) || context.schoolId()!=before.schoolId()) throw new IllegalStateException("Catalog context mismatch");
-                required=context.requiredByDate();
-            } catch(IllegalStateException unavailable) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"The order's completion date could not be verified; retry before saving");
-            }
-        }
-        return new PreparedDate(before.workflowVersion(),before.stepVersions(),required);
-    }
-
-    private static Map<Integer,Long> stepVersions(Work work) {
-        Map<Integer,Long> versions=new TreeMap<>();
-        for(StepRow row:work.rows) versions.put(row.stepOrder(),row.version());
-        return Map.copyOf(versions);
-    }
-
-    /** The browser receives only the applicable path; hidden/off-path legacy fields cannot change its date. */
-    private static Map<Integer,Map<String,Object>> dateData(Work work,int changedStep,Map<String,Object> changedData) {
-        Map<Integer,Map<String,Object>> result=new TreeMap<>();
-        for(StepSpec spec:work.progress.path()) result.put(spec.order(),spec.order()==changedStep?changedData:work.byOrder.get(spec.order()).data());
-        return result;
     }
 
     /**
@@ -1717,6 +1663,8 @@ public class OrderWorkflowService {
                 currentStep.map(StepSpec::title).orElse(null), progress.finished());
         OrderWorkflowView view = new OrderWorkflowView(t.orderId(), OrderNumberPresentation.compact(t.orderNumber()), t.definitionId(), t.categoryCode(), t.itemCode(),
                 t.itemNoun(), t.schoolId(), t.schoolName(), t.customised(), t.orderedCount(), t.placedAt(), t.timeZone(),
+                WorkflowCompletionEstimate.date(t.placedAt().toInstant(),
+                        progress.path().stream().map(spec -> timingSlots.get(spec.order()).effective().orElse(null)).toList(), zone),
                 t.instanceStatus(), progress.statusCode(), progressView, pointOfContact, null, design, t.vendorSelections(), resolved,
                 designer, contacts, internalNotes, upcoming, can, now, t.version(), steps);
         var approvalAssets=current.filter(s->configuredApproval(s)&&s.hasGate(GateType.DESIGN_FILES_PRESENT)).map(s->ConfiguredApprovalProof.assets(byOrder.get(s.order()).data())).orElse(null);

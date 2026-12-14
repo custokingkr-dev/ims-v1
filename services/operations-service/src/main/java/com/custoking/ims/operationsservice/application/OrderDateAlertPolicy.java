@@ -34,6 +34,9 @@ public class OrderDateAlertPolicy {
     private final OperatorDirectoryClient directory;
     private final WorkflowTemplates templates;
     private final StaffNames names;
+    private com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowRuntimeResolver runtime;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureRuntime(com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowRuntimeResolver runtime){this.runtime=runtime;}
     public OrderDateAlertPolicy(TransactionTemplate tx,OrderWorkflowRepository workflows,OrderDateAlertRepository alerts,
                                 OrderWhatsappConsentRepository consents,CatalogOrderGateway catalog,OperatorDirectoryClient directory,
                                 WorkflowTemplates templates,StaffNames names) {
@@ -89,7 +92,8 @@ public class OrderDateAlertPolicy {
         var tracker=workflows.findByOrder(order,true).orElseThrow(OrderWorkflowAccess::notFound);
         if(facts.schoolId()!=tracker.schoolId()) throw OrderWorkflowAccess.notFound();
         List<StepRow> steps=workflows.steps(tracker.instanceId());
-        var path=templates.find(tracker.definitionId(),tracker.categoryCode()).orElseThrow(OrderWorkflowAccess::notFound).pathFor(tracker.customised());
+        var template=runtime==null?templates.find(tracker.definitionId(),tracker.categoryCode()).orElseThrow(OrderWorkflowAccess::notFound):runtime.inspect(tracker).template();
+        var path=template.pathFor(tracker.customised());
         Set<Integer> applicable=new HashSet<>();path.forEach(s->applicable.add(s.order()));
         Long operator=steps.stream().filter(s->applicable.contains(s.stepOrder()) && "ACTIVE".equals(s.status())).findFirst()
                 .or(()->steps.stream().filter(s->applicable.contains(s.stepOrder()) && "COMPLETED".equals(s.status())).max(Comparator.comparingInt(StepRow::stepOrder)))

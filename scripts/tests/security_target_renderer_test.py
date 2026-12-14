@@ -47,6 +47,18 @@ class SecurityTargetRendererTest(unittest.TestCase):
                 if count!=1: raise AssertionError("Fixture must modify exactly one declared parameter")
         if found!=1: raise AssertionError("Fixture must select exactly one service target")
         return "---".join(blocks)
+    def test_telegram_secret_is_environment_specific_and_unprovisioned_stage_has_no_fallback(self):
+        manifest=(ROOT/"deploy/cloudrun/platform-service.yaml").read_text()
+        self.assertRegex(manifest,r'- name: TELEGRAM_MANAGED_SECRET\s+value: "" # from-param: \$\{telegram_managed_secret\}')
+        stage=(ROOT/"deploy/clouddeploy/targets-stage.yaml").read_text()
+        stage_platform=next(block for block in re.split(r"(?m)^---\s*$",stage) if re.search(r"(?m)^  name: platform-service-stage\s*$",block))
+        self.assertEqual(['""'],re.findall(r'(?m)^  telegram_managed_secret: ([^\r\n]+)$',stage_platform))
+        for environment in ("dev","prod"):
+            with self.subTest(environment=environment):
+                result,text=self.render(environment)
+                self.assertEqual(0,result.returncode,result.stderr)
+                platform=next(block for block in re.split(r"(?m)^---\s*$",text) if re.search(r"(?m)^  name: platform-service-"+environment+r"\s*$",block))
+                self.assertEqual([f"projects/1234567890/secrets/telegram-bot-{environment}"],re.findall(r'(?m)^  telegram_managed_secret: ([^\r\n]+)$',platform))
     def test_catalog_form_switch_belongs_to_the_service_that_runs_it(self):
         for environment, expected in (("dev", "true"), ("prod", "false"), ("stage", "true")):
             with self.subTest(environment=environment):

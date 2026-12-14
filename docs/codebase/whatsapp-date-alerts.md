@@ -1,5 +1,7 @@
 # WhatsApp order date alerts
 
+The current working tree changes the displayed-date rule to required date first, otherwise full workflow SLA from original placement. Planning/revised-date saves no longer produce displayed-date alerts. See the [current trace](workflow-display-telegram-setup.md) for the replacement timing producer; this note's planning-trigger and old release evidence are historical.
+
 [Index](INDEX.md) · [Approved design](../superpowers/specs/2026-12-12-meta-whatsapp-date-alerts-design.md) · [Execution ledger](../superpowers/plans/2026-12-12-meta-whatsapp-date-alerts.md) · [Provider setup](../runbooks/meta-whatsapp-date-alerts.md)
 
 ## Status and refresh

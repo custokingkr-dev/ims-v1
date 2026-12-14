@@ -4,7 +4,7 @@ import java.util.Comparator;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** The saved calendar label shown by frontend model.estimatedCompletion, without timezone conversion. */
+/** Legacy saved planning/follow-up date precedence retained for conservative migration preservation checks. */
 public final class CompletionDate {
     private static final Pattern DAY=Pattern.compile("^[0-9]{4}-([0-9]{2})-[0-9]{2}$");
     private CompletionDate() { }

@@ -118,6 +118,8 @@ metadata:
 description: platform-service stage Cloud Run target
 deployParameters:
   env: stage
+  # Stage has no provisioned Telegram secret/IAM; never inherit a dev credential resource.
+  telegram_managed_secret: ""
   project_id: __PROJECT_ID__
   photo_bucket: __PHOTO_BUCKET__
   region: asia-south2

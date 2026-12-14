@@ -16,9 +16,10 @@ import static com.custoking.ims.operationsservice.application.orderworkflow.conf
 /** Version-specific values; existing active due_at is never touched. All methods require the owner transaction. */
 public final class WorkflowRevisionTimingRepository {
     private final JdbcClient jdbc;private final WorkflowTimingRepository legacy;
+    private final WorkflowTimingAlertCapture alerts;
     private final String profiles,defaults,schools,legacyDefaults,legacySchools,sharedSchools;
     public WorkflowRevisionTimingRepository(JdbcClient jdbc,String schema){
-        if(!schema.matches("[A-Za-z_][A-Za-z0-9_]*"))throw new IllegalArgumentException("Invalid schema");this.jdbc=jdbc;legacy=new WorkflowTimingRepository(jdbc,schema);
+        if(!schema.matches("[A-Za-z_][A-Za-z0-9_]*"))throw new IllegalArgumentException("Invalid schema");this.jdbc=jdbc;legacy=new WorkflowTimingRepository(jdbc,schema);alerts=new WorkflowTimingAlertCapture(jdbc,schema);
         profiles=schema+".workflow_revision_timing_profiles";defaults=schema+".workflow_revision_step_sla";schools=schema+".workflow_revision_school_sla";
         legacyDefaults=schema+".workflow_category_step_sla";legacySchools=schema+".workflow_category_school_sla";sharedSchools=schema+".workflow_school_step_sla";
     }
@@ -108,19 +109,24 @@ public final class WorkflowRevisionTimingRepository {
     }
     private long changed(Scope scope,RevisionView revision,long actor){return query("UPDATE "+profiles+" SET version=version+1,updated_by=:actor,updated_at=clock_timestamp() WHERE revision_id=:revision AND category_code=:category RETURNING version",scope,revision.id()).param("actor",actor).query(Long.class).single();}
     public long setDefault(Scope scope,RevisionView revision,String key,long expected,Sla sla,long actor){
+        alerts.serialize();
         prepareWrite(scope,revision,key,expected,actor);
+        var batch=alerts.before(scope.definitionId(),scope.categoryCode(),scope.customised(),revision.id(),null,step(scope,revision,key),actor);
         query("UPDATE "+defaults+" SET sla_value=:value,sla_unit=:unit,updated_by=:actor,updated_at=clock_timestamp() WHERE revision_id=:revision AND category_code=:category AND stage_key=:key",scope,revision.id())
-                .param("key",key).param("value",sla==null?null:Math.toIntExact(sla.value()),Types.INTEGER).param("unit",sla==null?null:sla.unit().name(),Types.VARCHAR).param("actor",actor).update();return changed(scope,revision,actor);
+                .param("key",key).param("value",sla==null?null:Math.toIntExact(sla.value()),Types.INTEGER).param("unit",sla==null?null:sla.unit().name(),Types.VARCHAR).param("actor",actor).update();alerts.after(batch);return changed(scope,revision,actor);
     }
     private void upsertSchool(Scope scope,RevisionView revision,long school,String key,Sla sla,long actor){
         query("INSERT INTO "+schools+"(revision_id,category_code,stage_key,school_id,sla_value,sla_unit,updated_by) VALUES(:revision,:category,:key,:school,:value,:unit,:actor) ON CONFLICT(revision_id,category_code,stage_key,school_id) DO UPDATE SET sla_value=EXCLUDED.sla_value,sla_unit=EXCLUDED.sla_unit,updated_by=EXCLUDED.updated_by,updated_at=clock_timestamp()",scope,revision.id())
                 .param("key",key).param("school",school).param("value",sla==null?null:Math.toIntExact(sla.value()),Types.INTEGER).param("unit",sla==null?null:sla.unit().name(),Types.VARCHAR).param("actor",actor).update();
     }
     public long setSchool(Scope scope,RevisionView revision,long school,String key,long expected,Sla sla,long actor){
-        if(school<=0)throw bad("Choose a school");prepareWrite(scope,revision,key,expected,actor);upsertSchool(scope,revision,school,key,sla,actor);return changed(scope,revision,actor);
+        if(school<=0)throw bad("Choose a school");alerts.serialize();prepareWrite(scope,revision,key,expected,actor);
+        var batch=alerts.before(scope.definitionId(),scope.categoryCode(),scope.customised(),revision.id(),school,step(scope,revision,key),actor);
+        upsertSchool(scope,revision,school,key,sla,actor);alerts.after(batch);return changed(scope,revision,actor);
     }
     public long clearSchool(Scope scope,RevisionView revision,long school,String key,long expected,long actor){
-        if(school<=0)throw bad("Choose a school");prepareWrite(scope,revision,key,expected,actor);
-        query("DELETE FROM "+schools+" WHERE revision_id=:revision AND category_code=:category AND stage_key=:key AND school_id=:school",scope,revision.id()).param("key",key).param("school",school).update();return changed(scope,revision,actor);
+        if(school<=0)throw bad("Choose a school");alerts.serialize();prepareWrite(scope,revision,key,expected,actor);
+        var batch=alerts.before(scope.definitionId(),scope.categoryCode(),scope.customised(),revision.id(),school,step(scope,revision,key),actor);
+        query("DELETE FROM "+schools+" WHERE revision_id=:revision AND category_code=:category AND stage_key=:key AND school_id=:school",scope,revision.id()).param("key",key).param("school",school).update();alerts.after(batch);return changed(scope,revision,actor);
     }
 }

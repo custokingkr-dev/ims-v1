@@ -115,7 +115,7 @@ export function makeView(template: WorkflowTemplate, options: ViewOptions = {}):
   return {
     orderId: options.orderId ?? 'CK-1015', orderNumber: options.orderNumber === undefined ? 'NB-DPS_GUR-26-11-13-0042' : options.orderNumber,
     definitionId: template.definitionId, categoryCode: options.categoryCode ?? 'NOTEBOOKS', itemCode: options.itemCode ?? 'NB', itemNoun: options.itemNoun ?? 'notebook',
-    schoolId: 7, schoolName: 'Delhi Public School', customised, orderedCount: 15600, placedAt: at(-48), timeZone: 'Asia/Kolkata',
+    schoolId: 7, schoolName: 'Delhi Public School', customised, orderedCount: 15600, placedAt: at(-48), timeZone: 'Asia/Kolkata', slaCompletionDate: null,
     instanceStatus: current ? 'IN_PROGRESS' : 'COMPLETED', status: current?.code ?? 'COMPLETED',
     progress: { completed, total: steps.length, currentStep: current?.step ?? null, currentCode: current?.code ?? null, currentTitle: current?.title ?? null, finished: !current },
     assigneeUserId: 42, assigneeName: 'Asha Operator',

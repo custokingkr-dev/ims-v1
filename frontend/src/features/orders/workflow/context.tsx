@@ -8,7 +8,7 @@ import type {
 export interface WorkflowUser { userId: number; fullName: string; superadmin: boolean }
 
 export interface DesignFilesState {
-  /** Every design file, removed ones included, oldest first; null while loading. */
+  /** The asset ledger, removed ones included; the default draft reader returns oldest first. Null while loading. */
   files: DesignFile[] | null;
   error: string;
   reload: () => Promise<void>;
@@ -67,24 +67,24 @@ export function useWorkflow(): WorkflowContextValue {
   return value;
 }
 
-/** The order's design files, read from school-core and re-read after every upload or removal. */
-export function useDesignFiles(orderId: string): DesignFilesState {
-  const scope = useMemo(() => ({ orderId }), [orderId]);
+/** A scoped asset ledger, re-read after uploads/removals; a null reader keeps layout previews local. */
+export function useDesignFiles(orderId: string, read: ((id: string) => Promise<DesignFile[]>) | null = workflowApi.designFiles, refreshKey?: unknown): DesignFilesState {
+  const scope = useMemo(() => ({ orderId, read }), [orderId, read]);
   const current = useRef(scope); current.current = scope;
   const request = useRef(0);
   const mounted = useRef(true);
   const [state, setState] = useState<{ scope: typeof scope; files: DesignFile[] | null; error: string }>({ scope, files: null, error: '' });
   const reload = useCallback(async () => {
-    if (!mounted.current || current.current !== scope) return;
+    if (!read || !mounted.current || current.current !== scope) return;
     const reading = ++request.current;
     try {
-      const next = await workflowApi.designFiles(orderId);
+      const next = await read(orderId);
       if (mounted.current && current.current === scope && reading === request.current) setState({ scope, files: next, error: '' });
     } catch (e) {
       if (mounted.current && current.current === scope && reading === request.current) setState(previous => ({ scope, files: previous.scope === scope ? previous.files : null, error: workflowError(e, 'The design files could not be loaded.') }));
     }
-  }, [orderId, scope]);
-  useEffect(() => { mounted.current = true; void reload(); return () => { mounted.current = false; ++request.current; }; }, [reload]);
+  }, [orderId, scope, read]);
+  useEffect(() => { mounted.current = true; void reload(); return () => { mounted.current = false; ++request.current; }; }, [reload, refreshKey]);
   return { files: state.scope === scope ? state.files : null, error: state.scope === scope ? state.error : '', reload };
 }
 

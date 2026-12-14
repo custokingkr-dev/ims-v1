@@ -10,7 +10,7 @@ vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: auth }) }
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: (code: string) => auth.permissions.includes(code) }) }));
 vi.mock('../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 
-const settings: TelegramSettings = { mode: 'DRY_RUN', dailyLimit: 100, version: 2, username: 'CustokingOpsBot', configured: true, verified: true, liveAdmission: false, readiness: ['Live sending is disabled in deployment settings'], lastFailure: null };
+const settings: TelegramSettings = { mode: 'DRY_RUN', dailyLimit: 100, version: 2, username: 'CustokingOpsBot', configured: true, verified: true, liveAdmission: false, setupAvailable: true, readiness: ['Live sending is disabled in deployment settings'], lastFailure: null };
 const destination = { id: '00000000-0000-0000-0000-000000000001', kind: 'GROUP', bindingType: 'GROUP', subjectId: null, label: 'Factory group', chatTitle: 'Factory team', schoolId: null, vendorId: null, active: true, version: 0, grantedUserIds: [] };
 const message = (state: TelegramMessage['state'] = 'QUEUED'): TelegramMessage => ({ id: '00000000-0000-0000-0000-000000000002', sequence: 1, actorId: 77, destinationId: destination.id, text: 'Please confirm tomorrow’s dispatch.', dueAt: new Date().toISOString(), state, mode: 'DRY_RUN', eventId: null, orderId: null, version: 0, attempts: 0, reason: null, telegramMessageId: null, createdAt: new Date().toISOString() });
 let initialMessages: ReturnType<typeof message>[];
@@ -31,12 +31,29 @@ async function compose() {
 it.each(['SUPERADMIN', 'ADMIN', 'TEACHER'])('rejects global Telegram for %s even with forged capabilities', role => {
   auth.role = role;auth.permissions.push('telegram:manage');render(<TelegramPanel />);expect(api.get).not.toHaveBeenCalled();expect(screen.queryByRole('heading', { name: 'Telegram' })).toBeNull();
 });
-it('shows BotFather setup without collecting or exposing a bot token', async () => {
+it('lets Operator Superadmin securely enter a write-only bot token', async () => {
   auth.role = 'OPERATOR_SUPERADMIN';auth.permissions.push('telegram:manage');currentSettings = { ...settings, mode: 'DISABLED', username: null, configured: false, verified: false };
   render(<TelegramPanel />);expect(await screen.findByRole('heading', { name: 'Set up the company bot' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /BotFather/ })).toHaveAttribute('href', 'https://t.me/BotFather');
   expect(screen.getByRole('button', { name: 'Verify bot' })).toBeDisabled();expect(screen.getByRole('option', { name: 'Live' })).toBeDisabled();
-  expect(screen.queryByLabelText(/bot token/i)).toBeNull();expect(document.querySelector('input[type=password]')).toBeNull();expect(api.post).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Bot token')).toHaveAttribute('type', 'password');expect(screen.getByLabelText('Bot token')).toHaveAttribute('autocomplete', 'new-password');expect(api.post).not.toHaveBeenCalled();
+});
+it('clears the token before secure submission and never persists or displays it', async () => {
+  auth.role = 'OPERATOR_SUPERADMIN';auth.permissions.push('telegram:manage');currentSettings = { ...settings, mode: 'DISABLED', username: null, configured: false, verified: false };
+  let finish!: (value: { data: TelegramSettings }) => void;vi.mocked(api.put).mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
+  render(<TelegramPanel />);const input = await screen.findByLabelText('Bot token');const token = '123456:' + 'a'.repeat(35);fireEvent.change(input, { target: { value: token } });fireEvent.click(screen.getByRole('button', { name: 'Connect bot' }));
+  expect(input).toHaveValue('');expect(input).toBeDisabled();expect(sessionStorage.length).toBe(0);expect(document.body.textContent).not.toContain(token);expect(api.put).toHaveBeenCalledWith('/notifications/telegram/bot', { token, expectedVersion: settings.version });
+  finish({ data: { ...settings, mode: 'DISABLED', version: 3 } });expect(await screen.findByText(/Bot verified and connected/)).toBeInTheDocument();expect(screen.getByLabelText('Delivery mode')).toHaveValue('DISABLED');expect(api.put).toHaveBeenCalledTimes(1);
+});
+it('requires a fresh review after a lost setup response without displaying sensitive error bodies', async () => {
+  auth.role = 'OPERATOR_SUPERADMIN';auth.permissions.push('telegram:manage');currentSettings = { ...settings, mode: 'DISABLED', username: null, configured: false, verified: false };
+  const token = '123456:' + 'a'.repeat(35);vi.mocked(api.put).mockRejectedValueOnce({ response: { status: 503, data: { message: token } } });render(<TelegramPanel />);
+  fireEvent.change(await screen.findByLabelText('Bot token'), { target: { value: token } });fireEvent.click(screen.getByRole('button', { name: 'Connect bot' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/may have saved/);expect(document.body.textContent).not.toContain(token);expect(screen.getByLabelText('Bot token')).toHaveValue('');expect(screen.getByLabelText('Bot token')).toBeDisabled();expect(api.put).toHaveBeenCalledTimes(1);
+  currentSettings = { ...settings, mode: 'DISABLED', version: 3 };fireEvent.click(screen.getByRole('button', { name: 'Refresh bot setup' }));expect(await screen.findByText(/Current bot setup refreshed/)).toBeInTheDocument();expect(screen.getByLabelText('Bot token')).not.toBeDisabled();expect(screen.getByRole('button', { name: 'Replace bot' })).toBeDisabled();expect(api.put).toHaveBeenCalledTimes(1);
+});
+it('keeps bot setup unavailable to ordinary Operators even with a forged manage permission', async () => {
+  auth.permissions.push('telegram:manage');render(<TelegramPanel />);await screen.findByLabelText('Recipient');expect(screen.queryByRole('button', { name: 'Bot setup' })).toBeNull();expect(screen.queryByLabelText('Bot token')).toBeNull();
 });
 it('queues an explicit dry run with one stable request UUID and no delivered claim', async () => {
   vi.mocked(api.post).mockResolvedValue({ data: message() });await compose();fireEvent.click(screen.getByRole('button', { name: 'Queue dry run' }));

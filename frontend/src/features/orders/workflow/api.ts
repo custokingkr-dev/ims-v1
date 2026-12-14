@@ -173,10 +173,13 @@ function createWorkflowApi(workflowRevision?: string) { return {
     if (!isRecord(found) || typeof found.id !== 'string' || !found.id.trim()) throw new Error(NOT_UNDERSTOOD);
     return found.id;
   },
-  /** Every design file of the order, removed ones included (they carry supersededAt), oldest first. */
+  /** Workflow design drafts only, removed ones included (they carry supersededAt), oldest first. */
   designFiles: async (orderId: string): Promise<DesignFile[]> => parseList<DesignFile>(await catalog.listOrderAssets({ id: orderId }))
     .filter((asset) => asset.assetKind === 'DESIGN_DRAFT')
     .sort((left, right) => left.uploadedAt.localeCompare(right.uploadedAt) || left.id - right.id),
+  /** Order artwork, print references and internal design drafts; history is retained for the gallery to exclude removals. */
+  uploadedDesignFiles: async (orderId: string): Promise<DesignFile[]> => parseList<DesignFile>(await catalog.listOrderAssets({ id: orderId }))
+    .filter((asset) => ['DESIGN', 'PRINT_REFERENCE', 'DESIGN_DRAFT'].includes(asset.assetKind)),
   uploadDesignFile: async (orderId: string, file: File) => { await catalog.uploadOrderAsset({ id: orderId, workflowRevision }, { assetKind: 'DESIGN_DRAFT', file }); },
   deleteDesignFile: (orderId: string, assetId: number) => catalog.deleteOrderAsset({ id: orderId, assetId, workflowRevision }),
   designFileBlob: (orderId: string, assetId: number) => catalog.getOrderAssetContent({ id: orderId, assetId }),

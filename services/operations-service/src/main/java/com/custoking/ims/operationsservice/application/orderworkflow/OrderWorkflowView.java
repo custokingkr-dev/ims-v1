@@ -5,6 +5,7 @@ import com.custoking.ims.operationsservice.application.orderworkflow.rules.GateF
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.UpcomingActions.UpcomingAction;
 import com.custoking.ims.operationsservice.persistence.OrderWorkflowRepository.DesignerRow;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -22,7 +23,7 @@ import java.util.Set;
  */
 public record OrderWorkflowView(String orderId, String orderNumber, String definitionId, String categoryCode, String itemCode,
                                 String itemNoun, long schoolId, String schoolName, boolean customised, int orderedCount,
-                                OffsetDateTime placedAt, String timeZone, String instanceStatus, String status,
+                                OffsetDateTime placedAt, String timeZone, LocalDate slaCompletionDate, String instanceStatus, String status,
                                 WorkflowProgressView progress, Long assigneeUserId, String assigneeName, DesignDecision design,
                                 Map<String, List<Long>> vendorSelections, ResolvedGroups groups, DesignerRow designer,
                                 OrderContacts contacts, List<NoteEntry> internalNotes, List<UpcomingAction> upcomingActions,
@@ -187,7 +188,7 @@ public record OrderWorkflowView(String orderId, String orderNumber, String defin
     public OrderWorkflowView withStaffNames(Map<Long, String> names) {
         if (names == null || names.isEmpty()) return this;
         return new OrderWorkflowView(orderId, orderNumber, definitionId, categoryCode, itemCode, itemNoun, schoolId, schoolName,
-                customised, orderedCount, placedAt, timeZone, instanceStatus, status, progress, assigneeUserId,
+                customised, orderedCount, placedAt, timeZone, slaCompletionDate, instanceStatus, status, progress, assigneeUserId,
                 name(names, assigneeUserId), design == null ? null : design.withName(names), vendorSelections, groups, designer,
                 contacts, internalNotes.stream().map(note -> note.withName(names)).toList(), upcomingActions, can, now, version,
                 steps.stream().map(step -> step.withNames(names)).toList());
@@ -204,7 +205,7 @@ public record OrderWorkflowView(String orderId, String orderNumber, String defin
         List<StepView> updated = new ArrayList<>(steps.size());
         for(StepView step:steps)updated.add(step.step()==stepOrder?(replace?step.withUnmet(unmet).withSignOff(signOff):step.withUnmet(unmet)):step);
         return new OrderWorkflowView(orderId, orderNumber, definitionId, categoryCode, itemCode, itemNoun, schoolId, schoolName,
-                customised, orderedCount, placedAt, timeZone, instanceStatus, status, progress, assigneeUserId, assigneeName, design,
+                customised, orderedCount, placedAt, timeZone, slaCompletionDate, instanceStatus, status, progress, assigneeUserId, assigneeName, design,
                 vendorSelections, groups, designer, contacts, internalNotes, actions, can, now, version, updated);
     }
 

@@ -77,6 +77,35 @@ class WorkflowPinnedRuntimeIntegrationTest {
         assertTrue(current.configured());assertEquals(revision.id(),current.revisionId());assertEquals(10,current.template().steps().size());assertEquals("Packing review",current.template().steps().get(1).title());
         assertEquals(s.definitionId(),current.view().definitionId());assertEquals(current.template().steps().size(),current.stageKeys().size());
     }
+    @Test void slaCompletionEstimateUsesPinnedRevisionTimersIncludingCustomStagesAndSchoolOverrides(){
+        var s=scope();var first=publish(s,"Timed inspection",null);asSetup();
+        transactions.executeWithoutResult(x->{
+            long expected=0;
+            for(var spec:first.compiled().template().steps()){
+                var sla=spec.order()==1?com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.hours(48)
+                        :spec.order()==2?com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.workingDays(1):null;
+                expected=configs.timings().setDefault(s,first,first.compiled().stageKeys().get(spec.order()),expected,sla,SUPER);
+            }
+            configs.timings().setSchool(s,first,7,first.compiled().stageKeys().get(1),expected,com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.hours(24),SUPER);
+        });
+        var placed=OffsetDateTime.parse("2027-01-01T09:30:00Z"); // Friday 15:00 in Kolkata.
+        String original=place(s,placed);asSetup();
+        assertEquals(LocalDate.of(2027,1,5),service.runtime(original).view().slaCompletionDate());
+        var second=publish(s,"New inspection",first.id());asSetup();
+        transactions.executeWithoutResult(x->{
+            long expected=0;
+            for(var spec:second.compiled().template().steps())
+                expected=configs.timings().setDefault(s,second,second.compiled().stageKeys().get(spec.order()),expected,
+                        spec.order()==1?com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.hours(240):null,SUPER);
+            configs.timings().clearSchool(s,second,7,second.compiled().stageKeys().get(1),expected,SUPER);
+        });
+        String newer=place(s,placed);asSetup();
+        var retained=service.runtime(original);
+        assertEquals(first.id(),retained.revisionId());
+        assertEquals(LocalDate.of(2027,1,5),retained.view().slaCompletionDate());
+        assertEquals(LocalDate.of(2027,1,11),service.runtime(newer).view().slaCompletionDate());
+    }
+
     @Test void publishingAgainAndCreationRetriesNeverRepinExistingOrders(){
         var s=scope();var one=publish(s,"First revision",null);String id=place(s,one.publishedAt().plusSeconds(1));var two=publish(s,"Second revision",one.id());
         asNobody();assertFalse(service.create(command(id,s,two.publishedAt().plusSeconds(1))).created());

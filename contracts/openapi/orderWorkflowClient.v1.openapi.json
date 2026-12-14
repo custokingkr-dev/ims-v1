@@ -5721,6 +5721,7 @@
           "orderedCount",
           "placedAt",
           "timeZone",
+          "slaCompletionDate",
           "instanceStatus",
           "status",
           "progress",
@@ -5791,6 +5792,14 @@
           },
           "timeZone": {
             "type": "string"
+          },
+          "slaCompletionDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "School calendar date reached by applying every effective stage SLA in execution order from original placement, using the pinned workflow revision, category, notebook variant and school overrides. No-timer stages add no time; null when the entire path has no timer. Independent of current stage deadlines and saved planning or revised dates."
           },
           "instanceStatus": {
             "type": "string",

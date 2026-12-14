@@ -67,14 +67,30 @@ describe('screen rules', () => {
     expect(checklistProgress(qc, [0, 1, 2], true)).toEqual({ done: 4, total: 4, percent: 100, complete: true });
   });
 
-  it('estimates completion from a revised date, then the target, then the order', () => {
-    const base = makeView(TEMPLATE, { active: 5 });
-    expect(estimatedCompletion(base, makeSummary({ requiredByDate: '2026-12-15' }))).toEqual({ value: '15 Dec 2026', caption: 'Required by (from order)' });
-    const planned = makeView(TEMPLATE, { active: 5, steps: { 5: { data: { targetCompletion: '2026-11-18' } } } });
-    expect(estimatedCompletion(planned, null)).toEqual({ value: '18 Nov 2026', caption: 'Target completion date' });
-    const revised = { ...planned, steps: planned.steps.map((step) => ({ ...step, data: { ...step.data, revisedCompletion: '2026-11-25' } })) };
-    expect(estimatedCompletion(revised, null).caption).toBe('Revised completion date');
-    expect(estimatedCompletion(base, makeSummary({ requiredByDate: null }))).toEqual({ value: '—', caption: 'No target date yet' });
+  it('always uses the persisted order required date even when planning and revised dates exist', () => {
+    const view = makeView(TEMPLATE, { active: 5, view: { slaCompletionDate: '2026-11-20' },
+      steps: { 5: { data: { targetCompletion: '2026-11-18', revisedCompletion: '2026-11-25' } } } });
+    expect(estimatedCompletion(view, makeSummary({ requiredByDate: '2026-12-15' }))).toEqual({ value: '15 Dec 2026', caption: 'Required by (from order)' });
+  });
+
+  it('uses the owner full-path SLA estimate when the order has no required date', () => {
+    const view = makeView(TEMPLATE, { active: 5, view: { slaCompletionDate: '2026-11-20' },
+      steps: { 5: { data: { targetCompletion: '2026-11-18', revisedCompletion: '2026-11-25' } } } });
+    const expected = { value: '20 Nov 2026', caption: 'Order placed + total workflow SLA' };
+    expect(estimatedCompletion(view, makeSummary({ requiredByDate: null }))).toEqual(expected);
+    expect(estimatedCompletion({ ...view, now: '2027-01-01T00:00:00Z' }, makeSummary({ requiredByDate: null }))).toEqual(expected);
+  });
+
+  it('waits for the order date before deciding that SLA is the fallback', () => {
+    const view = makeView(TEMPLATE, { view: { slaCompletionDate: '2026-11-20' } });
+    expect(estimatedCompletion(view, null)).toEqual({ value: '—', caption: 'Order date unavailable' });
+  });
+
+  it('does not invent an estimate from saved planning dates when no valid SLA date is available', () => {
+    const view = makeView(TEMPLATE, { active: 5, steps: { 5: { data: { targetCompletion: '2026-11-18', revisedCompletion: '2026-11-25' } } } });
+    const expected = { value: '—', caption: 'No target date yet' };
+    expect(estimatedCompletion(view, makeSummary({ requiredByDate: null }))).toEqual(expected);
+    expect(estimatedCompletion({ ...view, slaCompletionDate: '2026-13-01' }, makeSummary({ requiredByDate: '' }))).toEqual(expected);
     expect(formatDay('2026-13-01')).toBeNull();
   });
 

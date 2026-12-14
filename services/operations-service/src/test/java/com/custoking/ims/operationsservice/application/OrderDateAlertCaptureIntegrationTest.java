@@ -1,6 +1,7 @@
 package com.custoking.ims.operationsservice.application;
 
-import com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowRuleViolation;
+import com.custoking.ims.operationsservice.application.whatsapp.OrderDateAlertEvent;
+import com.custoking.ims.operationsservice.persistence.OrderDateAlertRepository;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.WorkflowTemplates;
 import com.custoking.ims.operationsservice.infrastructure.CatalogOrderGateway;
 import com.custoking.ims.operationsservice.infrastructure.OperatorDirectoryClient;
@@ -14,10 +15,12 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.OffsetDateTime;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
@@ -37,6 +40,8 @@ class OrderDateAlertCaptureIntegrationTest {
     @MockitoBean OperatorDirectoryClient directory;
     @Autowired OrderWorkflowService service;
     @Autowired JdbcClient jdbc;
+    @Autowired OrderDateAlertRepository dateAlerts;
+    @Autowired TransactionTemplate transactions;
     @Autowired OrderDateAlertPolicy policy;
     @Autowired OrderDateAlertRelay alertRelay;
     @Autowired OrderDateAlertQueries alertQueries;
@@ -69,13 +74,10 @@ class OrderDateAlertCaptureIntegrationTest {
     }
     @AfterEach void cleanup() { TenantContext.clear(); }
 
-    @Test void firstPlanningDateQueuesTheActualDisplayedChangeAfterTheDateSave() {
+    @Test void firstPlanningDateIsSavedWithoutChangingTheOrderTargetOrQueuingAnAlert() {
         save(5,Map.of("targetCompletion","2026-12-18"));
-        var events=events();assertEquals(1,events.size());
-        assertEquals("2026-12-15",events.getFirst().get("old_date"));
-        assertEquals("2026-12-18",events.getFirst().get("new_date"));
-        assertEquals(99L,((Number)events.getFirst().get("actor_id")).longValue());
-        assertEquals(1,contextCalls.get());
+        assertEquals("2026-12-18",data(5).get("targetCompletion"));
+        assertTrue(events().isEmpty());assertEquals(0,contextCalls.get());
     }
 
     @Test void repeatingAnIdenticalSaveOrStaleRetryCannotQueueAnotherMessage() {
@@ -83,42 +85,34 @@ class OrderDateAlertCaptureIntegrationTest {
         save(5,Map.of("targetCompletion","2026-12-18"));
         save(5,Map.of("targetCompletion","2026-12-18"));
         assertThrows(RuntimeException.class,()->service.saveStepData(order,5,Map.of("targetCompletion","2026-12-19"),oldVersion));
-        assertEquals(1,events().size());
-        assertEquals(1,contextCalls.get(),"no-op/stale writes must not perform catalog lookups");
+        assertTrue(events().isEmpty());
+        assertEquals(0,contextCalls.get(),"planning writes must not perform catalog lookups");
     }
 
-    @Test void distinctSavesOnTheSameStagePreserveEveryDateChange() {
+    @Test void distinctPlanningSavesPreserveTheLatestDetailsWithoutQueuingAlerts() {
         save(5,Map.of("targetCompletion","2026-12-18"));
         save(5,Map.of("targetCompletion","2026-12-19"));
-        var events=events();assertEquals(2,events.size());
-        assertEquals("2026-12-18",events.get(1).get("old_date"));
-        assertEquals("2026-12-19",events.get(1).get("new_date"));
+        assertEquals("2026-12-19",data(5).get("targetCompletion"));assertTrue(events().isEmpty());
     }
 
-    @Test void anotherStageChangingDuringTheCatalogReadRequiresAReread() {
+    @Test void planningAndRevisionSavesNeverFetchPrivateSchoolContext() {
         advanceTo(7);
-        var changed=new java.util.concurrent.atomic.AtomicBoolean();
         when(catalog.whatsappContext(anyString())).thenAnswer(call->{
-            assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
-            if(changed.compareAndSet(false,true)) save(7,Map.of("revisedCompletion","2026-12-20"));
-            return new CatalogOrderGateway.WhatsappContext(order,1,"Synthetic School",null,"2026-12-15","ORDER_DETAILS");
+            fail("Saved stage dates do not affect the completion tile or require a catalogue lookup");return null;
         });
-        assertThrows(WorkflowRuleViolation.class,()->save(5,Map.of("targetCompletion","2026-12-18")));
-        assertNull(data(5).get("targetCompletion"));
-        assertEquals("2026-12-20",events().getFirst().get("new_date"));
-        assertEquals(1,events().size());
+        var estimate=service.view(order).slaCompletionDate();
+        save(5,Map.of("targetCompletion","2026-12-18"));save(7,Map.of("revisedCompletion","2026-12-20"));
+        assertEquals(estimate,service.view(order).slaCompletionDate());assertTrue(events().isEmpty());
     }
 
     @Test void aFirstTargetEqualToTheDisplayedRequiredDateDoesNotAlert() {
         save(5,Map.of("targetCompletion","2026-12-15"));assertTrue(events().isEmpty());
     }
 
-    @Test void anUnavailableNecessaryFallbackLeavesTheDateAndQueueUnchanged() {
+    @Test void unavailableSchoolContextDoesNotBlockPlanningDetailsThatDoNotChangeTheTile() {
         when(catalog.whatsappContext(anyString())).thenThrow(new IllegalStateException("synthetic unavailable"));
-        var failure=assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                ()->save(5,Map.of("targetCompletion","2026-12-18")));
-        assertEquals(503,failure.getStatusCode().value());
-        assertNull(data(5).get("targetCompletion"));assertTrue(events().isEmpty());
+        save(5,Map.of("targetCompletion","2026-12-18"));
+        assertEquals("2026-12-18",data(5).get("targetCompletion"));assertTrue(events().isEmpty());
     }
 
     @Test void changingAHiddenPlanningDateDoesNotNotify() {
@@ -128,30 +122,28 @@ class OrderDateAlertCaptureIntegrationTest {
         assertTrue(events().isEmpty());assertEquals(0,contextCalls.get());
     }
 
-    @Test void revisingAnAlreadyDisplayedRevisionDoesNotNeedTheCatalogFallback() {
+    @Test void revisingSavedFollowUpDetailsDoesNotQueueADisplayedDateAlert() {
         advanceTo(7);seedDate(7,"revisedCompletion","2026-12-20");
         save(7,Map.of("revisedCompletion","2026-12-22"));
-        var events=events();assertEquals(1,events.size());
-        assertEquals("2026-12-20",events.getFirst().get("old_date"));assertEquals("2026-12-22",events.getFirst().get("new_date"));
+        assertEquals("2026-12-22",data(7).get("revisedCompletion"));assertTrue(events().isEmpty());
         assertEquals(0,contextCalls.get());
     }
 
-    @Test void clearingARevisionFallsBackToTheSavedPlanningTarget() {
+    @Test void clearingARevisionDoesNotQueueAnAlertForTheSavedPlanningTarget() {
         advanceTo(7);seedDate(5,"targetCompletion","2026-12-18");seedDate(7,"revisedCompletion","2026-12-20");
         Map<String,Object> clear=new HashMap<>();clear.put("revisedCompletion",null);save(7,clear);
-        var events=events();assertEquals(1,events.size());
-        assertEquals("2026-12-20",events.getFirst().get("old_date"));assertEquals("2026-12-18",events.getFirst().get("new_date"));
+        assertNull(data(7).get("revisedCompletion"));assertTrue(events().isEmpty());
         assertEquals(0,contextCalls.get());
     }
 
-    @Test void anAlertInsertFailureRollsBackTheDateChangeToo() {
+    @Test void planningDetailsDoNotAttemptToInsertIntoTheHistoricalAlertQueue() {
         assertQueueExists();
         jdbc.sql("CREATE FUNCTION workflow.reject_alert_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic alert insert rollback'; END $$").update();
         jdbc.sql("CREATE TRIGGER reject_alert_fixture AFTER INSERT ON workflow.order_date_alerts FOR EACH ROW EXECUTE FUNCTION workflow.reject_alert_fixture()").update();
         try {
-            assertThrows(RuntimeException.class,()->save(5,Map.of("targetCompletion","2026-12-18")));
+            save(5,Map.of("targetCompletion","2026-12-18"));
             assertTrue(events().isEmpty());
-            assertNull(data(5).get("targetCompletion"));
+            assertEquals("2026-12-18",data(5).get("targetCompletion"));
         } finally {
             jdbc.sql("DROP TRIGGER reject_alert_fixture ON workflow.order_date_alerts").update();
             jdbc.sql("DROP FUNCTION workflow.reject_alert_fixture()").update();
@@ -200,7 +192,7 @@ class OrderDateAlertCaptureIntegrationTest {
 
     @Test void policyFixesIdentitiesAndSuppressesOldAssignmentsWithoutAddingNewPeople() {
         jdbc.sql("UPDATE workflow.workflow_instance_steps SET assignee_user_id=42 WHERE instance_id=:id AND step_order=5").param("id",instance()).update();
-        save(5,Map.of("targetCompletion","2026-12-18"));
+        seedHistoricalAlert("2026-12-15","2026-12-18");
         UUID event=eventId();
         var first=policy.resolve(order,event);
         assertEquals(Set.of("SCHOOL","OPERATOR:42","OPERATOR_SUPERADMIN:99"),
@@ -221,13 +213,13 @@ class OrderDateAlertCaptureIntegrationTest {
         when(directory.whatsappRecipients(anyLong(),anyString(),any())).thenReturn(List.of(
             new OperatorDirectoryClient.WhatsappContact(42,"Operator","OPERATIONS",null,false,0,null),
             new OperatorDirectoryClient.WhatsappContact(99,"OSA","OPERATOR_SUPERADMIN",null,false,0,null)));
-        save(5,Map.of("targetCompletion","2026-12-18"));var result=policy.resolve(order,eventId());
+        seedHistoricalAlert("2026-12-15","2026-12-18");var result=policy.resolve(order,eventId());
         assertEquals(3,result.recipients().size());assertTrue(result.recipients().stream().allMatch(OrderDateAlertPolicy.Recipient::identityEligible));
         assertTrue(result.recipients().stream().noneMatch(OrderDateAlertPolicy.Recipient::enabled));
     }
 
     @Test void cancelledOrMissingOrdersSuppressDeliveryAndEventIdsCannotCrossOrders() {
-        save(5,Map.of("targetCompletion","2026-12-18"));
+        seedHistoricalAlert("2026-12-15","2026-12-18");
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->policy.resolve("OTHER",eventId()));
         when(catalog.whatsappContext(anyString())).thenReturn(new CatalogOrderGateway.WhatsappContext(order,1,"Synthetic School",null,"2026-12-15","CANCELLED"));
         assertEquals("SUPPRESSED",policy.resolve(order,eventId()).disposition());
@@ -236,7 +228,7 @@ class OrderDateAlertCaptureIntegrationTest {
     private UUID eventId() {return jdbc.sql("SELECT event_id FROM workflow.order_date_alerts WHERE order_id=:id ORDER BY event_sequence LIMIT 1").param("id",order).query(UUID.class).single();}
 
     @Test void aLostHandoffResponseRetriesTheSameEventBeforeLaterChanges() {
-        save(5,Map.of("targetCompletion","2026-12-18"));save(5,Map.of("targetCompletion","2026-12-19"));
+        seedHistoricalAlert("2026-12-15","2026-12-18");seedHistoricalAlert("2026-12-18","2026-12-19");
         var sent=new ArrayList<UUID>();var first=new java.util.concurrent.atomic.AtomicBoolean(true);
         org.mockito.Mockito.doAnswer(call->{
             assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
@@ -249,7 +241,7 @@ class OrderDateAlertCaptureIntegrationTest {
     }
 
     @Test void concurrentDrainsCannotHandoffTheSameEventTwice() throws Exception {
-        save(5,Map.of("targetCompletion","2026-12-18"));
+        seedHistoricalAlert("2026-12-15","2026-12-18");
         var entered=new java.util.concurrent.CountDownLatch(1);var release=new java.util.concurrent.CountDownLatch(1);
         org.mockito.Mockito.doAnswer(call->{entered.countDown();assertTrue(release.await(5,java.util.concurrent.TimeUnit.SECONDS));return null;}).when(platformAlerts).enqueue(any());
         try(var workers=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
@@ -262,13 +254,13 @@ class OrderDateAlertCaptureIntegrationTest {
     }
 
     @Test void expiredEventsNeverReachTheDeliveryPeer() {
-        save(5,Map.of("targetCompletion","2026-12-18"));
+        seedHistoricalAlert("2026-12-15","2026-12-18");
         jdbc.sql("UPDATE workflow.order_date_alerts SET occurred_at=now()-interval '25 hours' WHERE order_id=:id").param("id",order).update();
         assertEquals(0,alertRelay.drain(10));org.mockito.Mockito.verifyNoInteractions(platformAlerts);
         assertEquals("EXPIRED",jdbc.sql("SELECT status FROM workflow.order_date_alerts WHERE order_id=:id").param("id",order).query(String.class).single());
     }
     @Test void statusReadsBatchOnlyRelayedEventsAndPreserveRecordedMode() {
-        save(5,Map.of("targetCompletion","2026-12-18"));UUID id=eventId();
+        seedHistoricalAlert("2026-12-15","2026-12-18");UUID id=eventId();
         assertEquals("PENDING",alertQueries.history(order).getFirst().handoffStatus());org.mockito.Mockito.verifyNoInteractions(platformAlerts);
         jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
         when(platformAlerts.statuses(order,List.of(id))).thenAnswer(call->{
@@ -278,12 +270,12 @@ class OrderDateAlertCaptureIntegrationTest {
         var view=alertQueries.history(order).getFirst();assertEquals("DRY_RUN",view.delivery().recordedMode());assertEquals("BLOCKED",view.delivery().status());
     }
     @Test void statusOwnerFailureIsVisibleAndDoesNotEraseTheSavedDateFact() {
-        save(5,Map.of("targetCompletion","2026-12-18"));UUID id=eventId();jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
+        seedHistoricalAlert("2026-12-15","2026-12-18");UUID id=eventId();jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
         when(platformAlerts.statuses(order,List.of(id))).thenThrow(new IllegalStateException("synthetic unavailable"));
         var view=alertQueries.history(order).getFirst();assertEquals("2026-12-18",view.newDate());assertEquals("STATUS_UNAVAILABLE",view.handoffReason());assertNull(view.delivery());
     }
     @Test void telegramHistoryChecksOrderAccessAndReadsOnlyItsRelayedFactsOutsideSql(){
-        save(5,Map.of("targetCompletion","2026-12-18"));var id=eventId();assertEquals("PENDING",alertQueries.telegramHistory(order).getFirst().handoffStatus());org.mockito.Mockito.verifyNoInteractions(platformAlerts);
+        seedHistoricalAlert("2026-12-15","2026-12-18");var id=eventId();assertEquals("PENDING",alertQueries.telegramHistory(order).getFirst().handoffStatus());org.mockito.Mockito.verifyNoInteractions(platformAlerts);
         jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
         when(platformAlerts.telegramStatuses(order,List.of(id))).thenAnswer(call->{assertFalse(TransactionSynchronizationManager.isActualTransactionActive());return List.of(new PlatformDateAlertClient.TelegramEventStatus(id,order,"DRY_RUN","PREPARED",null,List.of()));});
         assertEquals("DRY_RUN",alertQueries.telegramHistory(order).getFirst().delivery().recordedMode());
@@ -291,17 +283,17 @@ class OrderDateAlertCaptureIntegrationTest {
         assertThrows(RuntimeException.class,()->alertQueries.telegramHistory(order));org.mockito.Mockito.verifyNoInteractions(platformAlerts);
     }
     @Test void telegramStatusFailureKeepsTheOriginalDateFactVisible(){
-        save(5,Map.of("targetCompletion","2026-12-18"));var id=eventId();jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
+        seedHistoricalAlert("2026-12-15","2026-12-18");var id=eventId();jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
         when(platformAlerts.telegramStatuses(order,List.of(id))).thenThrow(new IllegalStateException("unavailable"));var view=alertQueries.telegramHistory(order).getFirst();
         assertEquals("2026-12-18",view.newDate());assertNull(view.delivery());assertEquals("STATUS_UNAVAILABLE",view.handoffReason());
     }
     @Test void unrelatedOrderRolesCannotReadStatusOrInvokeARetry() {
-        save(5,Map.of("targetCompletion","2026-12-18"));UUID id=eventId();
+        seedHistoricalAlert("2026-12-15","2026-12-18");UUID id=eventId();
         TenantContext.set(new TenantContext(70L,"school@example.test","ADMIN",1L,null,Set.of("notebook-tracker:read","notebook-tracker:act"),Set.of()));
         assertThrows(RuntimeException.class,()->alertQueries.history(order));assertThrows(RuntimeException.class,()->alertQueries.retry(order,id));org.mockito.Mockito.verifyNoInteractions(platformAlerts);
     }
     @Test void aRetryRequiresTheCurrentWorkerAndItsOwnRelayedEvent() {
-        save(5,Map.of("targetCompletion","2026-12-18"));UUID id=eventId();jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
+        seedHistoricalAlert("2026-12-15","2026-12-18");UUID id=eventId();jdbc.sql("UPDATE workflow.order_date_alerts SET status='RELAYED' WHERE event_id=:id").param("id",id).update();
         var status=new PlatformDateAlertClient.EventStatus(id,order,"LIVE","QUEUED",List.of());
         when(platformAlerts.retry(order,id)).thenAnswer(call->{assertFalse(TransactionSynchronizationManager.isActualTransactionActive());return new PlatformDateAlertClient.RetryResult(id,1,status);});
         assertEquals(1,alertQueries.retry(order,id).queued());
@@ -311,6 +303,16 @@ class OrderDateAlertCaptureIntegrationTest {
         assertThrows(RuntimeException.class,()->alertQueries.retry("OTHER",id));org.mockito.Mockito.verifyNoInteractions(platformAlerts);
         TenantContext.set(new TenantContext(60L,"operator@example.test","OPERATIONS",null,null,Set.of("notebook-tracker:read","notebook-tracker:act"),Set.of(1L)));
         assertThrows(RuntimeException.class,()->alertQueries.retry(order,id));org.mockito.Mockito.verifyNoInteractions(platformAlerts);
+    }
+
+    /** Existing durable facts continue through policy, relay, history and retries after the display rule changes. */
+    private void seedHistoricalAlert(String before,String after) {
+        transactions.executeWithoutResult(status->{
+            long id=jdbc.sql("SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:order FOR UPDATE")
+                    .param("order",order).query(Long.class).single();
+            long eventVersion=events().size()+1L;
+            dateAlerts.record(id,new OrderDateAlertEvent(UUID.randomUUID(),order,1,"TIES",5,"Production planning",eventVersion,before,after,99,Instant.now()));
+        });
     }
 
     private void save(int step,Map<String,Object> value) { service.saveStepData(order,step,value,version(step)); }

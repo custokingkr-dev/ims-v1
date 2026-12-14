@@ -12,7 +12,7 @@ export const stateLabels: Record<string, string> = { DRAFT: 'Draft', SCHEDULED: 
 const unreadable = () => new Error('Unable to read the Telegram response');
 export function readSettings(value: unknown): TelegramSettings {
   if (!record(value) || !modes.includes(String(value.mode)) || !integer(value.version) || !integer(value.dailyLimit)
-    || typeof value.configured !== 'boolean' || typeof value.verified !== 'boolean' || typeof value.liveAdmission !== 'boolean'
+    || typeof value.configured !== 'boolean' || typeof value.verified !== 'boolean' || typeof value.liveAdmission !== 'boolean' || typeof value.setupAvailable !== 'boolean'
     || !Array.isArray(value.readiness) || value.readiness.some(v => typeof v !== 'string') || value.username !== null && (typeof value.username !== 'string' || !/^[A-Za-z0-9_]{5,32}$/.test(value.username))) throw unreadable();
   return value as unknown as TelegramSettings;
 }

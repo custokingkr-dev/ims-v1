@@ -4,7 +4,7 @@
 
 import type { AxiosInstance } from 'axios';
 
-export type TelegramSettings = { "mode": "DISABLED" | "DRY_RUN" | "LIVE"; "dailyLimit": number; "version": number; "username": string | null; "configured": boolean; "verified": boolean; "liveAdmission": boolean; "readiness": Array<string>; "lastFailure": string | null; };
+export type TelegramSettings = { "mode": "DISABLED" | "DRY_RUN" | "LIVE"; "dailyLimit": number; "version": number; "username": string | null; "configured": boolean; "verified": boolean; "liveAdmission": boolean; "readiness": Array<string>; "lastFailure": string | null; "setupAvailable": boolean; };
 
 export type TelegramModeChange = { "mode": "DISABLED" | "DRY_RUN" | "LIVE"; "dailyLimit": number; "expectedVersion": number; };
 
@@ -26,6 +26,8 @@ export type TelegramMessageEdit = { "requestId": string | null; "destinationId":
 
 export type TelegramSyncResult = { "processed": number; };
 
+export type TelegramBotChange = { "token": string; "expectedVersion": number; };
+
 export interface TelegramClient {
   getTelegramSettings(): Promise<TelegramSettings>;
   updateTelegramSettings(request: TelegramModeChange): Promise<TelegramSettings>;
@@ -39,6 +41,8 @@ export interface TelegramClient {
   getTelegramMessage(parameters: { id: string; }): Promise<TelegramMessage>;
   updateTelegramMessage(parameters: { id: string; }, request: TelegramMessageEdit): Promise<TelegramMessage>;
   cancelTelegramMessage(parameters: { id: string; }, request: TelegramVersion): Promise<TelegramMessage>;
+  connectTelegramBot(request: TelegramBotChange): Promise<TelegramSettings>;
+  disconnectTelegramBot(request: TelegramVersion): Promise<TelegramSettings>;
 }
 
 export function createTelegramClient(http: AxiosInstance): TelegramClient {
@@ -89,6 +93,14 @@ export function createTelegramClient(http: AxiosInstance): TelegramClient {
     },
     async cancelTelegramMessage(parameters: { id: string; }, request: TelegramVersion) {
       const response = await http.post<TelegramMessage>(`/notifications/telegram/messages/${encodeURIComponent(String(parameters.id))}/cancel`, request);
+      return response.data;
+    },
+    async connectTelegramBot(request: TelegramBotChange) {
+      const response = await http.put<TelegramSettings>("/notifications/telegram/bot", request);
+      return response.data;
+    },
+    async disconnectTelegramBot(request: TelegramVersion) {
+      const response = await http.post<TelegramSettings>("/notifications/telegram/bot/disconnect", request);
       return response.data;
     },
   };

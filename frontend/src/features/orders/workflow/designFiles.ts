@@ -19,13 +19,14 @@ const RASTER_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 /** How school-core stores and serves a CorelDRAW file (D27). */
 const CORELDRAW = 'application/vnd.corel-draw';
 
-/** Latest non-removed upload; a tied timestamp uses the owner's monotonically increasing asset id. */
-export function latestDesignFile(files: readonly DesignFile[]): DesignFile | undefined {
-  return files.filter(file => file.assetKind === 'DESIGN_DRAFT' && !file.supersededAt).reduce<DesignFile | undefined>((latest, file) => {
-    if (!latest) return file;
-    const difference = (Date.parse(file.uploadedAt) || 0) - (Date.parse(latest.uploadedAt) || 0);
-    return difference > 0 || (difference === 0 && file.id > latest.id) ? file : latest;
-  }, undefined);
+/** Current artwork across intake and the workflow, newest first. Only the owner ledger marks a file as superseded. */
+export function currentUploadedDesigns(files: readonly DesignFile[]): DesignFile[] {
+  return files.filter(file => ['DESIGN', 'PRINT_REFERENCE', 'DESIGN_DRAFT'].includes(file.assetKind) && !file.supersededAt)
+    .sort((left, right) => (Date.parse(right.uploadedAt) || 0) - (Date.parse(left.uploadedAt) || 0) || right.id - left.id);
+}
+
+export function designFileSource(file: Pick<DesignFile, 'assetKind'>): string {
+  return file.assetKind === 'DESIGN_DRAFT' ? 'Design draft' : file.assetKind === 'PRINT_REFERENCE' ? 'Print reference' : 'Order artwork';
 }
 
 export function extensionOf(name: string): string {

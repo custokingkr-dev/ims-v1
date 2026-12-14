@@ -11,7 +11,12 @@ public final class Telegram {
         public boolean admin(){return role.equals("OPERATOR_SUPERADMIN");}
     }
     public record Settings(String mode,long version,Long botId,String username,String fingerprint,UUID activationId,Instant liveSince,
-                           int dailyLimit,long pollOffset,UUID pollToken,Instant pollUntil,String lastFailure) { }
+                           int dailyLimit,long pollOffset,UUID pollToken,Instant pollUntil,String lastFailure,String credentialSource,String secretVersion) {
+        public Settings(String mode,long version,Long botId,String username,String fingerprint,UUID activationId,Instant liveSince,
+                        int dailyLimit,long pollOffset,UUID pollToken,Instant pollUntil,String lastFailure) {
+            this(mode,version,botId,username,fingerprint,activationId,liveSince,dailyLimit,pollOffset,pollToken,pollUntil,lastFailure,"LEGACY",null);
+        }
+    }
     public record Destination(UUID id,String chatId,long botId,String kind,String bindingType,Long subjectId,String label,String chatTitle,
                               Long schoolId,Long vendorId,boolean active,long bindingVersion,long version,long createdBy) { }
     public record Message(UUID id,long sequence,long actorId,String actorRole,UUID requestId,UUID destinationId,String chatId,long destinationVersion,

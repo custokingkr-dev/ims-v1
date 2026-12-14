@@ -1,5 +1,7 @@
 # Category time slots and latest uploaded designs
 
+The current working tree supersedes this release's draft-only/single-image display and adds required-date/full-SLA completion estimates and timing-change alerts: [current trace and evidence](workflow-display-telegram-setup.md). Historical release evidence below is unchanged.
+
 [Index](INDEX.md) · [Design](../superpowers/specs/2026-12-13-workflow-timings-design.md) · [Plan](../superpowers/plans/2026-12-13-workflow-timings-design.md)
 
 Implemented and verified in dev as `f7d45ee5b2c6aae78f754b259abc824c3747a5d7` ([PR447](https://github.com/custokingkr-dev/ims-v1/pull/447)), reviewed from `b2f7beff` through `aa06de09`, with verification documentation on head `85ee99b6`. User confirmed independent timings per catalogue category and customised/non-customised notebook variant. Primary application checkout was fast-forwarded to this cut; the pre-existing `.vscode/settings.json` hash remains `c5e45c027b50bd1f0b24ee71399146214776210b497295a7f11619b7cd0034de`. Refresh from this application cut, subsequent documentation changes and the current working tree. Both messaging channels remain disabled.
