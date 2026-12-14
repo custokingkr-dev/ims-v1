@@ -135,3 +135,6 @@ Minimum-profile eligibility now excludes all seven established general-item cate
 
 
 Task6 completed at6170249a: `npx.cmd tsc --noEmit` passed; `npx.cmd vitest run --maxWorkers=2` passed142 files/1108 tests. The preceding production build and65 affected production-browser cases pass. Route inventory/client freshness, generator/gateway32 checks and duplicate shared-class drift also pass. Final owner/catalogue suites, repository gates, whole-branch review and dev release/hosted acceptance are ongoing; no hosted/deployed claim is made for this feature yet.
+
+
+Final local owner suite:812 tests passed with no failures/errors/skips. The authorization audit initially rejected the two new controllers' generic helper name. Their calls now use the existing requireToken(header,workflow:read/write) convention, keep the same fail-closed constant-time token comparison, and reject a blank internal scope label. No audit exemption was added; the authorization gate passes and all8 configuration/migration/timing controller checks pass after the refactor. Remaining full catalogue/browser results, fresh review and hosted release are pending.
