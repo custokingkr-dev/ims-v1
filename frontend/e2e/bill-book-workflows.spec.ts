@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { makeBillBookSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
+import { makeRuntime, makeBillBookSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
 import type { OrderWorkflowSummary } from '../src/features/orders/workflow/types';
 import { signInAs } from './support/session';
 
@@ -21,7 +21,7 @@ async function openBillBook(page: Page, summary: OrderWorkflowSummary) {
   const replies: Record<string, unknown> = {
     [`/catalog/orders/${summary.orderId}/tracker-summary`]: summary, [`/catalog/orders/${summary.orderId}/assets`]: [],
     '/workflows/item-orders/templates': [template], '/workflows/item-orders/templates/BILL_BOOK_ORDER_WORKFLOW': template,
-    [`/workflows/item-orders/${summary.orderId}`]: view, [`/workflows/item-orders/${summary.orderId}/calls`]: [],
+    [`/workflows/item-orders/${summary.orderId}/runtime`]: makeRuntime(template,view), [`/workflows/item-orders/${summary.orderId}/calls`]: [],
     [`/workflows/item-orders/${summary.orderId}/activity`]: { entries: [], nextBefore: null },
     '/workflows/vendors': [], '/workflows/vendor-categories': [], '/workflows/designers': [], '/rbac/operators': [],
   };

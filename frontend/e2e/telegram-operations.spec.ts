@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAs } from './support/session';
 import { indiaInput, scheduleInstant } from '../src/features/telegram/time';
-import { makeSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
+import { makeRuntime, makeSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
 import type { TelegramDestination } from '../src/generated/telegramClient';
 
 const group: TelegramDestination = { id: '00000000-0000-0000-0000-000000000001', kind: 'GROUP', bindingType: 'GROUP', subjectId: null, label: 'DPS · production group', chatTitle: 'DPS production team', schoolId: 7, vendorId: null, active: true, version: 0, grantedUserIds: [42] };
@@ -77,7 +77,7 @@ test('Operator Superadmin creates a group invitation without a browser bot token
 test('the order panel shows Telegram acceptance separately from delivered evidence', async ({ page }) => {
   await fixture(page);const template = normaliseTemplate(JSON.parse(readFileSync(new URL('../../services/operations-service/src/main/resources/workflow-templates/NOTEBOOK_ORDER_TRACKER.json', import.meta.url), 'utf8')));
   const values: Record<string, unknown> = { '/workflows/item-orders/templates': [template], '/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER': template,
-    '/workflows/item-orders/CK-1015': makeView(template, { active: 5, superadmin: true }), '/catalog/orders/CK-1015/tracker-summary': makeSummary(), '/catalog/orders/CK-1015/assets': [],
+    '/workflows/item-orders/CK-1015/runtime': makeRuntime(template,makeView(template, { active: 5, superadmin: true })), '/catalog/orders/CK-1015/tracker-summary': makeSummary(), '/catalog/orders/CK-1015/assets': [],
     '/workflows/item-orders/CK-1015/whatsapp-consent': { enabled: false, phone: null, version: 0, consentedAt: null, canEdit: false }, '/workflows/item-orders/CK-1015/whatsapp-alerts': [],
     '/workflows/item-orders/CK-1015/telegram-alerts': [{ eventId: 'event-one', orderId: 'CK-1015', stepOrder: 5, stepTitle: 'Production planning', stepVersion: 1, oldDate: '2026-12-15', newDate: '2026-12-18', occurredAt: now(), handoffStatus: 'RELAYED', handoffReason: null,
       delivery: { eventId: 'event-one', orderId: 'CK-1015', recordedMode: 'LIVE', status: 'PREPARED', reason: null, messages: [{ id: 'message-one', recipientKeys: ['SCHOOL'], state: 'SENT', reason: null, attempts: 1, updatedAt: now() }] } }],

@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Modal} from '../../../components/Modal';
 import {useAuth} from '../../../contexts/AuthContext';
 import {httpStatus,workflowError} from '../shared/errors';
+import {approvalLabel} from './model';
 import {configurationApi,type MigrationCandidates,type MigrationPreview,type MigrationReceipt,type WorkflowDocument,type WorkflowRevision,type WorkflowScope} from './api';
 
 type Pending={previewId:string;targetRevisionId:string;scope:WorkflowScope;startedAt:string};
@@ -40,12 +41,12 @@ export function WorkflowMigrationReview({target,onClose}:{target:WorkflowRevisio
   <div className="ck-config-workspace">
    <p>Choose up to 25 open orders. Review their changes before applying this published version. Active start times, deadlines and assignees are preserved.</p>
    {error&&<p role="alert" className="ck-setup-error">{error}</p>}{notice&&<p role="status" className="ck-setup-notice">{notice}</p>}
-   {pending&&<section className="ck-config-definition"><h3>Migration result needs checking</h3><p>A reviewed migration was sent at {date(pending.startedAt)}. A pending receipt does not prove it failed.</p><div className="ck-config-buttons"><button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={()=>void reconcile(pending)}>Check migration result</button><button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={()=>void apply(pending.previewId)}>Retry same reviewed operation</button></div></section>}
+   {pending&&<section className="ck-config-definition"><h3>Migration result needs checking</h3><p>A reviewed migration for {pending.scope.categoryCode} was sent at {date(pending.startedAt)}. A pending receipt does not prove it failed.</p><div className="ck-config-buttons"><button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={()=>void reconcile(pending)}>Check migration result</button><button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={()=>void apply(pending.previewId)}>Retry same reviewed operation</button></div></section>}
    {!pending&&!receipt&&<>
     {!candidates&&!error&&<p role="status">Loading open orders...</p>}
     {candidates&&<><div className="ck-table-wrap"><table className="ck-table"><caption>Open orders eligible for review</caption><thead><tr><th>Select</th><th>Order</th><th>School</th><th>Current stage</th></tr></thead><tbody>{candidates.orders.map(row=><tr key={row.orderId}><td><input type="checkbox" aria-label={`Select ${row.orderNumber??row.orderId} at ${row.schoolName??row.schoolId}`} checked={!!selection[row.orderId]} disabled={busy||count>=25&&!selection[row.orderId]} onChange={event=>{setSelection(old=>{const next={...old};if(event.target.checked)next[row.orderId]=row.orderNumber??row.orderId;else delete next[row.orderId];return next;});setPreview(null);setReviewed(false);}}/></td><td>{row.orderNumber??row.orderId}</td><td>{row.schoolName??`School ${row.schoolId}`}</td><td>{row.currentTitle??`Step ${row.currentStep}`}</td></tr>)}</tbody></table></div>
      {candidates.total===0&&<p>No open orders are available for this migration.</p>}
-     <div className="ck-config-toolbar"><span>{count}/25 selected - {candidates.total} available</span><div className="ck-config-buttons"><button type="button" className="ck-btn ck-btn-ghost" disabled={busy||offset===0} onClick={()=>setOffset(value=>Math.max(0,value-25))}>Previous orders</button><button type="button" className="ck-btn ck-btn-ghost" disabled={busy||offset+25>=candidates.total} onClick={()=>setOffset(value=>value+25)}>Next orders</button><button type="button" className="ck-btn ck-btn-primary" disabled={busy||count===0} onClick={()=>void buildPreview()}>Preview selected orders</button></div></div>
+     <div className="ck-config-toolbar"><span>{count}/25 selected - {candidates.total} available</span><div className="ck-config-buttons"><button type="button" className="ck-btn ck-btn-ghost" disabled={busy||offset===0} onClick={()=>setOffset(value=>Math.max(0,value-25))}>Previous orders</button><button type="button" className="ck-btn ck-btn-ghost" disabled={busy||offset+25>=candidates.total} onClick={()=>setOffset(value=>value+25)}>Next orders</button><button type="button" className="ck-btn ck-btn-g" disabled={busy||count===0} onClick={()=>void buildPreview()}>Preview selected orders</button></div></div>
     </>}
     {preview&&<section className="ck-config-migration-preview"><h3>Review changes</h3><p>Preview expires at {date(preview.expiresAt)}. {expired?'This preview has expired. Refresh it before applying.':''}</p>
      {preview.orders.map(order=><article key={order.orderId} className="ck-config-definition"><h4>{selection[order.orderId]??order.orderId} - {order.sourceName} to version {target.revisionNumber}</h4>
@@ -56,7 +57,7 @@ export function WorkflowMigrationReview({target,onClose}:{target:WorkflowRevisio
      </article>)}
      {!sources&&<p>Source workflow details must load before applying. Refresh the preview if they could not be read.</p>}
      <label className="ck-config-check"><input type="checkbox" checked={reviewed} disabled={busy} onChange={event=>setReviewed(event.target.checked)}/>I reviewed every selected order, its stage, fields, checklists, approvals and blockers.</label>
-     <div className="ck-config-buttons"><button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={()=>void buildPreview()}>Refresh migration preview</button><button type="button" className="ck-btn ck-btn-primary" disabled={!canApply} onClick={()=>void apply(preview.id)}>Apply reviewed migration</button></div>
+     <div className="ck-config-buttons"><button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={()=>void buildPreview()}>Refresh migration preview</button><button type="button" className="ck-btn ck-btn-g" disabled={!canApply} onClick={()=>void apply(preview.id)}>Apply reviewed migration</button></div>
     </section>}
    </>}
    {receipt&&<p>The applied orders retain their earlier workflow data in Workflow history.</p>}
@@ -69,7 +70,12 @@ function DefinitionChanges({before,after}:{before:WorkflowDocument;after:Workflo
  for(const old of before.stages){const next=after.stages.find(stage=>stage.key===old.key);if(!next){changes.push(`Removed stage: ${old.spec.title}`);continue;}
   for(const key of new Set([...old.fieldOrder,...next.fieldOrder]))if(JSON.stringify(old.spec.fields[key])!==JSON.stringify(next.spec.fields[key])||old.requiredFields.includes(key)!==next.requiredFields.includes(key))changes.push(`${next.spec.title}: ${old.spec.fields[key]?next.spec.fields[key]?'changed':'removed':'added'} field ${next.spec.fields[key]?.label??old.spec.fields[key].label}`);
   for(const key of new Set([...old.checklistOrder,...next.checklistOrder]))if(JSON.stringify(old.spec.checklists[key])!==JSON.stringify(next.spec.checklists[key])||JSON.stringify(old.checklistItemKeys[key])!==JSON.stringify(next.checklistItemKeys[key]))changes.push(`${next.spec.title}: checklist changed (${(next.spec.checklists[key]??old.spec.checklists[key]).items.join('; ')})`);
-  if(JSON.stringify(old.approval)!==JSON.stringify(next.approval))changes.push(`${next.spec.title}: approval rule changed to ${next.approval?.approverRole?.replace(/_/g,' ')??'no configurable approval'}`);
+  if(JSON.stringify(old.approval)!==JSON.stringify(next.approval))changes.push(`${next.spec.title}: approval rule changed to ${next.approval?approvalLabel(next.approval.approverRole):'no configurable approval'}`);
+ }
+ for(const stage of after.stages.filter(next=>!before.stages.some(old=>old.key===next.key))){
+  const fields=stage.fieldOrder.map(key=>`${stage.spec.fields[key].label}${stage.requiredFields.includes(key)?' (required)':''}`);
+  const checks=stage.checklistOrder.flatMap(key=>stage.spec.checklists[key].items);
+  changes.push(`Added stage ${stage.spec.title}${fields.length?`; fields: ${fields.join(', ')}`:''}${checks.length?`; checks: ${checks.join('; ')}`:''}${stage.approval?`; approval: ${approvalLabel(stage.approval.approverRole)}${stage.approval.commentRequired?' with comment':''}`:''}`);
  }
  return changes.length>0?<details open><summary>Field, checklist and approval changes</summary><ul>{changes.map((change,index)=><li key={index}>{change}</li>)}</ul></details>:<p className="ck-setup-muted">Existing field, checklist and approval definitions are unchanged.</p>;
 }

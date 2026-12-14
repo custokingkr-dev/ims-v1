@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { makeProductSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
+import { makeRuntime, makeProductSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
 import { savedNotebook, tieDefinition } from '../src/features/catalog/catalogTestFixtures';
 import type { OrderWorkflowSummary, WorkflowTemplate } from '../src/features/orders/workflow/types';
 import { signInAs } from './support/session';
@@ -23,10 +23,10 @@ async function openProduct(page: Page, summary: OrderWorkflowSummary, template =
     steps: { 1: { data: { orderPdfLink: 'https://legacy.example.test/retained-pdf', introChecks: [0], introText: 'Already sent' } } },
     view: { schoolId: summary.schoolId, schoolName: summary.schoolName, orderedCount: summary.orderedCount },
   });
-  const templateQueries: Array<string | null> = [];
+  const runtimeReads:string[]=[];
   const replies: Record<string, unknown> = {
     [`/catalog/orders/${summary.orderId}/tracker-summary`]: summary, [`/catalog/orders/${summary.orderId}/assets`]: [],
-    '/workflows/item-orders/templates': [template], [`/workflows/item-orders/${summary.orderId}`]: view,
+    '/workflows/item-orders/templates': [template], [`/workflows/item-orders/${summary.orderId}/runtime`]: makeRuntime(template,view),
     [`/workflows/item-orders/${summary.orderId}/calls`]: [], [`/workflows/item-orders/${summary.orderId}/activity`]: { entries: [], nextBefore: null },
     '/catalog/orders/page': { content: [{ id: summary.orderId, orderNumber: summary.orderNumber, category: summary.category, schoolName: summary.schoolName, status: 'ORDER_RECEIVED', formVersion: 2, trackerManaged: true }], totalPages: 1, totalElements: 1 },
     '/catalog/orders/summary': { totalOrders: 1 },
@@ -36,9 +36,10 @@ async function openProduct(page: Page, summary: OrderWorkflowSummary, template =
     const url = new URL(route.request().url());
     const path = url.pathname.replace('/api/v1', '');
     if (path === `/workflows/item-orders/templates/${template.definitionId}`) {
-      templateQueries.push(url.searchParams.get('categoryCode'));
+      
       return route.fulfill({ json: template });
     }
+    if (path===`/workflows/item-orders/${summary.orderId}/runtime`)runtimeReads.push(path);
     if (path in replies) return route.fulfill({ json: replies[path] });
     return route.fallback();
   });
@@ -49,7 +50,7 @@ async function openProduct(page: Page, summary: OrderWorkflowSummary, template =
   }
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.getByRole('heading', { name: 'Step 1: Order Details', exact: true })).toBeVisible();
-  expect(templateQueries).toEqual([summary.category]);
+  expect(runtimeReads).toEqual([`/workflows/item-orders/${summary.orderId}/runtime`]);
 }
 
 async function chooseStage(page: Page, step: number, title: string) {
@@ -83,9 +84,9 @@ for (const width of [1440, 390]) {
     } : spec) });
     await openProduct(page, summary, stale, 'OPERATOR_SUPERADMIN', true);
     await page.route(`**/workflows/item-orders/templates/${current.definitionId}?*`, route => route.fulfill({ json: current }));
-    await page.route(`**/workflows/item-orders/${summary.orderId}`, route => route.fulfill({ json: makeView(current, {
+    await page.route(`**/workflows/item-orders/${summary.orderId}/runtime`, route => route.fulfill({ json: makeRuntime(current,makeView(current, {
       orderId: summary.orderId, categoryCode: summary.category, steps: { 1: { version: 7, data: { introChecks: [0], introText: 'Already sent' } } },
-    }) }));
+    })) }));
     const writes: Record<string, unknown>[] = [];
     let completions = 0;
     await page.route(`**/workflows/item-orders/${summary.orderId}/steps/1/*`, async route => {

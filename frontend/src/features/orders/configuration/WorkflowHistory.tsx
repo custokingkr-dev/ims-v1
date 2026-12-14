@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Modal} from '../../../components/Modal';
+import './configuration.css';
 import {workflowError} from '../shared/errors';
 import {configurationApi,type MigrationHistory,type WorkflowDocument} from './api';
 const record=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};

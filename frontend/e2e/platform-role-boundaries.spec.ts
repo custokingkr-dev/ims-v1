@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { makeSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
+import { makeRuntime, makeSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
 import { signInAs } from './support/session';
 
 const NB = normaliseTemplate(JSON.parse(readFileSync(new URL('../../services/operations-service/src/main/resources/workflow-templates/NOTEBOOK_ORDER_TRACKER.json', import.meta.url), 'utf8')));
@@ -26,7 +26,7 @@ async function session(page: Page, role: 'SUPERADMIN' | 'OPERATOR_SUPERADMIN', p
       '/workflows/item-orders': { items: [], total: 0, counts: { open: 0, overdue: 0, dueToday: 0, unassigned: 0, mine: 0 }, now: '2026-11-13T06:30:00Z' },
       '/workflows/item-orders/templates': [NB],
       '/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER': NB,
-      '/workflows/item-orders/CK-1015': makeView(NB, { active: 5, superadmin: true }),
+      '/workflows/item-orders/CK-1015/runtime': makeRuntime(NB,makeView(NB, { active: 5, superadmin: true })),
       '/workflows/item-orders/CK-1015/calls': [],
       '/workflows/item-orders/CK-1015/activity': { entries: [], nextBefore: null },
       '/workflows/vendors': [], '/workflows/vendor-categories': [], '/workflows/designers': [],

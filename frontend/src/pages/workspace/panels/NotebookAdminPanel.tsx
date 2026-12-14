@@ -432,6 +432,8 @@ export function NotebookAdminPanel() {
 }
 
 function WorkflowSetup() {
+  const discardSection=useRef<(()=>void)|null>(null);
+  const registerDiscard=useCallback((action:(()=>void)|null)=>{discardSection.current=action;},[]);
   const [tab, setTab] = useState<Tab>('vendors');
   const [blocked,setBlocked]=useState(false),[working,setWorking]=useState(false),[pendingTab,setPendingTab]=useState<Tab|null>(null);
   const changeTab=(key:Tab)=>{if(key===tab||working)return;if(blocked)setPendingTab(key);else setTab(key);};
@@ -464,12 +466,12 @@ function WorkflowSetup() {
       <div role="tabpanel" id={panelId} aria-labelledby={tabId(tab)} tabIndex={0}>
         {tab === 'vendors' && <VendorDirectory />}
         {tab === 'designers' && <DesignersTab />}
-        {tab === 'configurations' && <WorkflowConfigurator onBlockingChange={setBlocked} onBusyChange={setWorking}/> }
-        {tab === 'slots' && <WorkflowTimings schools={schools.rows ?? []} onBlockingChange={setBlocked} onBusyChange={setWorking}/>}
+        {tab === 'configurations' && <WorkflowConfigurator onBlockingChange={setBlocked} onBusyChange={setWorking} onRegisterDiscard={registerDiscard}/> }
+        {tab === 'slots' && <WorkflowTimings schools={schools.rows ?? []} onBlockingChange={setBlocked} onBusyChange={setWorking} onRegisterDiscard={registerDiscard}/>}
         {tab === 'groups' && <GroupsTab schools={schools.rows ?? []} />}
         {tab === 'operators' && <OperatorsTab schools={schools.rows ?? []} />}
       </div>
-      {pendingTab&&<Modal title="Discard unsaved changes?" onClose={()=>setPendingTab(null)} footer={<><button className="ck-btn ck-btn-ghost" onClick={()=>setPendingTab(null)}>Keep editing</button><button className="ck-btn ck-btn-re" onClick={()=>{setBlocked(false);setWorking(false);setTab(pendingTab);tabs.current[pendingTab]?.focus();setPendingTab(null);}}>Discard changes</button></>}><p>Changing sections discards unsaved workflow or timing edits.</p></Modal>}
+      {pendingTab&&<Modal title="Discard unsaved changes?" onClose={()=>setPendingTab(null)} footer={<><button className="ck-btn ck-btn-ghost" onClick={()=>setPendingTab(null)}>Keep editing</button><button className="ck-btn ck-btn-re" onClick={()=>{discardSection.current?.();setBlocked(false);setWorking(false);setTab(pendingTab);tabs.current[pendingTab]?.focus();setPendingTab(null);}}>Discard changes</button></>}><p>Changing sections discards unsaved workflow or timing edits.</p></Modal>}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { NotebookWorklistPanel } from '../../pages/workspace/panels/NotebookWork
 import { NotebookAdminPanel } from '../../pages/workspace/panels/NotebookAdminPanel';
 import { SaAllOrdersPanel } from '../../pages/workspace/panels/SaAllOrdersPanel';
 import { clearWorkflowCaches } from './workflow/api';
-import { NOW, makeSummary, makeView, normaliseTemplate } from './workflow/testFixtures';
+import { makeRuntime, NOW, makeSummary, makeView, normaliseTemplate } from './workflow/testFixtures';
 import type { OrderWorkflowView } from './workflow/types';
 
 /*
@@ -80,7 +80,7 @@ function serveOrder(view: OrderWorkflowView) {
     on('GET', '/supply/product-catalog/admin/categories', [CATEGORY]);
   on('GET', '/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER', NB);
   on('GET', '/supply/product-catalog/categories', [CATEGORY]);
-  on('GET', '/workflows/item-orders/CK-1015', () => current);
+  on('GET', '/workflows/item-orders/CK-1015/runtime', () => makeRuntime(NB,current));
   on('GET', '/catalog/orders/CK-1015/tracker-summary', makeSummary());
   on('GET', '/catalog/orders/CK-1015/assets', []);
   on('GET', '/workflows/item-orders/CK-1015/calls', []);
@@ -200,7 +200,7 @@ describe('order workflows, list to order and back, against the served endpoints'
     on('GET', '/catalog/orders/by-number/NB-DPS_GUR-26-11-13-0042', { id: 'CK-1015', orderNumber: 'NB-DPS_GUR-26-11-13-0042' });
     renderWorkflows('/dashboard?panel=nb-work&order=NB-DPS_GUR-26-11-13-0042');
     expect(await screen.findByRole('heading', { level: 3, name: 'Step 2: Designing Activity' })).toBeInTheDocument();
-    expect(sent.map((request) => request.url)).toContain('/workflows/item-orders/CK-1015');
+    expect(sent.map((request) => request.url)).toContain('/workflows/item-orders/CK-1015/runtime');
   });
 
   it('saves QC evidence then requests review through the served route using the saved stage version', async () => {
@@ -239,7 +239,7 @@ describe('All orders opens a workflow order on its workflow', () => {
     expect(within(row).getByText('Ref CK-1015')).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'View' }));
     expect(await screen.findByRole('heading', { level: 3, name: 'Step 2: Designing Activity' })).toBeInTheDocument();
-    expect(sent.some((request) => request.url === '/workflows/item-orders/CK-1015')).toBe(true);
+    expect(sent.some((request) => request.url === '/workflows/item-orders/CK-1015/runtime')).toBe(true);
     fireEvent.click(screen.getAllByRole('button', { name: /Back to orders/ })[0]);
     expect(await screen.findByRole('row', { name: /NB-DPS_GUR-2611130042/ })).toBeInTheDocument();
   }, 15000);
@@ -256,8 +256,9 @@ describe('Workflow set-up against the served endpoints', () => {
     on('GET', '/workflows/item-orders/templates', [NB]);
     on('GET', '/workflows/item-orders/timing-profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS', NB);
     on('GET', '/supply/product-catalog/admin/categories', [CATEGORY]);
-    on('GET', '/workflows/time-slots/7/profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS', NB.steps.map((step) => ({ step: step.order, code: step.code, title: step.title, defaultSla: step.defaultSla, overridden:false,
-      effective: step.defaultSla ? { ...step.defaultSla, source: 'DEFAULT' } : null })));
+    const revision={revisionId:'11111111-1111-4111-8111-111111111111',name:'Notebook workflow',revisionNumber:0,builtin:true,retainedNotebookPath:false,assigned:true,openOrders:1};
+    on('GET','/workflows/configurations/timing-revisions',[revision]);
+    on('GET',`/workflows/configurations/timing-profiles/${revision.revisionId}`,(request:Sent)=>({scope:{definitionId:NB.definitionId,categoryCode:'NOTEBOOKS',customised:true},revision,schoolId:request.params?.schoolId??null,profileVersion:0,template:NB,stages:NB.steps.map(step=>({stageKey:`sys:${step.code}`,step:step.order,code:step.code,title:step.title,defaultSla:step.defaultSla,overridden:false,override:null,effective:step.defaultSla}))}));
     on('GET', '/workflows/settings/internal-approval-group', { inviteUrl: null, updatedAt: null, updatedBy: null });
     on('GET', '/workflows/school-whatsapp-groups/7', {});
     on('GET', '/rbac/operators', []);
@@ -268,13 +269,14 @@ describe('Workflow set-up against the served endpoints', () => {
     for (const name of ['Designers', 'Time slots', 'Groups', 'Operators']) {
       fireEvent.click(screen.getByRole('tab', { name }));
       expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+      if(name==='Time slots')await screen.findByRole('table',{name:/Default time slots/});
     }
     fireEvent.click(screen.getByRole('tab', { name: 'Time slots' }));
     expect(await screen.findByRole('table', { name: /Default time slots/ })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('School'), { target: { value: '7' } });
     expect(await screen.findByRole('table', { name: 'Time slots at the chosen school' })).toBeInTheDocument();
-    const slots = sent.find((request) => request.url === '/workflows/time-slots/7/profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS');
-    expect(slots?.params).toEqual({ customised:true });
+    const slots = sent.find(request=>request.url===`/workflows/configurations/timing-profiles/${revision.revisionId}`&&request.params?.schoolId===7);
+    expect(slots?.params).toEqual({definitionId:NB.definitionId,categoryCode:'NOTEBOOKS',customised:true,schoolId:7});
     await waitFor(() => expect(sent.length).toBeGreaterThan(5));
   }, 15000);
 });

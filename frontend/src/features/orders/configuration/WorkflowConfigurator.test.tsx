@@ -3,6 +3,8 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {WorkflowConfigurator} from './WorkflowConfigurator';
 import {configurationApi} from './api';
 import {newStage} from './model';
+import {useState} from 'react';
+import {WorkspaceDraftProvider} from '../../../pages/workspace/WorkspaceDrafts';
 import type {CompiledWorkflow,WorkflowDraft,WorkflowRevision,WorkflowScope} from './api';
 vi.mock('./api',async importOriginal=>{const actual=await importOriginal<typeof import('./api')>();return {...actual,configurationApi:Object.fromEntries(Object.keys(actual.configurationApi).map(name=>[name,vi.fn()]))};});
 const owner=vi.mocked(configurationApi);
@@ -31,4 +33,17 @@ it('keeps unsaved edits until the operator explicitly discards them before chang
 it('retains edits and their expected version after a save conflict',async()=>{
  owner.save.mockRejectedValue({response:{status:409,data:{message:'Draft changed; reload and compare your edits'}}});render(<WorkflowConfigurator/>);await screen.findByRole('textbox',{name:'Workflow name'});await waitFor(()=>expect(screen.getByRole('textbox',{name:'Workflow name'})).toHaveValue('Belts run'));fireEvent.change(screen.getByRole('textbox',{name:'Workflow name'}),{target:{value:'Keep this name'}});fireEvent.click(screen.getByRole('button',{name:'Save draft'}));
  await screen.findByRole('alert');expect(screen.getByRole('textbox',{name:'Workflow name'})).toHaveValue('Keep this name');expect(owner.save).toHaveBeenCalledTimes(1);expect(owner.save.mock.calls[0][1]).toBe(3);
+});
+it('requires reconciliation after an unconfirmed publication, even after another preview',async()=>{
+ owner.publish.mockRejectedValue(new Error('Lost response'));render(<WorkflowConfigurator/>);await screen.findByRole('textbox',{name:'Workflow name'});fireEvent.click(screen.getByRole('button',{name:'Preview draft'}));let dialog=await screen.findByRole('dialog',{name:'Workflow preview'});fireEvent.click(within(dialog).getByRole('button',{name:'Close preview'}));fireEvent.click(screen.getByRole('button',{name:'Publish'}));dialog=await screen.findByRole('dialog',{name:'Publish workflow'});fireEvent.click(within(dialog).getByRole('button',{name:'Publish workflow'}));await screen.findByText(/Publication result is unconfirmed/);
+ fireEvent.click(screen.getByRole('button',{name:'Preview draft'}));dialog=await screen.findByRole('dialog',{name:'Workflow preview'});fireEvent.click(within(dialog).getByRole('button',{name:'Close preview'}));expect(screen.getByRole('button',{name:'Publish'})).toBeDisabled();expect(owner.publish).toHaveBeenCalledTimes(1);
+ fireEvent.click(screen.getByRole('button',{name:'Reload saved draft'}));await waitFor(()=>expect(owner.draft).toHaveBeenCalledTimes(2));
+});
+it('copies a selected immutable version from another category in the same family',async()=>{
+ const source:WorkflowRevision={id:'tie-version',workflowId:'TIES',scope:drafts.TIES.scope,protection:'FULL',revisionNumber:4,physicalDefinitionId:'private',compiled:compile(drafts.TIES),contentHash:'fixture',publishedAt:'2026-12-14T04:00:00Z',publishedBy:1,builtin:false};owner.versions.mockImplementation(async id=>id==='TIES'?[source]:[]);
+ owner.create.mockImplementation(async(scope,name,copy)=>{const row={...drafts.BELTS,id:'copied',scope,document:{...source.compiled.document,name}};drafts.copied=row;return row;});render(<WorkflowConfigurator/>);await screen.findByRole('textbox',{name:'Workflow name'});fireEvent.click(screen.getByText('Create another workflow'));fireEvent.change(screen.getByRole('combobox',{name:'Copy from category'}),{target:{value:'TIES'}});await screen.findByRole('option',{name:/version 4/});fireEvent.change(screen.getByRole('combobox',{name:'Start from'}),{target:{value:'tie-version'}});fireEvent.change(screen.getByRole('textbox',{name:'New workflow name'}),{target:{value:'Belts from reviewed ties'}});fireEvent.click(screen.getByRole('button',{name:'Create workflow'}));await waitFor(()=>expect(owner.create).toHaveBeenCalledWith(drafts.BELTS.scope,'Belts from reviewed ties','tie-version',false));
+});
+it('recovers unsaved edits after changing workspace panels without adopting a newer save version',async()=>{
+ function Host(){const [visible,setVisible]=useState(true);return <WorkspaceDraftProvider><button onClick={()=>setVisible(old=>!old)}>Switch panel</button>{visible&&<WorkflowConfigurator/>}</WorkspaceDraftProvider>;}
+ render(<Host/>);await screen.findByRole('textbox',{name:'Workflow name'});fireEvent.change(screen.getByRole('textbox',{name:'Workflow name'}),{target:{value:'Keep my recovered draft'}});fireEvent.click(screen.getByRole('button',{name:'Switch panel'}));drafts.BELTS={...drafts.BELTS,draftVersion:10,document:{...drafts.BELTS.document,name:'Another saved name'}};fireEvent.click(screen.getByRole('button',{name:'Switch panel'}));await screen.findByRole('textbox',{name:'Workflow name'});await waitFor(()=>expect(owner.draft).toHaveBeenCalledTimes(2));expect(screen.getByRole('textbox',{name:'Workflow name'})).toHaveValue('Keep my recovered draft');fireEvent.click(screen.getByRole('button',{name:'Save draft'}));await waitFor(()=>expect(owner.save).toHaveBeenCalledWith('BELTS',3,expect.objectContaining({name:'Keep my recovered draft'})));
 });

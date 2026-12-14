@@ -3,6 +3,8 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {WorkflowTimings} from './WorkflowTimings';
 import {configurationApi,type TimingProfile,type WorkflowScope} from './api';
 import {setupApi} from '../vendors/api';
+import {useState} from 'react';
+import {WorkspaceDraftProvider} from '../../../pages/workspace/WorkspaceDrafts';
 vi.mock('./api',async original=>{const actual=await original<typeof import('./api')>();return {...actual,configurationApi:Object.fromEntries(Object.keys(actual.configurationApi).map(key=>[key,vi.fn()]))};});
 vi.mock('../vendors/api',async original=>({...await original<typeof import('../vendors/api')>(),setupApi:{timingCategories:vi.fn()}}));
 const owner=vi.mocked(configurationApi),scope:WorkflowScope={definitionId:'GENERAL_ITEM_ORDER_WORKFLOW',categoryCode:'BELTS',customised:null};
@@ -19,4 +21,8 @@ it('saves an explicit no-timer override and resets it separately to the default'
 });
 it('requires a deliberate discard before changing version with pending edits',async()=>{
  owner.timingRevisions.mockResolvedValue([profile().revision,{...profile().revision,revisionId:'older',revisionNumber:0,assigned:false,builtin:true}]);render(<WorkflowTimings schools={[]}/>);const table=await screen.findByRole('table',{name:'Default time slots of Belts'});fireEvent.change(within(table).getByRole('textbox',{name:'Default value for step 1'}),{target:{value:'8'}});fireEvent.change(screen.getByRole('combobox',{name:'Workflow version'}),{target:{value:'older'}});const dialog=await screen.findByRole('dialog',{name:'Discard unsaved time slots?'});fireEvent.click(within(dialog).getByRole('button',{name:'Keep editing'}));expect(screen.getByRole('combobox',{name:'Workflow version'})).toHaveValue('rev');expect(owner.timingProfile).toHaveBeenCalledTimes(1);
+});
+it('recovers time-slot edits across workspace panels with the profile version they originally read',async()=>{
+ function Host(){const [visible,setVisible]=useState(true);return <WorkspaceDraftProvider><button onClick={()=>setVisible(old=>!old)}>Switch panel</button>{visible&&<WorkflowTimings schools={[]}/>}</WorkspaceDraftProvider>;}
+ render(<Host/>);const table=await screen.findByRole('table',{name:'Default time slots of Belts'});fireEvent.change(within(table).getByRole('textbox',{name:'Default value for step 1'}),{target:{value:'8'}});fireEvent.click(screen.getByRole('button',{name:'Switch panel'}));owner.timingProfile.mockResolvedValue(profile(10));fireEvent.click(screen.getByRole('button',{name:'Switch panel'}));const recovered=await screen.findByRole('table',{name:'Default time slots of Belts'});expect(within(recovered).getByRole('textbox',{name:'Default value for step 1'})).toHaveValue('8');fireEvent.click(within(recovered).getByRole('button',{name:'Save default for step 1'}));await waitFor(()=>expect(owner.setDefaultTiming).toHaveBeenCalledWith(scope,'rev','a',3,{value:8,unit:'HOURS'},undefined));
 });
