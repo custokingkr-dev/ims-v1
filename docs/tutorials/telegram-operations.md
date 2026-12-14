@@ -1,6 +1,6 @@
 # Using Telegram in the portal
 
-The tutorial demonstrates the actual portal with synthetic data and Dry run. No real Telegram messages are sent. The new Operator Superadmin setup controls are local changes pending release and common infrastructure provisioning.
+The tutorial demonstrates the actual portal with synthetic data and Dry run. No real Telegram messages are sent. The Operator Superadmin setup controls and common secure storage are now deployed to dev; [release evidence](../codebase/deployment-evidence.md#artwork-completion-estimates-and-telegram-self-service-in-dev) records actual hosted checks. Creating and enrolling the real company bot remains an operator setup step.
 
 [Watch the narrated video](../../artifacts/tutorials/telegram-operations/telegram-portal-tutorial.mp4) (4 minutes 40 seconds, 8.6 MB) · [Player with chapter buttons](../../artifacts/tutorials/telegram-operations/index.html) · [Captions](../../artifacts/tutorials/telegram-operations/telegram-portal-tutorial.vtt) · [Transcript](../../artifacts/tutorials/telegram-operations/transcript.md). Media files are saved in this workspace's ignored `artifacts/tutorials/telegram-operations/` directory; share that complete folder for the player. They are not versioned source files.
 

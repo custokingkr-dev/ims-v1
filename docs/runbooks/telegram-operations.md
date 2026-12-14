@@ -2,9 +2,9 @@
 
 [Feature trace](../codebase/telegram-operations.md) · [Design](../superpowers/specs/2026-12-13-telegram-operations-design.md)
 
-The implementation is deployed to dev as `80d57ef7` ([PR #445](https://github.com/custokingkr-dev/ims-v1/pull/445)); [release and hosted evidence](../codebase/deployment-evidence.md#telegram-operations-messaging-in-dev) records its verification scope. No company bot, token or live destination has been supplied. Telegram and WhatsApp remain **DISABLED**. The bot speaks as the company; portal history identifies the staff member who queued a message. Complete the setup below before any real enrollment or designated live test.
+The original Telegram release was `80d57ef7` ([PR #445](https://github.com/custokingkr-dev/ims-v1/pull/445)); the current dev release is recorded below. No company bot, token or live destination has been supplied. Telegram is **DRY_RUN**, WhatsApp **DISABLED**. The bot speaks as the company; portal history identifies the staff member who queued a message. Complete the setup below before real enrollment or designated live acceptance.
 
-The self-service connection controls described below are current working-tree changes on 14 December, pending application release and one-time infrastructure provisioning. They are not a claim that the earlier dev deployment already includes those controls.
+The self-service controls below are now deployed to dev as `95bc25ee1cb66c18f1dd2b3ff7a6538d3e26a202`. [Current provisioning, runtime and acceptance evidence](../codebase/deployment-evidence.md#artwork-completion-estimates-and-telegram-self-service-in-dev) verifies the empty dev secret, narrow IAM and configured Platform revision. Current mode is DRY_RUN; WhatsApp is DISABLED. No company bot is configured. The first paragraph records the earlier release, not current mode.
 
 ## Create the company bot
 
@@ -17,7 +17,7 @@ See the [official bot creation guide](https://core.telegram.org/bots/tutorial#ob
 
 ## One-time secure infrastructure provisioning
 
-Provision the environment's dedicated empty Secret Manager secret and its narrowly scoped IAM once, using `infra/terraform/cicd/telegram_setup.tf`. The Platform runtime gets only `secretmanager.versions.add` and `secretmanager.versions.access` on that one secret. It receives no secret administration, listing, deletion or access to unrelated secrets. Terraform stores no bot token or token version. This repository change has not applied that infrastructure.
+Provision the environment's dedicated empty Secret Manager secret and its narrowly scoped IAM once, using `infra/terraform/cicd/telegram_setup.tf`. The Platform runtime gets only `secretmanager.versions.add` and `secretmanager.versions.access` on that one secret. It receives no secret administration, listing, deletion or access to unrelated secrets. Terraform stores no bot token or token version. Dev infrastructure is applied and read back in the linked release evidence; production remains unprovisioned by this change. After a fast image-only dev release, explicitly apply newly introduced runtime environment settings: target reconciliation alone does not change an existing Cloud Run revision.
 
 Set `TELEGRAM_MANAGED_SECRET` to the exact canonical numeric resource from the Terraform `telegram_managed_secret_resources` output, for example `projects/1087017280590/secrets/telegram-bot-dev`. Project IDs are rejected because Secret Manager replies use the canonical project number. The application stores only a pinned numeric version reference and a token fingerprint in its owner database. It never stores the plaintext token there or returns it in a settings response. An old fixed `TELEGRAM_BOT_TOKEN` binding remains compatible until the Operator Superadmin connects or disconnects a bot; disconnect never falls back to that token.
 
@@ -49,4 +49,4 @@ Automatic submission is allowed at most **15 minutes after the intended time**, 
 
 ## Remaining external verification
 
-One-time infrastructure provisioning, company bot creation, actual Start/group registration and designated live acceptance remain external runtime steps. Operator Superadmin performs bot connection, rotation, disconnection and activation in the portal once provisioning exists. Local synthetic protocol/queue tests and hosted off-mode checks do not establish real Telegram delivery.
+Dev's common infrastructure, application release and runtime settings are verified. Company bot creation, actual token-version binding, Start/group registration and designated live acceptance remain external steps; other environments still need their own provisioning and release. Operator Superadmin performs bot connection, rotation, disconnection and activation from the portal. Synthetic protocol tests and hosted non-live checks do not establish real Telegram delivery.
