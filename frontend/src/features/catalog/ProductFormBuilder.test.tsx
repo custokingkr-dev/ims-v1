@@ -282,7 +282,7 @@ describe('ProductFormBuilder reopening a draft with typed line values', () => {
     detail.lines[0].lineKey=first;detail.lines.push({...detail.lines[0],id:202,lineNo:2,lineKey:second,attributes:{LENGTH_FT:3,BREADTH_FT:2},bookCount:11,requestedBookCount:11});
     vi.mocked(api.patch).mockResolvedValue({data:detail});vi.mocked(api.get).mockResolvedValue({data:detail});vi.mocked(api.post).mockResolvedValue({data:{id:1}});
     render(<ProductFormBuilder definition={flexDefinition} initialOrder={detail}/>);
-    const order=screen.getByRole('region',{name:'Order',exact:true});
+    const order=screen.getByRole('region',{name:/^Order$/});
     expect(within(order).getByText('Sub Item 1')).toBeInTheDocument();expect(within(order).getByText('Sub Item 2')).toBeInTheDocument();
     const one=new File(['first'],'line-one.png',{type:'image/png'}),two=new File(['second'],'line-two.png',{type:'image/png'});
     fireEvent.change(within(screen.getByRole('region',{name:'Sub Item 1 design'})).getByLabelText('Choose file'),{target:{files:[one]}});
