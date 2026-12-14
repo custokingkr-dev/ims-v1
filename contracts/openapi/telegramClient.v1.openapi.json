@@ -3,7 +3,7 @@
   "info": {
     "title": "Telegram operations messaging",
     "version": "1.0.0",
-    "description": "Official company bot, text only. OSA manages; permitted Operators send. No browser bot credentials. Default disabled; live admission and verified enrollment are independent requirements."
+    "description": "Official company bot, text only. Operator Superadmin configures a write-only token; permitted Operators send. No credential is returned. Default disabled; explicit activation and verified enrollment are independent requirements."
   },
   "servers": [
     {
@@ -346,6 +346,60 @@
           }
         ]
       }
+    },
+    "/api/v1/notifications/telegram/bot": {
+      "put": {
+        "operationId": "connectTelegramBot",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram settings; credential never returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramSettings"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramBotChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/telegram/bot/disconnect": {
+      "post": {
+        "operationId": "disconnectTelegramBot",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram settings; credential never returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramSettings"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramVersion"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -369,7 +423,8 @@
           "verified",
           "liveAdmission",
           "readiness",
-          "lastFailure"
+          "lastFailure",
+          "setupAvailable"
         ],
         "properties": {
           "mode": {
@@ -412,6 +467,9 @@
               "string",
               "null"
             ]
+          },
+          "setupAvailable": {
+            "type": "boolean"
           }
         },
         "x-ims-java-record": {
@@ -893,6 +951,26 @@
         "properties": {
           "processed": {
             "type": "integer"
+          }
+        }
+      },
+      "TelegramBotChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "token",
+          "expectedVersion"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "writeOnly": true,
+            "minLength": 26,
+            "maxLength": 277
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }

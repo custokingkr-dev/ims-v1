@@ -20,6 +20,8 @@ public class TelegramPoller {
     private final TelegramBotClient bot;
     private final TelegramIdentityClient identity;
     private final LongSupplier nanoTime;
+    private TelegramCredentials credentials;
+    @Autowired public void configureCredentials(TelegramCredentials credentials){this.credentials=credentials;}
     @Autowired
     public TelegramPoller(TelegramStore store,TelegramRepository ledger,TelegramConfiguration config,TelegramBotClient bot,TelegramIdentityClient identity){
         this(store,ledger,config,bot,identity,System::nanoTime);
@@ -28,22 +30,23 @@ public class TelegramPoller {
         this.store=store;this.ledger=ledger;this.config=config;this.bot=bot;this.identity=identity;this.nanoTime=nanoTime;
     }
     public int sync(){return store.outside(()->{
-        if(!config.configured())return 0;
-        var settings=store.db(ledger::settings);if(settings.botId()==null||!Objects.equals(settings.fingerprint(),config.fingerprint()))return 0;
-        var leased=store.db(()->ledger.beginPoll(settings.botId(),config.fingerprint()));if(leased.isEmpty())return 0;
+        var settings=store.db(ledger::settings);var snapshot=credentials==null?config:credentials.snapshot(settings);if(!snapshot.configured())return 0;
+        if(settings.botId()==null||!Objects.equals(settings.fingerprint(),snapshot.fingerprint()))return 0;
+        var client=credentials==null?bot:bot.using(snapshot);
+        var leased=store.db(()->ledger.beginPoll(settings.botId(),snapshot.fingerprint()));if(leased.isEmpty())return 0;
         var poll=leased.get();String failure=null;int processed=0;long started=nanoTime.getAsLong();
         try{
-            if(!bot.hasNoWebhook()){failure="EXISTING_WEBHOOK";return 0;}
-            var updates=new ArrayList<>(bot.updates(poll.pollOffset()));updates.sort(Comparator.comparingLong(u->u.path("update_id").asLong()));
+            if(!client.hasNoWebhook()){failure="EXISTING_WEBHOOK";return 0;}
+            var updates=new ArrayList<>(client.updates(poll.pollOffset()));updates.sort(Comparator.comparingLong(u->u.path("update_id").asLong()));
             for(var update:updates){
                 if(processed>0&&nanoTime.getAsLong()-started>=java.time.Duration.ofSeconds(15).toNanos())break;
-                handle(poll,update);processed++;
+                handle(poll,update,client);processed++;
             }
         }catch(RuntimeException unavailable){failure="REGISTRATION_SYNC_UNAVAILABLE";}
         finally{String reason=failure;store.db(()->{ledger.endPoll(poll,reason);return null;});}
         return processed;
     });}
-    private void handle(Settings poll,JsonNode update){
+    private void handle(Settings poll,JsonNode update,TelegramBotClient client){
         long id=update.path("update_id").asLong();
         var member=update.path("my_chat_member");var status=member.path("new_chat_member");
         if(status.path("user").path("id").asLong(0)==poll.botId()&&status.path("user").path("is_bot").asBoolean()
@@ -64,7 +67,7 @@ public class TelegramPoller {
         boolean own=link.spec().bindingType().equals("STAFF")&&Objects.equals(link.spec().subjectId(),link.issuedBy());
         boolean eligible=identity.allowed(link.issuedBy(),link.issuerRole(),own?"telegram:send":"telegram:manage");
         if(eligible&&link.spec().bindingType().equals("STAFF"))eligible=identity.allowed(link.spec().subjectId(),link.spec().subjectRole(),"telegram:read");
-        if(eligible&&group)eligible=bot.isGroupAdmin(chat,user);
+        if(eligible&&group)eligible=client.isGroupAdmin(chat,user);
         String title=person?sender.path("first_name").asText("Telegram contact"):room.path("title").asText("Telegram group");
         if(title.isBlank())title="Telegram destination";if(title.length()>255)title=title.substring(0,255);
         String label=title;boolean authorized=eligible;store.db(()->ledger.register(poll,id,link,chat,label,authorized));

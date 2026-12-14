@@ -11,10 +11,11 @@ import java.util.Optional;
 /** Owner-local timing configuration; callers retain setup/order authority and the existing transaction scope. */
 public final class WorkflowTimingRepository {
     private final JdbcClient jdbc;
+    private final WorkflowTimingAlertCapture alerts;
     private final String steps,sharedSchool,defaults,schools,versionProfiles;
     public WorkflowTimingRepository(JdbcClient jdbc,String schema){
         if(!schema.matches("[A-Za-z_][A-Za-z0-9_]*"))throw new IllegalArgumentException("Invalid schema name");
-        this.jdbc=jdbc;steps=schema+".workflow_steps";sharedSchool=schema+".workflow_school_step_sla";
+        this.jdbc=jdbc;this.alerts=new WorkflowTimingAlertCapture(jdbc,schema);steps=schema+".workflow_steps";sharedSchool=schema+".workflow_school_step_sla";
         defaults=schema+".workflow_category_step_sla";schools=schema+".workflow_category_school_sla";
         versionProfiles=schema+".workflow_revision_timing_profiles";
     }
@@ -64,19 +65,28 @@ public final class WorkflowTimingRepository {
             throw WorkflowConfigurationRepository.conflict("Choose a category and workflow revision before editing timings");
     }
     public void setDefault(WorkflowTimingScope scope,int step,Sla sla,long user){
+        alerts.serialize();
         initialize(scope);
+        var batch=alerts.before(scope.definitionId(),scope.categoryCode(),scope.customised(),null,null,step,user);
         int changed=scoped("UPDATE "+defaults+" SET sla_value=:value,sla_unit=:unit,updated_by=:user,updated_at=now() WHERE definition_id=:definition AND category_code=:category AND notebook_variant=:variant AND step_order=:step",scope)
                 .param("step",step).param("value",sla==null?null:Math.toIntExact(sla.value()),Types.INTEGER).param("unit",sla==null?null:sla.unit().name(),Types.VARCHAR).param("user",user).update();
         if(changed!=1)throw new IllegalArgumentException("Unknown timing step");
+        alerts.after(batch);
     }
     public void setSchool(WorkflowTimingScope scope,long school,int step,Sla sla,long user){
+        alerts.serialize();
         initialize(scope);
+        var batch=alerts.before(scope.definitionId(),scope.categoryCode(),scope.customised(),null,school,step,user);
         scoped("INSERT INTO "+schools+"(definition_id,category_code,notebook_variant,step_order,school_id,sla_value,sla_unit,updated_by,updated_at) VALUES (:definition,:category,:variant,:step,:school,:value,:unit,:user,now()) "
                 +"ON CONFLICT(definition_id,category_code,notebook_variant,step_order,school_id) DO UPDATE SET sla_value=EXCLUDED.sla_value,sla_unit=EXCLUDED.sla_unit,updated_by=EXCLUDED.updated_by,updated_at=now()",scope)
                 .param("step",step).param("school",school).param("value",sla==null?null:Math.toIntExact(sla.value()),Types.INTEGER).param("unit",sla==null?null:sla.unit().name(),Types.VARCHAR).param("user",user).update();
+        alerts.after(batch);
     }
     public void clearSchool(WorkflowTimingScope scope,long school,int step,long user){
+        alerts.serialize();
         initialize(scope);
+        var batch=alerts.before(scope.definitionId(),scope.categoryCode(),scope.customised(),null,school,step,user);
         scoped("DELETE FROM "+schools+" WHERE definition_id=:definition AND category_code=:category AND notebook_variant=:variant AND step_order=:step AND school_id=:school",scope).param("step",step).param("school",school).update();
+        alerts.after(batch);
     }
 }

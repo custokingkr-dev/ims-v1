@@ -687,7 +687,7 @@ class CreateAppRtRoleMigratedInvariantTests(unittest.TestCase):
             ORDER BY 1;''')
         # Sorted here: attname is a name (collation C), so the two queries order differently.
         self.assertEqual(sorted(declared.splitlines()), sorted(migrated.splitlines()))
-        self.assertEqual(len(declared.splitlines()), 133)  # 82 existing + 51 notification V20 mutable columns; fixed bindings stay immutable
+        self.assertEqual(len(declared.splitlines()), 142)  # Previous 133 + 2 notification V21 + 7 workflow V38 resolution columns.
 
     def test_rerun_leaves_every_migration_grant_and_only_takes_back_the_flyway_history_tables(self):
         database = self.clone()

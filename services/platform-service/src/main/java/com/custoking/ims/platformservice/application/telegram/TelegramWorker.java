@@ -15,6 +15,8 @@ public class TelegramWorker {
     private final TelegramConfiguration config;
     private final LongSupplier nanoTime;
     private TelegramDateAlerts dates;
+    private TelegramCredentials credentials;
+    @Autowired public void configureCredentials(TelegramCredentials credentials){this.credentials=credentials;}
     @Autowired public void configureDateAlerts(TelegramDateAlerts dates){this.dates=dates;}
     @Autowired
     public TelegramWorker(TelegramStore store,TelegramRepository ledger,TelegramIdentityClient identity,TelegramBotClient bot,TelegramConfiguration config){
@@ -29,19 +31,21 @@ public class TelegramWorker {
         for(int i=0;i<10&&nanoTime.getAsLong()-started<java.time.Duration.ofSeconds(20).toNanos();i++){
             var next=store.db(ledger::claim);if(next.isEmpty())break;var claim=next.get();
             try{
-                if(claim.mode().equals("LIVE")&&(!config.configured()||!config.liveAdmission())){store.db(()->{ledger.pauseForDeployment(claim);return null;});continue;}
+                var snapshot=credentials==null||claim.mode().equals("DRY_RUN")?config:credentials.snapshot(store.db(ledger::settings));
+                var client=credentials==null||claim.mode().equals("DRY_RUN")?bot:bot.using(snapshot);
+                if(claim.mode().equals("LIVE")&&(!snapshot.configured()||!snapshot.liveAdmission())){store.db(()->{ledger.pauseForDeployment(claim);return null;});continue;}
                 java.util.Optional<com.custoking.ims.platformservice.application.telegram.Telegram.Attempt> reserved;
                 if(claim.eventId()!=null){
                     if(dates==null)continue;
                     var keys=claim.mode().equals("DRY_RUN")?java.util.Set.<String>of():dates.currentKeys(claim);
-                    reserved=store.db(()->ledger.reserveDate(claim,keys,claim.botId(),config.fingerprint()));
+                    reserved=store.db(()->ledger.reserveDate(claim,keys,claim.botId(),snapshot.fingerprint()));
                 }else{
                     boolean allowed=claim.mode().equals("DRY_RUN")||identity.allowed(claim.actorId(),claim.actorRole(),"telegram:send");
-                    reserved=store.db(()->ledger.reserve(claim,allowed,claim.botId(),config.fingerprint()));
+                    reserved=store.db(()->ledger.reserve(claim,allowed,claim.botId(),snapshot.fingerprint()));
                 }
                 if(reserved.isEmpty())continue;
                 attempted++;var attempt=reserved.get();TelegramBotClient.Outcome result;
-                try{result=bot.send(attempt.chatId(),attempt.text(),attempt.botId());}catch(RuntimeException uncertain){result=new TelegramBotClient.Outcome("UNKNOWN",null,"SUBMISSION_UNCONFIRMED",0);}
+                try{result=client.send(attempt.chatId(),attempt.text(),attempt.botId());}catch(RuntimeException uncertain){result=new TelegramBotClient.Outcome("UNKNOWN",null,"SUBMISSION_UNCONFIRMED",0);}
                 var outcome=result;store.db(()->{ledger.finish(attempt.id(),outcome);return null;});
             }catch(TelegramBotClient.Failure unavailable){/* Retry only when no submission has been reserved. */}
             finally{store.db(()->{ledger.release(claim);return null;});}

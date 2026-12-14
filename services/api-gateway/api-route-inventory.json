@@ -12,8 +12,8 @@
   "summary": {
     "services": 5,
     "controllers": 71,
-    "endpoints": 572,
-    "canonicalEndpoints": 450,
+    "endpoints": 574,
+    "canonicalEndpoints": 452,
     "compatibilityEndpoints": 91,
     "internalEndpoints": 31,
     "diagnosticAliases": 12,
@@ -1497,7 +1497,7 @@
       "basePaths": [
         "/api/v1/notifications/telegram"
       ],
-      "endpointCount": 12,
+      "endpointCount": 14,
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java"
     },
     {
@@ -3849,11 +3849,29 @@
     {
       "service": "platform-service",
       "controller": "TelegramController",
+      "method": "PUT",
+      "path": "/api/v1/notifications/telegram/bot",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 28
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "POST",
+      "path": "/api/v1/notifications/telegram/bot/disconnect",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 30
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
       "method": "GET",
       "path": "/api/v1/notifications/telegram/destinations",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
-      "line": 28
+      "line": 34
     },
     {
       "service": "platform-service",
@@ -3862,7 +3880,7 @@
       "path": "/api/v1/notifications/telegram/destinations/{id}",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
-      "line": 30
+      "line": 36
     },
     {
       "service": "platform-service",
@@ -3871,40 +3889,13 @@
       "path": "/api/v1/notifications/telegram/invitations",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
-      "line": 32
-    },
-    {
-      "service": "platform-service",
-      "controller": "TelegramController",
-      "method": "GET",
-      "path": "/api/v1/notifications/telegram/messages",
-      "classification": "canonical",
-      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
-      "line": 34
-    },
-    {
-      "service": "platform-service",
-      "controller": "TelegramController",
-      "method": "POST",
-      "path": "/api/v1/notifications/telegram/messages",
-      "classification": "canonical",
-      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
       "line": 38
     },
     {
       "service": "platform-service",
       "controller": "TelegramController",
       "method": "GET",
-      "path": "/api/v1/notifications/telegram/messages/{id}",
-      "classification": "canonical",
-      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
-      "line": 36
-    },
-    {
-      "service": "platform-service",
-      "controller": "TelegramController",
-      "method": "PUT",
-      "path": "/api/v1/notifications/telegram/messages/{id}",
+      "path": "/api/v1/notifications/telegram/messages",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
       "line": 40
@@ -3913,10 +3904,37 @@
       "service": "platform-service",
       "controller": "TelegramController",
       "method": "POST",
-      "path": "/api/v1/notifications/telegram/messages/{id}/cancel",
+      "path": "/api/v1/notifications/telegram/messages",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 44
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "GET",
+      "path": "/api/v1/notifications/telegram/messages/{id}",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
       "line": 42
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "PUT",
+      "path": "/api/v1/notifications/telegram/messages/{id}",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 46
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramController",
+      "method": "POST",
+      "path": "/api/v1/notifications/telegram/messages/{id}/cancel",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
+      "line": 48
     },
     {
       "service": "platform-service",
@@ -3925,7 +3943,7 @@
       "path": "/api/v1/notifications/telegram/settings",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
-      "line": 20
+      "line": 22
     },
     {
       "service": "platform-service",
@@ -3934,7 +3952,7 @@
       "path": "/api/v1/notifications/telegram/settings",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
-      "line": 22
+      "line": 24
     },
     {
       "service": "platform-service",
@@ -3943,7 +3961,7 @@
       "path": "/api/v1/notifications/telegram/sync",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
-      "line": 26
+      "line": 32
     },
     {
       "service": "platform-service",
@@ -3952,7 +3970,7 @@
       "path": "/api/v1/notifications/telegram/verify",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java",
-      "line": 24
+      "line": 26
     },
     {
       "service": "platform-service",

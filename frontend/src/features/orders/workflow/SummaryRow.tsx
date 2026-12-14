@@ -142,9 +142,9 @@ function PointOfContact() {
 
 /** The summary row (section 4.3, prototype section 3.1): who and what the order is, how much, by when, and how far along. */
 export function SummaryRow({ overdue }: { overdue: boolean }) {
-  const { view, summary } = useWorkflow();
+  const { view, summary, summaryError } = useWorkflow();
   const label = orderLabel(view);
-  const estimate = estimatedCompletion(view, summary);
+  const estimate = !summary && !summaryError ? { value: '—', caption: 'Loading order date…' } : estimatedCompletion(view, summary);
   const heading = useId();
   const status = view.progress.finished ? { text: 'Completed', tone: 'success' } : overdue ? { text: 'Overdue', tone: 'danger' } : { text: 'In progress', tone: 'primary' };
   const city = summary?.schoolCity?.trim();

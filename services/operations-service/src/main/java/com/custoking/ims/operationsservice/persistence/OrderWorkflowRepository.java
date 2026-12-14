@@ -39,6 +39,7 @@ public class OrderWorkflowRepository {
 
     private final JdbcClient jdbc;
     private final WorkflowTimingRepository timings;
+    private final WorkflowTimingAlertCapture timingAlerts;
     private final ObjectMapper json;
     private final String instances;
     private final String steps;
@@ -56,6 +57,7 @@ public class OrderWorkflowRepository {
         this.jdbc = jdbc;
         this.stageHistory=schema+".stage_history";
         this.timings = new WorkflowTimingRepository(jdbc, schema);
+        this.timingAlerts = new WorkflowTimingAlertCapture(jdbc, schema);
         this.json = json;
         this.instances = schema + ".workflow_instances";
         this.steps = schema + ".workflow_steps";
@@ -161,11 +163,14 @@ public class OrderWorkflowRepository {
      * "no timer" by default.
      */
     public int updateDefaultSla(String definitionId, int stepOrder, Sla sla, long userId) {
+        timingAlerts.serialize();
         timings.requireLegacyShared(definitionId);
-        return jdbc.sql("UPDATE " + steps + " SET default_sla_value = CAST(:value AS integer), default_sla_unit = CAST(:unit AS varchar), "
+        var batch=timingAlerts.before(definitionId,null,null,null,null,stepOrder,userId);
+        int changed=jdbc.sql("UPDATE " + steps + " SET default_sla_value = CAST(:value AS integer), default_sla_unit = CAST(:unit AS varchar), "
                         + "updated_by = :user, updated_at = now() WHERE definition_id = :definition AND step_order = :step")
                 .param("value", sla == null ? null : (int) sla.value()).param("unit", sla == null ? null : sla.unit().name())
                 .param("user", userId).param("definition", definitionId).param("step", stepOrder).update();
+        timingAlerts.after(batch);return changed;
     }
 
     public List<SchoolSla> schoolSla(long schoolId, String definitionId) {
@@ -177,7 +182,9 @@ public class OrderWorkflowRepository {
     }
 
     public void upsertSchoolSla(long schoolId, String definitionId, int stepOrder, Sla sla, long userId) {
+        timingAlerts.serialize();
         timings.requireLegacyShared(definitionId);
+        var batch=timingAlerts.before(definitionId,null,null,null,schoolId,stepOrder,userId);
         jdbc.sql("INSERT INTO " + schoolSla + " (school_id, definition_id, step_order, sla_value, sla_unit, updated_by, updated_at) "
                         + "VALUES (:school, :definition, :step, :value, :unit, :user, now()) "
                         + "ON CONFLICT (school_id, definition_id, step_order) DO UPDATE SET sla_value = EXCLUDED.sla_value, "
@@ -185,12 +192,16 @@ public class OrderWorkflowRepository {
                 .param("school", schoolId).param("definition", definitionId).param("step", stepOrder)
                 .param("value", sla == null ? null : (int) sla.value()).param("unit", sla == null ? null : sla.unit().name())
                 .param("user", userId).update();
+        timingAlerts.after(batch);
     }
 
     public int deleteSchoolSla(long schoolId, String definitionId, int stepOrder) {
+        timingAlerts.serialize();
         timings.requireLegacyShared(definitionId);
-        return jdbc.sql("DELETE FROM " + schoolSla + " WHERE school_id = :school AND definition_id = :definition AND step_order = :step")
+        var batch=timingAlerts.before(definitionId,null,null,null,schoolId,stepOrder,TenantContext.get().userId());
+        int changed=jdbc.sql("DELETE FROM " + schoolSla + " WHERE school_id = :school AND definition_id = :definition AND step_order = :step")
                 .param("school", schoolId).param("definition", definitionId).param("step", stepOrder).update();
+        timingAlerts.after(batch);return changed;
     }
 
     // ---- a school's own WhatsApp groups (V15) ---------------------------------------------------------------------------

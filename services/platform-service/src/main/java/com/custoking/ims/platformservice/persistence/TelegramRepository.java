@@ -38,7 +38,7 @@ public class TelegramRepository {
     private Settings settings(boolean lock){
         transaction();return jdbc.sql("SELECT * FROM notification.telegram_settings WHERE singleton=1"+(lock?" FOR UPDATE":""))
                 .query((r,n)->new Settings(r.getString("mode"),r.getLong("version"),r.getObject("bot_id",Long.class),r.getString("username"),r.getString("token_fingerprint"),
-                        r.getObject("activation_id",UUID.class),instant(r,"live_since"),r.getInt("daily_limit"),r.getLong("poll_offset"),r.getObject("poll_token",UUID.class),instant(r,"poll_until"),r.getString("last_failure"))).single();
+                        r.getObject("activation_id",UUID.class),instant(r,"live_since"),r.getInt("daily_limit"),r.getLong("poll_offset"),r.getObject("poll_token",UUID.class),instant(r,"poll_until"),r.getString("last_failure"),r.getString("credential_source"),r.getString("secret_version"))).single();
     }
     public Settings verifyBot(long id,String username,String fingerprint,long expectedVersion,long actor){
         if(id<=0||username==null||!username.matches("[A-Za-z0-9_]{5,32}")||fingerprint==null||!fingerprint.matches("[a-f0-9]{64}"))throw bad("Verified bot identity required");
@@ -61,6 +61,18 @@ public class TelegramRepository {
         jdbc.sql("UPDATE notification.telegram_settings SET mode=:mode,daily_limit=:daily,activation_id=:activation,live_since=:since,last_failure=NULL,version=version+1 WHERE singleton=1")
                 .param("mode",mode).param("daily",daily).param("activation",activation,Types.OTHER).param("since",sqlTime(since),Types.TIMESTAMP_WITH_TIMEZONE).update();
         audit(actor,"CHANGE_MODE",mode);return settings();
+    }
+    public Settings connectBot(long id,String username,String fingerprint,String secretVersion,long expectedVersion,long actor){
+        if(secretVersion==null||!secretVersion.matches("projects/[a-z0-9-]{6,63}/secrets/[A-Za-z0-9_-]{1,255}/versions/[1-9][0-9]{0,18}"))throw bad("Pinned managed bot credential required");
+        verifyBot(id,username,fingerprint,expectedVersion,actor);
+        jdbc.sql("UPDATE notification.telegram_settings SET credential_source='MANAGED',secret_version=:secret,mode='DISABLED',activation_id=NULL,live_since=NULL WHERE singleton=1")
+                .param("secret",secretVersion).update();
+        audit(actor,"CONNECT_BOT",Long.toString(id));return settings();
+    }
+    public Settings disconnectBot(long expectedVersion,long actor){
+        var before=settings(true);if(before.version()!=expectedVersion)throw conflict();
+        jdbc.sql("UPDATE notification.telegram_settings SET credential_source='DISCONNECTED',secret_version=NULL,mode='DISABLED',bot_id=NULL,username=NULL,token_fingerprint=NULL,activation_id=NULL,live_since=NULL,poll_token=NULL,poll_until=NULL,last_failure=NULL,version=version+1 WHERE singleton=1").update();
+        audit(actor,"DISCONNECT_BOT",before.botId()==null?null:Long.toString(before.botId()));return settings();
     }
     public void audit(Long actor,String action,String entity){
         transaction();jdbc.sql("INSERT INTO notification.telegram_audit(actor_id,action,entity_id,created_at) VALUES(:actor,:action,:entity,:now)")
@@ -244,6 +256,9 @@ public class TelegramRepository {
     private static void validateLabel(String label){if(label==null||label.isBlank()||label.length()>120||label.indexOf('\0')>=0)throw bad("A label from 1 to 120 characters is required");}
     private static void positive(Long value){if(value!=null&&value<=0)throw bad("Positive school, vendor and account IDs required");}
     public Link issueLink(Actor actor,LinkSpec spec,String secretHash){
+        return issueLink(actor,spec,secretHash,-1);
+    }
+    public Link issueLink(Actor actor,LinkSpec spec,String secretHash,long expectedSettingsVersion){
         transaction();if(spec==null)throw bad("Registration details required");validateLabel(spec.label());positive(spec.schoolId());positive(spec.vendorId());
         String type=spec.bindingType(),kind=spec.kind();
         if(!Set.of("GROUP","STAFF","SCHOOL","CONTACT").contains(type==null?"":type)||!Set.of("GROUP","PERSON").contains(kind==null?"":kind)
@@ -253,7 +268,7 @@ public class TelegramRepository {
         if(!actor.admin()&&(!type.equals("STAFF")||!Objects.equals(spec.subjectId(),actor.userId())||!Objects.equals(spec.subjectRole(),actor.role())||spec.schoolId()!=null||spec.vendorId()!=null))throw denied();
         if(type.equals("SCHOOL")&&spec.schoolId()!=null&&!Objects.equals(spec.schoolId(),spec.subjectId()))throw bad("The invitation must match its enrolled school");
         LinkSpec normalized=type.equals("SCHOOL")?new LinkSpec(kind,type,spec.subjectId(),spec.subjectRole(),spec.label(),spec.subjectId(),spec.vendorId()):spec;
-        var s=settings(true);if(s.botId()==null)throw conflict();
+        var s=settings(true);if(s.botId()==null||expectedSettingsVersion>=0&&s.version()!=expectedSettingsVersion)throw conflict();
         var link=new Link(UUID.randomUUID(),s.botId(),normalized,actor.userId(),actor.role(),now().plusSeconds(1800));
         jdbc.sql("""
             INSERT INTO notification.telegram_links(id,secret_hash,bot_id,kind,binding_type,subject_id,subject_role,label,school_id,vendor_id,issued_by,issuer_role,expires_at,created_at)

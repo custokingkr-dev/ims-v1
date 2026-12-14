@@ -124,17 +124,15 @@ export function formatDay(value: string | null | undefined): string | null {
 export interface CompletionEstimate { value: string; caption: string }
 
 /**
- * The Estimated completion tile (section 4.3): a revised completion date saved during production follow-up wins, then the
- * planning target date, then the date the school asked for on its order.
+ * The order's requested date always wins. Without one, the owner estimates the full path from placement using the
+ * applicable effective SLAs and school calendar. Saved planning/follow-up dates do not replace this order target.
  */
 export function estimatedCompletion(view: OrderWorkflowView, summary: OrderWorkflowSummary | null): CompletionEstimate {
-  const latest = (field: string) => [...view.steps].reverse().map((step) => formatDay(valueText(step.data[field]))).find(Boolean);
-  const revised = latest('revisedCompletion');
-  if (revised) return { value: revised, caption: 'Revised completion date' };
-  const target = latest('targetCompletion');
-  if (target) return { value: target, caption: 'Target completion date' };
+  if (!summary) return { value: '—', caption: 'Order date unavailable' };
   const required = formatDay(summary?.requiredByDate ?? null);
   if (required) return { value: required, caption: 'Required by (from order)' };
+  const calculated = formatDay(view.slaCompletionDate);
+  if (calculated) return { value: calculated, caption: 'Order placed + total workflow SLA' };
   return { value: '—', caption: 'No target date yet' };
 }
 

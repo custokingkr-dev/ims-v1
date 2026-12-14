@@ -60,6 +60,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -1845,6 +1846,55 @@ class OrderWorkflowServiceIntegrationTest {
             as(() -> asSetup(), () -> { service.clearTimeSlot(school, FE, 2); service.clearTimeSlot(school, FE, 3); return null; });
         }
         assertEquals("DEFAULT", as(() -> asSetup(), () -> service.timeSlots(school, FE)).get(1).effective().source());
+    }
+
+    @Test void slaCompletionEstimateUsesTheFullEffectivePathFromPlacementInSchoolTime() {
+        try {
+            as(() -> asSetup(), () -> {
+                for (var spec : service.timingTemplate(GENERAL, "CERTIFICATES", null).steps())
+                    service.setTimingDefault(GENERAL, "CERTIFICATES", null, spec.order(), null);
+                service.setTimingDefault(GENERAL, "CERTIFICATES", null, 1, Sla.hours(48));
+                service.setTimingDefault(GENERAL, "CERTIFICATES", null, 2, Sla.workingDays(1));
+                service.setTimingDefault(GENERAL, "CERTIFICATES", null, 3, Sla.hours(24));
+                service.setTimingSlot(944, GENERAL, "CERTIFICATES", null, 3, null);
+                return null;
+            });
+            String order = "ESTIMATE-" + ORDERS.incrementAndGet();
+            asNobody();
+            service.create(new CreateWorkflow(order, 944, true, 1000, OffsetDateTime.parse("2026-10-23T09:30:00Z"),
+                    "Asia/Kolkata", 77L, OP_A, "Estimate school", GENERAL, "CERTIFICATES", "CF", "certificate", null, List.of()));
+            // Friday 15:00 + 48 hours = Sunday 15:00; one working day starts Monday and ends Tuesday 00:00.
+            // This is still Monday in UTC; stage 3's explicit no-timer override must suppress its 24-hour default.
+            assertEquals(LocalDate.of(2026, 10, 27), as(() -> asSuper(), () -> service.view(order)).slaCompletionDate());
+            now = Instant.parse("2026-10-26T08:00:00Z");
+            OrderWorkflowView advanced = advance(order, 1);
+            assertEquals(2, advanced.progress().currentStep());
+            assertEquals(LocalDate.of(2026, 10, 27), advanced.slaCompletionDate(), "completed stages still contribute their full SLA");
+            now = Instant.parse("2026-11-12T08:00:00Z");
+            assertEquals(advanced.slaCompletionDate(), as(() -> asSuper(), () -> service.view(order)).slaCompletionDate(), "reading later never starts the estimate again");
+            assertEquals(Sla.hours(2), as(() -> asSetup(), () -> service.timingTemplate(GENERAL, "TIES", null)).step(1).orElseThrow().defaultSla());
+        } finally {owner.sql("TRUNCATE workflow.workflow_category_school_sla,workflow.workflow_category_step_sla").update();}
+    }
+
+    @Test void slaCompletionEstimateUsesNotebookVariantPathAndDoesNotInventANoTimerDate() {
+        try {
+            as(() -> asSetup(), () -> {
+                for (boolean customised : List.of(false, true))
+                    for (var spec : service.timingTemplate(NB, "NOTEBOOKS", customised).pathFor(customised))
+                        service.setTimingDefault(NB, "NOTEBOOKS", customised, spec.order(), null);
+                service.setTimingDefault(NB, "NOTEBOOKS", true, 2, Sla.hours(240));
+                service.setTimingDefault(NB, "NOTEBOOKS", true, 5, Sla.hours(48));
+                service.setTimingDefault(NB, "NOTEBOOKS", false, 5, Sla.hours(24));
+                return null;
+            });
+            String customised = create(NB, true, 945, OP_A);
+            String standard = create(NB, false, 945, OP_A);
+            assertEquals(LocalDate.of(2026, 10, 31), as(() -> asSuper(), () -> service.view(customised)).slaCompletionDate());
+            assertEquals(LocalDate.of(2026, 10, 20), as(() -> asSuper(), () -> service.view(standard)).slaCompletionDate());
+            as(() -> asSetup(), () -> {service.setTimingSlot(945, NB, "NOTEBOOKS", false, 5, null);return null;});
+            assertNull(as(() -> asSuper(), () -> service.view(standard)).slaCompletionDate(), "an entirely untimed path has no SLA estimate");
+            assertEquals(LocalDate.of(2026, 10, 31), as(() -> asSuper(), () -> service.view(customised)).slaCompletionDate(), "the other notebook variant is independent");
+        } finally {owner.sql("TRUNCATE workflow.workflow_category_school_sla,workflow.workflow_category_step_sla").update();}
     }
 
     @Test void categoryTimingsApplyAtActivationWithoutMovingAnActiveDeadline() {

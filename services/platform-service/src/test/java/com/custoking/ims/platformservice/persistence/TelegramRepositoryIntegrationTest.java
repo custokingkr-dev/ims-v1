@@ -43,7 +43,7 @@ class TelegramRepositoryIntegrationTest {
     @BeforeEach void clean(){
         clock.at.set(Instant.parse("2026-12-13T06:00:00Z"));
         owner.sql("TRUNCATE notification.telegram_messages,notification.telegram_attempts,notification.telegram_destinations,notification.telegram_grants,notification.telegram_links,notification.telegram_updates,notification.telegram_usage,notification.telegram_rates,notification.telegram_date_events,notification.telegram_audit CASCADE").update();
-        owner.sql("UPDATE notification.telegram_settings SET mode='DISABLED',daily_limit=100,version=0,bot_id=null,username=null,token_fingerprint=null,activation_id=null,live_since=null,poll_offset=0,poll_token=null,poll_until=null,last_failure=null").update();
+        owner.sql("UPDATE notification.telegram_settings SET credential_source='LEGACY',secret_version=null,mode='DISABLED',daily_limit=100,version=0,bot_id=null,username=null,token_fingerprint=null,activation_id=null,live_since=null,poll_offset=0,poll_token=null,poll_until=null,last_failure=null").update();
     }
     <T>T db(Supplier<T> action){return tx.execute(status->{app.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();return action.get();});}
     void configured(String mode,int daily){db(()->ledger.verifyBot(123456,"CustokingOpsBot",FP,0,99));db(()->ledger.changeMode(mode,daily,1,99,FP));}
@@ -53,6 +53,21 @@ class TelegramRepositoryIntegrationTest {
         owner.sql("INSERT INTO notification.telegram_grants(destination_id,user_id) VALUES(:id,77)").param("id",id).update();return id;
     }
     Message create(UUID dest,UUID key,String text,boolean draft){return db(()->ledger.create(OP,key,dest,text,null,draft));}
+    @Test void selfServiceRotationDisablesOldActivationPreservesSameBotCursorAndDisconnectPreventsFallback(){
+        configured("LIVE",100);var message=create(destination("GROUP","-1001"),UUID.randomUUID(),"Old activation",false);var claim=db(ledger::claim).orElseThrow();
+        owner.sql("UPDATE notification.telegram_settings SET poll_offset=120,poll_token=:token,poll_until=:until").param("token",UUID.randomUUID()).param("until",clock.instant().plusSeconds(30).atOffset(ZoneOffset.UTC)).update();
+        var rotated=db(()->ledger.connectBot(123456,"CustokingOpsBot","b".repeat(64),"projects/1087017280590/secrets/company-bot/versions/7",2,99));
+        assertEquals("DISABLED",rotated.mode());assertNull(rotated.activationId());assertEquals(120,rotated.pollOffset());assertNull(rotated.pollToken());assertEquals("MANAGED",rotated.credentialSource());
+        assertTrue(db(()->ledger.reserve(claim,true,123456,FP)).isEmpty());assertNotEquals("SUBMITTING",db(()->ledger.visible(OP,message.id())).state());
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->db(()->ledger.disconnectBot(2,99))).getStatusCode().value());
+        var disconnected=db(()->ledger.disconnectBot(rotated.version(),99));assertEquals("DISCONNECTED",disconnected.credentialSource());assertNull(disconnected.secretVersion());assertNull(disconnected.botId());assertNull(disconnected.fingerprint());assertEquals("DISABLED",disconnected.mode());
+        assertEquals(0,owner.sql("SELECT count(*) FROM notification.telegram_audit WHERE entity_id LIKE '%versions%' OR entity_id LIKE '%"+"b".repeat(64)+"%'").query(Integer.class).single());
+    }
+    @Test void managedCredentialCannotHaveNullOrLatestVersionAndRuntimeCannotBroadenSettingsPrivileges(){
+        assertThrows(org.springframework.dao.DataAccessException.class,()->owner.sql("UPDATE notification.telegram_settings SET credential_source='MANAGED',secret_version=NULL").update());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->owner.sql("UPDATE notification.telegram_settings SET credential_source='MANAGED',secret_version='projects/1087017280590/secrets/company-bot/versions/latest'").update());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->db(()->app.sql("DELETE FROM notification.telegram_settings").update()));
+    }
     @Test void ordinaryRuntimeNeedsExplicitOwnerScopeAndCannotRewriteImmutableMessageFacts(){
         assertFalse(app.sql("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user").query(Boolean.class).single());
         assertEquals(0,app.sql("SELECT count(*) FROM notification.telegram_settings").query(Integer.class).single());

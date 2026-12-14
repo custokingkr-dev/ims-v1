@@ -19,8 +19,8 @@ class TelegramControllerTest {
     @Test void everyReadAndCommandRequiresGatewayCredential()throws Exception{
         actor("OPERATOR_SUPERADMIN");String id=UUID.randomUUID().toString();
         for(String path:List.of("/settings","/destinations","/messages","/messages/"+id))api.perform(get(base+path)).andExpect(status().isUnauthorized());
-        for(String path:List.of("/sync","/verify","/invitations","/messages","/messages/"+id+"/cancel"))api.perform(post(base+path).contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
-        for(String path:List.of("/settings","/destinations/"+id,"/messages/"+id))api.perform(put(base+path).contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
+        for(String path:List.of("/sync","/verify","/invitations","/messages","/messages/"+id+"/cancel","/bot/disconnect"))api.perform(post(base+path).contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
+        for(String path:List.of("/settings","/destinations/"+id,"/messages/"+id,"/bot"))api.perform(put(base+path).contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
     @Test void forgedSuperadminPermissionDoesNotGrantTelegramAccess()throws Exception{
@@ -28,5 +28,12 @@ class TelegramControllerTest {
     }
     @Test void operatorReadUsesAuthenticatedOwnerService()throws Exception{
         actor("OPERATIONS");when(service.history(0)).thenReturn(List.of());api.perform(get(base+"/messages").header("X-Notification-Service-Token","gateway-token")).andExpect(status().isOk()).andExpect(content().json("[]"));verify(service).history(0);
+    }
+    @Test void botCredentialDeserializesWriteOnlyAndMalformedBodyIsSanitized()throws Exception{
+        actor("OPERATOR_SUPERADMIN");String credential="123456:"+"a".repeat(35);
+        api.perform(put(base+"/bot").header("X-Notification-Service-Token","gateway-token").contentType("application/json").content("{\"token\":\""+credential+"\",\"expectedVersion\":7}")).andExpect(status().isOk());
+        var captured=org.mockito.ArgumentCaptor.forClass(TelegramService.BotChange.class);verify(service).connectBot(captured.capture());org.junit.jupiter.api.Assertions.assertEquals(credential,captured.getValue().token());org.junit.jupiter.api.Assertions.assertEquals(7L,captured.getValue().expectedVersion());org.junit.jupiter.api.Assertions.assertFalse(captured.getValue().toString().contains(credential));
+        org.junit.jupiter.api.Assertions.assertFalse(tools.jackson.databind.json.JsonMapper.builder().disable(tools.jackson.databind.SerializationFeature.FAIL_ON_EMPTY_BEANS).build().writeValueAsString(captured.getValue()).contains(credential));
+        api.perform(put(base+"/bot").header("X-Notification-Service-Token","gateway-token").contentType("application/json").content("{\"token\":\""+credential+"\",\"expectedVersion\":{}}")).andExpect(status().isBadRequest()).andExpect(content().json("{\"message\":\"Invalid Telegram request body\"}"));
     }
 }

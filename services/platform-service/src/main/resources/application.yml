@@ -193,6 +193,7 @@ app:
 # Official Telegram bot; no secret is required until explicitly configured.
 telegram:
   bot-token: ${TELEGRAM_BOT_TOKEN:}
+  managed-secret: ${TELEGRAM_MANAGED_SECRET:}
   live-admission: ${TELEGRAM_LIVE_ADMISSION:false}
 
 identity:

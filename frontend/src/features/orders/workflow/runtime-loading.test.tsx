@@ -11,7 +11,7 @@ const revision='11111111-1111-4111-8111-111111111111';
 vi.mock('../../../contexts/AuthContext',()=>({useAuth:()=>({user:{role:'OPERATIONS',userId:42,fullName:'Operator'}})}));
 vi.mock('./api',async importOriginal=>{
  const actual=await importOriginal<typeof import('./api')>();
- const fake={...actual.workflowApi,runtime:vi.fn(),view:vi.fn(),template:vi.fn(),summary:vi.fn(),designFiles:vi.fn(),vendors:vi.fn(),vendorCategories:vi.fn(),activity:vi.fn(),operators:vi.fn(),calls:vi.fn()};
+ const fake={...actual.workflowApi,runtime:vi.fn(),view:vi.fn(),template:vi.fn(),summary:vi.fn(),designFiles:vi.fn(),uploadedDesignFiles:vi.fn(),vendors:vi.fn(),vendorCategories:vi.fn(),activity:vi.fn(),operators:vi.fn(),calls:vi.fn()};
  return {...actual,workflowApi:fake,workflowApiForRevision:vi.fn(()=>fake)};
 });
 const runtime=(orderId:string):WorkflowRuntime=>{
@@ -20,7 +20,7 @@ const runtime=(orderId:string):WorkflowRuntime=>{
 };
 beforeEach(()=>{
  vi.clearAllMocks();vi.mocked(workflowApi.runtime).mockImplementation(async id=>runtime(id));vi.mocked(workflowApi.view).mockRejectedValue(new Error('Legacy view must not be used'));vi.mocked(workflowApi.template).mockRejectedValue(new Error('Builtin template must not be used'));
- vi.mocked(workflowApi.summary).mockResolvedValue(makeSummary());vi.mocked(workflowApi.designFiles).mockResolvedValue([]);vi.mocked(workflowApi.vendors).mockResolvedValue([]);vi.mocked(workflowApi.vendorCategories).mockResolvedValue([]);vi.mocked(workflowApi.operators).mockResolvedValue([]);vi.mocked(workflowApi.calls).mockResolvedValue([]);vi.mocked(workflowApi.activity).mockResolvedValue({entries:[],nextBefore:null});
+ vi.mocked(workflowApi.summary).mockResolvedValue(makeSummary());vi.mocked(workflowApi.designFiles).mockResolvedValue([]);vi.mocked(workflowApi.uploadedDesignFiles).mockResolvedValue([]);vi.mocked(workflowApi.vendors).mockResolvedValue([]);vi.mocked(workflowApi.vendorCategories).mockResolvedValue([]);vi.mocked(workflowApi.operators).mockResolvedValue([]);vi.mocked(workflowApi.calls).mockResolvedValue([]);vi.mocked(workflowApi.activity).mockResolvedValue({entries:[],nextBefore:null});
 });
 afterEach(cleanup);
 it('renders the pinned runtime and binds its actions without reading a separate builtin template',async()=>{

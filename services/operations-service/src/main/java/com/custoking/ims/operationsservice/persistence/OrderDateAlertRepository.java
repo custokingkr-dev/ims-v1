@@ -17,13 +17,17 @@ public class OrderDateAlertRepository {
     }
     /** Caller holds the same tracker transaction which saved this version; failures roll back both writes. */
     public void record(long instanceId, OrderDateAlertEvent event) {
+        record(instanceId,event,"STAGE_DATA");
+    }
+    public void recordTiming(long instanceId,OrderDateAlertEvent event){record(instanceId,event,"SLA_TIMING");}
+    private void record(long instanceId,OrderDateAlertEvent event,String source){
         if (!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Date alert must share the date save transaction");
-        jdbc.sql("INSERT INTO "+table+" (event_id,instance_id,school_id,order_id,category_code,step_order,step_title,step_version,old_date,new_date,actor_id,occurred_at,next_attempt_at) "
-                        +"VALUES (:event,:instance,:school,:order,:category,:step,:title,:version,:before,:after,:actor,:at,:at)")
+        jdbc.sql("INSERT INTO "+table+" (event_id,instance_id,school_id,order_id,category_code,step_order,step_title,step_version,old_date,new_date,actor_id,occurred_at,next_attempt_at,source) "
+                        +"VALUES (:event,:instance,:school,:order,:category,:step,:title,:version,:before,:after,:actor,:at,:at,:source)")
                 .param("event",event.eventId()).param("instance",instanceId).param("school",event.schoolId()).param("order",event.orderId())
                 .param("category",event.categoryCode()).param("step",event.stepOrder()).param("title",event.stepTitle())
                 .param("version",event.stepVersion()).param("before",event.oldDate()).param("after",event.newDate())
-                .param("actor",event.actorId()).param("at",event.occurredAt().atOffset(ZoneOffset.UTC)).update();
+                .param("actor",event.actorId()).param("at",event.occurredAt().atOffset(ZoneOffset.UTC)).param("source",source).update();
     }
     public java.util.Optional<OrderDateAlertEvent> find(String order,java.util.UUID event) {
         return entry(order,event).map(Entry::event);
