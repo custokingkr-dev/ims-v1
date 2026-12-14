@@ -96,12 +96,12 @@ Produces pure plan/blockers, persisted actor-bound expiring Preview and idempote
 
 Consumes Task1–5 endpoints; provides Configure workflows under existing setup, full form controls and reviewed migration experience.
 
-- [ ] Read relevant frontend-design guidance; keep established portal visual language and existing role gate. RED tab/keyboard/role, category/variant/version A→B→A races, unsaved draft isolation, save/publish conflicts, generated wire/revision confirmation tests.
-- [ ] Add OpenAPI bindings/new generated client. Explicitly allow revision-confirmation headers only on matching workflow mutation operations; retain auth/tenant header prohibition. Generate route inventory then clients, inspect actual counts.
-- [ ] Implement named workflow/draft/version controls, category assignment pending state, stage add/move/remove controls, typed field/choice/required editors, stable checklist editors and single-role approval/comment settings. Protected controls explain restrictions.
-- [ ] Preview with production StagePanel and a safe read-only provider; no real order mutations or live delivery. Add sign-off comment/request-changes controls and order-specific runtime loader with consistent revision data; never blend snapshots.
-- [ ] Update time slots to published/original revision selection and stable stage saves. Implement migration candidate25-page selection, diff/blockers, explicit confirmation, stale preview refresh and receipt reconciliation after ambiguous response.
-- [ ] Targeted frontend/API tests to green, production build, production-bundle mobile/desktop/keyboard/role browser tests using shipped templates. Trace/progress/commit.
+- [x] Read relevant frontend-design guidance; keep established portal visual language and existing role gate. RED tab/keyboard/role, category/variant/version A→B→A races, unsaved draft isolation, save/publish conflicts, generated wire/revision confirmation tests.
+- [x] Add OpenAPI bindings/new generated client. Explicitly allow revision-confirmation headers only on matching workflow mutation operations; retain auth/tenant header prohibition. Generate route inventory then clients, inspect actual counts.
+- [x] Implement named workflow/draft/version controls, category assignment pending state, stage add/move/remove controls, typed field/choice/required editors, stable checklist editors and single-role approval/comment settings. Protected controls explain restrictions.
+- [x] Preview with production StagePanel and a safe read-only provider; no real order mutations or live delivery. Add sign-off comment/request-changes controls and order-specific runtime loader with consistent revision data; never blend snapshots.
+- [x] Update time slots to published/original revision selection and stable stage saves. Implement migration candidate25-page selection, diff/blockers, explicit confirmation, stale preview refresh and receipt reconciliation after ambiguous response.
+- [x] Targeted frontend/API tests to green, production build, production-bundle mobile/desktop/keyboard/role browser tests using shipped templates. Trace/progress/commit.
 
 ### Task 7: Final verification and dev release
 
