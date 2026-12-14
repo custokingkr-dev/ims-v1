@@ -1,6 +1,6 @@
 # Category time slots and latest uploaded designs
 
-The current working tree supersedes this release's draft-only/single-image display and adds required-date/full-SLA completion estimates and timing-change alerts: [current trace and evidence](workflow-display-telegram-setup.md). Historical release evidence below is unchanged.
+The 14 December dev release supersedes this earlier release's draft-only/single-image display and adds required-date/full-SLA completion estimates and timing-change alerts: [current trace and evidence](workflow-display-telegram-setup.md). Historical release evidence below is unchanged.
 
 [Index](INDEX.md) · [Design](../superpowers/specs/2026-12-13-workflow-timings-design.md) · [Plan](../superpowers/plans/2026-12-13-workflow-timings-design.md)
 
