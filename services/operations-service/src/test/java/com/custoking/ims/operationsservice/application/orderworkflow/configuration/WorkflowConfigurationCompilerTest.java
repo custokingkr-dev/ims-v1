@@ -187,4 +187,9 @@ class WorkflowConfigurationCompilerTest {
             bad(()->new Scope(WorkflowTemplates.NOTEBOOK,category,false));
     }
 
+    @Test void establishedGenericCategoriesCannotClaimTheNewUnmappedMinimumPolicy(){
+        for(String category:List.of("BELTS","TIES","FLUTE_BOARDS","STANDEES","CERTIFICATES","REPORT_CARDS","BROCHURES"))
+            bad(()->compiler.seed(new Scope(WorkflowTemplates.GENERAL_ITEM,category,null),Protection.MINIMUM));
+    }
+
 }

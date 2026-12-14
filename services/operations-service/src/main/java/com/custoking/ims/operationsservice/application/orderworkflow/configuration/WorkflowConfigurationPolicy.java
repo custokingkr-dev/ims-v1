@@ -61,7 +61,7 @@ public final class WorkflowConfigurationPolicy {
                 ? Boolean.TRUE.equals(scope.customised()) ? NOTEBOOK_REQUIRED : PLAIN_REQUIRED : ITEM_REQUIRED;
     }
     public boolean minimumAllowed(Scope scope) {
-        return WorkflowTemplates.GENERAL_ITEM.equals(scope.definitionId()) && !CATEGORY_VARIANTS.contains(scope.categoryCode());
+        return WorkflowTemplates.GENERAL_ITEM.equals(scope.definitionId()) && !Set.of("BELTS","TIES","FLUTE_BOARDS","STANDEES","CERTIFICATES","REPORT_CARDS","BROCHURES").contains(scope.categoryCode());
     }
     public List<String> required(Scope scope, Protection protection, List<Stage> stages) {
         if (protection == Protection.FULL) return required(scope);
