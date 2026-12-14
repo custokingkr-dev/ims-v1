@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BlockSpec, DesignFile } from '../types';
 import { LatestDesignBlock } from './LatestDesignBlock';
 
-const state = vi.hoisted(() => ({ orderId: 'CK-A', files: null as DesignFile[] | null, error: '', preview: false, reload: vi.fn(), blob: vi.fn(), read: vi.fn() }));
-vi.mock('../context', async original => ({ ...await original<typeof import('../context')>(), useWorkflow: () => ({ view: { orderId: state.orderId, timeZone: 'Asia/Kolkata' }, preview: state.preview, designFiles: { files: state.files, error: state.error, reload: state.reload } }) }));
+const state = vi.hoisted(() => ({ orderId: 'CK-A', role: '', files: null as DesignFile[] | null, error: '', preview: false, reload: vi.fn(), blob: vi.fn(), read: vi.fn(), readOrder: vi.fn(), save: vi.fn() }));
+vi.mock('../context', async original => ({ ...await original<typeof import('../context')>(), useWorkflow: () => ({ view: { orderId: state.orderId, timeZone: 'Asia/Kolkata', can: { canManageDesignFiles: true } }, user: { role: state.role }, stages: [], preview: state.preview, designFiles: { files: state.files, error: state.error, reload: state.reload } }) }));
+vi.mock('../designRevisionApi', () => ({ readRevisionOrder: state.readOrder, saveDesignRevision: state.save }));
 vi.mock('../api', () => ({ workflowApi: { uploadedDesignFiles: state.read, designFileBlob: state.blob }, workflowError: (e: unknown, fallback: string) => e instanceof Error ? e.message : fallback }));
 const block = { type: 'LATEST_DESIGN', title: 'Latest uploaded design' } as unknown as BlockSpec;
 const file = (id: number, at: string, extra: Partial<DesignFile> = {}): DesignFile => ({ id, assetKind: 'DESIGN_DRAFT', contentType: 'image/png', originalFilename: `art-${id}.png`, sizeBytes: 20, uploadedAt: at, supersededAt: null, ...extra });
 beforeEach(() => {
-  state.orderId = 'CK-A'; state.files = null; state.error = ''; state.preview = false; vi.clearAllMocks();
+  state.orderId = 'CK-A'; state.role = ''; state.files = null; state.error = ''; state.preview = false; vi.clearAllMocks();
+  state.readOrder.mockResolvedValue({ orderId: 'CK-A', version: 1, lines: [], accept: 'image/png', maxBytes: 5242880 });
   state.read.mockImplementation(async () => { if (state.error) throw new Error(state.error); return state.files ?? new Promise<DesignFile[]>(() => {}); });
   state.blob.mockResolvedValue(new Blob([new Uint8Array([1,2,3])], { type: 'image/png' }));
   URL.createObjectURL = vi.fn(() => 'blob:latest-design'); URL.revokeObjectURL = vi.fn();
@@ -17,6 +19,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('latest uploaded design in main workflow', () => {
+  it('adds intake artwork rather than production drafts when a notebook path has no design stage', async () => {
+    state.role = 'OPERATIONS'; state.files = [];
+    render(<LatestDesignBlock block={block} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Add design$/ }));
+    await screen.findByLabelText('Choose design file');
+    expect(state.readOrder).toHaveBeenCalledWith('CK-A', 'DESIGN');
+  });
   it('identifies both Flex line designs independently', async () => {
     state.files = [file(11, '2026-12-14T12:00:00Z', { assetKind: 'DESIGN', lineKey: 'a', lineNo: 1 }), file(12, '2026-12-14T12:01:00Z', { assetKind: 'DESIGN', lineKey: 'b', lineNo: 2 })];
     render(<LatestDesignBlock block={block} />);

@@ -267,7 +267,7 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
         // order placed before templates were recorded runs the notebook one. A wholesale notebook skips the design
         // steps; every other item takes them, so customised is true for it. A noun taken from a long label is cut to fit.
         TrackerGateway.NewTracker facts = jdbc.sql("""
-                SELECT co.placed_at, co.placed_by, co.category, co.order_number, s.time_zone, s.name,
+                SELECT co.placed_at, co.placed_by, co.category, co.order_number,co.design_generation, s.time_zone, s.name,
                     COALESCE(co.attributes ->> 'workflowDefinition', pc.workflow_definition,
                         CASE WHEN co.category = 'NOTEBOOKS' THEN 'NOTEBOOK_ORDER_TRACKER' END) AS definition_id,
                     pc.order_code AS item_code,
@@ -285,7 +285,7 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
                 rs.getBoolean("customised"), rs.getInt("ordered"), rs.getObject("placed_at", OffsetDateTime.class),
                 rs.getString("time_zone"), rs.getObject("placed_by", Long.class), null, rs.getString("name"),
                 rs.getString("definition_id"), rs.getString("category"), rs.getString("item_code"), rs.getString("item_noun"),
-                rs.getString("order_number"), List.of())).optional().orElse(null);
+                rs.getString("order_number"), List.of(),rs.getLong("design_generation"))).optional().orElse(null);
         if (facts != null) facts = withImportedProgress(facts);
         return new Claim(order, school, attempts, facts, null);
     }
@@ -355,7 +355,7 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
         if (steps.isEmpty()) return facts;
         return new TrackerGateway.NewTracker(facts.orderId(), facts.schoolId(), facts.customised(), facts.orderedCount(),
                 facts.placedAt(), facts.timeZone(), facts.placedBy(), facts.assigneeUserId(), facts.schoolName(), facts.definitionId(),
-                facts.categoryCode(), facts.itemCode(), facts.itemNoun(), facts.orderNumber(), steps);
+                facts.categoryCode(), facts.itemCode(), facts.itemNoun(), facts.orderNumber(), steps,facts.designGeneration());
     }
 
     /** V36 stage codes map one to one onto the nine-step templates, except these two (design D4). */

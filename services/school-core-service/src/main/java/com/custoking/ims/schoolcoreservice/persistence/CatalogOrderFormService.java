@@ -19,7 +19,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -173,6 +172,7 @@ public class CatalogOrderFormService {
         result.put("formVersion", 2);
         result.put("pricingStatus", order.get("pricing_status"));
         result.put("version", order.get("version"));
+        result.put("designGeneration", order.get("design_generation"));
         result.put("quantityRuleResults", array(order.get("quantity_rule_results")));
         result.put("quotedAt", timestamp(order.get("quoted_at")));
         result.put("quotedBy", order.get("quoted_by"));
@@ -197,12 +197,15 @@ public class CatalogOrderFormService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Refresh this draft before editing its line designs");
         }
         var retainedKeys = result.lines().stream().map(line -> string(line.get("lineKey"))).collect(java.util.stream.Collectors.toSet());
+        int retired=0;
         for (var asset : assets(id)) {
             if (asset.get("lineKey") != null && !retainedKeys.contains(string(asset.get("lineKey")))) {
-                jdbc.sql("UPDATE catalog.catalog_order_assets SET superseded_at=now(),superseded_by=:actor WHERE id=:id")
+                jdbc.sql("UPDATE catalog.catalog_order_assets SET superseded_at=now(),superseded_by=:actor,retirement_reason='Sub Item removed from draft' WHERE id=:id")
                         .param("actor", TenantContext.get().userId()).param("id", asset.get("id")).update();
+                retired++;
             }
         }
+        if(retired>0)jdbc.sql("UPDATE catalog.catalog_orders SET design_generation=design_generation+1 WHERE id=:id").param("id",id).update();
         jdbc.sql("DELETE FROM catalog.catalog_order_lines WHERE order_id = :id").param("id", id).update();
         saveLines(id, number(order.get("school_id")), result);
         jdbc.sql("""
@@ -219,6 +222,7 @@ public class CatalogOrderFormService {
                 .param("aggregate", Json.write(aggregateWithLineIds(id, result.aggregateResults())))
                 .param("actor", actorString()).update();
         emit(id);
+        queueAutomationRefresh(id);
     }
 
     @Transactional
@@ -294,6 +298,9 @@ public class CatalogOrderFormService {
                 .param("placementAt",placementAt).param("actor", TenantContext.get().userId()).param("actorString", actorString()).update();
         if ("PLACE".equals(action)) OrderNumberAllocator.mint(jdbc, id);
         if (startsTracker) startTracker(id, number(order.get("school_id")), definition, isNotebook(order));
+        if("PLACE".equals(action))new CatalogAutomationOccurrences(jdbc,outbox).lifecycle(id,"ORDER_PLACED");
+        if("DELIVERED".equals(action))new CatalogAutomationOccurrences(jdbc,outbox).lifecycle(id,"ORDER_COMPLETED");
+        queueAutomationRefresh(id);
     }
 
     /** The template a placement of this category starts, or null when the category has no order workflow (design D3). */
@@ -423,12 +430,16 @@ public class CatalogOrderFormService {
                     checksum_sha256 AS "checksumSha256", original_filename AS "originalFilename",
                     uploaded_by AS "uploadedBy", uploaded_at AS "uploadedAt", superseded_at AS "supersededAt",
                     superseded_by AS "supersededBy", line_key AS "lineKey",
+                    design_root_id AS "designRootId",revision_number AS "revisionNumber",replaces_asset_id AS "replacesAssetId",
+                    change_reason AS "changeReason",uploaded_role AS "uploadedRole",item_label_at_upload AS "itemLabelAtUpload",
+                    sub_item_at_upload AS "subItemAtUpload",retirement_reason AS "retirementReason",
+                    EXISTS(SELECT 1 FROM catalog.design_write_receipts r WHERE r.order_id=:id AND r.asset_id=catalog_order_assets.id AND r.peer_required AND NOT r.peer_finished) AS "workflowReceiptPending",
                     (SELECT line_no FROM catalog.catalog_order_lines l WHERE l.order_id = :id AND l.line_key = catalog_order_assets.line_key) AS "lineNo"
                 FROM catalog.catalog_order_assets WHERE order_id = :id
                 """ + (includeSuperseded ? "" : " AND superseded_at IS NULL") + (internal ? "" : " AND asset_kind <> 'DESIGN_DRAFT'") + " ORDER BY uploaded_at, id")
                 .param("id", id).query((rs, rowNum) -> {
                     Map<String, Object> asset = new LinkedHashMap<>();
-                    for (String field : List.of("id", "assetKind", "contentType", "sizeBytes", "checksumSha256", "originalFilename", "uploadedBy", "uploadedAt", "supersededAt", "supersededBy", "lineNo")) {
+                    for (String field : List.of("id", "assetKind", "contentType", "sizeBytes", "checksumSha256", "originalFilename", "uploadedBy", "uploadedAt", "supersededAt", "supersededBy", "lineNo", "designRootId", "revisionNumber", "replacesAssetId", "changeReason", "uploadedRole", "itemLabelAtUpload", "subItemAtUpload", "retirementReason", "workflowReceiptPending")) {
                         asset.put(field, field.endsWith("At") ? timestamp(rs.getObject(field)) : rs.getObject(field));
                     }
                     asset.put("lineKey", rs.getObject("lineKey") == null ? null : rs.getObject("lineKey").toString());
@@ -463,128 +474,267 @@ public class CatalogOrderFormService {
      * finding 9); everything is checked again under the order lock in the transaction that stores the file. Runs in a
      * transaction of its own: call it with none open.
      */
-    public Map<String, Object> upload(String id, String assetKind, byte[] bytes, String filename) {
-        return upload(id,assetKind,bytes,filename,null);
+    public Map<String,Object> upload(String id,String kind,byte[] bytes,String filename) {
+        return upload(id,kind,bytes,filename,null,null);
     }
-    public Map<String,Object> upload(String id,String assetKind,byte[] bytes,String filename,java.util.UUID revision){
-        return upload(id, assetKind, bytes, filename, revision, null);
+    public Map<String,Object> upload(String id,String kind,byte[] bytes,String filename,java.util.UUID revision) {
+        return upload(id,kind,bytes,filename,revision,null);
     }
-    public Map<String,Object> upload(String id,String assetKind,byte[] bytes,String filename,java.util.UUID revision,java.util.UUID lineKey){
-        TenantScope.requirePermissionIfAuthenticated("order:update");
-        String kind = string(assetKind).toUpperCase(Locale.ROOT);
-        boolean draft = DesignDraftRules.KIND.equals(kind);
-        if (draft) {
-            read(() -> {
-                Map<String, Object> order = load(id, false);
-                requireV2(order);
-                requireDraftEligible(order);
-                return null;
-            });
-            requireTrackerDraftAccess(id,revision);
-        }
-        return write(() -> store(id, kind, draft, bytes, filename, lineKey));
-    }
-
-    private Map<String, Object> store(String id, String kind, boolean draft, byte[] bytes, String filename, java.util.UUID lineKey) {
-        Map<String, Object> order = load(id, true);
-        lineDesignWriter();
-        if (!draft) refuseItemOnlyOperator(order);
-        requireV2(order);
-        if (lineKey != null && (!"FLEX".equals(order.get("category")) || !"DESIGN".equals(kind)
-                || jdbc.sql("SELECT count(*) FROM catalog.catalog_order_lines WHERE order_id=:id AND line_key=:key")
-                .param("id", id).param("key", lineKey).query(Long.class).single() != 1)) {
-            throw bad("Select an existing Flex order line for this design");
-        }
-        if (lineKey!=null) requireLineDesignEditable(order);
-        if (!Set.of("DESIGN", "PRE_DELIVERY_PHOTO", "PRINT_REFERENCE", DesignDraftRules.KIND).contains(kind)) throw bad("Select a valid attachment kind");
-        // Spec v4: the order workflow records delivery itself, and every notebook draft goes onto it when it is placed. An
-        // order placed before (D1), and an order of a category without a workflow, still takes its photo.
-        if ("PRE_DELIVERY_PHOTO".equals(kind) && (trackerManaged(order) || isNotebook(order) && "DRAFT".equals(order.get("status")))) {
-            throw bad("Orders on an order workflow record delivery in the workflow");
-        }
-        if (draft) requireDraftEligible(order);
-        requireAssetEditable(order, kind);
-        var validated = storage.validate(bytes, filename, kind, maxUploadBytes(string(order.get("category")), kind));
-        for (Map<String, Object> current : assets(id)) {
-            if (kind.equals(current.get("assetKind")) && java.util.Objects.equals(lineKey == null ? null : lineKey.toString(), current.get("lineKey"))
-                    && validated.checksumSha256().equals(current.get("checksumSha256"))) return current;
-        }
-        if (draft) {
-            // Under the order's row lock (load above): a concurrent upload waits here and then counts this one (design D26).
-            Map<String, Object> current = jdbc.sql("""
-                    SELECT count(*) AS files, COALESCE(sum(size_bytes), 0) AS bytes FROM catalog.catalog_order_assets
-                    WHERE order_id = :id AND asset_kind = 'DESIGN_DRAFT' AND superseded_at IS NULL
-                    """).param("id", id).query().singleRow();
-            String refusal = DesignDraftRules.refusal(((Number) current.get("files")).intValue(), ((Number) current.get("bytes")).longValue(), bytes.length);
-            if (refusal != null) throw new ResponseStatusException(HttpStatus.CONFLICT, refusal);
-        }
-        String key = storage.store(number(order.get("school_id")), id, validated);
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCompletion(int status) {
-                    if (status != STATUS_COMMITTED) storage.deleteUncommitted(key);
-                }
-            });
-        }
-        // A design or delivery photo is replaced by the next one; print references accumulate, because
-        // the prototypes let a school share several images for the same order.
-        if (!"PRINT_REFERENCE".equals(kind) && !draft) {
-            jdbc.sql("""
-                    UPDATE catalog.catalog_order_assets SET superseded_at = now(), superseded_by = :actor
-                    WHERE order_id = :id AND asset_kind = :kind AND superseded_at IS NULL AND line_key IS NOT DISTINCT FROM CAST(:lineKey AS uuid)
-                    """).param("id", id).param("kind", kind).param("lineKey", lineKey).param("actor", TenantContext.get().userId()).update();
-        }
-        Long assetId = jdbc.sql("""
-                INSERT INTO catalog.catalog_order_assets(order_id, school_id, asset_kind, storage_key, content_type,
-                    size_bytes, checksum_sha256, original_filename, uploaded_by, line_key)
-                VALUES (:id, :school, :kind, :key, :type, :bytes, :checksum, :filename, :actor, :lineKey) RETURNING id
-                """).param("id", id).param("school", order.get("school_id")).param("kind", kind).param("key", key)
-                .param("type", validated.contentType()).param("bytes", bytes.length).param("checksum", validated.checksumSha256())
-                .param("filename", validated.filename()).param("lineKey", lineKey).param("actor", TenantContext.get().userId()).query(Long.class).single();
-        assetChanged(order, kind);
-        emit(id);
-        return assets(id).stream().filter(asset -> number(asset.get("id")) == assetId).findFirst().orElseThrow();
-    }
-
-    /**
-     * Removes an attachment. Removing a design draft asks the tracker first, as {@link #upload} does, with no connection
-     * held; the removal itself re-checks everything under the order lock. Runs in transactions of its own: call it with
-     * none open.
-     */
-    public void removeAsset(String id, long assetId) {
-        removeAsset(id,assetId,null);
-    }
-    public void removeAsset(String id,long assetId,java.util.UUID revision){
-        TenantScope.requirePermissionIfAuthenticated("order:update");
-        boolean draft = Boolean.TRUE.equals(read(() -> {
-            Map<String, Object> unlocked = load(id, false);
-            boolean isDraft = DesignDraftRules.KIND.equals(string(asset(id, assetId).get("asset_kind")));
-            if (isDraft) {
-                requireV2(unlocked);
-                requireDraftEligible(unlocked);
-            } else {
-                refuseItemOnlyOperator(unlocked);
-            }
-            return isDraft;
-        }));
-        if (draft) requireTrackerDraftAccess(id,revision);
-        write(() -> {
-            Map<String, Object> order = load(id, true);
-            requireV2(order);
-            Map<String, Object> asset = asset(id, assetId);
-            String kind = string(asset.get("asset_kind"));
-            if (DesignDraftRules.KIND.equals(kind)) requireDraftEligible(order);
-            else refuseItemOnlyOperator(order);
-            requireAssetEditable(order, kind);
-            if (asset.get("line_key")!=null) requireLineDesignEditable(order);
-            // The remover is kept beside the time (design D40): the Activity history names who took a design file out.
-            lineDesignWriter();
-            jdbc.sql("UPDATE catalog.catalog_order_assets SET superseded_at = now(), superseded_by = :actor WHERE id = :asset AND order_id = :id")
-                    .param("asset", assetId).param("id", id).param("actor", TenantContext.get().userId()).update();
-            assetChanged(order, kind);
-            emit(id);
-            return null;
+    public Map<String,Object> upload(String id,String kind,byte[] bytes,String filename,java.util.UUID revision,java.util.UUID lineKey) {
+        String normalized=string(kind).toUpperCase(Locale.ROOT);
+        Long target=read(()->{
+            var order=load(id,false);
+            if("DESIGN".equals(normalized)&&(trackerManaged(order)||lineKey!=null))requireLineDesignEditable(order);
+            if("PRINT_REFERENCE".equals(normalized)||DesignDraftRules.KIND.equals(normalized))return null;
+            return jdbc.sql("SELECT id FROM catalog.catalog_order_assets WHERE order_id=:id AND asset_kind=:kind AND line_key IS NOT DISTINCT FROM CAST(:line AS uuid) AND superseded_at IS NULL ORDER BY id DESC LIMIT 1")
+                .param("id",id).param("kind",normalized).param("line",lineKey).query(Long.class).optional().orElse(null);
         });
+        return mutateDesign(id,java.util.UUID.randomUUID(),null,target,lineKey,normalized,
+            target==null?"Initial upload":"Replaced through attachment upload",bytes,filename,revision,false,false);
+    }
+
+    /** Stable request identity and target CAS make lost responses and concurrent replacements safe. */
+    public Map<String,Object> reviseDesign(String id,java.util.UUID requestId,long expectedVersion,Long replacesAssetId,
+            java.util.UUID lineKey,String kind,String reason,byte[] bytes,String filename,java.util.UUID workflowRevision) {
+        if(requestId==null||expectedVersion<0)throw bad("Supply a request UUID and the current order version");
+        if(!Set.of("DESIGN","DESIGN_DRAFT","PRINT_REFERENCE").contains(string(kind).toUpperCase(Locale.ROOT)))throw bad("Select a design attachment kind");
+        if(replacesAssetId!=null&&(reason==null||reason.isBlank()))throw bad("Explain why this design is being replaced");
+        return mutateDesign(id,requestId,expectedVersion,replacesAssetId,lineKey,string(kind).toUpperCase(Locale.ROOT),reason,
+            bytes,filename,workflowRevision,true,false);
+    }
+
+    private Map<String,Object> mutateDesign(String id,java.util.UUID requestId,Long expectedVersion,Long targetId,
+            java.util.UUID lineKey,String kind,String reason,byte[] bytes,String filename,java.util.UUID revision,
+            boolean dedicated,boolean retirement) {
+        TenantScope.requirePermissionIfAuthenticated("order:update");
+        if(reason!=null&&reason.length()>500)throw bad("Keep the change reason to 500 characters");
+        var initial=read(()->{
+            var order=load(id,false);requireV2(order);
+            return order;
+        });
+        String fingerprint=Json.write(java.util.Arrays.asList(expectedVersion,targetId,lineKey,kind,reason,
+            retirement?null:requestChecksum(bytes),filename,revision,retirement,
+            TenantContext.get().userId(),TenantContext.get().role()));
+        boolean needsPeer=trackerManaged(initial)&&!"DRAFT".equals(initial.get("status"))&&!"PRE_DELIVERY_PHOTO".equals(kind);
+        var receipt=write(()->{
+            scope();
+            jdbc.sql("""
+                INSERT INTO catalog.design_write_receipts(order_id,request_id,school_id,fingerprint,actor_id,actor_role,peer_required)
+                VALUES(:id,:request,:school,:fingerprint,:actor,:role,:peer) ON CONFLICT DO NOTHING
+                """).param("id",id).param("request",requestId).param("school",initial.get("school_id")).param("fingerprint",fingerprint)
+                .param("actor",TenantContext.get().userId()).param("role",TenantContext.get().role()).param("peer",needsPeer).update();
+            var row=receipt(id,requestId,false);
+            if(!fingerprint.equals(row.get("fingerprint")))throw conflict("This upload request was already used for a different operation");
+            if("ABORTED".equals(row.get("state")))throw conflict("This design operation was aborted; reload and start a new request");
+            return row;
+        });
+        if("COMMITTED".equals(receipt.get("state"))) {
+            finishDesignReceipt(id,requestId);
+            return read(()->assetHistory(id).stream().filter(a->number(a.get("id"))==number(receipt.get("asset_id"))).findFirst().orElseThrow());
+        }
+        boolean peer=Boolean.TRUE.equals(receipt.get("peer_required"));
+        String storedKey=null;
+        boolean committed=false;
+        try {
+            read(()->{scope();validateDesignMutation(initial,kind,lineKey,dedicated);return null;});
+            var validated=retirement?null:storage.validate(bytes,filename,kind,read(()->maxUploadBytes(string(initial.get("category")),kind)));
+            if(peer) {
+                int pending=write(()->{scope();return jdbc.sql("UPDATE catalog.design_write_receipts SET peer_attempted=true WHERE order_id=:id AND request_id=:request AND state='PENDING'")
+                    .param("id",id).param("request",requestId).update();});
+                if(pending==0)throw conflict("This design request was resolved before reservation; reload and retry");
+                reserveDesign(id,requestId,revision);
+            }
+            // Private object I/O happens after short reads and before the owner commit, never under the order lock.
+            if(!retirement)storedKey=storage.store(number(initial.get("school_id")),id,validated);
+            final String key=storedKey;
+            var result=write(()->{
+                scope();var currentReceipt=receipt(id,requestId,true);
+                if(!"PENDING".equals(currentReceipt.get("state"))) {
+                    if("COMMITTED".equals(currentReceipt.get("state")))return assetHistory(id).stream().filter(a->number(a.get("id"))==number(currentReceipt.get("asset_id"))).findFirst().orElseThrow();
+                    throw conflict("This design operation was aborted; reload and start a new request");
+                }
+                var order=load(id,true);validateDesignMutation(order,kind,lineKey,dedicated);
+                if(!peer&&trackerManaged(order)&&!"DRAFT".equals(order.get("status"))&&!"PRE_DELIVERY_PHOTO".equals(kind))
+                    throw conflict("The order was placed while the file was uploading; reload and retry with its workflow authority");
+                if(expectedVersion!=null&&number(order.get("version"))!=expectedVersion)throw conflict("The order changed; reload before changing its design");
+                var target=targetId==null?null:asset(id,targetId,true);
+                if(target!=null) {
+                    if(target.get("superseded_at")!=null)throw conflict("This design has already been replaced or removed");
+                    if(!kind.equals(target.get("asset_kind")))throw bad("A replacement must retain the original attachment kind");
+                    if(lineKey!=null&&!lineKey.equals(target.get("line_key")))throw bad("A replacement must retain the original Sub Item");
+                    if(target.get("line_key")!=null&&!trackerManaged(order))requireLineDesignEditable(order);
+                }
+                java.util.UUID association=target==null?lineKey:(java.util.UUID)target.get("line_key");
+                Map<String,Object> identical=null;
+                if(!retirement)for(var file:assets(id)) {
+                    if(kind.equals(file.get("assetKind"))&&java.util.Objects.equals(association==null?null:association.toString(),file.get("lineKey"))
+                        &&validated.checksumSha256().equals(file.get("checksumSha256"))&&(targetId==null||number(file.get("id"))==targetId)) {identical=file;break;}
+                }
+                if(identical!=null) {
+                    commitReceipt(id,requestId,number(identical.get("id")),number(order.get("design_generation")));
+                    return identical;
+                }
+                lineDesignWriter();
+                if(target!=null)jdbc.sql("UPDATE catalog.catalog_order_assets SET superseded_at=clock_timestamp(),superseded_by=:actor,retirement_reason=:reason WHERE id=:asset")
+                    .param("asset",targetId).param("actor",TenantContext.get().userId()).param("reason",reason).update();
+                long assetId;
+                if(retirement)assetId=targetId;
+                else {
+                    if(DesignDraftRules.KIND.equals(kind)) {
+                        var totals=jdbc.sql("SELECT count(*) AS files,coalesce(sum(size_bytes),0) AS bytes FROM catalog.catalog_order_assets WHERE order_id=:id AND asset_kind='DESIGN_DRAFT' AND superseded_at IS NULL")
+                            .param("id",id).query().singleRow();
+                        String refusal=DesignDraftRules.refusal(((Number)totals.get("files")).intValue(),number(totals.get("bytes")),bytes.length);
+                        if(refusal!=null)throw conflict(refusal);
+                    }
+                    assetId=jdbc.sql("SELECT nextval('catalog.catalog_order_assets_id_seq')").query(Long.class).single();
+                    long root=target==null?assetId:target.get("design_root_id")==null?targetId:number(target.get("design_root_id"));
+                    int version=target==null?1:target.get("revision_number")==null?2:((Number)target.get("revision_number")).intValue()+1;
+                    String item=jdbc.sql("SELECT label FROM catalog.product_categories WHERE code=:category").param("category",order.get("category")).query(String.class).optional().orElse(string(order.get("category")));
+                    String subItem=association==null?null:jdbc.sql("SELECT 'Sub Item '||line_no FROM catalog.catalog_order_lines WHERE order_id=:id AND line_key=:key")
+                        .param("id",id).param("key",association).query(String.class).optional().orElse(null);
+                    jdbc.sql("""
+                        INSERT INTO catalog.catalog_order_assets(id,order_id,school_id,asset_kind,storage_key,content_type,size_bytes,checksum_sha256,
+                            original_filename,uploaded_by,line_key,design_root_id,revision_number,replaces_asset_id,change_reason,uploaded_role,
+                            item_label_at_upload,sub_item_at_upload,category_at_upload,workflow_revision)
+                        VALUES(:asset,:id,:school,:kind,:key,:type,:bytes,:checksum,:filename,:actor,:line,:root,:version,:target,:reason,:role,:item,:sub,:category,:revision)
+                        """).param("asset",assetId).param("id",id).param("school",order.get("school_id")).param("kind",kind).param("key",key)
+                        .param("type",validated.contentType()).param("bytes",bytes.length).param("checksum",validated.checksumSha256()).param("filename",validated.filename())
+                        .param("actor",TenantContext.get().userId()).param("line",association).param("root",root).param("version",version).param("target",targetId)
+                        .param("reason",reason).param("role",TenantContext.get().role()).param("item",item).param("sub",subItem).param("category",order.get("category")).param("revision",revision).update();
+                }
+                assetChanged(order,kind);
+                long generation=jdbc.sql("UPDATE catalog.catalog_orders SET design_generation=design_generation+1 WHERE id=:id RETURNING design_generation").param("id",id).query(Long.class).single();
+                if(!retirement&&Set.of("image/png","image/jpeg","image/webp").contains(validated.contentType())&&Set.of("DESIGN","DESIGN_DRAFT","PRINT_REFERENCE").contains(kind)) {
+                    String subItem=jdbc.sql("SELECT sub_item_at_upload FROM catalog.catalog_order_assets WHERE id=:asset").param("asset",assetId).query(String.class).optional().orElse(null);
+                    new CatalogAutomationOccurrences(jdbc,outbox).image(id,assetId,TenantContext.get().role(),validated.filename(),subItem);
+                }
+                commitReceipt(id,requestId,assetId,generation);emit(id);
+                return assetHistory(id).stream().filter(a->number(a.get("id"))==assetId).findFirst().orElseThrow();
+            });
+            committed=true;
+            if(storedKey!=null&&!storedKey.equals(read(()->{scope();return string(asset(id,number(result.get("id")),true).get("storage_key"));})))storage.deleteUncommitted(storedKey);
+            finishDesignReceipt(id,requestId);
+            result.put("workflowReceiptPending",read(()->{scope();var r=receipt(id,requestId,false);return Boolean.TRUE.equals(r.get("peer_required"))&&!Boolean.TRUE.equals(r.get("peer_finished"));}));
+            return result;
+        } catch(RuntimeException failure) {
+            if(!committed) {
+                try {
+                    write(()->{scope();jdbc.sql("UPDATE catalog.design_write_receipts SET state='ABORTED',finished_at=clock_timestamp(),peer_finished=peer_finished OR NOT peer_attempted OR :notReserved WHERE order_id=:id AND request_id=:request AND state='PENDING'")
+                        .param("notReserved",failure instanceof NoDesignReservation).param("id",id).param("request",requestId).update();return null;});
+                    finishDesignReceipt(id,requestId);
+                } catch(RuntimeException unresolved){failure.addSuppressed(unresolved);}
+            }
+            throw failure;
+        } finally {if(!committed&&storedKey!=null)deleteConfirmedUncommittedObject(id,storedKey);}
+    }
+
+    private static String requestChecksum(byte[] bytes) {
+        if(bytes==null||bytes.length==0||bytes.length>CatalogOrderAssetStorage.ABSOLUTE_MAX_BYTES)throw bad("Upload a nonempty file of 25 MB or smaller");
+        try{return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));}
+        catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
+    }
+
+    /** A lost commit acknowledgement is not proof of rollback. Preserve bytes whenever SQL cannot establish absence. */
+    private void deleteConfirmedUncommittedObject(String id,String key) {
+        try {
+            boolean referenced=read(()->{scope();return jdbc.sql("SELECT EXISTS(SELECT 1 FROM catalog.catalog_order_assets WHERE order_id=:id AND storage_key=:key)")
+                .param("id",id).param("key",key).query(Boolean.class).single();});
+            if(!referenced)storage.deleteUncommitted(key);
+        }catch(RuntimeException unresolved){/* Safe orphan; never delete a possible committed original. */}
+    }
+
+    private void validateDesignMutation(Map<String,Object> order,String kind,java.util.UUID lineKey,boolean dedicated) {
+        requireV2(order);
+        if(!dedicated&&"DESIGN".equals(kind)&&trackerManaged(order))requireLineDesignEditable(order);
+        if(!Set.of("DESIGN","PRE_DELIVERY_PHOTO","PRINT_REFERENCE","DESIGN_DRAFT").contains(kind))throw bad("Select a valid attachment kind");
+        if(lineKey!=null&&(!Set.of("DESIGN","DESIGN_DRAFT","PRINT_REFERENCE").contains(kind)||jdbc.sql("SELECT count(*) FROM catalog.catalog_order_lines WHERE order_id=:id AND line_key=:key")
+                .param("id",order.get("id")).param("key",lineKey).query(Long.class).single()!=1))throw bad("Select an existing Sub Item for this design");
+        if(DesignDraftRules.KIND.equals(kind))requireDraftEligible(order);
+        else if(!dedicated||!trackerManaged(order))refuseItemOnlyOperator(order);
+        if(lineKey!=null&&!trackerManaged(order))requireLineDesignEditable(order);
+        if("PRE_DELIVERY_PHOTO".equals(kind)&&(trackerManaged(order)||isNotebook(order)&&"DRAFT".equals(order.get("status"))))throw bad("Orders on an order workflow record delivery in the workflow");
+        requireAssetEditable(order,kind);
+        if(!"PRE_DELIVERY_PHOTO".equals(kind)&&!trackerManaged(order)&&!"DRAFT".equals(order.get("status"))&&("APPROVED".equals(order.get("design_status"))||order.get("approved_design_asset_id")!=null))
+            throw conflict("Reopen the approved design before changing its artwork");
+    }
+
+    private void reserveDesign(String id,java.util.UUID request,java.util.UUID revision) {
+        if(TransactionSynchronizationManager.isActualTransactionActive()||TransactionSynchronizationManager.isSynchronizationActive())throw new IllegalStateException("Design reservation requires no open transaction");
+        if(tracker==null)throw new NoDesignReservation(HttpStatus.SERVICE_UNAVAILABLE,"The order workflow is not available");
+        try {
+            var access=tracker.reserveDesignWrite(id,request,TenantContext.get().userId()==null?0:TenantContext.get().userId(),TenantContext.get().role(),revision);
+            if(!access.allowed())throw new NoDesignReservation(HttpStatus.FORBIDDEN,access.reason()==null?"Design files cannot be changed now":access.reason());
+        } catch(TrackerGateway.RevisionRefusal refused){throw new NoDesignReservation(org.springframework.http.HttpStatusCode.valueOf(refused.status()),refused.getMessage());}
+        catch(IllegalStateException unavailable){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"The order workflow is not available",unavailable);}
+    }
+    private Map<String,Object> receipt(String id,java.util.UUID request,boolean lock) {
+        return jdbc.sql("SELECT * FROM catalog.design_write_receipts WHERE order_id=:id AND request_id=:request"+(lock?" FOR UPDATE":""))
+            .param("id",id).param("request",request).query().singleRow();
+    }
+    private void commitReceipt(String id,java.util.UUID request,long asset,long generation) {
+        jdbc.sql("UPDATE catalog.design_write_receipts SET state='COMMITTED',asset_id=:asset,generation=:generation,finished_at=clock_timestamp() WHERE order_id=:id AND request_id=:request")
+            .param("asset",asset).param("generation",generation).param("id",id).param("request",request).update();
+    }
+    private static ResponseStatusException conflict(String message){return new ResponseStatusException(HttpStatus.CONFLICT,message);}
+    /** A definite peer refusal is different from a lost response that might have installed a freeze. */
+    private static final class NoDesignReservation extends ResponseStatusException {
+        NoDesignReservation(org.springframework.http.HttpStatusCode status,String message){super(status,message);}
+    }
+
+    public record DesignWriteResolution(String state,long generation) { }
+    /** Atomically prevents any still-pending commit, including a late reservation after a network timeout. */
+    @Transactional public DesignWriteResolution resolveDesignWrite(String id,java.util.UUID request) {
+        jdbc.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();
+        var school=jdbc.sql("SELECT school_id FROM catalog.catalog_orders WHERE id=:id").param("id",id).query(Long.class).optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Order not found"));
+        jdbc.sql("INSERT INTO catalog.design_write_receipts(order_id,request_id,school_id,state,finished_at) VALUES(:id,:request,:school,'ABORTED',clock_timestamp()) ON CONFLICT DO NOTHING")
+            .param("id",id).param("request",request).param("school",school).update();
+        var row=receipt(id,request,true);
+        if("PENDING".equals(row.get("state"))) {
+            jdbc.sql("UPDATE catalog.design_write_receipts SET state='ABORTED',finished_at=clock_timestamp() WHERE order_id=:id AND request_id=:request")
+                .param("id",id).param("request",request).update();
+            return new DesignWriteResolution("ABORTED",number(row.get("generation")));
+        }
+        return new DesignWriteResolution(string(row.get("state")),number(row.get("generation")));
+    }
+    private void designReceiptScope(boolean machine) {
+        if(machine)jdbc.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();else scope();
+    }
+    private void finishDesignReceipt(String id,java.util.UUID request) {attemptDesignReceipt(id,request,false);}
+    private void attemptDesignReceipt(String id,java.util.UUID request,boolean machine) {
+        var row=read(()->{designReceiptScope(machine);return receipt(id,request,false);});
+        if(Boolean.TRUE.equals(row.get("peer_finished"))||!Boolean.TRUE.equals(row.get("peer_required"))||"PENDING".equals(row.get("state")))return;
+        try {
+            if(tracker==null)throw new IllegalStateException("Workflow peer is unavailable");
+            tracker.finishDesignWrite(id,request,string(row.get("state")),number(row.get("generation")));
+            write(()->{designReceiptScope(machine);jdbc.sql("UPDATE catalog.design_write_receipts SET peer_finished=true WHERE order_id=:id AND request_id=:request")
+                .param("id",id).param("request",request).update();return null;});
+        } catch(IllegalStateException unavailable) {
+            write(()->{designReceiptScope(machine);jdbc.sql("""
+                UPDATE catalog.design_write_receipts SET peer_attempts=peer_attempts+1,
+                    peer_next_attempt_at=clock_timestamp()+make_interval(secs=>LEAST(600,5*(1<<LEAST(peer_attempts,7))))
+                WHERE order_id=:id AND request_id=:request AND NOT peer_finished AND state<>'PENDING'
+                """).param("id",id).param("request",request).update();return null;});
+        }
+    }
+    public int drainDesignReceipts(int limit) {
+        var due=write(()->{
+            jdbc.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();
+            return jdbc.sql("""
+                WITH due AS (SELECT order_id,request_id FROM catalog.design_write_receipts
+                    WHERE peer_required AND NOT peer_finished AND state<>'PENDING' AND peer_next_attempt_at<=clock_timestamp()
+                    ORDER BY peer_next_attempt_at,created_at LIMIT :limit FOR UPDATE SKIP LOCKED)
+                UPDATE catalog.design_write_receipts r SET peer_next_attempt_at=clock_timestamp()+interval '60 seconds'
+                FROM due WHERE r.order_id=due.order_id AND r.request_id=due.request_id RETURNING r.order_id,r.request_id
+                """).param("limit",Math.max(1,Math.min(limit,10))).query().listOfRows();
+        });
+        for(var row:due)attemptDesignReceipt(string(row.get("order_id")),(java.util.UUID)row.get("request_id"),true);
+        return due.size();
+    }
+    public void removeAsset(String id,long assetId){removeAsset(id,assetId,null);}
+    public void removeAsset(String id,long assetId,java.util.UUID revision) {
+        var target=read(()->{load(id,false);return asset(id,assetId);});
+        mutateDesign(id,java.util.UUID.randomUUID(),null,assetId,(java.util.UUID)target.get("line_key"),string(target.get("asset_kind")),
+            "Removed through attachment action",null,null,revision,true,true);
     }
 
     /**
@@ -816,19 +966,27 @@ public class CatalogOrderFormService {
     }
 
     public record WhatsappContext(String orderId, long schoolId, String schoolName, String contactPhone,
-                                  String requiredByDate, String status) { }
+                                  String requiredByDate, String status,String categoryCode,String orderNumber,
+                                  String itemLabel,Long operatorUserId,String timeZone,Long sourceVersion) {
+        public WhatsappContext(String orderId,long schoolId,String schoolName,String contactPhone,String requiredByDate,String status) {
+            this(orderId,schoolId,schoolName,contactPhone,requiredByDate,status,null,null,null,null,null,null);
+        }
+    }
 
     /** Narrow machine-only context for operational alerts; cancellation is returned so pending work can be suppressed. */
     public WhatsappContext whatsappContextForTracker(String id) {
         return read(() -> {
             jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
             return jdbc.sql("""
-                    SELECT co.id,co.school_id,s.name AS school_name,s.contact_phone,co.required_by_date,co.status
+                    SELECT co.id,co.school_id,s.name AS school_name,s.contact_phone,co.required_by_date,co.status,
+                        co.category,co.order_number,coalesce(pc.label,co.category) AS item_label,s.time_zone,co.version
                     FROM catalog.catalog_orders co JOIN tenant_school.schools s ON s.id=co.school_id
-                    WHERE co.id=:id AND co.form_version=2 AND co.status<>'DRAFT'
-                      AND co.attributes @> '{"trackerManaged":true}'::jsonb
+                    LEFT JOIN catalog.product_categories pc ON pc.code=co.category
+                    WHERE co.id=:id AND co.status<>'DRAFT'
                     """).param("id",id).query((rs,n)->new WhatsappContext(rs.getString("id"),rs.getLong("school_id"),
-                            rs.getString("school_name"),rs.getString("contact_phone"),rs.getString("required_by_date"),rs.getString("status")))
+                            rs.getString("school_name"),rs.getString("contact_phone"),rs.getString("required_by_date"),rs.getString("status"),
+                            rs.getString("category"),OrderNumbers.compact(rs.getString("order_number")),rs.getString("item_label"),
+                            null,rs.getString("time_zone"),rs.getLong("version")))
                     .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Order not found"));
         });
     }
@@ -940,6 +1098,8 @@ public class CatalogOrderFormService {
         order.put("status", next);
         order.put("version", number(order.get("version")) + 1);
         emitOrder(order);
+        if("COMPLETED".equals(next))new CatalogAutomationOccurrences(jdbc,outbox).lifecycle(id,"ORDER_COMPLETED");
+        queueAutomationRefresh(id);
     }
 
     @Transactional(readOnly = true)
@@ -970,7 +1130,7 @@ public class CatalogOrderFormService {
     }
 
     private void requireAssetEditable(Map<String, Object> order, String kind) {
-        if ("DELIVERED".equals(order.get("status"))) throw bad("Delivered order attachments cannot be changed");
+        if (Set.of("DELIVERED","FULFILLED","COMPLETED","CANCELLED","REJECTED","RETURNED").contains(string(order.get("status")))) throw bad("Closed order attachments cannot be changed");
         if ("DESIGN".equals(kind) && "APPROVED".equals(order.get("status"))) throw bad("Artwork cannot change after final approval");
     }
 
@@ -993,10 +1153,12 @@ public class CatalogOrderFormService {
 
     private void lineDesignWriter() {
         jdbc.sql("SELECT set_config('app.line_design_write','v1',true)").query(String.class).single();
+        jdbc.sql("SELECT set_config('app.design_revision_write','v1',true)").query(String.class).single();
     }
 
     private Long currentAsset(String id, String kind) {
-        return jdbc.sql("SELECT id FROM catalog.catalog_order_assets WHERE order_id = :id AND asset_kind = :kind AND superseded_at IS NULL AND line_key IS NULL")
+        // Approval is invalidated by any DESIGN mutation; the anchor can be shared or a line design.
+        return jdbc.sql("SELECT id FROM catalog.catalog_order_assets WHERE order_id = :id AND asset_kind = :kind AND superseded_at IS NULL ORDER BY (line_key IS NULL) DESC,id DESC LIMIT 1")
                 .param("id", id).param("kind", kind).query(Long.class).optional().orElse(null);
     }
 
@@ -1159,6 +1321,55 @@ public class CatalogOrderFormService {
         emitOrder(load(id, false));
     }
 
+    private void queueAutomationRefresh(String id) {
+        // Only a placed tracker has an Operations deadline candidate. New source facts reset their own retry time.
+        jdbc.sql("""
+            UPDATE catalog.catalog_orders SET automation_refresh_pending=true,automation_refresh_at=clock_timestamp(),
+                automation_refresh_next_attempt_at=clock_timestamp(),automation_refresh_attempts=0
+            WHERE id=:id AND status<>'DRAFT' AND attributes @> '{"trackerManaged":true}'::jsonb
+            """).param("id",id).update();
+    }
+    public int drainAutomationRefreshes(int limit) {
+        int batch=Math.max(1,Math.min(limit,10));
+        var due=write(()->{
+            jdbc.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();
+            // Clean old invalid hints in bounded work; they never occupy a peer-attempt slot.
+            jdbc.sql("""
+                WITH stale AS (SELECT id FROM catalog.catalog_orders WHERE automation_refresh_pending
+                    AND (status='DRAFT' OR NOT attributes @> '{"trackerManaged":true}'::jsonb) LIMIT :limit FOR UPDATE SKIP LOCKED)
+                UPDATE catalog.catalog_orders o SET automation_refresh_pending=false FROM stale WHERE o.id=stale.id
+                """).param("limit",batch).update();
+            return jdbc.sql("""
+                WITH due AS (SELECT id FROM catalog.catalog_orders WHERE automation_refresh_pending AND status<>'DRAFT'
+                    AND attributes @> '{"trackerManaged":true}'::jsonb AND automation_refresh_at IS NOT NULL
+                    AND automation_refresh_next_attempt_at<=clock_timestamp()
+                    ORDER BY automation_refresh_next_attempt_at,id LIMIT :limit FOR UPDATE SKIP LOCKED)
+                UPDATE catalog.catalog_orders o SET automation_refresh_next_attempt_at=clock_timestamp()+interval '60 seconds'
+                FROM due WHERE o.id=due.id RETURNING o.id,o.version,o.automation_refresh_at
+                """).param("limit",batch).query().listOfRows();
+        });
+        int completed=0;
+        for(var row:due) {
+            try {
+                if(tracker==null)throw new IllegalStateException("Workflow peer is unavailable");
+                Object changed=row.get("automation_refresh_at");
+                java.time.Instant changedAt=changed instanceof java.sql.Timestamp timestamp?timestamp.toInstant():java.time.OffsetDateTime.parse(changed.toString()).toInstant();
+                tracker.refreshAutomation(string(row.get("id")),number(row.get("version")),changedAt);
+                write(()->{jdbc.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();
+                    jdbc.sql("UPDATE catalog.catalog_orders SET automation_refresh_pending=false WHERE id=:id AND version=:version AND automation_refresh_at=:changed")
+                        .param("id",row.get("id")).param("version",row.get("version")).param("changed",row.get("automation_refresh_at")).update();return null;});completed++;
+            }catch(IllegalStateException unavailable){
+                write(()->{jdbc.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();
+                    jdbc.sql("""
+                        UPDATE catalog.catalog_orders SET automation_refresh_attempts=automation_refresh_attempts+1,
+                            automation_refresh_next_attempt_at=clock_timestamp()+make_interval(secs=>LEAST(600,5*(1<<LEAST(automation_refresh_attempts,7))))
+                        WHERE id=:id AND version=:version AND automation_refresh_at=:changed AND automation_refresh_pending
+                        """).param("id",row.get("id")).param("version",row.get("version")).param("changed",row.get("automation_refresh_at")).update();return null;});
+            }
+        }
+        return completed;
+    }
+
     private void emitOrder(Map<String, Object> order) {
         String id = string(order.get("id"));
         outbox.append("catalog-order.upserted.v1", "CatalogOrderUpserted:" + id, "CatalogOrder", id, number(order.get("school_id")),
@@ -1261,31 +1472,6 @@ public class CatalogOrderFormService {
         TenantContext ctx = TenantContext.get();
         if (!ctx.isPlatformOrderAdmin() && !ctx.isOperations()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Design files are managed by superadmin and operators");
-        }
-    }
-
-    /**
-     * The workflow decides whether this user may change design files right now (Designing Activity's assignee while it is
-     * active, or after Head Approval requested changes). The caller has already checked, in a read that committed, that the
-     * order takes design files. The workflow is asked with no transaction open, so a slow peer holds neither a pooled
-     * connection nor the order lock; asking it from inside a transaction is a programming error.
-     */
-    private void requireTrackerDraftAccess(String id,java.util.UUID revision) {
-        if (TransactionSynchronizationManager.isActualTransactionActive() || TransactionSynchronizationManager.isSynchronizationActive()) {
-            throw new IllegalStateException("The order workflow must be asked about design files with no transaction open");
-        }
-        if (tracker == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The order workflow is not available");
-        TenantContext ctx = TenantContext.get();
-        TrackerGateway.ImageAccess access;
-        try {
-            access = tracker.imageAccess(id,ctx.userId()==null?0:ctx.userId(),ctx.role(),revision);
-        } catch(TrackerGateway.RevisionRefusal refused){
-            throw new ResponseStatusException(org.springframework.http.HttpStatusCode.valueOf(refused.status()),refused.getMessage());
-        } catch (IllegalStateException unavailable) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The order workflow is not available");
-        }
-        if (!access.allowed()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, access.reason() == null ? "Design files cannot be changed now" : access.reason());
         }
     }
 

@@ -7,13 +7,22 @@ import java.util.List;
  * its progress as the order's status (design §3.5, §3.6).
  */
 public interface CatalogOrderGateway {
+    record DesignWriteResolution(String state,long generation) { }
+    default DesignWriteResolution resolveDesignWrite(String orderId,java.util.UUID requestId) {
+        throw new IllegalStateException("Catalogue design receipt resolution is unavailable");
+    }
     record WorkflowCapability(int protocolVersion,String databaseIdentity,String categoryCode,String workflowDefinition,String orderCode) { }
     default WorkflowCapability workflowConfiguration(String categoryCode) { throw new IllegalStateException("Catalogue workflow capability is unavailable"); }
 
     record DraftImage(long id, String contentType, String originalFilename) { }
 
     record WhatsappContext(String orderId, long schoolId, String schoolName, String contactPhone,
-                           String requiredByDate, String status) { }
+                           String requiredByDate, String status,String categoryCode,String orderNumber,String itemLabel,
+                           Long operatorUserId,String timeZone,Long sourceVersion) {
+        public WhatsappContext(String orderId,long schoolId,String schoolName,String contactPhone,String requiredByDate,String status){
+            this(orderId,schoolId,schoolName,contactPhone,requiredByDate,status,null,null,null,null,null,null);
+        }
+    }
 
     default WhatsappContext whatsappContext(String orderId) {
         throw new IllegalStateException("The order's WhatsApp context is unavailable");

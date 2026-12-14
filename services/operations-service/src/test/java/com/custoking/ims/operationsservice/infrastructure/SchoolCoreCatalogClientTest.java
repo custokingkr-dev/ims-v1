@@ -15,6 +15,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** The order workflow engine's calls to school-core use the internal catalogue routes and carry no shared token or user context. */
 class SchoolCoreCatalogClientTest {
+    @Test void receiptResolutionUsesAtomicCatalogueOwnerEndpoint()throws Exception{
+        var id=java.util.UUID.randomUUID();var resolved=clientFor(200,"{\"state\":\"COMMITTED\",\"generation\":7}").resolveDesignWrite("CK-1",id);
+        assertEquals("COMMITTED",resolved.state());assertEquals(7,resolved.generation());
+        assertEquals(List.of("POST /api/v1/internal/catalog/orders/CK-1/design-writes/"+id+"/resolve"),requests);
+        assertTrue(headerNames.stream().noneMatch(n->n.toLowerCase(Locale.ROOT).startsWith("x-authenticated-")||n.toLowerCase(Locale.ROOT).endsWith("-service-token")));
+    }
+    @Test void receiptResolutionRejectsPendingAndMalformedOwnerAnswers()throws Exception{
+        var client=clientFor(200,"{\"state\":\"PENDING\",\"generation\":0}");
+        assertThrows(IllegalStateException.class,()->client.resolveDesignWrite("CK-1",java.util.UUID.randomUUID()));
+    }
     @Test void workflowCapabilityUsesTheSignedMachineRouteWithoutUserCredentials()throws Exception{
         var capability=clientFor(200,"{\"protocolVersion\":1,\"databaseIdentity\":\"db-hash\",\"categoryCode\":\"NOTEBOOKS\",\"workflowDefinition\":\"NOTEBOOK_ORDER_TRACKER\",\"orderCode\":\"NB\"}").workflowConfiguration("NOTEBOOKS");
         assertEquals(1,capability.protocolVersion());assertEquals("db-hash",capability.databaseIdentity());assertEquals(List.of("GET /api/v1/internal/catalog-orders/workflow-capability/NOTEBOOKS"),requests);
@@ -60,6 +70,11 @@ class SchoolCoreCatalogClientTest {
         assertEquals("CANCELLED",context.status());assertNull(context.contactPhone());
         assertEquals(List.of("GET /api/v1/internal/catalog-orders/CK-1/whatsapp-context"),requests);
         assertTrue(headerNames.stream().noneMatch(n->n.toLowerCase(Locale.ROOT).startsWith("x-authenticated-") || n.toLowerCase(Locale.ROOT).endsWith("-service-token")));
+    }
+    @Test void legacyAutomationContextUsesAuthoritativeCategoryAndOnlyAnExplicitAssignment()throws Exception{
+        var client=clientFor(200,"{\"orderId\":\"LEGACY-1\",\"schoolId\":7,\"schoolName\":\"Legacy School\",\"contactPhone\":null,\"requiredByDate\":null,\"status\":\"DELIVERED\",\"categoryCode\":\"UNIFORMS\",\"orderNumber\":\"UN-42\",\"itemLabel\":\"uniform\",\"operatorUserId\":null,\"timeZone\":null,\"sourceVersion\":17}");
+        var context=client.whatsappContext("LEGACY-1");assertEquals("UNIFORMS",context.categoryCode());assertEquals("UN-42",context.orderNumber());assertEquals("uniform",context.itemLabel());assertNull(context.operatorUserId());assertNull(context.timeZone());assertEquals(17,context.sourceVersion());
+        assertEquals(List.of("GET /api/v1/internal/catalog-orders/LEGACY-1/whatsapp-context"),requests);
     }
 
     @Test void whatsappContextRejectsAnAnswerForAnotherOrder() throws Exception {

@@ -1,0 +1,51 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import api from '../../services/api';
+import { Automations } from './Automations';
+import { TelegramPanel } from './TelegramPanel';
+import type { Automation, AutomationChange } from './automationApi';
+import type { TelegramSettings } from '../../generated/telegramClient';
+
+const auth = vi.hoisted(() => ({ userId: 99, role: 'OPERATOR_SUPERADMIN', permissions: ['telegram:read', 'telegram:manage'] }));
+vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: auth }) }));
+vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: (p: string) => auth.permissions.includes(p) }) }));
+vi.mock('../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
+const settings: TelegramSettings = { mode: 'DRY_RUN', dailyLimit: 100, version: 2, username: 'CustokingOpsBot', configured: true, verified: true, liveAdmission: false, setupAvailable: true, readiness: [], lastFailure: null };
+const destination = { id: '00000000-0000-0000-0000-000000000001', kind: 'GROUP' as const, bindingType: 'GROUP' as const, subjectId: null, label: 'Factory group', chatTitle: 'Factory team', schoolId: null, vendorId: null, active: true, version: 0, grantedUserIds: [] };
+const rule: Automation = { id: '00000000-0000-0000-0000-000000000002', version: 2, name: 'Fourth image', trigger: 'OPERATIONS_IMAGE_UPLOADED', nthUpload: 4, includeAdmins: false, categoryCodes: [], schoolIds: [], destinationIds: [destination.id], recipientRoles: ['OPERATOR'], portalOrigin: 'https://ims.example.test', template: '{school_name}: {order_number} upload {upload_number}. {order_link}', delayMinutes: 0, enabled: true, mode: 'DRY_RUN', createdAt: '2026-12-15T05:00:00Z', updatedAt: '2026-12-15T06:00:00Z' };
+beforeEach(() => {vi.clearAllMocks();auth.role = 'OPERATOR_SUPERADMIN';auth.permissions = ['telegram:read', 'telegram:manage'];vi.mocked(api.get).mockResolvedValue({ data: [] });});
+afterEach(cleanup);
+async function create() {render(<Automations settings={settings} destinations={[destination]} />);fireEvent.click(await screen.findByRole('button', { name: 'Create automation' }));fireEvent.change(screen.getByLabelText('Automation name'), { target: { value: 'Fourth image' } });}
+it('creates disabled DRY_RUN with ordinal4 and an absolute portal origin without sending', async () => {
+  vi.mocked(api.post).mockResolvedValue({ data: { ...rule, enabled: false, version: 1 } });await create();
+  expect(screen.getByLabelText('Upload number')).toHaveValue(4);expect(screen.getByLabelText('Enable for future occurrences')).toBeDisabled();expect(screen.getByLabelText('Automation mode')).toHaveValue('DRY_RUN');expect(screen.getByRole('option', { name: 'Live' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Save disabled automation' }));await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+  const [path, body] = vi.mocked(api.post).mock.calls[0];expect(path).toBe('/notifications/telegram/automations');expect(body).toMatchObject({ name: 'Fourth image', enabled: false, mode: 'DRY_RUN', nthUpload: 4, includeAdmins: false, recipientRoles: ['OPERATOR'], portalOrigin: window.location.origin });expect((body as AutomationChange).requestId).toMatch(/^[0-9a-f-]{36}$/);expect(api.put).not.toHaveBeenCalled();
+});
+it('previews current eligible recipients and plain text through the preview endpoint only', async () => {
+  vi.mocked(api.post).mockResolvedValue({ data: { text: 'School: FLX-1 upload4. https://ims.example.test/dashboard?panel=nb-work&order=ORDER-1', recipients: [{ key: 'OPERATOR:77', label: 'Assigned Operator', eligible: true, reason: null }, { key: 'SCHOOL', label: 'School', eligible: false, reason: 'NOT_ENROLLED_AT_OCCURRENCE' }], dueAt: '2026-12-15T06:00:00Z', trackingBoundary: 'Historical files are not counted. Preview never sends.' } });await create();
+  fireEvent.change(screen.getByLabelText('Preview order ID'), { target: { value: 'ORDER-1' } });fireEvent.click(screen.getByRole('button', { name: 'Preview recipients and message' }));
+  const preview = await screen.findByLabelText('Automation preview');expect(preview).toHaveTextContent('Eligible now');expect(preview).toHaveTextContent('Not enrolled at occurrence');expect(preview).toHaveTextContent('Historical files are not counted');expect(api.post).toHaveBeenCalledWith('/notifications/telegram/automations/preview', expect.objectContaining({ orderId: 'ORDER-1' }));expect(api.post).toHaveBeenCalledTimes(1);
+});
+it('retains the exact stable create request after an uncertain save', async () => {
+  vi.mocked(api.post).mockRejectedValueOnce(new Error('lost response')).mockResolvedValueOnce({ data: { ...rule, enabled: false, version: 1 } });await create();fireEvent.click(screen.getByRole('button', { name: 'Save disabled automation' }));expect(await screen.findByRole('alert')).toHaveTextContent('may have completed');expect(screen.getByLabelText('Automation name')).toBeDisabled();
+  const pending = vi.mocked(api.post).mock.calls[0][1];fireEvent.click(screen.getByRole('button', { name: 'Retry pending save' }));await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));expect(vi.mocked(api.post).mock.calls[1][1]).toEqual(pending);
+});
+it('configures labeled category and authorized school choices', async () => {
+  auth.permissions.push('school:read');vi.mocked(api.get).mockImplementation(async path => ({ data: String(path).endsWith('/categories') ? [{ code: 'FLEX', label: 'Flex banners', active: true }] : String(path).endsWith('/sa/schools') ? [{ id: 12, name: 'Springfield School', city: 'Pune' }] : [] }));vi.mocked(api.post).mockResolvedValue({ data: { ...rule, enabled: false, version: 1 } });await create();
+  fireEvent.click(await screen.findByLabelText('Flex banners'));fireEvent.click(await screen.findByLabelText('Springfield School · Pune'));fireEvent.click(screen.getByRole('button', { name: 'Save disabled automation' }));await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ categoryCodes: ['FLEX'], schoolIds: [12] });expect(screen.queryByLabelText('School IDs')).toBeNull();
+});
+it('retains advanced filters with a clear directory-permission reason', async () => {
+  await create();expect(await screen.findByText(/School directory access requires school:read/)).toBeInTheDocument();expect(screen.getByLabelText('School IDs')).toBeInTheDocument();expect(vi.mocked(api.get).mock.calls.some(([path]) => String(path).endsWith('/sa/schools'))).toBe(false);
+});
+it('uses expectedVersion and requires a fresh review on a stale edit', async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: [rule] });vi.mocked(api.put).mockRejectedValue({ response: { status: 409 } });render(<Automations settings={settings} destinations={[destination]} />);fireEvent.click(await screen.findByRole('button', { name: 'Edit Fourth image' }));fireEvent.click(screen.getByLabelText('Enable for future occurrences'));fireEvent.click(screen.getByRole('button', { name: 'Save new version' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Automation changed');expect(api.put).toHaveBeenCalledWith(`/notifications/telegram/automations/${rule.id}`, expect.objectContaining({ expectedVersion: 2, enabled: false }));expect((vi.mocked(api.put).mock.calls[0][1] as Record<string, unknown>).id).toBeUndefined();expect(screen.queryByRole('button', { name: 'Retry pending save' })).toBeNull();
+});
+it('shows immutable versions, due time, rule source and UNKNOWN without a resend action', async () => {
+  vi.mocked(api.get).mockImplementation(async path => ({ data: String(path).endsWith('/history') ? { versions: [rule, { ...rule, version: 1, enabled: false }], occurrences: [{ id: 'work-1', eventId: 'event-1', orderId: 'ORDER-1', trigger: 'OPERATIONS_IMAGE_UPLOADED', ruleVersion: 2, dueAt: '2026-12-15T06:00:00Z', state: 'PREPARED', reason: null, messages: [{ id: 'm-1', destinationId: destination.id, recipientKeys: ['OPERATOR:77'], text: 'Fourth upload', state: 'UNKNOWN', reason: 'SUBMISSION_UNCONFIRMED', attempts: 1 }] }] } : [rule] }));
+  render(<Automations settings={settings} destinations={[destination]} />);fireEvent.click(await screen.findByRole('button', { name: 'History for Fourth image' }));const history = await screen.findByLabelText('Automation history');expect(await within(history).findByText('Version 1')).toBeInTheDocument();expect(within(history).getByText('Needs review')).toBeInTheDocument();expect(within(history).getByRole('link', { name: 'Order ORDER-1' })).toBeInTheDocument();expect(within(history).queryByRole('button', { name: /resend/i })).toBeNull();
+});
+it.each(['OPERATIONS', 'SUPERADMIN'])('does not expose rule management to %s with forged permissions', async role => {
+  auth.role = role;vi.mocked(api.get).mockImplementation(async path => ({ data: String(path).endsWith('/settings') ? settings : [] }));render(<TelegramPanel />);if (role === 'OPERATIONS') await screen.findByRole('button', { name: 'Messages' });expect(screen.queryByRole('button', { name: 'Automations / Scheduler' })).toBeNull();expect(vi.mocked(api.get).mock.calls.some(([path]) => String(path).endsWith('/automations'))).toBe(false);
+});

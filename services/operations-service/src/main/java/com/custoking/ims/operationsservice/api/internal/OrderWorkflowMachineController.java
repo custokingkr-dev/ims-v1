@@ -44,7 +44,7 @@ public class OrderWorkflowMachineController {
     public record CreateRequest(String orderId, Long schoolId, Boolean customised, Integer orderedCount, OffsetDateTime placedAt,
                                 String timeZone, Long placedBy, Long assigneeUserId, String schoolName, String definitionId,
                                 String categoryCode, String itemCode, String itemNoun, String orderNumber,
-                                List<ImportedStepRequest> importedProgress) { }
+                                List<ImportedStepRequest> importedProgress,Long designGeneration) { }
 
     public record ImportedStepRequest(String stepCode, String sourceStageCode, Integer stepOrder, String status,
                                       OffsetDateTime completedAt, Long completedBy, String details, String note) { }
@@ -96,7 +96,7 @@ public class OrderWorkflowMachineController {
         OrderWorkflowService.Created created = workflows.create(new CreateWorkflow(request.orderId(), request.schoolId(),
                 request.customised(), request.orderedCount(), request.placedAt(), request.timeZone(), request.placedBy(),
                 request.assigneeUserId(), request.schoolName(), request.definitionId(), request.categoryCode(), request.itemCode(),
-                request.itemNoun(), request.orderNumber(), imported));
+                request.itemNoun(), request.orderNumber(), imported,request.designGeneration()));
         return ResponseEntity.status(created.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(new CreateResponse(created.instanceId(), created.created()));
     }

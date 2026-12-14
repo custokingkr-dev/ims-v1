@@ -17,9 +17,15 @@ public interface TrackerGateway {
     record NewTracker(String orderId, long schoolId, boolean customised, int orderedCount, OffsetDateTime placedAt,
                       String timeZone, Long placedBy, Long assigneeUserId, String schoolName, String definitionId,
                       String categoryCode, String itemCode, String itemNoun, String orderNumber,
-                      List<ImportedStep> importedProgress) {
+                      List<ImportedStep> importedProgress,long designGeneration) {
         public NewTracker {
             importedProgress = importedProgress == null ? List.of() : List.copyOf(importedProgress);
+        }
+        public NewTracker(String orderId,long schoolId,boolean customised,int orderedCount,OffsetDateTime placedAt,
+                String timeZone,Long placedBy,Long assigneeUserId,String schoolName,String definitionId,
+                String categoryCode,String itemCode,String itemNoun,String orderNumber,List<ImportedStep> importedProgress) {
+            this(orderId,schoolId,customised,orderedCount,placedAt,timeZone,placedBy,assigneeUserId,schoolName,definitionId,
+                categoryCode,itemCode,itemNoun,orderNumber,importedProgress,0);
         }
 
         /** A notebook order's workflow, as before order numbers and other items (kept for callers that build only that). */
@@ -37,7 +43,7 @@ public interface TrackerGateway {
         /** The same workflow with this operator as its assignee. */
         public NewTracker assignedTo(Long assignee) {
             return new NewTracker(orderId, schoolId, customised, orderedCount, placedAt, timeZone, placedBy, assignee, schoolName,
-                    definitionId, categoryCode, itemCode, itemNoun, orderNumber, importedProgress);
+                    definitionId, categoryCode, itemCode, itemNoun, orderNumber, importedProgress,designGeneration);
         }
     }
 
@@ -59,6 +65,14 @@ public interface TrackerGateway {
     /** Throws {@link IllegalStateException} when the engine cannot be reached, so callers refuse instead of guessing. */
     ImageAccess imageAccess(String orderId, long userId, String role);
     default ImageAccess imageAccess(String orderId,long userId,String role,java.util.UUID revision){return imageAccess(orderId,userId,role);}
+    default ImageAccess reserveDesignWrite(String orderId,java.util.UUID requestId,long userId,String role,java.util.UUID revision) {
+        throw new IllegalStateException("Design write protocol is unavailable");
+    }
+    default void finishDesignWrite(String orderId,java.util.UUID requestId,String state,long generation) {
+        throw new IllegalStateException("Design write protocol is unavailable");
+    }
+    default void refreshAutomation(String orderId) { }
+    default void refreshAutomation(String orderId,long sourceVersion,java.time.Instant changedAt) {refreshAutomation(orderId);}
     class RevisionRefusal extends IllegalStateException {
         private final int status;
         public RevisionRefusal(int status){super("Workflow revision changed or is missing; reload the order");this.status=status;}

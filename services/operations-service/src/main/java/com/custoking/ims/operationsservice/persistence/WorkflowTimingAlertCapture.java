@@ -75,5 +75,7 @@ public final class WorkflowTimingAlertCapture {
                 +"CROSS JOIN LATERAL ("+snapshot()+") snapshot WHERE q.batch_id=:batch) UPDATE "+table("sla_date_changes")
                 +" q SET after_slas=s.slas,status=CASE WHEN q.before_slas=s.slas THEN 'SKIPPED' ELSE 'PENDING' END,reason=CASE WHEN q.before_slas=s.slas THEN 'TIMINGS_UNCHANGED' ELSE NULL END FROM snapshots s WHERE q.id=s.id")
                 .param("batch",batch).update();
+        jdbc.sql("UPDATE "+table("automation_deadlines")+" d SET revision=d.revision+1,allow_initial_overdue=true,refresh_at=clock_timestamp(),changed_at=clock_timestamp() FROM "+table("sla_date_changes")+" q WHERE q.batch_id=:batch AND q.instance_id=d.instance_id AND q.before_slas IS DISTINCT FROM q.after_slas")
+                .param("batch",batch).update();
     }
 }

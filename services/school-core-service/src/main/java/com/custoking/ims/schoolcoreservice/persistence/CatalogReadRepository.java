@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Repository
@@ -425,6 +426,7 @@ public class CatalogReadRepository {
         OrderNumberAllocator.mint(jdbc, id);
         CatalogOrderRow placed = requiredOrder(id);
         emitOrderUpserted(placed);
+        new CatalogAutomationOccurrences(jdbc,outbox).lifecycle(id,"ORDER_PLACED");
         return placed;
     }
 
@@ -480,6 +482,8 @@ public class CatalogReadRepository {
         }
         CatalogOrderRow updated = requiredOrder(id);
         emitOrderUpserted(updated);
+        if(DRAFT.equals(before)&&!DRAFT.equals(newStatus))new CatalogAutomationOccurrences(jdbc,outbox).lifecycle(id,"ORDER_PLACED");
+        if(Set.of("DELIVERED","FULFILLED","COMPLETED").contains(newStatus)&&!newStatus.equals(before))new CatalogAutomationOccurrences(jdbc,outbox).lifecycle(id,"ORDER_COMPLETED");
         return updated;
     }
 
@@ -581,6 +585,7 @@ public class CatalogReadRepository {
                 .update();
         CatalogOrderRow updated = requiredOrder(id);
         emitOrderUpserted(updated);
+        new CatalogAutomationOccurrences(jdbc,outbox).lifecycle(id,"ORDER_COMPLETED");
         return updated;
     }
 

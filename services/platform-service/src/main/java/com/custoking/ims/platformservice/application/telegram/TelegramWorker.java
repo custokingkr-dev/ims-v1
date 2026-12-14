@@ -16,6 +16,8 @@ public class TelegramWorker {
     private final LongSupplier nanoTime;
     private TelegramDateAlerts dates;
     private TelegramCredentials credentials;
+    private TelegramAutomations automations;
+    @Autowired public void configureAutomations(TelegramAutomations automations){this.automations=automations;}
     @Autowired public void configureCredentials(TelegramCredentials credentials){this.credentials=credentials;}
     @Autowired public void configureDateAlerts(TelegramDateAlerts dates){this.dates=dates;}
     @Autowired
@@ -27,6 +29,7 @@ public class TelegramWorker {
     }
     public int drainBatch(){return store.outside(()->{
         if(dates!=null)dates.prepareBatch();
+        if(automations!=null)automations.prepareBatch();
         int attempted=0;long started=nanoTime.getAsLong();
         for(int i=0;i<10&&nanoTime.getAsLong()-started<java.time.Duration.ofSeconds(20).toNanos();i++){
             var next=store.db(ledger::claim);if(next.isEmpty())break;var claim=next.get();
@@ -36,9 +39,13 @@ public class TelegramWorker {
                 if(claim.mode().equals("LIVE")&&(!snapshot.configured()||!snapshot.liveAdmission())){store.db(()->{ledger.pauseForDeployment(claim);return null;});continue;}
                 java.util.Optional<com.custoking.ims.platformservice.application.telegram.Telegram.Attempt> reserved;
                 if(claim.eventId()!=null){
-                    if(dates==null)continue;
-                    var keys=claim.mode().equals("DRY_RUN")?java.util.Set.<String>of():dates.currentKeys(claim);
-                    reserved=store.db(()->ledger.reserveDate(claim,keys,claim.botId(),snapshot.fingerprint()));
+                    var automation=automations==null?java.util.Optional.<com.custoking.ims.platformservice.application.telegram.TelegramAutomation.Work>empty():automations.forMessage(claim);
+                    if(automation.isPresent())reserved=automations.reserve(automation.get(),claim,claim.botId(),snapshot.fingerprint());
+                    else{
+                        if(dates==null)continue;
+                        var keys=claim.mode().equals("DRY_RUN")?java.util.Set.<String>of():dates.currentKeys(claim);
+                        reserved=store.db(()->ledger.reserveDate(claim,keys,claim.botId(),snapshot.fingerprint()));
+                    }
                 }else{
                     boolean allowed=claim.mode().equals("DRY_RUN")||identity.allowed(claim.actorId(),claim.actorRole(),"telegram:send");
                     reserved=store.db(()->ledger.reserve(claim,allowed,claim.botId(),snapshot.fingerprint()));

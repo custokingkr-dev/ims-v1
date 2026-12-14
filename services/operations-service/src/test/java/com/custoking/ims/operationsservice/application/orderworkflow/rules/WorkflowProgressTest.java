@@ -250,7 +250,7 @@ class WorkflowProgressTest {
     }
 
     @Test
-    void designFilesAreManagedWhileDesigningAndAfterChangesAreRequested() {
+    void designFilesRequireAnActiveUnapprovedDesignStage() {
         WorkflowProgress fresh = WorkflowProgress.start(NOTEBOOK, true);
         assertEquals(2, fresh.designStep().orElseThrow().order());
         assertFalse(fresh.canManageDesignFiles(OPERATOR, "NOT_SENT"), "Designing Activity has not started");
@@ -258,8 +258,10 @@ class WorkflowProgressTest {
         assertTrue(designing.canManageDesignFiles(OPERATOR, "NOT_SENT"));
         WorkflowProgress atThree = completeThrough(fresh, 2);
         assertFalse(atThree.canManageDesignFiles(OPERATOR, "SENT"));
-        assertTrue(atThree.canManageDesignFiles(OPERATOR, "CHANGES_REQUESTED"));
-        assertTrue(atThree.canManageDesignFiles(SUPERADMIN, "SENT"));
+        assertFalse(atThree.canManageDesignFiles(OPERATOR, "CHANGES_REQUESTED"));
+        assertFalse(atThree.canManageDesignFiles(SUPERADMIN, "SENT"));
+        assertFalse(designing.canManageDesignFiles(SUPERADMIN, "APPROVED"));
+        assertTrue(atThree.reopen(2,SUPERADMIN).canManageDesignFiles(OPERATOR,"NOT_SENT"));
         assertFalse(WorkflowProgress.start(NOTEBOOK, false).complete(1, OPERATOR, READY).canManageDesignFiles(SUPERADMIN, "NOT_SENT"));
         assertEquals(2, WorkflowProgress.start(NINE_STEP, true).designStep().orElseThrow().order());
     }

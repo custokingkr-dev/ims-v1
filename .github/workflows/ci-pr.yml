@@ -202,7 +202,7 @@ jobs:
           ./scripts/audit-repository-export-history.ps1
       - name: Run synthetic export and verified-deletion drill
         shell: pwsh
-        run: ./scripts/invoke-privacy-export-erasure-drill.ps1
+        run: ./scripts/invoke-privacy-export-erasure-drill.ps1 -UseInstalledMaven
 
   dev-edge-terraform-validation:
     name: dev-edge-terraform-validation

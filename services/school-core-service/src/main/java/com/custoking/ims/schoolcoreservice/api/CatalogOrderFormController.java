@@ -150,6 +150,18 @@ public class CatalogOrderFormController {
     public Map<String,Object> upload(String token,String id,String assetKind,MultipartFile file)throws IOException{return upload(token,id,assetKind,file,null);}
 
     /** A distinct route makes old deployments refuse line uploads rather than replace a shared design. */
+    @PostMapping(value="/{id}/design-revisions", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String,Object> reviseDesign(@RequestHeader(value="X-Catalog-Service-Token",required=false) String token,
+            @PathVariable String id,@RequestParam java.util.UUID requestId,@RequestParam long expectedVersion,
+            @RequestParam(required=false) Long replacesAssetId,@RequestParam(required=false) java.util.UUID lineKey,
+            @RequestParam String assetKind,@RequestParam(required=false) String reason,@RequestParam MultipartFile file,
+            @RequestParam(required=false) java.util.UUID workflowRevision) throws IOException {
+        requireToken(token,"order:update");
+        if(file.getSize()>com.custoking.ims.schoolcoreservice.infrastructure.CatalogOrderAssetStorage.ABSOLUTE_MAX_BYTES)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Upload a file of 25 MB or smaller");
+        return forms.reviseDesign(id,requestId,expectedVersion,replacesAssetId,lineKey,assetKind,reason,file.getBytes(),file.getOriginalFilename(),workflowRevision);
+    }
+
     @PostMapping(value="/{id}/lines/{lineKey}/design", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     public Map<String,Object> uploadLineDesign(@RequestHeader(value="X-Catalog-Service-Token",required=false) String token,
                                                @PathVariable String id, @PathVariable java.util.UUID lineKey,

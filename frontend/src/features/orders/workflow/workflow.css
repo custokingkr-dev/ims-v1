@@ -367,3 +367,11 @@
 @media (prefers-reduced-motion: reduce) {
   .ck-wf-ring-fill, .ck-wf-meter-bar span { transition: none; }
 }
+
+.ck-wf-design-history { display: grid; gap: 14px; padding: 0; list-style: none; }
+.ck-wf-design-history > li { padding: 14px; border: 1px solid var(--ck-border-subtle); border-radius: var(--ck-radius-md); overflow-wrap: anywhere; }
+.ck-wf-design-history p { margin: 6px 0; }
+.ck-wf-history-title { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: space-between; }
+.ck-wf-history-title span { font-size: var(--ck-text-xs); color: var(--ck-text-secondary); }
+.ck-wf-design-editor { display: grid; gap: 12px; min-width: 0; }
+.ck-wf-design-editor input, .ck-wf-design-editor select, .ck-wf-design-editor textarea { box-sizing: border-box; width: 100%; min-width: 0; }

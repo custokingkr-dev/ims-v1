@@ -158,6 +158,9 @@ public class OrderWorkflowService {
     private final ObjectMapper json;
     private WorkflowRuntimeResolver runtime;
     private WorkflowApprovalRepository approvalAudit;
+    private com.custoking.ims.operationsservice.persistence.WorkflowDesignWriteRepository designWrites;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureDesignWrites(com.custoking.ims.operationsservice.persistence.WorkflowDesignWriteRepository writes){this.designWrites=writes;}
     @org.springframework.beans.factory.annotation.Autowired
     public void configureStageApprovals(WorkflowApprovalRepository audit){this.approvalAudit=audit;}
 
@@ -202,9 +205,15 @@ public class OrderWorkflowService {
     public record CreateWorkflow(String orderId, long schoolId, boolean customised, int orderedCount, OffsetDateTime placedAt,
                                  String timeZone, Long placedBy, Long assigneeUserId, String schoolName, String definitionId,
                                  String categoryCode, String itemCode, String itemNoun, String orderNumber,
-                                 List<ImportedStep> importedProgress) {
+                                 List<ImportedStep> importedProgress, Long designGeneration) {
         public CreateWorkflow {
             importedProgress = importedProgress == null ? List.of() : importedProgress.stream().filter(Objects::nonNull).toList();
+        }
+        public CreateWorkflow(String orderId,long schoolId,boolean customised,int orderedCount,OffsetDateTime placedAt,
+                              String timeZone,Long placedBy,Long assigneeUserId,String schoolName,String definitionId,
+                              String categoryCode,String itemCode,String itemNoun,String orderNumber,List<ImportedStep> importedProgress){
+            this(orderId,schoolId,customised,orderedCount,placedAt,timeZone,placedBy,assigneeUserId,schoolName,definitionId,
+                    categoryCode,itemCode,itemNoun,orderNumber,importedProgress,null);
         }
 
         /** A notebook order as school-core sent it before the item order workflows. */
@@ -262,6 +271,7 @@ public class OrderWorkflowService {
      * (see {@code reportAgain}), since a workflow created before numbers never pushed its step.
      */
     public Created create(CreateWorkflow cmd) {
+        if(cmd.designGeneration()!=null&&cmd.designGeneration()<0)throw bad("designGeneration must be nonnegative");
         if (cmd.orderId() == null || !ORDER_ID.matcher(cmd.orderId()).matches()) {
             throw bad("orderId is required: letters, digits, '-' and '_' (255 characters at most)");
         }
@@ -361,6 +371,7 @@ public class OrderWorkflowService {
             long instanceId = resolution==null
                     ? repo.insertInstance(cmd.schoolId(),cmd.orderId(),physicalDefinition,current.order(),finished?"COMPLETED":"IN_PROGRESS",cmd.placedBy())
                     : repo.insertInstance(cmd.schoolId(),cmd.orderId(),physicalDefinition,current.order(),finished?"COMPLETED":"IN_PROGRESS",cmd.placedBy(),resolution.revision().id(),resolution.configured());
+            if(cmd.designGeneration()!=null)repo.initializeDesignGeneration(instanceId,cmd.designGeneration());
             repo.insertTracker(new NewTracker(instanceId, cmd.schoolId(), cmd.orderId(), cmd.customised(), cmd.orderedCount(),
                     cmd.placedAt(), zone.getId(), blank(cmd.schoolName()) ? null : cmd.schoolName().strip(), definitionId,
                     item.categoryCode(), item.itemCode(), item.itemNoun(), orderNumber, imported.isEmpty() ? null : IMPORTED_FROM_V36));
@@ -493,14 +504,17 @@ public class OrderWorkflowService {
             List<StepRow> rows = repo.steps(t.instanceId());
             WorkflowProgress progress = progress(template, t, rows);
             Optional<StepSpec> design = progress.designStep();
-            if (design.isEmpty()) return new DesignFileAccess(false, "Design files do not apply to this order");
-            Role actor = ("SUPERADMIN".equalsIgnoreCase(role) || "OPERATOR_SUPERADMIN".equalsIgnoreCase(role)) ? Role.SUPERADMIN : "OPERATIONS".equalsIgnoreCase(role) ? Role.OPERATOR : null;
+            boolean legacySuperadmin="SUPERADMIN".equalsIgnoreCase(role);
+            Role actor = legacySuperadmin||"OPERATOR_SUPERADMIN".equalsIgnoreCase(role) ? Role.SUPERADMIN : "OPERATIONS".equalsIgnoreCase(role) ? Role.OPERATOR : null;
             if (actor == null) return new DesignFileAccess(false, "Design files are managed by superadmin and operators");
-            if (actor == Role.OPERATOR && !Objects.equals(userId, byOrder(rows).get(design.get().order()).assigneeUserId())) {
-                return new DesignFileAccess(false, design.get().title() + " is assigned to another operator");
-            }
-            if (!progress.canManageDesignFiles(actor, t.designState())) {
-                return new DesignFileAccess(false, "Design files cannot be changed in the current stage");
+            if(!"IN_PROGRESS".equals(t.instanceStatus())||progress.finished())return new DesignFileAccess(false,"Completed orders require an authorized workflow reopen");
+            if("APPROVED".equals(t.designState()))return new DesignFileAccess(false,"Operator Superadmin must reopen the design stage before changing an approved design");
+            StepSpec intake=progress.path().getFirst();
+            StepSpec target=progress.status(intake.order())==StepStatus.ACTIVE?intake:design.orElse(intake);
+            if(legacySuperadmin&&(design.isEmpty()||target.order()!=design.get().order()))return new DesignFileAccess(false,"Superadmin design access applies only to the active production design stage");
+            if(progress.status(target.order())!=StepStatus.ACTIVE)return new DesignFileAccess(false,design.isEmpty()?"Operator Superadmin must reopen Order Details before changing intake artwork":"Operator Superadmin must reopen the design stage before changing artwork");
+            if (actor == Role.OPERATOR && !Objects.equals(userId, byOrder(rows).get(target.order()).assigneeUserId())) {
+                return new DesignFileAccess(false, target.title() + " is assigned to another operator");
             }
             return new DesignFileAccess(true, null);
         });
@@ -858,6 +872,8 @@ public class OrderWorkflowService {
         String clean = NoteRules.required(reason, NoteRules.REASON_MAX_WORDS, NoteRules.REASON_MAX_CHARS, "A reason");
         return mutate(orderId, work -> {
             requireSuperadmin(work.role, "Only superadmin can reopen a completed stage");
+            if((work.progress.designStep().map(s->s.order()==step).orElse(false)||work.progress.path().getFirst().order()==step)
+                    &&!TenantContext.get().isOperatorSuperAdmin())throw forbidden("Only Operator Superadmin can reopen artwork stages");
             StepRow row = work.row(step);
             requireVersion(row, expectedVersion);
             boolean sendBack = work.progress.current().map(current -> current.hasBlock(BlockType.SEND_BACK)).orElse(false)
@@ -1522,6 +1538,7 @@ public class OrderWorkflowService {
         boolean[] statusQueued = new boolean[1];
         Assembled assembled = tx.execute(status -> {
             Work work = new Work(access.clear(orderId, true, true));
+            if(designWrites!=null&&designWrites.pending(work.t.instanceId()))throw conflict("Design write is awaiting Catalogue receipt resolution; retry after it is resolved");
             mutation.apply(work);
             TrackerRow fresh = repo.findByOrder(orderId, false).orElseThrow();
             Assembled after = assemble(work.role, work.userId, fresh);
@@ -1575,7 +1592,7 @@ public class OrderWorkflowService {
     }
 
     private Assembled assemble(Role role, long userId, TrackerRow t) {
-        boolean canAct = OrderWorkflowAccess.canAct();
+        boolean canAct = OrderWorkflowAccess.canAct() && (designWrites==null||!designWrites.pending(t.instanceId()));
         WorkflowTemplate template = template(t);
         List<StepRow> rows = repo.steps(t.instanceId());
         Map<Integer, StepRow> byOrder = byOrder(rows);
@@ -1600,7 +1617,8 @@ public class OrderWorkflowService {
             StepCapabilities can = new StepCapabilities(
                     canAct && worker && progress.canEdit(role, spec.order()),
                     canAct && worker && progress.canComplete(role, spec.order()),
-                    canAct && progress.canReopen(role, spec.order()),
+                    canAct && progress.canReopen(role, spec.order())
+                            && (!(spec.order()==progress.path().getFirst().order()||progress.designStep().map(s->s.order()==spec.order()).orElse(false))||TenantContext.get().isOperatorSuperAdmin()),
                     canAct && maySignOff(t,spec,row) && progress.canSignOff(role,spec.order()),
                     canAct && progress.canAddNote(spec.order()),
                     canAct && worker && status == StepStatus.ACTIVE && reviewStage(t, spec)
@@ -1646,9 +1664,11 @@ public class OrderWorkflowService {
                 && progress.status(planning.get().order()) == StepStatus.ACTIVE
                 && Objects.equals(userId, byOrder.get(planning.get().order()).assigneeUserId())));
         Optional<StepSpec> designStep = progress.designStep();
-        boolean canManageDesignFiles = designStep.isPresent()
-                && (superadmin || (canAct && Objects.equals(userId, byOrder.get(designStep.get().order()).assigneeUserId())))
-                && progress.canManageDesignFiles(role, t.designState());
+        StepSpec artworkStep=progress.current().filter(s->s.order()==progress.path().getFirst().order()).orElseGet(()->designStep.orElse(null));
+        boolean canManageDesignFiles = artworkStep!=null && "IN_PROGRESS".equals(t.instanceStatus()) && !"APPROVED".equals(t.designState())
+                && progress.status(artworkStep.order())==StepStatus.ACTIVE
+                && ((superadmin&&(TenantContext.get().isOperatorSuperAdmin()||designStep.map(s->s.order()==artworkStep.order()).orElse(false))) || (canAct&&role==Role.OPERATOR&&Objects.equals(userId,byOrder.get(artworkStep.order()).assigneeUserId())))
+                && (designWrites==null||!designWrites.pending(t.instanceId()));
         Optional<StepSpec> approval = headApprovalStep(progress);
         boolean canApprove = superadmin && TenantContext.get().isOperatorSuperAdmin() && approval.isPresent()
                 && progress.status(approval.get().order()) == StepStatus.ACTIVE

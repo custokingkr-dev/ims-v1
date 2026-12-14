@@ -21,6 +21,12 @@ public class OutboxRelayTriggerController {
     private final QuotationDocumentService documents;
     private final TrackerStatusOutbox statuses;
     private com.custoking.ims.operationsservice.application.OrderDateAlertRelay dateAlerts;
+    private com.custoking.ims.operationsservice.application.WorkflowDesignWrites designWrites;
+    private com.custoking.ims.operationsservice.application.WorkflowAutomationDeadlines automationDeadlines;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureDesignWrites(com.custoking.ims.operationsservice.application.WorkflowDesignWrites designWrites){this.designWrites=designWrites;}
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureAutomationDeadlines(com.custoking.ims.operationsservice.application.WorkflowAutomationDeadlines deadlines){this.automationDeadlines=deadlines;}
 
     @org.springframework.beans.factory.annotation.Autowired
     public void configureDateAlerts(com.custoking.ims.operationsservice.application.OrderDateAlertRelay dateAlerts) {this.dateAlerts=dateAlerts;}
@@ -38,6 +44,8 @@ public class OutboxRelayTriggerController {
         // Last, so slow catalogue calls never delay the outbox.
         int delivered = statuses.drain(TRACKER_STATUSES_PER_TRIGGER);
         int dateEvents=dateAlerts==null?0:dateAlerts.drain(10);
-        return Map.of("published", published, "quotationDocumentsChecked", checked, "trackerStatusesDelivered", delivered,"orderDateAlertsRelayed",dateEvents);
+        int resolved=designWrites==null?0:designWrites.reconcile(5);
+        int deadlines=automationDeadlines==null?0:automationDeadlines.drain(10);
+        return Map.of("published", published, "quotationDocumentsChecked", checked, "trackerStatusesDelivered", delivered,"orderDateAlertsRelayed",dateEvents,"designWritesResolved",resolved,"automationDeadlinesChecked",deadlines);
     }
 }

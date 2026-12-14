@@ -56,6 +56,7 @@ class CatalogRlsIntegrationTest {
 
             st.execute("INSERT INTO catalog.catalog_order_lines(order_id,school_id,line_no,option_selections,requested_book_count,book_count,requested_page_count,page_count) "
                     + "SELECT id, school_id, 1, '{}'::jsonb, 100, 100, 98, 98 FROM catalog.catalog_orders");
+            st.execute("SELECT set_config('app.design_revision_write','v1',false)");
             st.execute("INSERT INTO catalog.catalog_order_assets(order_id,school_id,asset_kind,storage_key,content_type,size_bytes,checksum_sha256,original_filename) "
                     + "SELECT id, school_id, 'DESIGN', 'private/' || id, 'image/png', 100, repeat('a',64), 'design.png' FROM catalog.catalog_orders");
 
@@ -301,6 +302,7 @@ class CatalogRlsIntegrationTest {
                     assertEquals(3, rs.getLong(1));
                 }
                 try (Statement st = c.createStatement()) {
+                    st.execute("SELECT set_config('app.design_revision_write','v1',true)");
                     assertEquals(0, st.executeUpdate("UPDATE catalog." + table + " SET school_id = school_id WHERE order_id = 'o4'"));
                     assertEquals(1, st.executeUpdate("UPDATE catalog." + table + " SET school_id = school_id WHERE order_id = 'o3'"));
                 }

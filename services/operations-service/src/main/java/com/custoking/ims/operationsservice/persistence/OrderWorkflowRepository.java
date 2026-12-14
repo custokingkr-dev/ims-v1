@@ -354,6 +354,10 @@ public class OrderWorkflowRepository {
     public long instanceVersion(long instanceId) {
         return jdbc.sql("SELECT version FROM " + instances + " WHERE id = :id").param("id", instanceId).query(Long.class).single();
     }
+    /** Catalogue's placement baseline only; idempotent create never rewrites a live workflow's generation. */
+    public void initializeDesignGeneration(long instance,long generation){
+        jdbc.sql("UPDATE "+instances+" SET design_generation=:generation WHERE id=:id").param("generation",generation).param("id",instance).update();
+    }
 
     /** The four contact fields of D36; the factory contact is stored in vendor_name/vendor_phone (both or neither). */
     public void setContacts(long instanceId, String schoolName, String schoolPhone, String factoryName, String factoryPhone) {

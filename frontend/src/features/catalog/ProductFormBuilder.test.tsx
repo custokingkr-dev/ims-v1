@@ -277,6 +277,19 @@ describe('ProductFormBuilder', () => {
 // draft used to rebuild each line from the option codes alone, so the order list read
 // "Star flex · ft · ft" and Save draft sent the line without its measurements (CK-1018).
 describe('ProductFormBuilder reopening a draft with typed line values', () => {
+  it.each([['Bill books', savedBillBook], ['Notebooks', savedNotebook]] as const)('offers stable Sub Item design uploads for %s', async (_name, makeDetail) => {
+    const detail = makeDetail(); const key = '11111111-1111-4111-8111-111111111111';
+    detail.lines[0].lineKey = key;
+    detail.formDefinition = { ...detail.formDefinition, rules: [...detail.formDefinition.rules, { categoryCode: detail.formDefinition.category.code, ruleType: 'OFFER_ASSET', params: { assetKind: 'DESIGN', accept: 'image/png,image/jpeg,application/pdf', maxBytes: 5242880 }, priority: 50, message: 'Sample design', matchOptions: {}, active: true }] };
+    vi.mocked(api.patch).mockResolvedValue({ data: detail }); vi.mocked(api.get).mockResolvedValue({ data: detail }); vi.mocked(api.post).mockResolvedValue({ data: { id: 1 } });
+    render(<ProductFormBuilder definition={detail.formDefinition} initialOrder={detail} />);
+    const design = screen.getByRole('region', { name: 'Sub Item 1 design' });
+    const image = new File(['design'], 'item-design.png', { type: 'image/png' });
+    fireEvent.change(within(design).getByLabelText('Choose file'), { target: { files: [image] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/supply/orders/${detail.order.id}/lines/${key}/design`, expect.any(FormData)));
+    expect((vi.mocked(api.post).mock.calls[0][1] as FormData).get('file')).toBe(image);
+  });
   it.each(['Save draft','Place order'])('%s uploads both Sub Item designs against their own stable identities',async action=>{
     const detail=savedFlex();const first='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222';
     detail.lines[0].lineKey=first;detail.lines.push({...detail.lines[0],id:202,lineNo:2,lineKey:second,attributes:{LENGTH_FT:3,BREADTH_FT:2},bookCount:11,requestedBookCount:11});
@@ -308,7 +321,7 @@ describe('ProductFormBuilder reopening a draft with typed line values', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
     expect(api.patch).toHaveBeenCalledWith('/supply/orders/CK-1018', {
-      orderData: { orderSelections: {}, lines: [{ selections: { FLEX_TYPE: 'STAR', LENGTH_FT: '6', BREADTH_FT: '4.5' }, bookCount: 4, pageCount: 1 }] },
+      orderData: { orderSelections: {}, lines: [{ lineKey: expect.any(String), selections: { FLEX_TYPE: 'STAR', LENGTH_FT: '6', BREADTH_FT: '4.5' }, bookCount: 4, pageCount: 1 }] },
       requiredByDate: null, notes: '', version: 2,
     });
   });
@@ -325,7 +338,7 @@ describe('ProductFormBuilder reopening a draft with typed line values', () => {
     expect(vi.mocked(api.patch).mock.calls[0][1]).toEqual(expect.objectContaining({
       orderData: {
         orderSelections: { DESIGN_FILE_LINK: 'https://drive.google.com/file/d/bill' },
-        lines: [{ selections: { SIZE: 'A4', PAGE_COPIES: '2', COLOR_FIRST_PAGE: 'Pink' }, bookCount: 10, pageCount: 1 }],
+        lines: [{ lineKey: expect.any(String), selections: { SIZE: 'A4', PAGE_COPIES: '2', COLOR_FIRST_PAGE: 'Pink' }, bookCount: 10, pageCount: 1 }],
       },
     }));
   });
