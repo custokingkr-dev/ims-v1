@@ -72,7 +72,7 @@
 /* Saved bill-book fields stay readable in the narrow stage column and on phones. */
 .ck-wf-bill-book { display: grid; gap: var(--ck-space-4); min-width: 0; }
 .ck-wf-bill-line { display: grid; gap: var(--ck-space-2); min-width: 0; }
-.ck-wf-bill-line h5 { font-size: var(--ck-text-sm); }
+.ck-wf-bill-line h5 { margin: var(--ck-space-2) 0 0; padding: var(--ck-space-2) var(--ck-space-3); border-left: 3px solid var(--ck-border-subtle); background: var(--ck-bg-surface-raised); font-size: var(--ck-text-sm); font-weight: 600; }
 .ck-wf-bill-details { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--ck-text-sm); }
 .ck-wf-bill-details th, .ck-wf-bill-details td { padding: var(--ck-space-2) var(--ck-space-3); border-bottom: 1px solid var(--ck-border-subtle); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .ck-wf-bill-details th { width: 46%; background: var(--ck-bg-surface-raised); color: var(--ck-text-secondary); font-weight: 600; }
@@ -258,9 +258,9 @@
 .ck-wf-preview-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--ck-space-2); }
 .ck-wf-design-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--ck-space-4); list-style: none; margin: 0; padding: 0; }
 .ck-wf-design-gallery > li { display: grid; align-content: start; gap: var(--ck-space-2); min-width: 0; }
-.ck-wf-order-actions { margin-top: var(--ck-space-4); min-width: 0; }
+.ck-wf-order-actions { margin-bottom: var(--ck-space-4); padding-bottom: var(--ck-space-3); border-bottom: 1px solid var(--ck-border-subtle); min-width: 0; }
 .ck-wf-order-export { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ck-space-2); }
-.ck-wf-manual-artwork { margin-top: var(--ck-space-4); padding: var(--ck-space-4); border: 1px solid var(--border); border-radius: var(--ck-radius-md); }
+.ck-wf-manual-artwork { margin-top: var(--ck-space-3); padding: var(--ck-space-3) 0 0; border-top: 1px solid var(--ck-border-subtle); font-size: var(--ck-text-sm); }
 .ck-wf-manual-artwork p { margin: var(--ck-space-2) 0 0; overflow-wrap: anywhere; }
 .ck-wf-manual-artwork a { max-width: 100%; white-space: normal; }
 .ck-wf-manual-artwork code { overflow-wrap: anywhere; }

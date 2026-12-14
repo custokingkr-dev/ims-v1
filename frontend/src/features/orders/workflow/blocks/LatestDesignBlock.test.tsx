@@ -21,8 +21,8 @@ describe('latest uploaded design in main workflow', () => {
     state.files = [file(11, '2026-12-14T12:00:00Z', { assetKind: 'DESIGN', lineKey: 'a', lineNo: 1 }), file(12, '2026-12-14T12:01:00Z', { assetKind: 'DESIGN', lineKey: 'b', lineNo: 2 })];
     render(<LatestDesignBlock block={block} />);
     await screen.findAllByRole('img');
-    expect(screen.getByText(/Line 1 · Order artwork/)).toBeInTheDocument();
-    expect(screen.getByText(/Line 2 · Order artwork/)).toBeInTheDocument();
+    expect(screen.getByText(/Sub Item 1 · Order artwork/)).toBeInTheDocument();
+    expect(screen.getByText(/Sub Item 2 · Order artwork/)).toBeInTheDocument();
   });
   it('shows every active order artwork, print reference and draft newest first while ignoring superseded and unrelated files', async () => {
     state.files = [file(2, '2026-12-13T12:00:00Z', { assetKind: 'DESIGN' }), file(3, '2026-12-13T13:00:00Z', { supersededAt: '2026-12-13T14:00:00Z' }), file(1, '2026-12-13T11:00:00Z', { assetKind: 'PRINT_REFERENCE' }), file(4, '2026-12-13T14:00:00Z'), file(5, '2026-12-13T15:00:00Z', { assetKind: 'PRE_DELIVERY_PHOTO' })];

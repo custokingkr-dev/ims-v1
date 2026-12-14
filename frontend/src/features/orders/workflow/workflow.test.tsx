@@ -464,7 +464,7 @@ describe('bill-book workflow stages use the saved form', () => {
     api.summary.mockResolvedValue(makeBillBookSummary());
     renderPage(bb({ active, steps: { 1: { data: { orderPdfLink: 'https://obsolete.example.test/school-pdf', introChecks: [0], introText: 'Already sent' } } } }));
     await heading(active === 1 ? 'Step 1: Order Details' : 'Step 5: Production Planning');
-    const details = await screen.findByRole('table', { name: 'Bill book line 1' });
+    const details = await screen.findByRole('table', { name: 'Bill book sub item 1' });
     expect(within(details).getByRole('row', { name: 'Pages per book 75' })).toBeInTheDocument();
     expect(within(details).getByRole('row', { name: 'Paper color — first copy Pink' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Open bill book design file/ })).toHaveAttribute('href', 'https://design.example.test/bill-book');
@@ -1227,7 +1227,7 @@ describe('template freshness and order isolation', () => {
     fireEvent.change(screen.getByLabelText('Earlier order reference'), { target: { value: 'https://example.invalid/retired.pdf' } });
     fireEvent.click(screen.getByRole('button', { name: /Complete stage & continue/ }));
     await waitFor(() => expect(screen.queryByLabelText('Earlier order reference')).not.toBeInTheDocument());
-    expect(screen.getByRole('table', { name: 'Product line 1' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Product sub item 1' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/Review.*try again/i);
     expect(api.saveStepData).toHaveBeenCalledTimes(1);
     expect(api.complete).not.toHaveBeenCalled();

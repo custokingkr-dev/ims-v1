@@ -271,8 +271,7 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
 
   const context: WorkflowContextValue = {
     view, template, stages, summary, summaryError, api: boundApi, revisionId: runtime.revisionId,
-    user: { userId: user.userId, fullName: user.fullName ?? '', superadmin: isPlatformRole(user.role), role: user.role,
-      canUploadLineArtwork: !!user.permissions?.includes('order:update') && (isPlatformRole(user.role) || user.role==='OPERATIONS' && !!user.operatorSchools?.includes(view.schoolId)) },
+    user: { userId: user.userId, fullName: user.fullName ?? '', superadmin: isPlatformRole(user.role), role: user.role },
     offsetMs, busy, mutate, run, reload, toast: show, goToStage, openCallForm, callPreset, designFiles, directory, callsVersion, callLogged,
   };
 

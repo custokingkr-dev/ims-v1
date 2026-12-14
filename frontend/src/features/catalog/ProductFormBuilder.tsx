@@ -136,7 +136,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   const describeError = (key: string) => {
     const index = /^lines\[(\d+)\]\./.exec(key)?.[1];
     const line = index === undefined ? undefined : input.lines[Number(index)];
-    return line ? `Line ${Number(index) + 1} (${lineLabel(line)}): ` : '';
+    return line ? `Sub Item ${Number(index) + 1} (${lineLabel(line)}): ` : '';
   };
   // Lines added together under the same context are shown as one block, as the prototypes do.
   const contextLabel = (line: FormLine) => contextGroups
@@ -418,7 +418,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
           {block.label && <div className="ck-product-order-context">{block.label}</div>}
           <ul className="ck-product-order-lines">
             {block.lines.map(({ line, index }) => <li key={index}>
-              <span className="ck-product-order-name">{lineLabel(line)}</span>
+              <span className="ck-product-order-name"><span className="ck-product-sub-item">Sub Item {index + 1}</span><span>{lineLabel(line)}</span></span>
               <button type="button" className="ck-btn ck-btn-ghost ck-product-icon" aria-label={`Decrease ${lineLabel(line)}`}
                 onClick={() => setLineCount(index, (line.bookCount || 0) - 1)}><Minus size={15} /></button>
               {/* Distinct from the builder's own entry above, which carries the same option name. */}
@@ -438,10 +438,10 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
         </div>)}
       </section>
 
-      {orderCategory === 'FLEX' && input.lines.length > 0 && <section className="ck-product-line-designs" aria-label="Flex line designs">
-        <h3>Designs for each Flex line</h3>
-        <p className="ck-product-muted">Attach each line&apos;s artwork separately. Every uploaded line design appears in Latest uploaded design.</p>
-        {input.lines.map((line, index) => <OrderAssetField key={line.lineKey || index} assetKind="DESIGN" label={`Line ${index + 1} design`} requirement="Optional"
+      {orderCategory === 'FLEX' && input.lines.length > 0 && <section className="ck-product-line-designs" aria-label="Sub Item designs">
+        <div className="ck-product-design-heading"><h3>Upload designs</h3>
+          <p className="ck-product-muted">Add artwork for each Sub Item before placing the order. Uploaded designs appear in the order workflow.</p></div>
+        {input.lines.map((line, index) => <OrderAssetField key={line.lineKey || index} assetKind="DESIGN" label={`Sub Item ${index + 1} design`} requirement="Optional"
           accept="image/png,image/jpeg,image/webp,application/pdf" maxBytes={10 * 1024 * 1024}
           orderId={saved?.order.id} asset={saved?.assets.find(asset => !!line.lineKey && asset.lineKey === line.lineKey && !asset.supersededAt)}
           file={line.lineKey ? lineFiles[line.lineKey] : undefined} disabled={saving || isPlaced || !can('order:update') || !line.lineKey}

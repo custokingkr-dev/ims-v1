@@ -86,7 +86,7 @@ describe('saved bill-book specifications', () => {
       'Size of bill book A5', 'Pages per book 75', 'Page copies 3', 'Paper color — first page White', 'Paper color — first copy Pink',
       'Paper color — second copy Yellow', 'Slips per page 2', 'Print color — first page Blue', 'Print color — first copy Black',
       'Print color — second copy Black', 'Number of books 24', 'Numbering required No', 'Numbering start 0', 'Numbering based on Slips',
-      'Expected completion 10 Jan 2027']) {
+      'Required by 10 Jan 2027']) {
       expect(screen.getByRole('row', { name })).toBeInTheDocument();
     }
     expect(screen.getByRole('link', { name: /Open bill book design file/ })).toHaveAttribute('href', 'https://design.example.test/bill-book');
@@ -102,8 +102,8 @@ describe('saved bill-book specifications', () => {
     expect(header.getByText('Size of bill book').nextSibling).toHaveTextContent('Varies by line');
     expect(header.getByText('Pages per book').nextSibling).toHaveTextContent('Varies by line');
     expect(header.getByText('Page copies').nextSibling).toHaveTextContent('3');
-    const first = screen.getByRole('table', { name: 'Bill book line 1' });
-    const second = screen.getByRole('table', { name: 'Bill book line 2' });
+    const first = screen.getByRole('table', { name: 'Bill book sub item 1' });
+    const second = screen.getByRole('table', { name: 'Bill book sub item 2' });
     expect(within(first).getByRole('row', { name: 'Size of bill book A5' })).toBeInTheDocument();
     expect(within(second).getByRole('row', { name: 'Size of bill book A4' })).toBeInTheDocument();
     expect(within(second).getByRole('row', { name: 'Number of books 6' })).toBeInTheDocument();
@@ -180,12 +180,14 @@ describe('saved product specifications', () => {
   ])('renders %s saved line fields with quantity, identity and safe design link', (category, label, value, unit) => {
     setupProduct(category!, [{ code: 'SAVED', label: label!, value: value!, unit }]);
     render(<ItemQuantitiesBlock block={block('ITEM_QUANTITIES', 'Saved product details')} />);
-    const line = screen.getByRole('table', { name: 'Product line 1' });
+    const line = screen.getByRole('table', { name: 'Product sub item 1' });
+    expect(screen.queryByRole('button', { name: /Upload .*design/i })).toBeNull();
+    expect(screen.queryByLabelText('Choose file')).toBeNull();
     expect(within(line).getByRole('row', { name: `${label} ${value}${unit ? ` ${unit}` : ''}` })).toBeInTheDocument();
     expect(within(line).getByRole('row', { name: 'Quantity 5,000' })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: 'Order ID FL-RIVER-2612120009' })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: 'School River School' })).toBeInTheDocument();
-    expect(screen.getByRole('row', { name: 'Expected completion 10 Jan 2027' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'Required by 10 Jan 2027' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Open design file/ })).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.queryByText('Do not parse')).not.toBeInTheDocument();
   });
@@ -201,7 +203,7 @@ describe('saved product specifications', () => {
     expect(header.getByText('Size').nextSibling).toHaveTextContent('Varies by line');
     expect(header.getByText('Paper GSM').nextSibling).toHaveTextContent('Varies by line');
     expect(header.getByText('Total fliers').nextSibling).toHaveTextContent('5,100');
-    expect(within(screen.getByRole('table', { name: 'Product line 2' })).getByRole('row', { name: 'Paper GSM Not provided' })).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Product sub item 2' })).getByRole('row', { name: 'Paper GSM Not provided' })).toBeInTheDocument();
   });
 
   it.each(['javascript:alert(1)', 'data:text/html,test', '//example.test/file'])('keeps unsafe product design link %s as readable text', (link) => {

@@ -67,7 +67,7 @@ async function expectNoPageOverflow(page: Page) {
 
 async function expectFluteLines(page: Page) {
   for (const [lineNo, quantity, height, width] of [[1, 200, '1', '1.5'], [2, 50, '4', '3']]) {
-    const table = page.getByRole('table', { name: `Product line ${lineNo}`, exact: true });
+    const table = page.getByRole('table', { name: `Product sub item ${lineNo}`, exact: true });
     for (const text of [`Quantity ${quantity}`, `Height ${height} ft`, `Width ${width} ft`]) await expect(table.getByRole('row', { name: text, exact: true })).toBeVisible();
   }
 }
@@ -104,7 +104,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'Save retired reference', exact: true }).click();
     await expect(page.getByText('The order fields have changed. Review the latest workflow and try again.', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Retired reference', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('table', { name: 'Product line 1', exact: true })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Product sub item 1', exact: true })).toBeVisible();
     expect(writes).toHaveLength(1); expect(completions).toBe(0);
     await page.getByRole('button', { name: /Complete stage & continue/ }).click();
     await expect(page.getByRole('heading', { name: 'Step 2: Designing Activity', exact: true })).toBeVisible();
@@ -180,7 +180,7 @@ for (const width of [1440, 390]) {
         await expect(header).toContainText('10 Jan 2027');
         await expect(header).toContainText('0 of 9 steps');
       }
-      const line = page.getByRole('table', { name: 'Product line 1', exact: true });
+      const line = page.getByRole('table', { name: 'Product sub item 1', exact: true });
       await expect(page.getByRole('table', { name: 'Product order', exact: true }).getByRole('row', { name: `Order ID ${summary.orderNumber}`, exact: true })).toBeVisible();
       for (const field of summary.productDetails!.lines[0].fields) {
         await expect(line.getByRole('row', { name: `${field.label} ${field.value}${field.unit ? ` ${field.unit}` : ''}`, exact: true })).toBeVisible();
@@ -194,7 +194,7 @@ for (const width of [1440, 390]) {
       await page.screenshot({ path: info.outputPath(`${category.toLowerCase()}-order-details.png`), fullPage: true });
 
       await chooseStage(page, 5, 'Production Planning');
-      await expect(page.getByRole('table', { name: 'Product line 1', exact: true }).getByRole('row', { name: 'Quantity 5,000', exact: true })).toBeVisible();
+      await expect(page.getByRole('table', { name: 'Product sub item 1', exact: true }).getByRole('row', { name: 'Quantity 5,000', exact: true })).toBeVisible();
       await expect(page.getByRole('region', { name: /School order folder/i })).toHaveCount(0);
       await expectNoPageOverflow(page);
 
@@ -227,7 +227,7 @@ for (const width of [1440, 390]) {
       await expect(header.locator('.ck-wf-kpi').filter({ has: page.getByText(label, { exact: true }) }).locator('.ck-wf-kpi-v')).toHaveText('Varies by line');
     }
     await expect(header).toContainText('5,100');
-    await expect(page.getByRole('table', { name: 'Product line 2', exact: true }).getByRole('row', { name: 'Paper GSM Not provided', exact: true })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Product sub item 2', exact: true }).getByRole('row', { name: 'Paper GSM Not provided', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /Open design file/ })).toHaveCount(0);
     await expect(page.getByText('javascript:alert(document.cookie)', { exact: true })).toBeVisible();
     await expectNoPageOverflow(page);
@@ -254,7 +254,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('button', { name: 'View tie quote', exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath('tie-quote-entry.png'), fullPage: true });
     await page.getByRole('button', { name: 'View tie quote', exact: true }).click();
-    await page.getByLabel('Unit price for line 1', { exact: true }).fill('45.50');
+    await page.getByLabel('Unit price for sub item 1', { exact: true }).fill('45.50');
     await page.getByLabel('GST amount in rupees', { exact: true }).fill('120');
     await page.getByRole('button', { name: 'Save quote', exact: true }).click();
     await expect(page.getByText('Quote saved.', { exact: true })).toBeVisible();

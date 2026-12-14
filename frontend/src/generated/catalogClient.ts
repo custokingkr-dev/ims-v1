@@ -93,7 +93,7 @@ export interface CatalogClient {
   updateProductCategory(parameters: { code: string; }, request: ProductCategoryRequest): Promise<ProductCategory>;
   assignCategoryWorkflow(parameters: { code: string; }, request: WorkflowAssignment): Promise<ProductCategory>;
   uploadOrderLineDesign(parameters: { id: string; lineKey: string; }, request: { "file": Blob; }): Promise<OrderAsset>;
-  exportOrderDetails(parameters: { id: string; format: "pdf" | "xlsx"; portalOrigin?: string; }): Promise<Blob>;
+  exportOrderDetails(parameters: { id: string; format: "pdf"; portalOrigin?: string; }): Promise<Blob>;
 }
 
 export function createCatalogClient(http: AxiosInstance): CatalogClient {
@@ -192,7 +192,7 @@ export function createCatalogClient(http: AxiosInstance): CatalogClient {
       const response = await http.post<OrderAsset>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/lines/${encodeURIComponent(String(parameters.lineKey))}/design`, form);
       return response.data;
     },
-    async exportOrderDetails(parameters: { id: string; format: "pdf" | "xlsx"; portalOrigin?: string; }) {
+    async exportOrderDetails(parameters: { id: string; format: "pdf"; portalOrigin?: string; }) {
       const response = await http.get<Blob>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/export`, { params: { format: parameters.format, portalOrigin: parameters.portalOrigin }, responseType: 'blob' });
       return response.data;
     },

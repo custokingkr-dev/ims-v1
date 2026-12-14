@@ -19,23 +19,24 @@ it.each(['OPERATIONS','OPERATOR_SUPERADMIN'])('shows the manual upload destinati
 it('keeps the manual upload shortcut scoped to the requested operational roles',()=>{
   state.role='SUPERADMIN';render(<OrderDetailsActions/>);expect(screen.queryByRole('link')).toBeNull();
 });
-it.each([['Excel','xlsx'],['PDF','pdf']])('downloads the selected %s file from the authorized order endpoint',async(label,format)=>{
+it('offers PDF only and downloads from the authorized order endpoint',async()=>{
   vi.mocked(api.get).mockResolvedValue({data:new Blob(['file'])});render(<OrderDetailsActions/>);
-  fireEvent.click(screen.getByRole('button',{name:`Export ${label}`}));
+  expect(screen.queryByRole('button',{name:'Export Excel'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Export PDF'}));
   await waitFor(()=>expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1));
-  expect(api.get).toHaveBeenCalledWith('/catalog/orders/CK-1/export',{params:{format,portalOrigin:window.location.origin},responseType:'blob'});
+  expect(api.get).toHaveBeenCalledWith('/catalog/orders/CK-1/export',{params:{format:'pdf',portalOrigin:window.location.origin},responseType:'blob'});
 });
 it('does not repeat an in-flight export and reports a failed download',async()=>{
   let reject!:(error:Error)=>void;vi.mocked(api.get).mockReturnValue(new Promise((_,fail)=>{reject=fail;}));render(<OrderDetailsActions/>);
-  fireEvent.click(screen.getByRole('button',{name:'Export Excel'}));fireEvent.click(screen.getByRole('button',{name:'Export PDF'}));expect(api.get).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button',{name:'Export PDF'}));fireEvent.click(screen.getByRole('button',{name:'Export PDF'}));expect(api.get).toHaveBeenCalledTimes(1);
   await act(async()=>reject(new Error('private transport detail')));expect(await screen.findByRole('alert')).toHaveTextContent('could not be exported');expect(screen.queryByText('private transport detail')).toBeNull();
 });
 it('discards a late export after leaving the order',async()=>{
   let resolve!:(value:{data:Blob})=>void;vi.mocked(api.get).mockReturnValue(new Promise(done=>{resolve=done;}));const page=render(<OrderDetailsActions/>);
-  fireEvent.click(screen.getByRole('button',{name:'Export Excel'}));state.id='CK-2';page.rerender(<OrderDetailsActions/>);
-  await act(async()=>resolve({data:new Blob(['old'])}));expect(URL.createObjectURL).not.toHaveBeenCalled();expect(screen.getByRole('button',{name:'Export Excel'})).toBeEnabled();
+  fireEvent.click(screen.getByRole('button',{name:'Export PDF'}));state.id='CK-2';page.rerender(<OrderDetailsActions/>);
+  await act(async()=>resolve({data:new Blob(['old'])}));expect(URL.createObjectURL).not.toHaveBeenCalled();expect(screen.getByRole('button',{name:'Export PDF'})).toBeEnabled();
 });
 it('disables exports without a loaded order or in a layout preview',()=>{
   state.loaded=false;const page=render(<OrderDetailsActions/>);expect(screen.getByRole('button',{name:'Export PDF'})).toBeDisabled();
-  state.loaded=true;state.preview=true;page.rerender(<OrderDetailsActions/>);expect(screen.getByRole('button',{name:'Export Excel'})).toBeDisabled();
+  state.loaded=true;state.preview=true;page.rerender(<OrderDetailsActions/>);expect(screen.getByRole('button',{name:'Export PDF'})).toBeDisabled();
 });

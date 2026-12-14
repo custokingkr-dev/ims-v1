@@ -1,5 +1,7 @@
 # Flex line artwork, order exports and manual Drive uploads
 
+The [PDF-only/Sub Item correction](pdf-order-designs.md) supersedes this release's Excel action and workflow intake upload controls. Uploads stay in order placement; workflow details are read-only; the current PDF template embeds raster designs. The following trace and release counts describe PR454/455 unless the linked correction says otherwise.
+
 [Index](INDEX.md) · [Current gallery](workflow-display-telegram-setup.md#latest-uploaded-design-intake-and-multiple-files)
 
 Survey baseline: `b1e020d7c75c8a443790449b425e7d0ba8992a33`, reviewed source `f63ff27bec3fa89be4b5077a277d02c5d1dbce78`, 14 December 2026. [PR454](https://github.com/custokingkr-dev/ims-v1/pull/454) merged to dev as `a79da788e47ac9fb150ad5b5fcddded50bd6c29a`, with the same tested tree. The final dev cut is **`23400dac913134c825d9ac1054533bc828ea2d3c`**, including the narrow Superadmin runtime/history correction in [PR455](https://github.com/custokingkr-dev/ims-v1/pull/455). [Release and hosted evidence](deployment-evidence.md#flex-line-artwork-and-order-details-exports-in-dev) binds both releases and the real read-only API/browser checks. The existing editor setting and saved whole-product audit remain separate.

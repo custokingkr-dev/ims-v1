@@ -38,7 +38,7 @@ describe('managed tie commercial access', () => {
     render(<OrderDetailEntry orderId="CK-TIES" trackerManaged onBack={onBack} />);
     await screen.findByRole('heading', { name: 'Step 5: Production Planning' });
     fireEvent.click(await screen.findByRole('button', { name: 'View tie quote' }));
-    fireEvent.change(await screen.findByLabelText('Unit price for line 1'), { target: { value: '45.50' } });
+    fireEvent.change(await screen.findByLabelText('Unit price for sub item 1'), { target: { value: '45.50' } });
     fireEvent.change(screen.getByLabelText('GST amount in rupees'), { target: { value: '120' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith('/supply/orders/CK-TIES/quote', {
@@ -75,11 +75,11 @@ describe('managed tie commercial access', () => {
     const { rerender } = render(<OrderDetailEntry orderId="CK-TIES" trackerManaged onBack={vi.fn()} />);
     await screen.findByRole('heading', { name: 'Step 5: Production Planning' });
     fireEvent.click(await screen.findByRole('button', { name: 'View tie quote' }));
-    await screen.findByLabelText('Unit price for line 1');
+    await screen.findByLabelText('Unit price for sub item 1');
     if (loss === 'permission') auth.user.permissions = []; else auth.user.role = 'OPERATIONS';
     rerender(<OrderDetailEntry orderId="CK-TIES" trackerManaged onBack={vi.fn()} />);
     await screen.findByRole('heading', { name: 'Step 5: Production Planning' });
-    expect(screen.queryByLabelText('Unit price for line 1')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Unit price for sub item 1')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'View tie quote' })).not.toBeInTheDocument();
   });
 
@@ -88,11 +88,11 @@ describe('managed tie commercial access', () => {
     const { rerender } = render(<OrderDetailEntry orderId="CK-TIES" trackerManaged onBack={vi.fn()} />);
     await screen.findByRole('heading', { name: 'Step 5: Production Planning' });
     fireEvent.click(await screen.findByRole('button', { name: 'View tie quote' }));
-    await screen.findByLabelText('Unit price for line 1');
+    await screen.findByLabelText('Unit price for sub item 1');
     setup('NOTEBOOKS', 'CK-NOTEBOOKS');
     rerender(<OrderDetailEntry orderId="CK-NOTEBOOKS" trackerManaged onBack={vi.fn()} />);
     await screen.findByRole('heading', { name: 'Step 5: Production Planning' });
-    expect(screen.queryByLabelText('Unit price for line 1')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Unit price for sub item 1')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'View tie quote' })).not.toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith('/workflows/item-orders/CK-NOTEBOOKS/runtime');
   });

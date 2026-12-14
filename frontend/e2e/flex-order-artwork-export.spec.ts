@@ -41,33 +41,33 @@ for(const width of [1440,390]) {
     await page.setViewportSize({width,height:1000});const state=await fixture(page);
     const gallery=page.getByRole('list',{name:'Current uploaded designs'});await expect(gallery.getByRole('img')).toHaveCount(2);
     await expect.poll(()=>gallery.getByRole('img').evaluateAll(images=>images.every(img=>(img as HTMLImageElement).naturalWidth>0))).toBe(true);
-    await expect(gallery.getByText(/Line 1 · Order artwork/)).toBeVisible();await expect(gallery.getByText(/Line 2 · Order artwork/)).toBeVisible();
-    await expect(page.getByRole('table',{name:'Product line 1'})).toContainText('321');await expect(page.getByRole('table',{name:'Product line 2'})).toContainText('11');
+    await expect(gallery.getByText(/Sub Item 1 · Order artwork/)).toBeVisible();await expect(gallery.getByText(/Sub Item 2 · Order artwork/)).toBeVisible();
+    await expect(page.getByRole('table',{name:'Product sub item 1'})).toContainText('321');await expect(page.getByRole('table',{name:'Product sub item 2'})).toContainText('11');
     const folder=page.getByRole('link',{name:/Upload images in Google Drive/});await expect(folder).toHaveAttribute('href','https://drive.google.com/drive/folders/1avI0LroZ1KNtCLBTm5OlMRkxlunaT9Mh');await expect(folder).toHaveAttribute('target','_blank');
     await expect(page.getByText('SCHOOL_NAME_ORDER_NO_DDMMYYY')).toBeVisible();
-    for(const [label,extension] of [['Excel','xlsx'],['PDF','pdf']]) {
-      const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:`Export ${label}`,exact:true}).click();const file=await downloaded;
-      expect(file.suggestedFilename()).toBe(`Order_Details_FX-TEST-2612140009.${extension}`);expect(await file.failure()).toBeNull();
-    }
-    expect(state.exports).toEqual(['xlsx','pdf']);
+    await expect(page.getByRole('button',{name:'Export Excel',exact:true})).toHaveCount(0);
+    await expect(page.locator('input[type=file]')).toHaveCount(0);
+    const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export PDF',exact:true}).click();const file=await downloaded;
+    expect(file.suggestedFilename()).toBe('Order_Details_FX-TEST-2612140009.pdf');expect(await file.failure()).toBeNull();
+    expect(state.exports).toEqual(['pdf']);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true);
     const results=await new AxeBuilder({page}).include('.ck-wf-order-actions').analyze();expect(results.violations).toEqual([]);
     await page.getByRole('group',{name:'Export order details'}).scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath(`flex-details-${width}.png`),fullPage:true});
   });
 }
 test('Superadmin can export order details without the operational Drive shortcut',async({page})=>{
-  await fixture(page,'SUPERADMIN');await expect(page.getByRole('button',{name:'Export Excel',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:/Upload images in Google Drive/})).toHaveCount(0);
+  await fixture(page,'SUPERADMIN');await expect(page.getByRole('button',{name:'Export PDF',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:/Upload images in Google Drive/})).toHaveCount(0);
 });
 test('an exported artwork link opens the gallery even after the active stage advances',async({page})=>{
   await fixture(page,'OPERATIONS',3,1);await expect(page.getByRole('heading',{name:'Step 1: Order Details',exact:true})).toBeVisible();
   await expect(page.locator('#design-asset-1').getByRole('img')).toBeVisible();
 });
-test('Operator Superadmin can supply or replace a second line design during intake and refresh the gallery',async({page})=>{
+test('workflow details stay read-only and retain both Sub Item designs for Operator Superadmin',async({page})=>{
   const state=await fixture(page,'OPERATOR_SUPERADMIN');
-  await page.getByRole('region',{name:'Line 2 design upload'}).locator('input[type=file]').setInputFiles({name:'replacement-line-two.png',mimeType:'image/png',buffer:image});
-  await page.getByRole('button',{name:'Upload Line 2 design',exact:true}).click();
-  const gallery=page.getByRole('list',{name:'Current uploaded designs'});
-  await expect(gallery.getByRole('img',{name:'Latest uploaded design: replacement-line-two.png',exact:true})).toBeVisible();
-  await expect(gallery.getByRole('img')).toHaveCount(2);await expect(gallery.getByText('line-1.png',{exact:true})).toBeVisible();
-  expect(state.uploads).toHaveLength(1);
+  await expect(page.getByRole('heading',{name:'Sub Item 1',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Sub Item 2',exact:true})).toBeVisible();
+  await expect(page.locator('input[type=file]')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:/Upload .*design/i})).toHaveCount(0);
+  await expect(page.getByRole('list',{name:'Current uploaded designs'}).getByRole('img')).toHaveCount(2);
+  expect(state.uploads).toHaveLength(0);
 });

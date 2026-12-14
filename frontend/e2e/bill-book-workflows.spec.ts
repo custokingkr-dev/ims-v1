@@ -59,7 +59,7 @@ for (const width of [1440, 390]) {
     }
     await expect(header).toContainText('10 Jan 2027');
     await expect(header).toContainText('4 of 9 steps');
-    const specifications = page.getByRole('table', { name: 'Bill book line 1', exact: true });
+    const specifications = page.getByRole('table', { name: 'Bill book sub item 1', exact: true });
     await expect(page.getByRole('table', { name: 'Bill book order', exact: true }).getByRole('row', { name: 'Order ID BB-RIVER-2612120008', exact: true })).toBeVisible();
     await expect(specifications.getByRole('row', { name: 'Paper color — first copy Pink', exact: true })).toBeVisible();
     await expect(specifications.getByRole('row', { name: 'Numbering start 501', exact: true })).toBeVisible();
@@ -72,7 +72,7 @@ for (const width of [1440, 390]) {
     await page.screenshot({ path: info.outputPath('bill-book-planning.png'), fullPage: true });
 
     await chooseStage(page, 1, 'Order Details');
-    await expect(page.getByRole('table', { name: 'Bill book line 1', exact: true }).getByRole('row', { name: 'Numbering start 501', exact: true })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Bill book sub item 1', exact: true }).getByRole('row', { name: 'Numbering start 501', exact: true })).toBeVisible();
     await expect(page.getByLabel('School order PDF link', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Save PDF link', exact: true })).toHaveCount(0);
     await expectNoPageOverflow(page);
@@ -104,7 +104,7 @@ for (const width of [1440, 390]) {
     for (const label of ['Size of bill book', 'Pages per book', 'Page copies']) {
       await expect(header.locator('.ck-wf-kpi').filter({ has: page.getByText(label, { exact: true }) }).locator('.ck-wf-kpi-v')).toHaveText('Varies by line');
     }
-    const second = page.getByRole('table', { name: 'Bill book line 2', exact: true });
+    const second = page.getByRole('table', { name: 'Bill book sub item 2', exact: true });
     await expect(second.getByRole('row', { name: 'Size of bill book A4', exact: true })).toBeVisible();
     await expect(second.getByRole('row', { name: 'Pages per book Not provided', exact: true })).toBeVisible();
     await expect(second.getByRole('row', { name: 'Numbering required No', exact: true })).toBeVisible();
