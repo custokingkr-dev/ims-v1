@@ -15,7 +15,7 @@ import { ReviewRequestControls } from './ReviewRequestControls';
  * so typed changes are saved first; a later change voids it on the server, and the banner comes back.
  */
 export function SignOffBlock({ block }: { block: BlockSpec }) {
-  const { view, mutate, busy, api: workflowApi } = useWorkflow();
+  const { view, mutate, busy, preview=false, api: workflowApi } = useWorkflow();
   const { stage, flush } = useStage();
   const [comment, setComment] = useState('');
   const limit = wordLimit(comment, REASON_MAX_WORDS);
@@ -49,16 +49,16 @@ export function SignOffBlock({ block }: { block: BlockSpec }) {
       ) : <p className="ck-wf-muted">Status: Pending</p>}
       {notebookQc && !record && <ReviewRequestControls reviewer="Operator Superadmin" label="Request QC sign-off" />}
       {configured && !record && <ReviewRequestControls reviewer={reviewer} label="Request stage approval" />}
-      {configured && stage.view.can.canSignOff && <Field label={spec.commentRequired ? 'Approval comment *' : 'Approval comment'} hint={limit.label} error={limit.over ? 'Use at most 100 words.' : undefined}>
-        <textarea rows={3} value={comment} maxLength={REASON_MAX_CHARS} onChange={event => setComment(event.target.value)} />
+      {configured && (stage.view.can.canSignOff||preview) && <Field label={spec.commentRequired ? 'Approval comment *' : 'Approval comment'} hint={limit.label} error={limit.over ? 'Use at most 100 words.' : undefined}>
+        <textarea disabled={preview} rows={3} value={comment} maxLength={REASON_MAX_CHARS} onChange={event => setComment(event.target.value)} />
       </Field>}
       {stage.view.can.canSignOff && (!record || configured) && (
         <div className="ck-wf-block-actions">
-          {!record && <button type="button" className="ck-btn ck-btn-g" disabled={busy || configured && (!commentReady || !!spec.commentRequired && !comment.trim())} onClick={() => void signOff()}>{spec.label}</button>}
-          {configured && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || !commentReady || !comment.trim()} onClick={() => void changes()}>Request changes</button>}
+          {!record && <button type="button" className="ck-btn ck-btn-g" disabled={preview || busy || configured && (!commentReady || !!spec.commentRequired && !comment.trim())} onClick={() => void signOff()}>{spec.label}</button>}
+          {configured && <button type="button" className="ck-btn ck-btn-ghost" disabled={preview || busy || !commentReady || !comment.trim()} onClick={() => void changes()}>Request changes</button>}
         </div>
       )}
-      {!stage.view.can.canSignOff && !record && <p className="ck-wf-muted">{configured ? `Only ${reviewer} can approve this stage.` : notebookQc ? 'Only an Operator Superadmin records this notebook QC sign-off.' : 'A superadmin records this sign-off.'}</p>}
+      {!preview && !stage.view.can.canSignOff && !record && <p className="ck-wf-muted">{configured ? `Only ${reviewer} can approve this stage.` : notebookQc ? 'Only an Operator Superadmin records this notebook QC sign-off.' : 'A superadmin records this sign-off.'}</p>}
     </BlockCard>
   );
 }

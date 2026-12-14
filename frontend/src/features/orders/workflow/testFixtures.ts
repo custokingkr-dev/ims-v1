@@ -198,3 +198,9 @@ export function makeProductSummary(category = 'FLIERS', over: Partial<OrderWorkf
     ...over,
   });
 }
+
+/** A single consistent owner response, including templates with retained historical paths. */
+export function makeRuntime(template:WorkflowTemplate,view:OrderWorkflowView):import('../../../generated/orderWorkflowClient').WorkflowRuntime {
+ const revisionId='11111111-1111-4111-8111-111111111111';
+ return {view,template,revisionId,initialRevisionId:revisionId,configured:false,stageKeys:Object.fromEntries(template.steps.map(step=>[step.order,`stage-${step.code}`]))};
+}

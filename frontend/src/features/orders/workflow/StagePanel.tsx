@@ -68,6 +68,7 @@ function StageNotes({ stage }: { stage: Stage }) {
           {stage.view.notes.map((note) => (
             <li key={note.id}>
               <div className="ck-wf-muted">{note.authorName ?? `User ${note.authorUserId}`} · {formatStamp(note.createdAt, view.timeZone)}</div>
+              {note.origin&&<p className="ck-wf-muted">Recorded at step {note.origin.step}: {note.origin.title??'Stage'}{note.origin.archived?' (archived)':''}</p>}
               <p>{note.body}</p>
             </li>
           ))}

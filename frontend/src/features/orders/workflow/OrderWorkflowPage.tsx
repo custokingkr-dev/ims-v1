@@ -14,6 +14,7 @@ import { StagePanel } from './StagePanel';
 import { StageList, Stepper } from './Stepper';
 import { SummaryRow } from './SummaryRow';
 import type { GateFailure, OrderWorkflowSummary, OrderWorkflowView, Tab } from './types';
+import {WorkflowHistory} from '../configuration/WorkflowHistory';
 import './workflow.css';
 
 interface Notice { text: string; unmet: GateFailure[] }
@@ -274,6 +275,7 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
       <div className="ck-wf">
         {top}
         <SummaryRow overdue={currentOverdue} />
+        <WorkflowHistory orderId={orderId}/>
         <Stepper stages={stages} viewing={viewingOrder} onView={(order) => goToStage(order)} narrow={narrow} />
         <div className="ck-wf-body">
           <StageList stages={stages} viewing={viewingOrder} onView={(order) => goToStage(order)} timeZone={view.timeZone} now={now} compact={compact} />

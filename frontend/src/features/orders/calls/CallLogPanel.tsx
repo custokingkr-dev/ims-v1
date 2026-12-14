@@ -197,7 +197,7 @@ export function CallLogPanel({ orderId, workflowRevision, onRevisionRefused, cur
                       <strong>{contactedLabel(entry.contacted)}{who ? ` · ${who}` : ''}</strong>
                     </div>
                     <div className="ck-call-meta">
-                      {[entry.stepOrder ? `Step ${entry.stepOrder}` : '', formatCallTime(entry.createdAt), entry.createdByName ?? ''].filter(Boolean).join(' · ')}
+                      {[entry.origin ? `Recorded at step ${entry.origin.step}: ${entry.origin.title??'Stage'}${entry.origin.archived?' (archived)':''}` : entry.stepOrder ? `Step ${entry.stepOrder}` : '', formatCallTime(entry.createdAt), entry.createdByName ?? ''].filter(Boolean).join(' · ')}
                     </div>
                     {entry.notes && <p className="ck-call-text">{entry.notes}</p>}
                     {entry.nextFollowUpAt && <div className="ck-call-meta">Follow up {formatCallTime(entry.nextFollowUpAt)}</div>}

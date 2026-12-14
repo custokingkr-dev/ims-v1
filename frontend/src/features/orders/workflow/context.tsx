@@ -29,6 +29,8 @@ export interface WorkflowContextValue {
   /** Every mutation uses the revision this screen loaded, including notes and managed files. */
   api: typeof workflowApi;
   revisionId: string;
+  /** Layout preview uses synthetic data and a provider that cannot invoke actions. */
+  preview?: boolean;
   view: OrderWorkflowView;
   template: WorkflowTemplate;
   stages: Stage[];

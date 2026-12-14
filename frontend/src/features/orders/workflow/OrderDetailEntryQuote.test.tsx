@@ -5,7 +5,7 @@ import api from '../../../services/api';
 import { savedNotebook, tieDefinition } from '../../catalog/catalogTestFixtures';
 import { clearWorkflowCaches } from './api';
 import { OrderDetailEntry } from './OrderDetailEntry';
-import { makeProductSummary, makeView, normaliseTemplate } from './testFixtures';
+import { makeRuntime, makeProductSummary, makeView, normaliseTemplate } from './testFixtures';
 
 vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }));
 const auth = vi.hoisted(() => ({ user: { userId: 1, fullName: 'Owner', role: 'SUPERADMIN', permissions: ['catalog:quote'] } }));
@@ -25,7 +25,7 @@ function setup(category = 'TIES', orderId = 'CK-TIES') {
   };
   vi.mocked(api.get).mockImplementation(async (url) => ({ data: url.endsWith('/form') ? detail
     : url.endsWith('/tracker-summary') ? summary : url.includes('/templates/') ? template
-      : url === `/workflows/item-orders/${orderId}` ? view : url.endsWith('/activity') ? { entries: [], nextBefore: null } : [] }));
+      : url === `/workflows/item-orders/${orderId}/runtime` ? makeRuntime(template,view) : url.endsWith('/activity') ? { entries: [], nextBefore: null } : [] }));
   vi.mocked(api.put).mockResolvedValue({ data: {} });
   return { view, detail };
 }
@@ -94,6 +94,6 @@ describe('managed tie commercial access', () => {
     await screen.findByRole('heading', { name: 'Step 5: Production Planning' });
     expect(screen.queryByLabelText('Unit price for line 1')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'View tie quote' })).not.toBeInTheDocument();
-    expect(api.get).toHaveBeenCalledWith('/workflows/item-orders/CK-NOTEBOOKS');
+    expect(api.get).toHaveBeenCalledWith('/workflows/item-orders/CK-NOTEBOOKS/runtime');
   });
 });

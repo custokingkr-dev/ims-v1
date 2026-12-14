@@ -25,6 +25,9 @@ const ACTIONS: Record<string, string> = {
   CONTACTS_SAVED: 'Saved contacts',
   GROUP_LINK_SET: 'Saved the school group link',
   INTRO_SENT: 'Sent the introduction message',
+  WORKFLOW_MIGRATED: 'Moved the order to a reviewed workflow version',
+  STAGE_APPROVED: 'Approved the stage',
+  STAGE_CHANGES_REQUESTED: 'Requested stage changes',
 };
 
 const CONTACTED: Record<string, string> = {
@@ -38,7 +41,7 @@ const OUTCOMES: Record<string, string> = {
 const humanise = (code: string) => code.toLowerCase().replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
-interface TimelineItem { id: string; at: string; stepOrder: number | null; actor: string; title: string; body: string }
+interface TimelineItem { id: string; at: string; stepOrder: number | null; actor: string; title: string; body: string; origin?:string }
 
 function describe(entry: ActivityEntry, fieldLabel: (step: number | null, key: string) => string): TimelineItem {
   const details = entry.details ?? {};
@@ -63,7 +66,7 @@ function describe(entry: ActivityEntry, fieldLabel: (step: number | null, key: s
     }
   }
   if (entry.count > 1) title = `${title} (${entry.count} saves)`;
-  return { id: entry.id, at: entry.at, stepOrder: entry.stepOrder, actor, title, body: entry.action === 'INTRO_SENT' ? introText(entry) : entry.text ?? '' };
+  return { id: entry.id, at: entry.at, stepOrder: entry.stepOrder, actor, title, body: entry.action === 'INTRO_SENT' ? introText(entry) : entry.text ?? '', origin:typeof details.originTitle==='string'?`Recorded at step ${details.originStep}: ${details.originTitle}${details.archivedStage?' (archived)':''}`:undefined };
 }
 
 /**
@@ -151,7 +154,7 @@ export function ActivityTab({ stage }: { stage: Stage }) {
             {timeline.map((item) => (
               <li key={item.id}>
                 <div className="ck-wf-strong">{item.title}</div>
-                <div className="ck-wf-muted">{[item.actor, formatStamp(item.at, view.timeZone), stageTitle(item.stepOrder)].filter(Boolean).join(' · ')}</div>
+                <div className="ck-wf-muted">{[item.actor, formatStamp(item.at, view.timeZone), (item.origin??stageTitle(item.stepOrder))].filter(Boolean).join(' · ')}</div>
                 {item.body && <p>{item.body}</p>}
               </li>
             ))}

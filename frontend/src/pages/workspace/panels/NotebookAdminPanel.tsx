@@ -8,7 +8,8 @@ import {
   setupApi, workflowError, type InternalApprovalGroupView, type ItemGroupLinkView, type OperatorRow, type SchoolGroupTarget,
   type SchoolOption, type SlaUnit,
 } from '../../../features/orders/vendors/api';
-import { timingChoices, timingSteps, type TimingProfile } from '../../../features/orders/vendors/timings';
+import {WorkflowConfigurator} from '../../../features/orders/configuration/WorkflowConfigurator';
+import {WorkflowTimings} from '../../../features/orders/configuration/WorkflowTimings';
 import { GroupLinkHistory } from '../../../features/orders/vendors/GroupLinkHistory';
 import { GroupLinkImport } from '../../../features/orders/vendors/GroupLinkImport';
 import { VendorDirectory } from '../../../features/orders/vendors/VendorDirectory';
@@ -55,34 +56,6 @@ function LoadFailure({ message, onRetry }: { message: string; onRetry: () => voi
 }
 
 /** "4 hours · 24/7" or "2 working days · Mon–Fri" (design D23); hour slots run around the clock. */
-function slaText(sla: { value: number; unit: SlaUnit } | null | undefined): string {
-  if (!sla) return 'No timer';
-  if (sla.unit === 'WORKING_DAYS') return `${sla.value} working ${sla.value === 1 ? 'day' : 'days'} · Mon–Fri`;
-  return `${sla.value} ${sla.value === 1 ? 'hour' : 'hours'} · 24/7`;
-}
-
-const validSlaValue = (value: string) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 9999;
-
-interface SlaDraft { value: string; unit: SlaUnit }
-
-/** Value, unit and Save on one line, wrapping only when the cell is too narrow; every control is labelled by its step. */
-function SlaEditor({ step, label, draft, onChange, onSave }: {
-  step: number; label: string; draft: SlaDraft; onChange: (draft: SlaDraft) => void; onSave: () => void;
-}) {
-  return (
-    <div className="ck-setup-slot">
-      <input className="ck-setup-slot-value" aria-label={`${label} value for step ${step}`} inputMode="numeric" value={draft.value}
-        onChange={(e) => onChange({ ...draft, value: e.target.value })} />
-      <select className="ck-setup-slot-unit" aria-label={`${label} unit for step ${step}`} value={draft.unit}
-        onChange={(e) => onChange({ ...draft, unit: e.target.value as SlaUnit })}>
-        <option value="HOURS">hours</option><option value="WORKING_DAYS">working days</option>
-      </select>
-      <button type="button" className="ck-btn ck-btn-g ck-btn-sm" aria-label={`Save ${label.toLowerCase()} for step ${step}`}
-        disabled={!validSlaValue(draft.value)} onClick={onSave}>Save</button>
-    </div>
-  );
-}
-
 function OperatorsTab({ schools }: { schools: SchoolOption[] }) {
   const operators = useList(setupApi.operators, 'Unable to load the operator assignments.');
   const users = useList(setupApi.operatorUsers, 'Unable to load the operators.');
@@ -219,106 +192,6 @@ function DesignersTab() {
       <Messages error={error} notice={notice} />
     </section>
   );
-}
-
-function TimeSlotsTab({ schools }: { schools: SchoolOption[] }) {
-  const categories = useList(setupApi.timingCategories, 'Unable to load the catalogue categories.');
-  const [selected, setSelected] = useState('');
-  const choices = timingChoices(categories.rows ?? []);
-  const choice = choices.find(row => row.key === selected && !row.disabled) ?? choices.find(row => !row.disabled);
-  return <section className="ck-setup-section">
-    <div className="ck-setup-block">
-      <h3>Time slots per step</h3>
-      <p className="ck-setup-muted">Hour slots use continuous elapsed time, including weekends. Working-day slots run Monday to Friday. A new time slot applies to stages that start after it is saved.</p>
-      <p className="ck-setup-muted">Each category and notebook variant has independent timings.</p>
-      {categories.error ? <LoadFailure message={categories.error} onRetry={() => void categories.reload()} />
-        : categories.rows === null ? <p role="status">Loading categories…</p>
-        : <label className="field">Workflow template
-          <select value={choice?.key ?? ''} onChange={event => setSelected(event.target.value)}>
-            {!choice && <option value="">No configured workflows</option>}
-            {choices.map(row => <option key={row.key} value={row.key} disabled={row.disabled}>{row.label}</option>)}
-          </select>
-        </label>}
-    </div>
-    {choice?.definitionId && <TimingEditor key={choice.key} label={choice.label} schools={schools}
-      scope={{definitionId:choice.definitionId,categoryCode:choice.categoryCode,customised:choice.customised}} />}
-  </section>;
-}
-
-const timingDraft = (drafts: Record<number,SlaDraft>, step: number, sla: {value:number;unit:SlaUnit}|null|undefined): SlaDraft =>
-  drafts[step] ?? {value:sla ? String(sla.value) : '',unit:sla?.unit ?? 'HOURS'};
-
-/** A distinct mounted editor per category/variant prevents old reads and drafts crossing selections. */
-function TimingEditor({scope,label,schools}:{scope:TimingProfile;label:string;schools:SchoolOption[]}) {
-  const loadTemplate = useCallback(async () => [await setupApi.timingTemplate(scope)], [scope.definitionId,scope.categoryCode,scope.customised]);
-  const templates = useList(loadTemplate,'Unable to load the workflow template.');
-  const template = templates.rows?.[0];
-  const [defaults,setDefaults] = useState<Record<number,SlaDraft>>({});
-  const [schoolId,setSchoolId] = useState('');
-  const [revision,setRevision] = useState(0);
-  const {error,notice,run} = useAction();
-  return <>
-    <div className="ck-setup-block">
-      <h4>Default for every school</h4>
-      {templates.error ? <LoadFailure message={templates.error} onRetry={() => void templates.reload()} />
-        : !template ? <p role="status">Loading template…</p>
-        : <div className="ck-table-wrap"><table className="ck-table">
-          <caption className="ck-sr-only">Default time slots of {label}</caption>
-          <thead><tr><th>Step</th><th>Default</th><th>Change to</th></tr></thead>
-          <tbody>{timingSteps(template,scope.customised).map(step => <tr key={step.order}>
-            <td>{step.order}. {step.title}{step.customisedOnly && <span className="ck-setup-step-note">Customised orders only</span>}</td>
-            <td>{slaText(step.defaultSla)}</td>
-            <td><SlaEditor step={step.order} label="Default" draft={timingDraft(defaults,step.order,step.defaultSla)}
-              onChange={draft => setDefaults({...defaults,[step.order]:draft})}
-              onSave={() => {
-                const draft=timingDraft(defaults,step.order,step.defaultSla);
-                void run(async () => {
-                  await setupApi.setTimingDefault(scope,step.order,Number(draft.value),draft.unit);
-                  await templates.reload();setRevision(value => value+1);
-                },`Step ${step.order} default saved.`);
-              }} /></td>
-          </tr>)}</tbody>
-        </table></div>}
-    </div>
-    <Messages error={error} notice={notice} />
-    <div className="ck-setup-block">
-      <h4>School overrides</h4>
-      <label className="field">School<select value={schoolId} onChange={event => setSchoolId(event.target.value)}>
-        <option value="">Select school…</option>{schools.map(school => <option key={school.id} value={school.id}>{school.name}</option>)}
-      </select></label>
-      {schoolId && <SchoolTimingEditor key={schoolId} scope={scope} schoolId={Number(schoolId)} revision={revision} />}
-    </div>
-  </>;
-}
-
-function SchoolTimingEditor({scope,schoolId,revision}:{scope:TimingProfile;schoolId:number;revision:number}) {
-  const loadSlots = useCallback(() => setupApi.timingSlots(schoolId,scope),[schoolId,scope.definitionId,scope.categoryCode,scope.customised,revision]);
-  const slots=useList(loadSlots,'Unable to load the time slots.');
-  const [drafts,setDrafts]=useState<Record<number,SlaDraft>>({});
-  const {error,notice,run}=useAction();
-  return <>
-    {slots.error ? <LoadFailure message={slots.error} onRetry={() => void slots.reload()} />
-      : slots.rows===null ? <p role="status">Loading time slots…</p>
-      : <div className="ck-table-wrap"><table className="ck-table">
-        <caption className="ck-sr-only">Time slots at the chosen school</caption>
-        <thead><tr><th>Step</th><th>Current</th><th>Source</th><th>Change to</th><th><span className="ck-sr-only">Actions</span></th></tr></thead>
-        <tbody>{slots.rows.map(row => <tr key={row.step}>
-          <td>{row.step}. {row.title}</td><td>{slaText(row.effective)}</td><td>{row.overridden ? 'School override' : 'Default'}</td>
-          <td><SlaEditor step={row.step} label="School" draft={timingDraft(drafts,row.step,row.effective)}
-            onChange={draft => setDrafts({...drafts,[row.step]:draft})}
-            onSave={() => {
-              const draft=timingDraft(drafts,row.step,row.effective);
-              void run(async () => {await setupApi.setTimingSlot(schoolId,scope,row.step,Number(draft.value),draft.unit);await slots.reload();},`Step ${row.step} time slot saved.`);
-            }} /></td>
-          <td>{row.overridden && <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" aria-label={`Use the default for step ${row.step}`}
-            onClick={() => void run(async () => {
-              await setupApi.clearTimingSlot(schoolId,scope,row.step);
-              setDrafts(({[row.step]:_cleared,...rest}) => rest);await slots.reload();
-            },`Step ${row.step} back to default.`)}>Use default</button>}</td>
-        </tr>)}</tbody>
-      </table></div>}
-    <Messages error={error} notice={notice} />
-  </>;
 }
 
 /** One WhatsApp group link: the saved link to open, and (when editable) an input whose empty value removes it. */
@@ -528,7 +401,7 @@ function GroupsTab({ schools }: { schools: SchoolOption[] }) {
   );
 }
 
-const TABS = [['vendors', 'Vendors'], ['designers', 'Designers'], ['slots', 'Time slots'], ['groups', 'Groups'], ['operators', 'Operators']] as const;
+const TABS = [['vendors', 'Vendors'], ['designers', 'Designers'], ['configurations','Configure workflows'], ['slots', 'Time slots'], ['groups', 'Groups'], ['operators', 'Operators']] as const;
 type Tab = typeof TABS[number][0];
 
 function SetupHeading() {
@@ -560,6 +433,8 @@ export function NotebookAdminPanel() {
 
 function WorkflowSetup() {
   const [tab, setTab] = useState<Tab>('vendors');
+  const [blocked,setBlocked]=useState(false),[working,setWorking]=useState(false),[pendingTab,setPendingTab]=useState<Tab|null>(null);
+  const changeTab=(key:Tab)=>{if(key===tab||working)return;if(blocked)setPendingTab(key);else setTab(key);};
   const schools = useList(setupApi.schools, 'Unable to load the schools.');
   const base = useId();
   const tabs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
@@ -573,7 +448,7 @@ function WorkflowSetup() {
     if (next === undefined) return;
     event.preventDefault();
     const key = TABS[next][0];
-    setTab(key); tabs.current[key]?.focus();
+    changeTab(key); if(!blocked&&!working)tabs.current[key]?.focus();
   };
   return (
     <div className="ck-setup">
@@ -583,16 +458,18 @@ function WorkflowSetup() {
         {TABS.map(([key, label], index) => (
           <button key={key} ref={(node) => { tabs.current[key] = node; }} id={tabId(key)} type="button" role="tab" aria-selected={tab === key}
             aria-controls={tab === key ? panelId : undefined} tabIndex={tab === key ? 0 : -1}
-            onClick={() => setTab(key)} onKeyDown={(e) => onKeyDown(e, index)}>{label}</button>
+            disabled={working&&tab!==key} onClick={() => changeTab(key)} onKeyDown={(e) => onKeyDown(e, index)}>{label}</button>
         ))}
       </div>
       <div role="tabpanel" id={panelId} aria-labelledby={tabId(tab)} tabIndex={0}>
         {tab === 'vendors' && <VendorDirectory />}
         {tab === 'designers' && <DesignersTab />}
-        {tab === 'slots' && <TimeSlotsTab schools={schools.rows ?? []} />}
+        {tab === 'configurations' && <WorkflowConfigurator onBlockingChange={setBlocked} onBusyChange={setWorking}/> }
+        {tab === 'slots' && <WorkflowTimings schools={schools.rows ?? []} onBlockingChange={setBlocked} onBusyChange={setWorking}/>}
         {tab === 'groups' && <GroupsTab schools={schools.rows ?? []} />}
         {tab === 'operators' && <OperatorsTab schools={schools.rows ?? []} />}
       </div>
+      {pendingTab&&<Modal title="Discard unsaved changes?" onClose={()=>setPendingTab(null)} footer={<><button className="ck-btn ck-btn-ghost" onClick={()=>setPendingTab(null)}>Keep editing</button><button className="ck-btn ck-btn-re" onClick={()=>{setBlocked(false);setWorking(false);setTab(pendingTab);tabs.current[pendingTab]?.focus();setPendingTab(null);}}>Discard changes</button></>}><p>Changing sections discards unsaved workflow or timing edits.</p></Modal>}
     </div>
   );
 }

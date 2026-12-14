@@ -1,0 +1,25 @@
+.ck-config { display:grid; gap:18px; color:var(--ink); }
+.ck-config h2,.ck-config h3,.ck-config h4 { margin:0 0 8px; }
+.ck-config-workspace { display:grid; gap:18px; }
+.ck-config-fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:14px; }
+.ck-config-toolbar,.ck-config-section-heading,.ck-config-definition-heading,.ck-config-version { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+.ck-config-buttons { display:flex; gap:5px; align-items:center; flex-wrap:wrap; }
+.ck-config-layout { display:grid; grid-template-columns:minmax(230px,30%) minmax(0,1fr); gap:20px; align-items:start; }
+.ck-config-stage-list { display:grid; gap:8px; }
+.ck-config-stage-row { border:1px solid var(--line,#ddd); border-radius:8px; padding:8px; background:var(--paper,#fff); }
+.ck-config-stage-row.is-selected { outline:2px solid var(--brand,#305f88); outline-offset:0; }
+.ck-config-select-stage { display:flex; gap:10px; align-items:baseline; text-align:left; width:100%; border:0; background:none; color:inherit; font:inherit; font-weight:600; padding:8px 2px; cursor:pointer; }
+.ck-config-select-stage>span { color:var(--ink3,#666); font-size:12px; }
+.ck-config-stage { min-width:0; border:1px solid var(--line,#ddd); border-radius:10px; padding:18px; background:var(--paper,#fff); }
+.ck-config-definition,.ck-config-create,.ck-config-versions { padding:14px; border:1px solid var(--line,#ddd); border-radius:8px; display:grid; gap:12px; min-width:0; }
+.ck-config-create summary { cursor:pointer; font-weight:600; }
+.ck-config-create[open] summary { margin-bottom:14px; }
+.ck-config-check { display:flex; gap:8px; align-items:center; font-size:13px; }
+.ck-config-check input { width:auto; }
+.ck-config-duration { display:flex; gap:12px; flex-wrap:wrap; align-items:end; }
+.ck-config-duration .field { flex:1; min-width:120px; }
+.ck-config-version+.ck-config-version { border-top:1px solid var(--line,#ddd); padding-top:12px; }
+.ck-config button:focus-visible,.ck-config summary:focus-visible { outline:2px solid var(--brand,#305f88); outline-offset:3px; }
+.ck-config-preview { display:grid; gap:12px; min-width:0; }
+.ck-modal:has(.ck-config-preview) { width:min(1120px,96vw); max-width:1120px; }
+@media(max-width:760px) { .ck-config-layout { grid-template-columns:minmax(0,1fr); } .ck-config-stage { padding:12px; } .ck-config-toolbar { align-items:stretch; } .ck-config-stage-list { max-height:340px; overflow:auto; padding:3px; } }
