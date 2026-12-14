@@ -11,11 +11,11 @@
   ],
   "summary": {
     "services": 5,
-    "controllers": 71,
-    "endpoints": 578,
-    "canonicalEndpoints": 456,
+    "controllers": 74,
+    "endpoints": 590,
+    "canonicalEndpoints": 463,
     "compatibilityEndpoints": 91,
-    "internalEndpoints": 31,
+    "internalEndpoints": 36,
     "diagnosticAliases": 12,
     "gatewayRoutes": 73,
     "frontendCompatibilityCalls": 0,
@@ -1202,6 +1202,16 @@
     },
     {
       "service": "operations-service",
+      "controller": "OrderWorkflowAutomationMachineController",
+      "classification": "internal",
+      "basePaths": [
+        "/api/v1/internal/order-workflows"
+      ],
+      "endpointCount": 4,
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowAutomationMachineController.java"
+    },
+    {
+      "service": "operations-service",
       "controller": "OrderWorkflowController",
       "classification": "canonical",
       "basePaths": [
@@ -1492,6 +1502,16 @@
     },
     {
       "service": "platform-service",
+      "controller": "TelegramAutomationController",
+      "classification": "canonical",
+      "basePaths": [
+        "/api/v1/notifications/telegram/automations"
+      ],
+      "endpointCount": 5,
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java"
+    },
+    {
+      "service": "platform-service",
       "controller": "TelegramController",
       "classification": "canonical",
       "basePaths": [
@@ -1532,13 +1552,23 @@
     },
     {
       "service": "school-core-service",
+      "controller": "CatalogDesignWriteMachineController",
+      "classification": "internal",
+      "basePaths": [
+        "/api/v1/internal/catalog/orders"
+      ],
+      "endpointCount": 1,
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogDesignWriteMachineController.java"
+    },
+    {
+      "service": "school-core-service",
       "controller": "CatalogOrderFormController",
       "classification": "canonical",
       "basePaths": [
         "/api/v1/supply/orders",
         "/api/v1/catalog/orders"
       ],
-      "endpointCount": 26,
+      "endpointCount": 28,
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java"
     },
     {
@@ -2534,6 +2564,24 @@
     },
     {
       "service": "operations-service",
+      "controller": "OrderWorkflowAutomationMachineController",
+      "method": "POST",
+      "path": "/api/v1/internal/order-workflows/{orderId}/automation-policy",
+      "classification": "internal",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowAutomationMachineController.java",
+      "line": 31
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderWorkflowAutomationMachineController",
+      "method": "POST",
+      "path": "/api/v1/internal/order-workflows/{orderId}/automation-refresh",
+      "classification": "internal",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowAutomationMachineController.java",
+      "line": 36
+    },
+    {
+      "service": "operations-service",
       "controller": "OrderDateAlertPolicyController",
       "method": "GET",
       "path": "/api/v1/internal/order-workflows/{orderId}/date-alerts/{eventId}/policy",
@@ -2552,12 +2600,30 @@
     },
     {
       "service": "operations-service",
+      "controller": "OrderWorkflowAutomationMachineController",
+      "method": "PUT",
+      "path": "/api/v1/internal/order-workflows/{orderId}/design-writes/{requestId}",
+      "classification": "internal",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowAutomationMachineController.java",
+      "line": 20
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderWorkflowAutomationMachineController",
+      "method": "POST",
+      "path": "/api/v1/internal/order-workflows/{orderId}/design-writes/{requestId}/finish",
+      "classification": "internal",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowAutomationMachineController.java",
+      "line": 25
+    },
+    {
+      "service": "operations-service",
       "controller": "OutboxRelayTriggerController",
       "method": "POST",
       "path": "/api/v1/internal/outbox/relay",
       "classification": "internal",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OutboxRelayTriggerController.java",
-      "line": 34
+      "line": 40
     },
     {
       "service": "operations-service",
@@ -3848,6 +3914,51 @@
     },
     {
       "service": "platform-service",
+      "controller": "TelegramAutomationController",
+      "method": "GET",
+      "path": "/api/v1/notifications/telegram/automations",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java",
+      "line": 20
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramAutomationController",
+      "method": "POST",
+      "path": "/api/v1/notifications/telegram/automations",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java",
+      "line": 22
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramAutomationController",
+      "method": "PUT",
+      "path": "/api/v1/notifications/telegram/automations/{id}",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java",
+      "line": 24
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramAutomationController",
+      "method": "GET",
+      "path": "/api/v1/notifications/telegram/automations/{id}/history",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java",
+      "line": 28
+    },
+    {
+      "service": "platform-service",
+      "controller": "TelegramAutomationController",
+      "method": "POST",
+      "path": "/api/v1/notifications/telegram/automations/preview",
+      "classification": "canonical",
+      "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java",
+      "line": 26
+    },
+    {
+      "service": "platform-service",
       "controller": "TelegramController",
       "method": "PUT",
       "path": "/api/v1/notifications/telegram/bot",
@@ -4501,7 +4612,7 @@
       "path": "/api/v1/catalog/orders/{id}/assets/{assetId}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 163
+      "line": 175
     },
     {
       "service": "school-core-service",
@@ -4510,7 +4621,7 @@
       "path": "/api/v1/catalog/orders/{id}/assets/{assetId}/content",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 173
+      "line": 185
     },
     {
       "service": "school-core-service",
@@ -4529,6 +4640,15 @@
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogReadController.java",
       "line": 198
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogOrderFormController",
+      "method": "POST",
+      "path": "/api/v1/catalog/orders/{id}/design-revisions",
+      "classification": "canonical",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
+      "line": 153
     },
     {
       "service": "school-core-service",
@@ -4555,7 +4675,7 @@
       "path": "/api/v1/catalog/orders/{id}/lines/{lineKey}/design",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 153
+      "line": 165
     },
     {
       "service": "school-core-service",
@@ -4672,7 +4792,7 @@
       "path": "/api/v1/catalog/orders/by-number/{orderNumber}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 191
+      "line": 203
     },
     {
       "service": "school-core-service",
@@ -5261,6 +5381,15 @@
     },
     {
       "service": "school-core-service",
+      "controller": "CatalogDesignWriteMachineController",
+      "method": "POST",
+      "path": "/api/v1/internal/catalog/orders/{orderId}/design-writes/{requestId}/resolve",
+      "classification": "internal",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogDesignWriteMachineController.java",
+      "line": 13
+    },
+    {
+      "service": "school-core-service",
       "controller": "IdentityDirectoryController",
       "method": "GET",
       "path": "/api/v1/internal/identity-directory/schools/{id}",
@@ -5311,7 +5440,7 @@
       "path": "/api/v1/internal/outbox/relay",
       "classification": "internal",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/OutboxRelayTriggerController.java",
-      "line": 38
+      "line": 42
     },
     {
       "service": "school-core-service",
@@ -6238,7 +6367,7 @@
       "path": "/api/v1/supply/orders/{id}/assets/{assetId}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 163
+      "line": 175
     },
     {
       "service": "school-core-service",
@@ -6247,7 +6376,7 @@
       "path": "/api/v1/supply/orders/{id}/assets/{assetId}/content",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 173
+      "line": 185
     },
     {
       "service": "school-core-service",
@@ -6266,6 +6395,15 @@
       "classification": "compatibility",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/compat/CatalogPublicCompatibilityController.java",
       "line": 145
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogOrderFormController",
+      "method": "POST",
+      "path": "/api/v1/supply/orders/{id}/design-revisions",
+      "classification": "canonical",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
+      "line": 153
     },
     {
       "service": "school-core-service",
@@ -6292,7 +6430,7 @@
       "path": "/api/v1/supply/orders/{id}/lines/{lineKey}/design",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 153
+      "line": 165
     },
     {
       "service": "school-core-service",
@@ -6373,7 +6511,7 @@
       "path": "/api/v1/supply/orders/by-number/{orderNumber}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 191
+      "line": 203
     },
     {
       "service": "school-core-service",

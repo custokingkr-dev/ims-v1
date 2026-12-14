@@ -1295,7 +1295,7 @@ class OrderWorkflowServiceIntegrationTest {
     void prePrintCanSendTheOrderBackToDesigningActivity() {
         String order = create(NB, true, 10L, OP_A);
         advance(order, 6);
-        asSuper();
+        asSetup();
         save(order, 7, Map.of("schoolVerification", "CHANGES_REQUIRED"));
         assertEquals(WorkflowRuleViolation.NOTE_REQUIRED, codeOf(() -> service.reopenStep(order, 2, "", version(order, 2))));
         OrderWorkflowView back = service.reopenStep(order, 2, "The school wants the house colours changed", version(order, 2));
@@ -1714,7 +1714,7 @@ class OrderWorkflowServiceIntegrationTest {
         complete(order, 1);
         assertEquals(List.of(order + ":DESIGNING_ACTIVITY"), PUSHED);
         assertEquals(new CatalogOrderGateway.WorkflowStep(FE, 2, "Designing Activity", 9, 1), PUSHED_STEPS.get(0));
-        asSuper();
+        asSetup();
         service.reopenStep(order, 1, "Review introduction", version(order, 1));
         assertEquals(order + ":ORDER_DETAILS", PUSHED.get(PUSHED.size() - 1));
         assertTrue(PUSHED_VERSIONS.get(1) > PUSHED_VERSIONS.get(0), "a reopen carries a newer version");
@@ -1750,17 +1750,18 @@ class OrderWorkflowServiceIntegrationTest {
     void designFileAccessFollowsTheDesignStageItsAssigneeAndTheChangeRequest() {
         String order = create(FE, true, 10L, OP_A);
         String wholesale = create(NB, false, 10L, OP_A);
-        assertFalse(service.designFileAccess(order, OP_A, "OPERATIONS").allowed(), "Designing Activity is still locked");
+        assertTrue(service.designFileAccess(order, OP_A, "OPERATIONS").allowed(), "Initial artwork is editable during intake");
         advance(order, 1);
         assertTrue(service.designFileAccess(order, OP_A, "OPERATIONS").allowed());
         assertEquals("Designing Activity is assigned to another operator", service.designFileAccess(order, OP_B, "OPERATIONS").reason());
-        assertTrue(service.designFileAccess(order, SUPER, "SUPERADMIN").allowed());
+        assertTrue(service.designFileAccess(order, SUPER, "OPERATOR_SUPERADMIN").allowed());
+        assertTrue(service.designFileAccess(order, SUPER, "SUPERADMIN").allowed(),"Existing active production-design authority is retained");
         assertFalse(service.designFileAccess(order, 5L, "ADMIN").allowed());
         assertTrue(as(() -> asOperator(OP_A, 10L), () -> service.view(order)).can().canManageDesignFiles());
         advance(order, 2);
         assertFalse(service.designFileAccess(order, OP_A, "OPERATIONS").allowed(), "closed once Designing Activity is done");
-        assertTrue(service.designFileAccess(order, SUPER, "SUPERADMIN").allowed(), "superadmin may still correct them");
-        assertEquals("Design files do not apply to this order", service.designFileAccess(wholesale, SUPER, "SUPERADMIN").reason());
+        assertFalse(service.designFileAccess(order, SUPER, "OPERATOR_SUPERADMIN").allowed(), "Operator Superadmin must reopen the design stage before correction");
+        assertTrue(service.designFileAccess(wholesale, SUPER, "OPERATOR_SUPERADMIN").allowed(), "Non-custom notebooks use intake artwork authority only");
         assertEquals("This order has no workflow yet", service.designFileAccess("ORD-NONE", SUPER, "SUPERADMIN").reason());
     }
 

@@ -221,17 +221,12 @@ public final class WorkflowProgress {
 
     /**
      * Uploading or deleting design files (D26, D42): while the design stage is active (by its assignee, which the service
-     * checks, or by superadmin), and after it is completed only by superadmin or while Head Approval's requested changes
-     * are open. Orders without a design stage (wholesale notebooks) have none.
+     * checks, or by Operator Superadmin). A completed or approved design requires an explicit authorized reopen.
+     * Intake artwork for paths without a design stage is handled by the service's Order Details authority.
      */
     public boolean canManageDesignFiles(Role actor, String designState) {
         Optional<StepSpec> design = designStep();
-        if (design.isEmpty()) return false;
-        return switch (status(design.get().order())) {
-            case LOCKED -> false;
-            case ACTIVE -> true;
-            case COMPLETED -> actor == Role.SUPERADMIN || CHANGES_REQUESTED.equals(designState);
-        };
+        return !"APPROVED".equals(designState) && design.isPresent() && status(design.get().order())==StepStatus.ACTIVE;
     }
 
     private int indexOf(int order) {

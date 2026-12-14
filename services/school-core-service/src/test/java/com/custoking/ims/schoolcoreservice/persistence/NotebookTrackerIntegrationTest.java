@@ -102,6 +102,10 @@ class NotebookTrackerIntegrationTest {
             accessChecks.add(orderId + ":" + userId + ":" + role);
             return access;
         }
+        @Override public ImageAccess reserveDesignWrite(String orderId,java.util.UUID request,long userId,String role,java.util.UUID revision) {
+            return imageAccess(orderId,userId,role);
+        }
+        @Override public void finishDesignWrite(String orderId,java.util.UUID request,String state,long generation) { }
         int createCalls() { return createdInTransaction.size(); }
         void forget() { created.clear(); createdInTransaction.clear(); statusOthersSaw.clear(); }
         void reset() { forget(); accessChecks.clear(); failCreate = false; down = false; access = new ImageAccess(true, null); }
@@ -188,13 +192,20 @@ class NotebookTrackerIntegrationTest {
                 .andReturn();
         var value = new ObjectMapper().readTree(result.getResponse().getContentAsString());
         assertThat(value.properties().stream().map(Map.Entry::getKey).toList())
-                .containsExactlyInAnyOrder("orderId","schoolId","schoolName","contactPhone","requiredByDate","status");
+                .containsExactlyInAnyOrder("orderId","schoolId","schoolName","contactPhone","requiredByDate","status",
+                    "categoryCode","orderNumber","itemLabel","operatorUserId","timeZone","sourceVersion");
         assertThat(value.get("orderId").asString()).isEqualTo(order.id());
         assertThat(value.get("schoolId").asLong()).isEqualTo(1L);
         assertThat(value.get("schoolName").asString()).isEqualTo("School A");
         assertThat(value.get("contactPhone").asString()).isEqualTo("+91 98765 43210");
         assertThat(value.get("requiredByDate").asString()).isEqualTo("2026-12-15");
         assertThat(value.get("status").asString()).isEqualTo("ORDER_DETAILS");
+        assertThat(value.get("categoryCode").asString()).isEqualTo("NOTEBOOKS");
+        assertThat(value.get("orderNumber").asString()).startsWith("NB-");
+        assertThat(value.get("itemLabel").asString()).isNotBlank();
+        assertThat(value.get("operatorUserId").isNull()).isTrue(); // Catalogue has no authoritative assignment column.
+        assertThat(value.get("timeZone").asString()).isEqualTo("Asia/Kolkata");
+        assertThat(value.get("sourceVersion").asLong()).isGreaterThanOrEqualTo(0);
     }
 
     @Test
@@ -218,16 +229,30 @@ class NotebookTrackerIntegrationTest {
     }
 
     @Test
-    void whatsappContextDoesNotExposeDraftUnmanagedOrUnknownOrders() throws Exception {
+    void whatsappContextIncludesPlacedLegacyButExcludesDraftAndUnknownOrders() throws Exception {
         var draft=notebook(false);
         var legacy=placedBeforeTheTracker(false);
+        school(1);
+        var oldForm=tx(()->orders.createOrder(Map.of("schoolId",1,"category","STATIONERY","status","DRAFT"))).id();
+        tx(()->orders.placeOrder(oldForm,7L));
         TenantContext.clear();
         var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
                 new com.custoking.ims.schoolcoreservice.api.internal.CatalogTrackerMachineController(forms)).build();
-        for(String id:List.of(draft,legacy,"CK-MISSING"))
+        for(String id:List.of(draft,"CK-MISSING"))
             mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
                             "/api/v1/internal/catalog-orders/"+id+"/whatsapp-context"))
                     .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNotFound());
+        for(var order:Map.of(legacy,"NOTEBOOKS",oldForm,"STATIONERY").entrySet()) {
+            var result=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                "/api/v1/internal/catalog-orders/"+order.getKey()+"/whatsapp-context"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andReturn();
+            var value=new ObjectMapper().readTree(result.getResponse().getContentAsString());
+            assertThat(value.get("orderId").asString()).isEqualTo(order.getKey());
+            assertThat(value.get("schoolId").asLong()).isEqualTo(1);
+            assertThat(value.get("categoryCode").asString()).isEqualTo(order.getValue());
+            assertThat(value.get("sourceVersion").asLong()).isGreaterThanOrEqualTo(0);
+            assertThat(value.get("operatorUserId").isNull()).isTrue();
+        }
     }
 
     @Test
@@ -518,9 +543,13 @@ class NotebookTrackerIntegrationTest {
             TrackerGateway peer = new TrackerGateway() {
                 @Override public void create(NewTracker tracker) { observed.add("create " + active.getAsInt()); }
                 @Override public ImageAccess imageAccess(String orderId, long userId, String role) {
-                    observed.add("image-access " + active.getAsInt());
+                    throw new AssertionError("A read-only access check cannot authorize a write");
+                }
+                @Override public ImageAccess reserveDesignWrite(String orderId,java.util.UUID request,long userId,String role,java.util.UUID revision) {
+                    observed.add("design-reserve " + active.getAsInt());
                     return new ImageAccess(true, null);
                 }
+                @Override public void finishDesignWrite(String orderId,java.util.UUID request,String state,long generation) {observed.add("design-finish "+active.getAsInt());}
             };
             OperatorResolver identity = (school, category) -> {
                 observed.add("resolve " + active.getAsInt());
@@ -562,7 +591,7 @@ class NotebookTrackerIntegrationTest {
                 var drafted = formApi.upload("tok", first, "DESIGN_DRAFT", new MockMultipartFile("file", "draft.png", "image/png", png.toByteArray()));
                 formApi.remove("tok", first, id(drafted));
                 assertThat(observed).as("ensure, then the draft upload's and delete's access checks")
-                        .containsExactly("resolve 0", "create 0", "image-access 0", "image-access 0");
+                        .containsExactly("resolve 0", "create 0", "design-reserve 0", "design-finish 0", "design-reserve 0", "design-finish 0");
                 assertThat(currentDrafts(first)).isZero();
                 assertThat(pending(first) || pending(second)).isFalse();
                 assertThat(active.getAsInt()).isZero();
@@ -1340,6 +1369,7 @@ class NotebookTrackerIntegrationTest {
         school(1);
         long artwork = id(upload(legacy, "DESIGN", 11));
         long trackedArtwork = id(upload(tracked, "DESIGN", 12));
+        TRACKER.accessChecks.clear(); // The school's upgraded intake upload also reserves workflow authority.
 
         operator(9L, Set.of(), Set.of("1:NOTEBOOKS"));
         assertThat(tx(() -> forms.detail(tracked))).containsEntry("formVersion", 2);

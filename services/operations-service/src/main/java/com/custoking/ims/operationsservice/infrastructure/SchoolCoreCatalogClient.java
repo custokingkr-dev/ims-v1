@@ -37,6 +37,18 @@ public class SchoolCoreCatalogClient implements CatalogOrderGateway {
     }
 
     @Override
+    public DesignWriteResolution resolveDesignWrite(String orderId,java.util.UUID requestId) {
+        requireConfigured();
+        try {
+            var result=http.client.post().uri("/api/v1/internal/catalog/orders/{order}/design-writes/{request}/resolve",orderId,requestId)
+                    .headers(http::authorize).retrieve().body(DesignWriteResolution.class);
+            if(result==null || !("COMMITTED".equals(result.state()) || "ABORTED".equals(result.state())) || result.generation()<0)
+                throw new IllegalStateException("Invalid catalogue design receipt");
+            return result;
+        } catch(RestClientException failure) {throw new IllegalStateException("Catalogue design receipt unavailable",failure);}
+    }
+
+    @Override
     public WorkflowCapability workflowConfiguration(String categoryCode) {
         requireConfigured();
         try {

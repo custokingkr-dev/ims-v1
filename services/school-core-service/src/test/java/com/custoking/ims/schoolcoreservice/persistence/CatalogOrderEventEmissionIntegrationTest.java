@@ -68,7 +68,7 @@ class CatalogOrderEventEmissionIntegrationTest {
     }
 
     static long countOutbox() {
-        return jdbc.sql("SELECT count(*) FROM tenant_school.outbox_events").query(Long.class).single();
+        return jdbc.sql("SELECT count(*) FROM tenant_school.outbox_events WHERE event_type = 'catalog-order.upserted.v1'").query(Long.class).single();
     }
 
     @Test
@@ -171,7 +171,7 @@ class CatalogOrderEventEmissionIntegrationTest {
         assertThat(countOutbox()).isEqualTo(before + 1);
         String latestType = jdbc.sql("""
                 SELECT event_type FROM tenant_school.outbox_events
-                WHERE aggregate_type = 'CatalogOrder' AND aggregate_id = :id
+                WHERE aggregate_type = 'CatalogOrder' AND aggregate_id = :id AND event_type='catalog-order.upserted.v1'
                 ORDER BY id DESC LIMIT 1
                 """)
                 .param("id", created.id())
@@ -192,7 +192,7 @@ class CatalogOrderEventEmissionIntegrationTest {
         assertThat(placed.itemCode()).isEqualTo("NB");
         var payload = jdbc.sql("""
                 SELECT payload ->> 'orderNumber' || ' ' || (payload ->> 'itemCode') FROM tenant_school.outbox_events
-                WHERE aggregate_id = :id ORDER BY id DESC LIMIT 1
+                WHERE aggregate_id = :id AND event_type='catalog-order.upserted.v1' ORDER BY id DESC LIMIT 1
                 """).param("id", created.id()).query(String.class).single();
         assertThat(payload).isEqualTo(placed.orderNumber() + " NB");
 
@@ -211,7 +211,7 @@ class CatalogOrderEventEmissionIntegrationTest {
 
         assertThat(tie.orderNumber()).matches("TIE-TS_IN-\\d{6}0001");
         var payload = jdbc.sql("""
-                SELECT payload ->> 'orderNumber' FROM tenant_school.outbox_events WHERE aggregate_id = :id ORDER BY id DESC LIMIT 1
+                SELECT payload ->> 'orderNumber' FROM tenant_school.outbox_events WHERE aggregate_id = :id AND event_type='catalog-order.upserted.v1' ORDER BY id DESC LIMIT 1
                 """).param("id", tie.id()).query(String.class).single();
         assertThat(payload).isEqualTo(tie.orderNumber());
         assertThat(repo.createOrder(Map.of("schoolId", 1, "category", "TIES", "totalAmount", 0, "status", "DRAFT")).orderNumber())

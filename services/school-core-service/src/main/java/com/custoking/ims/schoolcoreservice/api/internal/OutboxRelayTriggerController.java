@@ -22,6 +22,10 @@ public class OutboxRelayTriggerController {
     private final OutboxRelay relay;
     private final com.custoking.ims.schoolcoreservice.outbox.PhotoCleanupWorker photoCleanup;
     private final NotebookTrackerCreationQueue trackers;
+    private com.custoking.ims.schoolcoreservice.persistence.CatalogOrderFormService forms;
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void configureDesignReceipts(com.custoking.ims.schoolcoreservice.persistence.CatalogOrderFormService forms){this.forms=forms;}
 
     public OutboxRelayTriggerController(OutboxRelay relay) {
         this(relay, null, null);
@@ -41,6 +45,8 @@ public class OutboxRelayTriggerController {
         int published = relay.publishBatch();
         // After publishing, so slow tracker calls never delay the outbox.
         int trackersCreated = trackers == null ? 0 : trackers.drain(TRACKER_CREATIONS_PER_TRIGGER);
-        return Map.of("published", published, "photoCleanupCompleted", completed, "trackersCreated", trackersCreated);
+        int receipts=forms==null?0:forms.drainDesignReceipts(5);
+        int refreshes=forms==null?0:forms.drainAutomationRefreshes(5);
+        return Map.of("published", published, "photoCleanupCompleted", completed, "trackersCreated", trackersCreated,"designReceiptsAttempted",receipts,"automationRefreshes",refreshes);
     }
 }

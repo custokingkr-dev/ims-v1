@@ -110,6 +110,28 @@ test('workbook preview has a bounded upload allowance above the default gateway 
   await assert.rejects(call(11 * 1024 * 1024 + 1), transport.isPayloadTooLargeError);
 });
 
+test('design revisions and Sub Item uploads use the bounded design multipart allowance', async () => {
+  const received = [];
+  const transport = createProxyTransport({ upstreams: { schoolCore: new URL('https://school-core.example') },
+    tokenHeaders: { schoolCore: 'X-Catalog-Service-Token' }, serviceTokens: { schoolCore: 'fixture-token' },
+    CLOUD_RUN_AUTH: 'never', MAX_BODY_BYTES: 1024, PROXY_TIMEOUT_MS: 1000, EXPORT_TIMEOUT_MS: 3000, AUTH_TIMEOUT_MS: 2000,
+    activeSpanContext: () => null, formatTraceparent: () => '', sendJson: () => {},
+    fetchFn: async (_target, init) => { let bytes = 0; for await (const chunk of init.body) bytes += chunk.length; received.push(bytes); return new Response(null, { status: 204 }); },
+  });
+  const call = (path, size, type = 'multipart/form-data; boundary=fixture') => {
+    const request = Readable.from([Buffer.alloc(size)]); request.method = 'POST'; request.url = path;
+    request.headers = { 'content-type': type, 'content-length': String(size) }; request.socket = { remoteAddress: '127.0.0.1' };
+    return transport.proxy(request, { writableFinished: true, setHeader() {}, end() {} }, { service: 'schoolCore', rewrite: path => path }, { pathname: path, search: '' }, 'design-upload', null);
+  };
+  for (const prefix of ['catalog', 'supply']) {
+    await call(`/api/v1/${prefix}/orders/CK-1/design-revisions`, 2048);
+    await call(`/api/v1/${prefix}/orders/CK-1/lines/11111111-1111-4111-8111-111111111111/design`, 2048);
+  }
+  assert.deepEqual(received, [2048, 2048, 2048, 2048]);
+  await assert.rejects(call('/api/v1/catalog/orders/CK-1/design-revisions', 2048, 'application/json'), transport.isPayloadTooLargeError);
+  await assert.rejects(call('/api/v1/catalog/orders/CK-1/design-revisions', 27 * 1024 * 1024 + 1), transport.isPayloadTooLargeError);
+});
+
 test('unified approval uses the gateway principal and the selected owner audience for each stage', async () => {
   const cases = [
     ['catalog', 'approve', 'CATALOG_APPROVE', 'catalog', '/api/v1/supply/orders/CK-22/superadmin-approve', null],

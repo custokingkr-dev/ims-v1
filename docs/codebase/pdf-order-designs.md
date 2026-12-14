@@ -1,5 +1,7 @@
 # Order placement designs, Sub Items and PDF exports
 
+The [design history and Telegram automation extension](design-history-telegram-automations.md) adds explicit workflow editing and retained history. Check its release boundary before assuming it is deployed; initial uploads remain in placement and the PDF-only policy below remains.
+
 [Index](INDEX.md) · [Previous artwork/export release](flex-line-artwork-exports.md)
 
 Reviewed from `dba7ffb2f8fa89221fbeee95d553c45a25f16a3b` through `d4faa0ceef96e6803a5a06940da09c7c3a2bb6d3` on 14 December 2026. This request supersedes the earlier workflow intake upload controls and Excel export. The editor setting, local audit-index link and saved whole-product audit remain excluded. Application cut **`dc2f2c38e32741314b61c55a443b88ef64b88aa4`** is deployed to dev; [release and hosted evidence](deployment-evidence.md#placement-uploads-sub-items-and-pdf-only-exports-in-dev) binds the tested tree, two changed images and real API/browser/PDF checks.

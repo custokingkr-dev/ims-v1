@@ -35,6 +35,11 @@ public class TelegramRepository {
     private static ResponseStatusException missing(){return new ResponseStatusException(HttpStatus.NOT_FOUND,"Telegram record not found");}
     public static String hash(String value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException("SHA-256 unavailable");}}
     public Settings settings(){return settings(false);}
+    public Settings lockSettings(){return settings(true);}
+    public void stopUnsubmitted(Message claim,String state,String reason){
+        transaction();var current=get(claim.id(),true);
+        if("CLAIMED".equals(current.state())&&Objects.equals(current.claimToken(),claim.claimToken()))state(current.id(),state,reason,null);
+    }
     private Settings settings(boolean lock){
         transaction();return jdbc.sql("SELECT * FROM notification.telegram_settings WHERE singleton=1"+(lock?" FOR UPDATE":""))
                 .query((r,n)->new Settings(r.getString("mode"),r.getLong("version"),r.getObject("bot_id",Long.class),r.getString("username"),r.getString("token_fingerprint"),
@@ -117,7 +122,7 @@ public class TelegramRepository {
                 r.getObject("telegram_message_id",Long.class),instant(r,"created_at"),instant(r,"updated_at"));
     }
     private Message get(UUID id,boolean lock){transaction();return jdbc.sql("SELECT * FROM notification.telegram_messages WHERE id=:id"+(lock?" FOR UPDATE":"")).param("id",id).query(TelegramRepository::message).optional().orElseThrow(TelegramRepository::missing);}
-    public Message visible(Actor actor,UUID id){var m=get(id,false);if(!actor.admin()&&m.actorId()!=actor.userId())throw missing();return m;}
+    public Message visible(Actor actor,UUID id){var m=get(id,false);if(!actor.admin()&&m.actorId()!=actor.userId()&&!(m.eventId()!=null&&access(actor,destination(m.destinationId()))))throw missing();return m;}
     public Message edit(Actor actor,UUID id,long expected,UUID dest,String text,Instant due,boolean draft){
         transaction();validate(text,due);var settings=settings(true);var m=get(id,true);owned(actor,m);
         if(m.version()!=expected||m.eventId()!=null||!Set.of("DRAFT","QUEUED","SCHEDULED","CLAIMED","PAUSED").contains(m.state()))throw conflict();
@@ -250,7 +255,7 @@ public class TelegramRepository {
         audit(actor.userId(),"EDIT_DESTINATION",id.toString());return destination(id);
     }
     public List<Message> history(Actor actor,long before){
-        transaction();return jdbc.sql("SELECT * FROM notification.telegram_messages WHERE (:admin OR actor_id=:actor) AND sequence<:before ORDER BY sequence DESC LIMIT 50")
+        transaction();return jdbc.sql("SELECT m.* FROM notification.telegram_messages m WHERE (:admin OR actor_id=:actor OR (event_id IS NOT NULL AND EXISTS(SELECT 1 FROM notification.telegram_destinations d WHERE d.id=m.destination_id AND ((d.binding_type='STAFF' AND d.subject_id=:actor) OR EXISTS(SELECT 1 FROM notification.telegram_grants g WHERE g.destination_id=d.id AND g.user_id=:actor))))) AND sequence<:before ORDER BY sequence DESC LIMIT 50")
             .param("admin",actor.admin()).param("actor",actor.userId()).param("before",before<=0?Long.MAX_VALUE:before).query(TelegramRepository::message).list();
     }
     private static void validateLabel(String label){if(label==null||label.isBlank()||label.length()>120||label.indexOf('\0')>=0)throw bad("A label from 1 to 120 characters is required");}
@@ -433,7 +438,7 @@ public class TelegramRepository {
     private static String brief(String value){if(value==null||value.isBlank())return "Not specified";String text=value.replaceAll("[\\p{Cntrl}]"," ");return text.length()>200?text.substring(0,200):text;}
     private static String dateText(String value){return value==null?"Not set":value;}
     private static List<DateBinding> bindings(Message message){
-        var array=JSON.readTree(message.bindings());if(!array.isArray()||array.size()>202)throw new IllegalStateException("Invalid fixed Telegram bindings");List<DateBinding> result=new ArrayList<>();
+        var array=JSON.readTree(message.bindings());if(!array.isArray()||array.size()>402)throw new IllegalStateException("Invalid fixed Telegram bindings");List<DateBinding> result=new ArrayList<>();
         for(var node:array)result.add(new DateBinding(UUID.fromString(node.path("destinationId").asText()),node.path("version").asLong(-1),node.path("key").asText()));return List.copyOf(result);
     }
     private Optional<Destination> eligibleDateTarget(Message m,Set<String> eligible){

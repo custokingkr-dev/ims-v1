@@ -517,7 +517,7 @@
             "description": "A rule refused it; the message says which"
           }
         },
-        "description": "Every asset of the order, oldest first, removed ones included (supersededAt set): the design revision history numbers them v1, v2, ... in this order. DESIGN_DRAFT files are listed to superadmin and operators only."
+        "description": "Every retained attachment, including retired originals. Explicit revisionNumber/designRootId identify recorded version chains; null historical metadata is unknown. Internal design drafts remain hidden from schools."
       },
       "post": {
         "operationId": "uploadOrderAsset",
@@ -1190,6 +1190,70 @@
           }
         }
       }
+    },
+    "/api/v1/catalog/orders/{id}/design-revisions": {
+      "post": {
+        "operationId": "reviseOrderDesign",
+        "summary": "Add or replace one design with immutable history and an idempotent request receipt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowRevision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-ims-controller": "CatalogOrderFormController",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignRevisionUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderAsset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; the message says what to change"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller's role or assignment does not allow this"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "A rule refused it; the message says which"
+          }
+        },
+        "description": "Operations/Operator Superadmin only in current order/stage scope. Approved designs require an Operator Superadmin stage reopen. Concurrent/stale requests conflict; identical retries return the original outcome. Originals are retained."
+      }
     }
   },
   "components": {
@@ -1533,14 +1597,70 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Stable Flex line identity; null for shared order artwork."
+            "description": "Stable Sub Item identity; null for shared order artwork."
           },
           "lineNo": {
             "type": [
               "integer",
               "null"
             ],
-            "description": "Current line number for a bound Flex design."
+            "description": "Current Sub Item number, where the original item still exists."
+          },
+          "designRootId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Immutable design identity; null if historical linkage was not recorded."
+          },
+          "revisionNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Version within this design identity."
+          },
+          "replacesAssetId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "changeReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uploadedRole": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "itemLabelAtUpload": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subItemAtUpload": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "workflowReceiptPending": {
+            "type": "boolean",
+            "description": "Committed design change is awaiting workflow receipt acknowledgement; stage advancement remains frozen."
+          },
+          "retirementReason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1763,7 +1883,7 @@
               "string",
               "null"
             ],
-            "description": "The line's other selection labels joined with \" \u00b7 \"; null when there are none"
+            "description": "The line's other selection labels joined with \" · \"; null when there are none"
           },
           "quantity": {
             "type": "integer",
@@ -2716,6 +2836,53 @@
           "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogProductFormController.java",
           "name": "WorkflowAssignment",
           "requireAll": true
+        }
+      },
+      "DesignRevisionUpload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "expectedVersion",
+          "assetKind",
+          "reason",
+          "file"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F-]{36}$"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+$",
+            "description": "Decimal integer encoded as a multipart text field; the owner validates its numeric range."
+          },
+          "replacesAssetId": {
+            "type": "string",
+            "pattern": "^[0-9]+$",
+            "description": "Decimal integer encoded as a multipart text field; the owner validates its numeric range."
+          },
+          "lineKey": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F-]{36}$"
+          },
+          "assetKind": {
+            "type": "string",
+            "enum": [
+              "DESIGN",
+              "DESIGN_DRAFT",
+              "PRINT_REFERENCE"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "file": {
+            "type": "string",
+            "format": "binary"
+          }
         }
       }
     }

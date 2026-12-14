@@ -9,6 +9,7 @@ import { indiaText } from './time';
 import { Composer } from './Composer';
 import { Destinations, InvitationView } from './Destinations';
 import { MessageEditor } from './MessageEditor';
+import { Automations } from './Automations';
 import './telegram.css';
 
 export function TelegramPanel() {
@@ -51,7 +52,7 @@ function TelegramWorkspace({ user, canSend, canManage }: { user: AuthUser; canSe
     {error && <p role="alert" className="ck-tg-error">{error}</p>}{notice && <p role="status" className="ck-tg-note">{notice}</p>}
     {!data && loading && <p role="status">Loading Telegram…</p>}
     {data && <><div className="ck-tg-botline"><span>{data.settings.username ? `@${data.settings.username}` : 'Company bot not configured'}</span><span>Group updates · Personal schedules · Order date alerts</span></div>
-      <div className="ck-tg-toolbar"><div className="ck-tg-tabs" role="group" aria-label="Telegram views">{[['messages', 'Messages'], ['destinations', 'Destinations'], ...(canManage ? [['setup', 'Bot setup']] : [])].map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</div>
+      <div className="ck-tg-toolbar"><div className="ck-tg-tabs" role="group" aria-label="Telegram views">{[['messages', 'Messages'], ['destinations', 'Destinations'], ...(canManage ? [['automations', 'Automations / Scheduler'], ['setup', 'Bot setup']] : [])].map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</div>
         <div className="ck-tg-actions"><button type="button" className="ck-btn ck-btn-ghost" disabled={busy || !canSend || !data.settings.verified} onClick={() => void own()}>Connect my Telegram</button>{canManage && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || !data.settings.verified} onClick={() => void sync()}>Sync registrations</button>}</div></div>
       {invitation && <InvitationView invitation={invitation} onClose={() => setInvitation(null)} />}
       {tab === 'messages' && <><div className="ck-tg-layout"><Composer userId={user.userId} settings={data.settings} destinations={data.destinations} canSend={canSend} onSaved={saved} /><aside className="ck-tg-guide"><span className="ck-tg-kicker">BEFORE YOU SEND</span><h3>One company voice.</h3><p>Messages come from the company bot. The portal records who requested them.</p><ul><li>Choose a registered group or person.</li><li>People must open an invitation and press Start.</li><li>Schedules use India time.</li><li>Acceptance is shown as “Sent to Telegram”.</li></ul><p>Automatic date alerts use enrolled school contacts, the assigned Operator and active Operator Superadmins.</p></aside></div>
@@ -63,6 +64,7 @@ function TelegramWorkspace({ user, canSend, canManage }: { user: AuthUser; canSe
             {canSend && mutable(message) && <div className="ck-tg-actions"><button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={busy} aria-label={`Edit message to ${target}`} onClick={() => setEditing(message)}>Edit</button><button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={busy} aria-label={`Cancel message to ${target}`} onClick={() => void cancel(message)}>Cancel</button></div>}</li>;})}</ol>{hasMore && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={() => void older()}>Load earlier messages</button>}
         </section></>}
       {tab === 'destinations' && <Destinations user={user} settings={data.settings} destinations={data.destinations} canManage={canManage} onRefresh={refresh} />}
+      {tab === 'automations' && canManage && <Automations settings={data.settings} destinations={data.destinations} />}
       {tab === 'setup' && canManage && <BotSetup current={data.settings} onSaved={settings => setData(previous => previous ? { ...previous, settings } : previous)} />}
       {editing && <MessageEditor message={editing} destinations={data.destinations} settings={data.settings} onClose={() => setEditing(null)} onSaved={saved} />}
     </>}

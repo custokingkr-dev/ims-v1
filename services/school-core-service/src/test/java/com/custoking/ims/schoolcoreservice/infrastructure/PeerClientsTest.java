@@ -28,6 +28,20 @@ import static org.junit.jupiter.api.Assertions.*;
  * shared token, no user context) and fail closed on every kind of failure.
  */
 class PeerClientsTest {
+    @Test void designWritesCarryStableIdentityAndDurableReceiptOnExactRoutes()throws Exception {
+        var request=java.util.UUID.randomUUID();var revision=java.util.UUID.randomUUID();
+        var client=new OperationsTrackerClient(serve(200,"{\"allowed\":true}"),"never",1000,2000);
+        assertTrue(client.reserveDesignWrite("CK-1",request,8,"OPERATIONS",revision).allowed());
+        assertEquals("PUT /api/v1/internal/order-workflows/CK-1/design-writes/"+request,seen.getFirst().method()+" "+seen.getFirst().uri());
+        assertTrue(seen.getFirst().body().contains("\"workflowRevision\":\""+revision+"\""));
+        client.finishDesignWrite("CK-1",request,"COMMITTED",4);
+        assertEquals("POST /api/v1/internal/order-workflows/CK-1/design-writes/"+request+"/finish",seen.get(1).method()+" "+seen.get(1).uri());
+        assertTrue(seen.get(1).body().contains("\"generation\":4"));
+        for(int status:List.of(409,428)) {
+            var stale=new OperationsTrackerClient(serve(status,"{}"),"never",1000,2000);
+            assertEquals(status,assertThrows(TrackerGateway.RevisionRefusal.class,()->stale.reserveDesignWrite("CK-1",request,8,"OPERATIONS",revision)).status());
+        }
+    }
     @Test void imageAccessCarriesRevisionAndPreservesItsSpecificRefusal()throws Exception{
         var revision=java.util.UUID.randomUUID();var client=new OperationsTrackerClient(serve(200,"{\"allowed\":true}"),"never",1000,2000);
         assertTrue(client.imageAccess("CK-1",8,"OPERATIONS",revision).allowed());assertTrue(seen.getFirst().body().contains(revision.toString()));
@@ -102,7 +116,7 @@ class PeerClientsTest {
         for (String expected : new String[]{"\"orderId\":\"CK-1\"", "\"schoolId\":4", "\"customised\":true", "\"orderedCount\":2000",
                 "\"timeZone\":\"Asia/Kolkata\"", "\"placedBy\":7", "\"assigneeUserId\":42", "\"schoolName\":\"School A\"",
                 "\"definitionId\":\"NOTEBOOK_ORDER_TRACKER\"", "\"categoryCode\":\"NOTEBOOKS\"", "\"itemCode\":\"NB\"",
-                "\"itemNoun\":\"notebook\"", "\"orderNumber\":null", "\"importedProgress\":[]"}) {
+                "\"itemNoun\":\"notebook\"", "\"orderNumber\":null", "\"importedProgress\":[]", "\"designGeneration\":0"}) {
             assertTrue(seen.get(0).body().contains(expected), expected + " in " + seen.get(0).body());
         }
     }

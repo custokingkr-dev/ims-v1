@@ -20,6 +20,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** The order workflow engine's two calls are served on the internal path; caller checks live in MachineCallerFilter. */
 class CatalogTrackerMachineControllerTest {
+    @Test void sourceContextCarriesAuthoritativeLegacyPolicyFactsOnExistingSignedRoute()throws Exception {
+        when(forms.whatsappContextForTracker("CK-LEGACY")).thenReturn(new CatalogOrderFormService.WhatsappContext(
+            "CK-LEGACY",4,"School","+919876543210","2026-12-15","DELIVERED","STATIONERY",null,"Stationery",null,"Asia/Kolkata",12L));
+        mvc.perform(get("/api/v1/internal/catalog-orders/CK-LEGACY/whatsapp-context"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.categoryCode").value("STATIONERY"))
+            .andExpect(jsonPath("$.sourceVersion").value(12)).andExpect(jsonPath("$.status").value("DELIVERED"))
+            .andExpect(jsonPath("$.itemLabel").value("Stationery"));
+    }
     @Test void capabilityUsesTheExistingSignedCatalogueChannel()throws Exception{
         when(forms.workflowConfigurationCapability("NOTEBOOKS")).thenReturn(new com.custoking.ims.schoolcoreservice.persistence.CatalogWorkflowPlacementProtocol.Capability(1,"database-hash","NOTEBOOKS","NOTEBOOK_ORDER_TRACKER","NB"));
         mvc.perform(get("/api/v1/internal/catalog-orders/workflow-capability/NOTEBOOKS")).andExpect(status().isOk()).andExpect(jsonPath("$.protocolVersion").value(1)).andExpect(jsonPath("$.categoryCode").value("NOTEBOOKS"));

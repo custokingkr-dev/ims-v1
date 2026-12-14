@@ -16,7 +16,7 @@ export type AnnualPlanReviewItem = { "id": string; "term": string | null; "categ
 
 export type AnnualPlanReview = { "schoolId": number; "academicYearId": string; "yearLabel": string; "items": Array<AnnualPlanReviewItem>; "fingerprint": string; "confirmation": (AnnualPlanConfirmation | null); [key: string]: unknown; };
 
-export type OrderAsset = { "id": number; "assetKind": string; "contentType": string; "sizeBytes": number; "checksumSha256"?: string; "originalFilename"?: string | null; "uploadedBy"?: number | null; "uploadedAt": string; "supersededAt"?: string | null; "supersededBy"?: number | null; "lineKey"?: string | null; "lineNo"?: number | null; [key: string]: unknown; };
+export type OrderAsset = { "id": number; "assetKind": string; "contentType": string; "sizeBytes": number; "checksumSha256"?: string; "originalFilename"?: string | null; "uploadedBy"?: number | null; "uploadedAt": string; "supersededAt"?: string | null; "supersededBy"?: number | null; "lineKey"?: string | null; "lineNo"?: number | null; "designRootId"?: number | null; "revisionNumber"?: number | null; "replacesAssetId"?: number | null; "changeReason"?: string | null; "uploadedRole"?: string | null; "itemLabelAtUpload"?: string | null; "subItemAtUpload"?: number | null; "workflowReceiptPending"?: boolean; "retirementReason"?: string | null; [key: string]: unknown; };
 
 export type OrderAssetUpload = { "assetKind": string; "file": Blob; };
 
@@ -70,6 +70,8 @@ export type ProductCategoryRequest = { "code"?: string; "label"?: string; "emoji
 
 export type WorkflowAssignment = { "expectedDefinition": "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW" | null; "expectedOrderCode": string | null; "definitionId": "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; "orderCode": string; "itemNoun": string | null; };
 
+export type DesignRevisionUpload = { "requestId": string; "expectedVersion": string; "replacesAssetId"?: string; "lineKey"?: string; "assetKind": "DESIGN" | "DESIGN_DRAFT" | "PRINT_REFERENCE"; "reason": string; "file": Blob; };
+
 export interface CatalogClient {
   getOrderPage(parameters?: { schoolId?: number; status?: string; page?: number; size?: number; q?: string; }): Promise<CatalogOrderPage>;
   getOrderSummary(parameters?: { schoolId?: number; }): Promise<CatalogOrderStatistics>;
@@ -94,6 +96,7 @@ export interface CatalogClient {
   assignCategoryWorkflow(parameters: { code: string; }, request: WorkflowAssignment): Promise<ProductCategory>;
   uploadOrderLineDesign(parameters: { id: string; lineKey: string; }, request: { "file": Blob; }): Promise<OrderAsset>;
   exportOrderDetails(parameters: { id: string; format: "pdf"; portalOrigin?: string; }): Promise<Blob>;
+  reviseOrderDesign(parameters: { id: string; workflowRevision?: string; }, request: DesignRevisionUpload): Promise<OrderAsset>;
 }
 
 export function createCatalogClient(http: AxiosInstance): CatalogClient {
@@ -194,6 +197,18 @@ export function createCatalogClient(http: AxiosInstance): CatalogClient {
     },
     async exportOrderDetails(parameters: { id: string; format: "pdf"; portalOrigin?: string; }) {
       const response = await http.get<Blob>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/export`, { params: { format: parameters.format, portalOrigin: parameters.portalOrigin }, responseType: 'blob' });
+      return response.data;
+    },
+    async reviseOrderDesign(parameters: { id: string; workflowRevision?: string; }, request: DesignRevisionUpload) {
+      const form = new FormData();
+      form.append("requestId", request.requestId);
+      form.append("expectedVersion", request.expectedVersion);
+      if (request.replacesAssetId !== undefined) form.append("replacesAssetId", request.replacesAssetId);
+      if (request.lineKey !== undefined) form.append("lineKey", request.lineKey);
+      form.append("assetKind", request.assetKind);
+      form.append("reason", request.reason);
+      form.append("file", request.file);
+      const response = await http.post<OrderAsset>(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/design-revisions`, form, { params: { workflowRevision: parameters.workflowRevision } });
       return response.data;
     },
   };

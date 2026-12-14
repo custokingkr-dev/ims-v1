@@ -22,6 +22,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class CatalogOrderFormControllerTest {
+    @Test void dedicatedRevisionRoutePassesIdentityTargetAndWorkflowRevision()throws Exception {
+        TenantContext.set(new TenantContext(1L,"ops@example.test","OPERATIONS",10L,null,Set.of(),Set.of("order:update")));
+        var request=java.util.UUID.randomUUID();var revision=java.util.UUID.randomUUID();var line=java.util.UUID.randomUUID();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/catalog/orders/CK-1/design-revisions")
+            .file(new org.springframework.mock.web.MockMultipartFile("file","draft.png","image/png",new byte[]{1,2}))
+            .param("requestId",request.toString()).param("expectedVersion","7").param("replacesAssetId","12").param("lineKey",line.toString())
+            .param("assetKind","DESIGN_DRAFT").param("reason","Spelling correction").param("workflowRevision",revision.toString())
+            .header("X-Catalog-Service-Token","test-token")).andExpect(status().isOk());
+        org.mockito.Mockito.verify(forms).reviseDesign(org.mockito.ArgumentMatchers.eq("CK-1"),org.mockito.ArgumentMatchers.eq(request),org.mockito.ArgumentMatchers.eq(7L),
+            org.mockito.ArgumentMatchers.eq(12L),org.mockito.ArgumentMatchers.eq(line),org.mockito.ArgumentMatchers.eq("DESIGN_DRAFT"),org.mockito.ArgumentMatchers.eq("Spelling correction"),
+            org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("draft.png"),org.mockito.ArgumentMatchers.eq(revision));
+    }
     @Test void orderDetailsExportRequiresTheServiceToken() throws Exception {
         mvc.perform(get("/api/v1/supply/orders/CK-1/export").param("format","pdf")).andExpect(status().isUnauthorized());
         verifyNoInteractions(forms, orders);

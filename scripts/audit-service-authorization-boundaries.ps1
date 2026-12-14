@@ -115,6 +115,12 @@ $centralizedScopedGuardContracts = @{
             'manager&&!context\.isOperatorSuperAdmin\(\)', 'TenantScope\.requirePermission\(permission\)',
             'authorize\("telegram:manage",true\)', 'authorize\("telegram:send",false\)')
     }
+    "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java" = @{
+        MappedMethodCount = 5; Invocation = 'authorize(token);'
+        RequiredSources = @('services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramAutomations.java', 'services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java')
+        RequiredPatterns = @('serviceToken\.isBlank\(\)\s*\|\|\s*token==null\s*\|\|\s*!MessageDigest\.isEqual',
+            'TelegramService\.authorize\("telegram:manage",true\)', 'manager&&!context\.isOperatorSuperAdmin\(\)', 'identity\.allowed\(actor\.userId\(\),actor\.role\(\),"telegram:manage"\)')
+    }
     "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java" = @{
         MappedMethodCount = 5; Invocation = 'require(token);'
         RequiredSources = @('services/identity-service/src/main/java/com/custoking/ims/identityservice/application/StaffWhatsappContacts.java')
@@ -166,6 +172,17 @@ $iamOnlyControllerContracts['services/operations-service/src/main/java/com/custo
     MethodMappings = @('@GetMapping("/{orderId}/date-alerts/{eventId}/policy")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/date-alerts/[0-9a-fA-F-]{36}/policy'; Service = 'operations-service'
     GatewayRoute = '/api/v1/internal/order-workflows'; CallerEnv = 'ORDER_DATE_ALERT_POLICY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
 }
+$iamOnlyControllerContracts['services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowAutomationMachineController.java'] = @(
+    @{ MethodMappings = @('@PutMapping("/{orderId}/design-writes/{requestId}")', '@PostMapping("/{orderId}/design-writes/{requestId}/finish")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/design-writes/[0-9a-fA-F-]{36}(?:/finish)?'; GatewayRoute = '/api/v1/internal/order-workflows'; Service = 'operations-service'; CallerEnv = 'NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+       RegistryLine = 'if(path.matches("/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/design-writes/[0-9a-fA-F-]{36}(?:/finish)?") || path.matches("/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/automation-refresh")) return "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS";' },
+    @{ MethodMappings = @('@PostMapping("/{orderId}/automation-policy")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/automation-policy'; GatewayRoute = '/api/v1/internal/order-workflows'; Service = 'operations-service'; CallerEnv = 'ORDER_DATE_ALERT_POLICY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false },
+    @{ MethodMappings = @('@PostMapping("/{orderId}/automation-refresh")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/automation-refresh'; GatewayRoute = '/api/v1/internal/order-workflows'; Service = 'operations-service'; CallerEnv = 'NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+       RegistryLine = 'if(path.matches("/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/design-writes/[0-9a-fA-F-]{36}(?:/finish)?") || path.matches("/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/automation-refresh")) return "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS";' }
+)
+$iamOnlyControllerContracts['services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogDesignWriteMachineController.java'] = @{
+    MethodMappings = @('@PostMapping("/{orderId}/design-writes/{requestId}/resolve")'); Route = '/api/v1/internal/catalog/orders/[A-Za-z0-9_-]{1,255}/design-writes/[0-9a-fA-F-]{36}/resolve'; GatewayRoute = '/api/v1/internal/catalog/orders'; Service = 'school-core-service'; CallerEnv = 'CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+}
+
 $iamOnlyControllerContracts['services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java'] = @{
     MethodMappings = @('@PostMapping', '@PostMapping("/status")', '@PostMapping("/telegram-status")', '@GetMapping("/{eventId}")', '@PostMapping("/{eventId}/retry")')
     Route = '/api/v1/internal/notifications/order-date-alerts'; GatewayRoute = '/api/v1/internal/notifications/order-date-alerts'; Service = 'platform-service'

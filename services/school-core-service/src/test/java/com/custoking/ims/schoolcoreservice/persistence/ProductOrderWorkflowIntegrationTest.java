@@ -149,6 +149,8 @@ class ProductOrderWorkflowIntegrationTest {
         TrackerGateway tracker = new TrackerGateway() {
             @Override public void create(NewTracker created) { CREATED.add(created); }
             @Override public ImageAccess imageAccess(String orderId, long userId, String role) { return new ImageAccess(true, null); }
+            @Override public ImageAccess reserveDesignWrite(String orderId,java.util.UUID request,long userId,String role,java.util.UUID revision) {return new ImageAccess(true,null);}
+            @Override public void finishDesignWrite(String orderId,java.util.UUID request,String state,long generation) { }
         };
         OperatorResolver operators = (schoolId, category) -> {
             RESOLVED_CATEGORIES.add(category);

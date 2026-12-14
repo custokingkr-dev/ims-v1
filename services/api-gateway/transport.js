@@ -57,7 +57,7 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
     const report = parsed.pathname === '/api/v1/notifications/provider-reports/msg91/email';
     const reportLimit = meta && req.method === 'POST' ? META_REPORT_MAX_BYTES : report ? 32768 : null;
     const designDraftUpload = req.method === 'POST'
-      && /^\/api\/v1\/(?:supply|catalog)\/orders\/[^/]+\/assets$/.test(parsed.pathname)
+      && /^\/api\/v1\/(?:supply|catalog)\/orders\/[^/]+\/(?:assets|design-revisions|lines\/[^/]+\/design)$/.test(parsed.pathname)
       && String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
     const notebookWorkbookUpload = req.method === 'POST'
       && /^\/api\/v1\/catalog\/orders\/[^/]+\/workbook-preview$/.test(parsed.pathname)

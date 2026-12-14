@@ -78,7 +78,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   const [input, setInput] = useState<FormInput>(() => initialOrder ? {
     orderSelections: selectionCodes(initialOrder.orderSelections),
     // Typed values (length, GSM, text) are stored on the line's attributes, apart from its option codes.
-    lines: initialOrder.lines.map((line) => ({ ...(line.lineKey ? { lineKey: line.lineKey } : {}), selections: cleanSelections(savedLineSelections(line)), bookCount: line.requestedBookCount ?? line.bookCount, pageCount: line.requestedPageCount ?? line.pageCount })),
+    lines: initialOrder.lines.map((line) => ({ lineKey: line.lineKey || crypto.randomUUID(), selections: cleanSelections(savedLineSelections(line)), bookCount: line.requestedBookCount ?? line.bookCount, pageCount: line.requestedPageCount ?? line.pageCount })),
   } : {
     orderSelections: Object.fromEntries(orderGroups.map((g) => [g.code, renderOf(g) === 'SEGMENTED' ? firstOption(g) : ''])),
     lines: [],
@@ -113,8 +113,9 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
     && !assetRules.some((required) => required.params.assetKind === r.params.assetKind)
     && matches(r.matchOptions, input.orderSelections));
   const referenceRule = offerRules.find((r) => r.params.assetKind === 'PRINT_REFERENCE');
-  const singleOffers = offerRules.filter((r) => r !== referenceRule && !(orderCategory === 'FLEX' && r.params.assetKind === 'DESIGN'
-    && !saved?.assets.some(asset => asset.assetKind === 'DESIGN' && !asset.lineKey && !asset.supersededAt)));
+  const singleOffers = offerRules.filter((r) => r !== referenceRule);
+  const artworkRule = [...assetRules, ...offerRules].find(rule => rule.params.assetKind === 'DESIGN');
+  const lineArtwork = !!artworkRule || !definition.rules.some(rule => rule.ruleType === 'OFFER_ASSET' && rule.params.assetKind === 'DESIGN');
   const ruleAccept = (rule: { params: Record<string, string | number> }) => rule.params.accept ? String(rule.params.accept) : undefined;
   const ruleMaxBytes = (rule: { params: Record<string, string | number> }) => Number(rule.params.maxBytes) || undefined;
   const currentAsset = (kind: AssetKind) => saved?.assets.find((a) => a.assetKind === kind && !a.supersededAt && !a.lineKey);
@@ -165,7 +166,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
     const additions: FormLine[] = activeOptions(matrixGroup!)
       .filter((option) => Number(matrixQty[option.code]) > 0)
       .map((option) => ({
-        selections: { ...cleanSelections(context), [matrixGroup!.code]: option.code },
+        lineKey: crypto.randomUUID(), selections: { ...cleanSelections(context), [matrixGroup!.code]: option.code },
         bookCount: Number(matrixQty[option.code]),
         pageCount: Number(matrixPages[option.code]) || defaultPageCount,
       }));
@@ -191,7 +192,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
     if (missing) { setErrors({ context: `Enter ${missing.label.toLowerCase()}.` }); return; }
     if (!(Number(draftCount) > 0)) { setErrors({ context: `Enter a ${countLabel.toLowerCase()}.` }); return; }
     setErrors({});
-    setInput((current) => ({ ...current, lines: [...current.lines, { ...(orderCategory === 'FLEX' ? { lineKey: crypto.randomUUID() } : {}), selections: cleanSelections(context), bookCount: Number(draftCount), pageCount: defaultPageCount }] }));
+    setInput((current) => ({ ...current, lines: [...current.lines, { lineKey: crypto.randomUUID(), selections: cleanSelections(context), bookCount: Number(draftCount), pageCount: defaultPageCount }] }));
     setDraftCount('');
   };
 
@@ -205,7 +206,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
       const existing = current.lines.findIndex((line) => line.selections.VARIANT === variant);
       if (existing >= 0) return { ...current, lines: current.lines.map((line, index) => index === existing
         ? { ...line, bookCount: line.bookCount + quantity } : line) };
-      return { ...current, lines: [...current.lines, { selections: { VARIANT: variant }, bookCount: quantity, pageCount: 1 }] };
+      return { ...current, lines: [...current.lines, { lineKey: crypto.randomUUID(), selections: { VARIANT: variant }, bookCount: quantity, pageCount: 1 }] };
     });
     setErrors({});
     return true;
@@ -230,7 +231,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
       if (evaluation.quantityResults.some((r) => !r.valid)) validation.quantity = 'The combined book count must match the required total before placing.';
       for (const rule of assetRules.filter((r) => r.params.stage === 'ON_PLACE')) {
         const kind = rule.params.assetKind as AssetKind;
-        if (!files[kind] && !currentAsset(kind)) validation[kind] = 'Attach design artwork before placing this order.';
+        if (!files[kind] && !currentAsset(kind) && !(kind === 'DESIGN' && (Object.values(lineFiles).some(Boolean) || saved?.assets.some(asset => asset.assetKind === 'DESIGN' && !!asset.lineKey && !asset.supersededAt)))) validation[kind] = 'Attach design artwork before placing this order.';
       }
     }
     setErrors(validation); setNotice('');
@@ -438,11 +439,11 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
         </div>)}
       </section>
 
-      {orderCategory === 'FLEX' && input.lines.length > 0 && <section className="ck-product-line-designs" aria-label="Sub Item designs">
+      {lineArtwork && input.lines.length > 0 && <section className="ck-product-line-designs" aria-label="Sub Item designs">
         <div className="ck-product-design-heading"><h3>Upload designs</h3>
           <p className="ck-product-muted">Add artwork for each Sub Item before placing the order. Uploaded designs appear in the order workflow.</p></div>
         {input.lines.map((line, index) => <OrderAssetField key={line.lineKey || index} assetKind="DESIGN" label={`Sub Item ${index + 1} design`} requirement="Optional"
-          accept="image/png,image/jpeg,image/webp,application/pdf" maxBytes={10 * 1024 * 1024}
+          accept={artworkRule ? ruleAccept(artworkRule) : 'image/png,image/jpeg,image/webp,application/pdf'} maxBytes={artworkRule ? ruleMaxBytes(artworkRule) : 5 * 1024 * 1024}
           orderId={saved?.order.id} asset={saved?.assets.find(asset => !!line.lineKey && asset.lineKey === line.lineKey && !asset.supersededAt)}
           file={line.lineKey ? lineFiles[line.lineKey] : undefined} disabled={saving || isPlaced || !can('order:update') || !line.lineKey}
           onFile={file => { if (line.lineKey) setLineFiles(current => ({ ...current, [line.lineKey!]: file })); }} />)}

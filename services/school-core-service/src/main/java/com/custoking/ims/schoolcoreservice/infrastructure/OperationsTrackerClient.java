@@ -21,6 +21,7 @@ import java.util.Map;
 public class OperationsTrackerClient implements TrackerGateway {
     static final String CREATE_PATH = "/api/v1/internal/order-workflows";
     static final String DESIGN_FILE_ACCESS_PATH = "/api/v1/internal/order-workflows/{order}/design-file-access";
+    static final String DESIGN_WRITE_PATH = "/api/v1/internal/order-workflows/{order}/design-writes/{request}";
     private static final ParameterizedTypeReference<Map<String, Object>> BODY = new ParameterizedTypeReference<>() { };
 
     private final PeerHttp http;
@@ -69,6 +70,7 @@ public class OperationsTrackerClient implements TrackerGateway {
         body.put("itemCode", tracker.itemCode());
         body.put("itemNoun", tracker.itemNoun());
         body.put("orderNumber", tracker.orderNumber());
+        body.put("designGeneration", tracker.designGeneration());
         List<Map<String, Object>> imported = tracker.importedProgress().stream().map(step -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("stepCode", step.stepCode());
@@ -115,5 +117,34 @@ public class OperationsTrackerClient implements TrackerGateway {
 
     private void requireConfigured() {
         if (!http.configured()) throw new IllegalStateException("order workflow engine is not configured");
+    }
+
+    @Override public ImageAccess reserveDesignWrite(String orderId,java.util.UUID requestId,long userId,String role,java.util.UUID revision) {
+        requireConfigured();
+        var body=new LinkedHashMap<String,Object>();body.put("userId",userId);body.put("role",role);body.put("workflowRevision",revision);
+        try {
+            var answer=http.client.put().uri(DESIGN_WRITE_PATH,orderId,requestId).contentType(MediaType.APPLICATION_JSON)
+                .headers(http::authorize).body(body).retrieve().body(BODY);
+            return new ImageAccess(answer!=null&&Boolean.TRUE.equals(answer.get("allowed")),answer==null?null:String.valueOf(answer.get("reason")));
+        } catch(RestClientResponseException failure) {
+            if(failure.getStatusCode().value()==409||failure.getStatusCode().value()==428)throw new RevisionRefusal(failure.getStatusCode().value());
+            throw new IllegalStateException("order workflow design reservation is unavailable",failure);
+        } catch(RestClientException failure){throw new IllegalStateException("order workflow design reservation is unavailable",failure);}
+    }
+    @Override public void finishDesignWrite(String orderId,java.util.UUID requestId,String state,long generation) {
+        requireConfigured();
+        try {http.client.post().uri(DESIGN_WRITE_PATH+"/finish",orderId,requestId).contentType(MediaType.APPLICATION_JSON)
+            .headers(http::authorize).body(Map.of("state",state,"generation",generation)).retrieve().toBodilessEntity();}
+        catch(RestClientException failure){throw new IllegalStateException("order workflow design receipt is pending",failure);}
+    }
+    @Override public void refreshAutomation(String orderId) {
+        refreshAutomation(orderId,0,java.time.Instant.now());
+    }
+    @Override public void refreshAutomation(String orderId,long sourceVersion,java.time.Instant changedAt) {
+        requireConfigured();
+        try {http.client.post().uri("/api/v1/internal/order-workflows/{order}/automation-refresh",orderId)
+            .contentType(MediaType.APPLICATION_JSON).headers(http::authorize)
+            .body(Map.of("sourceVersion",sourceVersion,"changedAt",changedAt.toString())).retrieve().toBodilessEntity();}
+        catch(RestClientException failure){throw new IllegalStateException("automation refresh is unavailable",failure);}
     }
 }

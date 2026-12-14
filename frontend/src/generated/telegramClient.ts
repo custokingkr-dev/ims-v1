@@ -28,6 +28,22 @@ export type TelegramSyncResult = { "processed": number; };
 
 export type TelegramBotChange = { "token": string; "expectedVersion": number; };
 
+export type TelegramAutomationChange = { "requestId"?: string | null; "expectedVersion"?: number | null; "name": string; "trigger": "OPERATIONS_IMAGE_UPLOADED" | "ESTIMATED_COMPLETION_OVERDUE" | "ORDER_PLACED" | "ORDER_COMPLETED"; "nthUpload"?: number | null; "includeAdmins": boolean; "categoryCodes": Array<string>; "schoolIds": Array<number>; "destinationIds": Array<string>; "recipientRoles": Array<"SCHOOL" | "OPERATOR" | "OPERATOR_SUPERADMIN">; "portalOrigin": string; "template": string; "delayMinutes": number; "enabled": boolean; "mode": "DRY_RUN" | "LIVE"; };
+
+export type TelegramAutomationRule = { "id": string; "name": string; "trigger": "OPERATIONS_IMAGE_UPLOADED" | "ESTIMATED_COMPLETION_OVERDUE" | "ORDER_PLACED" | "ORDER_COMPLETED"; "nthUpload": number | null; "includeAdmins": boolean; "categoryCodes": Array<string>; "schoolIds": Array<number>; "destinationIds": Array<string>; "recipientRoles": Array<"SCHOOL" | "OPERATOR" | "OPERATOR_SUPERADMIN">; "portalOrigin": string; "template": string; "delayMinutes": number; "enabled": boolean; "mode": "DRY_RUN" | "LIVE"; "version": number; "createdAt": string; "updatedAt": string; };
+
+export type TelegramAutomationTarget = { "key": string; "label": string; "eligible": boolean; "reason": string | null; };
+
+export type TelegramAutomationPreviewRequest = { "rule": TelegramAutomationChange; "orderId": string; };
+
+export type TelegramAutomationPreview = { "text": string; "recipients": Array<TelegramAutomationTarget>; "dueAt": string; "trackingBoundary": string; };
+
+export type TelegramAutomationDelivery = { "id": string; "destinationId": string; "text": string; "state": string; "reason": string | null; "attempts": number; "recipientKeys": Array<string>; };
+
+export type TelegramAutomationOccurrence = { "id": string; "eventId": string; "orderId": string; "trigger": "OPERATIONS_IMAGE_UPLOADED" | "ESTIMATED_COMPLETION_OVERDUE" | "ORDER_PLACED" | "ORDER_COMPLETED"; "ruleVersion": number; "dueAt": string; "state": string; "reason": string | null; "messages": Array<TelegramAutomationDelivery>; };
+
+export type TelegramAutomationHistory = { "versions": Array<TelegramAutomationRule>; "occurrences": Array<TelegramAutomationOccurrence>; };
+
 export interface TelegramClient {
   getTelegramSettings(): Promise<TelegramSettings>;
   updateTelegramSettings(request: TelegramModeChange): Promise<TelegramSettings>;
@@ -43,6 +59,11 @@ export interface TelegramClient {
   cancelTelegramMessage(parameters: { id: string; }, request: TelegramVersion): Promise<TelegramMessage>;
   connectTelegramBot(request: TelegramBotChange): Promise<TelegramSettings>;
   disconnectTelegramBot(request: TelegramVersion): Promise<TelegramSettings>;
+  listTelegramAutomations(): Promise<Array<TelegramAutomationRule>>;
+  createTelegramAutomation(request: TelegramAutomationChange): Promise<TelegramAutomationRule>;
+  updateTelegramAutomation(parameters: { id: string; }, request: TelegramAutomationChange): Promise<TelegramAutomationRule>;
+  previewTelegramAutomation(request: TelegramAutomationPreviewRequest): Promise<TelegramAutomationPreview>;
+  getTelegramAutomationHistory(parameters: { id: string; }): Promise<TelegramAutomationHistory>;
 }
 
 export function createTelegramClient(http: AxiosInstance): TelegramClient {
@@ -101,6 +122,26 @@ export function createTelegramClient(http: AxiosInstance): TelegramClient {
     },
     async disconnectTelegramBot(request: TelegramVersion) {
       const response = await http.post<TelegramSettings>("/notifications/telegram/bot/disconnect", request);
+      return response.data;
+    },
+    async listTelegramAutomations() {
+      const response = await http.get<Array<TelegramAutomationRule>>("/notifications/telegram/automations");
+      return response.data;
+    },
+    async createTelegramAutomation(request: TelegramAutomationChange) {
+      const response = await http.post<TelegramAutomationRule>("/notifications/telegram/automations", request);
+      return response.data;
+    },
+    async updateTelegramAutomation(parameters: { id: string; }, request: TelegramAutomationChange) {
+      const response = await http.put<TelegramAutomationRule>(`/notifications/telegram/automations/${encodeURIComponent(String(parameters.id))}`, request);
+      return response.data;
+    },
+    async previewTelegramAutomation(request: TelegramAutomationPreviewRequest) {
+      const response = await http.post<TelegramAutomationPreview>("/notifications/telegram/automations/preview", request);
+      return response.data;
+    },
+    async getTelegramAutomationHistory(parameters: { id: string; }) {
+      const response = await http.get<TelegramAutomationHistory>(`/notifications/telegram/automations/${encodeURIComponent(String(parameters.id))}/history`);
       return response.data;
     },
   };

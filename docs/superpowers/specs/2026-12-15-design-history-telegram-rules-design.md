@@ -1,6 +1,6 @@
 # Design revisions and configurable Telegram automation
 
-Status: proposed for user review; no product implementation yet. Reviewed source: `c9e3cb65e87887f65795408aeaa3b8031ca3442a`, 15 December 2026. Preserve the existing editor setting, local audit-index link and saved product audit. Dev is the authorized release environment; production application promotion remains excluded.
+Status: approved by the user's “implement and deploy” instruction on 15 December 2026; implementation in progress. Reviewed source: `c9e3cb65e87887f65795408aeaa3b8031ca3442a`. Preserve the existing editor setting, local audit-index link and saved product audit. Dev is the authorized release environment; production application promotion remains excluded.
 
 ## Intent and confirmed decisions
 
@@ -132,4 +132,4 @@ Required checks:
 
 ## Approval
 
-Pending approval of this concrete design, especially the proposed cross-category intake fallback, future-only tracking boundary and rule defaults. No product code, schema, bot setting, rule, message or deployment has been changed for this request.
+Approved in this conversation on 15 December 2026. The user requested implementation and deployment as soon as possible, skipping optional/unnecessary steps. Proceed without another design/plan approval. New rules remain disabled/dry-run; no existing live bot setting or destination is changed by acceptance.

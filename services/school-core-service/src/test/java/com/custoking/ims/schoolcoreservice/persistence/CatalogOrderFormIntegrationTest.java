@@ -396,7 +396,20 @@ class CatalogOrderFormIntegrationTest {
         var design = upload(created.id(), "DESIGN", 1);
         assertThat(upload(created.id(), "DESIGN", 1).get("id")).as("the same file is not stored twice").isEqualTo(design.get("id"));
         tx(() -> orders.placeOrder(created.id(), 7L));
-        var replacement = upload(created.id(), "DESIGN", 2);
+        // Intake edits now reserve workflow authority without holding a SQL transaction.
+        TenantContext.set(new TenantContext(8L,"operator@example.test","OPERATIONS",null,null,Set.of(1L),Set.of("order:update","order:read")));
+        var editor=new CatalogOrderFormService(jdbc,products,new ProductFormRuleEngine(),new CatalogOrderAssetStorage("","local",assets.toString()),new OutboxWriter(jdbc,new ObjectMapper(),"tenant_school"),null);
+        editor.configureTransactions(transaction.getTransactionManager());
+        editor.configureTracker(new com.custoking.ims.schoolcoreservice.infrastructure.TrackerGateway() {
+            public void create(NewTracker ignored){}
+            public ImageAccess imageAccess(String order,long user,String role){throw new AssertionError("A permission read cannot authorize the commit");}
+            public ImageAccess reserveDesignWrite(String order,java.util.UUID request,long user,String role,java.util.UUID revision){return new ImageAccess(true,null);}
+            public void finishDesignWrite(String order,java.util.UUID request,String state,long generation){}
+        },null);
+        byte[] replacementBytes;
+        try{var picture=new BufferedImage(2,2,BufferedImage.TYPE_INT_RGB);picture.setRGB(0,0,2);var output=new ByteArrayOutputStream();ImageIO.write(picture,"png",output);replacementBytes=output.toByteArray();}
+        catch(java.io.IOException failure){throw new AssertionError(failure);}
+        var replacement = editor.upload(created.id(),"DESIGN",replacementBytes,"design.png");
         assertThat(replacement.get("id")).isNotEqualTo(design.get("id"));
         assertThat(tx(() -> forms.assetHistory(created.id()))).hasSize(2);
         assertThat(tx(() -> forms.content(created.id(), ((Number) design.get("id")).longValue())).bytes()).isNotEmpty();
@@ -591,7 +604,7 @@ class CatalogOrderFormIntegrationTest {
         assertThat(tx(()->forms.assets(id))).extracting(asset->asset.get("id")).containsExactly(b.get("id"),replacement.get("id"));
         upload(id,"DESIGN",3); // Shared artwork cannot replace either line.
         assertThat(tx(()->forms.assets(id))).hasSize(3);
-        assertThatThrownBy(()->uploadLine(id,java.util.UUID.randomUUID().toString(),4)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("existing Flex order line");
+        assertThatThrownBy(()->uploadLine(id,java.util.UUID.randomUUID().toString(),4)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("existing Sub Item");
         school(2);
         assertThatThrownBy(()->uploadLine(id,first,5)).isInstanceOf(ResponseStatusException.class);
     }
@@ -612,7 +625,7 @@ class CatalogOrderFormIntegrationTest {
                 Map.of("selections",Map.of("FLEX_TYPE","STAR","LENGTH_FT","3","BREADTH_FT","2"),"bookCount",11,"pageCount",1)))));return null;}))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
         assertThatThrownBy(()->tx(()->jdbc.sql("UPDATE catalog.catalog_order_assets SET superseded_at=now() WHERE order_id=:id").param("id",id).update()))
-                .isInstanceOf(org.springframework.dao.DataAccessException.class).hasMessageContaining("line artwork protocol");
+                .isInstanceOf(org.springframework.dao.DataAccessException.class).hasMessageContaining("revision protocol");
         assertThatThrownBy(()->tx(()->jdbc.sql("DELETE FROM catalog.catalog_order_lines WHERE order_id=:id").param("id",id).update()))
                 .isInstanceOf(org.springframework.dao.DataAccessException.class).hasMessageContaining("line artwork protocol");
         assertThat(tx(()->forms.assets(id))).hasSize(1);
