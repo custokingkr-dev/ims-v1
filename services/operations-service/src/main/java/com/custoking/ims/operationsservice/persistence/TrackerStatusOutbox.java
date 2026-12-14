@@ -89,9 +89,10 @@ public class TrackerStatusOutbox implements QueueBacklog {
      * one that had been given up on.
      */
     public void record(String orderId, long schoolId, String status, long trackerVersion) {
-        jdbc.sql("INSERT INTO " + table + " AS queued (order_id, school_id, status, tracker_version) "
-                        + "VALUES (:order, :school, :status, :version) "
+        jdbc.sql("INSERT INTO " + table + " AS queued (order_id, school_id, status, tracker_version, workflow_configured) "
+                        + "VALUES (:order, :school, :status, :version, EXISTS(SELECT 1 FROM "+trackers+" t JOIN "+instances+" i ON i.id=t.instance_id WHERE t.order_id=:order AND i.workflow_configured)) "
                         + "ON CONFLICT (order_id) DO UPDATE SET status = EXCLUDED.status, tracker_version = EXCLUDED.tracker_version, "
+                        + "workflow_configured = queued.workflow_configured OR EXCLUDED.workflow_configured, "
                         + "attempts = 0, next_attempt_at = now(), last_error = NULL, dead_lettered_at = NULL, updated_at = now() "
                         + "WHERE EXCLUDED.tracker_version > queued.tracker_version")
                 .param("order", orderId).param("school", schoolId).param("status", status).param("version", trackerVersion).update();
@@ -262,6 +263,7 @@ public class TrackerStatusOutbox implements QueueBacklog {
     }
 
     private void scopeTo(long schoolId) {
+        jdbc.sql("SET LOCAL app.workflow_configuration='v1'").update();
         jdbc.sql("SELECT set_config('app.bypass_rls', 'off', true), set_config('app.operator_schools', '', true), "
                         + "set_config('app.current_school_id', :school, true)")
                 .param("school", String.valueOf(schoolId)).query().singleRow();

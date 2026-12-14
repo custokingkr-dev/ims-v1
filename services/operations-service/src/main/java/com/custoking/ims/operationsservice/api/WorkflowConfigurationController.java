@@ -17,7 +17,7 @@ import static com.custoking.ims.operationsservice.application.orderworkflow.conf
 public class WorkflowConfigurationController {
     private final WorkflowConfigurationService service;private final String token;
     public WorkflowConfigurationController(WorkflowConfigurationService service,@Value("${workflow.read-token:}")String token){this.service=service;this.token=token==null?"":token.trim();}
-    public record CreateRequest(Scope scope,String name,UUID copyRevisionId,Boolean minimum) { }
+    public record CreateRequest(Scope scope,String name,UUID copyRevisionId,Boolean minimum,UUID operationId) { }
     public record SaveRequest(Long expectedDraftVersion,Document document) { }
     public record PublishRequest(Long expectedDraftVersion,UUID expectedAssignmentRevisionId) { }
     @GetMapping("/palette") public Palette palette(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,@RequestParam String definitionId,@RequestParam String categoryCode,@RequestParam(required=false)Boolean customised,@RequestParam(defaultValue="FULL")Protection protection){
@@ -50,7 +50,7 @@ public class WorkflowConfigurationController {
         requireToken(token, "workflow:read");return service.list(new Scope(definitionId,categoryCode,customised));
     }
     @PostMapping public DraftView create(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,@RequestBody CreateRequest body){
-        requireToken(token, "workflow:write");if(body==null||body.scope()==null)throw bad("Workflow scope is required");return service.create(body.scope(),body.name(),body.copyRevisionId(),Boolean.TRUE.equals(body.minimum()));
+        requireToken(token, "workflow:write");if(body==null||body.scope()==null)throw bad("Workflow scope is required");return service.create(body.scope(),body.name(),body.copyRevisionId(),Boolean.TRUE.equals(body.minimum()),body.operationId());
     }
     @GetMapping("/{id}") public DraftView get(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,@PathVariable UUID id){requireToken(token, "workflow:read");return service.get(id);}
     @PutMapping("/{id}") public DraftView save(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,@PathVariable UUID id,@RequestBody SaveRequest body){requireToken(token, "workflow:write");if(body==null)throw bad("Draft is required");return service.save(id,version(body.expectedDraftVersion()),body.document());}

@@ -25,13 +25,19 @@ public class WorkflowConfigurationService {
     public List<DraftView> list(Scope s){OrderWorkflowAccess.requireSetup();return tx.execute(x->repo.list(s));}
     public DraftView get(UUID id){OrderWorkflowAccess.requireSetup();return tx.execute(x->repo.get(id,false));}
     public DraftView create(Scope s,String name,UUID copyRevisionId,boolean minimum){
+        return create(s,name,copyRevisionId,minimum,UUID.randomUUID());
+    }
+    public DraftView create(Scope s,String name,UUID copyRevisionId,boolean minimum,UUID operationId){
+        OrderWorkflowAccess.requireSetup();if(operationId==null)throw WorkflowConfigurationModel.bad("Creation operation ID is required");
+        var request=new LinkedHashMap<String,Object>();request.put("scope",s);request.put("name",name);request.put("copyRevisionId",copyRevisionId);request.put("minimum",minimum);String hash=WorkflowConfigurationCompiler.fingerprint(request);
+        var existing=tx.execute(x->repo.creation(operationId,actor(),hash));if(existing!=null)return existing;
         OrderWorkflowAccess.requireSetup();var capability=capability(s);Protection protection=Protection.FULL;
         if(minimum){if(capability.workflowDefinition()!=null || !new WorkflowConfigurationPolicy().minimumAllowed(s))throw WorkflowConfigurationModel.bad("Minimum workflow is available only for an unconfigured generic category");protection=Protection.MINIMUM;}
         Document document=compiler.seed(s,protection);
         if(copyRevisionId!=null){var source=tx.execute(x->repo.revision(copyRevisionId));if(!source.scope().definitionId().equals(s.definitionId()))throw WorkflowConfigurationModel.bad("Copy a workflow of the same domain family");document=source.compiled().document();}
         if(name!=null)document=new Document(name,document.introMessage(),document.stages());
         var valid=compiler.compile(s,document,protection);var chosen=protection;
-        return tx.execute(x->repo.create(s,valid.document(),chosen,actor()));
+        return tx.execute(x->repo.createOnce(operationId,s,valid.document(),chosen,actor(),hash));
     }
     public DraftView save(UUID id,long version,Document d){OrderWorkflowAccess.requireSetup();return tx.execute(x->repo.save(id,version,d,actor()));}
     public Compiled preview(UUID id,Document d){OrderWorkflowAccess.requireSetup();return tx.execute(x->{var draft=repo.get(id,false);return compiler.compile(draft.scope(),d==null?draft.document():d,draft.protection());});}

@@ -220,6 +220,31 @@ class ProductOrderWorkflowIntegrationTest {
         assertThat(workflows()).as("nothing creates a retired product workflow any more").isZero();
     }
 
+
+    @Test void anOrdinaryCategoryUsingNotebookFamilyLocksAndCreatesItsActualVariant()throws Exception{
+        String category="NBC_"+java.util.UUID.randomUUID().toString().replace("-","").toUpperCase(java.util.Locale.ROOT);
+        var products=context.getBean(ProductCatalogRepository.class);TenantContext.set(context(OPERATOR_SUPERADMIN));
+        products.create("categories",Map.of("code",category,"label","Configurable notebook","active",true,"formEnabled",true,"workflowDefinition","NOTEBOOK_ORDER_TRACKER","orderCode","CNB","itemNoun","notebook"));
+        var group=products.create("groups",Map.of("categoryCode",category,"code","CUSTOMIZATION","label","Customization","selectionType","SINGLE","scope","ORDER","level",1));
+        products.create("options",Map.of("groupId",group.get("id"),"code","CUSTOMIZED","label","Customised"));
+        products.create("options",Map.of("groupId",group.get("id"),"code","NON_CUSTOMIZED","label","Non-customised"));
+        var executor=Executors.newSingleThreadExecutor();
+        try{for(boolean custom:List.of(false,true)){
+            TenantContext.set(context(SCHOOL_ADMIN));String id=orders.createOrder(Map.of("category",category,"orderData",Map.of("orderSelections",Map.of("CUSTOMIZATION",custom?"CUSTOMIZED":"NON_CUSTOMIZED"),"lines",List.of(Map.of("bookCount",1000,"pageCount",1,"selections",Map.of()))))).id();
+            String key="workflow-configuration|NOTEBOOK_ORDER_TRACKER|"+category+"|"+(custom?"CUSTOMISED":"NON_CUSTOMISED");
+            var future=new java.util.concurrent.atomic.AtomicReference<Future<?>>();
+            var released=historicalTransaction.execute(x->{
+                owner.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))").param("key",key).query((r,n)->0).single();
+                future.set(executor.submit(()->{TenantContext.set(context(SCHOOL_ADMIN));try{orders.placeOrder(id,SCHOOL_ADMIN.userId());}finally{TenantContext.clear();}}));
+                long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);boolean waiting=false;
+                while(System.nanoTime()<until){waiting=owner.sql("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted AND ((classid::bigint<<32)|objid::bigint)=hashtextextended(:key,0))").param("key",key).query(Boolean.class).single();if(waiting)break;try{Thread.sleep(20);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new IllegalStateException(interrupted);}}
+                assertThat(waiting).as("placement waits on the selected Notebook variant").isTrue();return owner.sql("SELECT clock_timestamp()").query(java.time.OffsetDateTime.class).single();
+            });
+            future.get().get(10,TimeUnit.SECONDS);var placed=owner.sql("SELECT placed_at FROM catalog.catalog_orders WHERE id=:id").param("id",id).query(java.time.OffsetDateTime.class).single();assertThat(placed).isAfterOrEqualTo(released);
+            TenantContext.clear();assertThat(queue.drain(10)).isEqualTo(1);var command=CREATED.stream().filter(row->row.orderId().equals(id)).findFirst().orElseThrow();assertThat(command.definitionId()).isEqualTo("NOTEBOOK_ORDER_TRACKER");assertThat(command.categoryCode()).isEqualTo(category);assertThat(command.customised()).as("creation uses the same scope as publication and placement").isEqualTo(custom);
+        }}finally{executor.shutdownNow();TenantContext.clear();}
+    }
+
     @Test
     void categoriesWithACodeButNoTemplateGetANumberAndKeepTheApprovalFlow() {
         for (String category : List.of("TROPHIES")) {

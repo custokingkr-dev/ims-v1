@@ -15,11 +15,15 @@ public final class ConfiguredApprovalProof {
         var value=record(data).get("assetIds");if(!(value instanceof List<?> list))return null;
         var result=new ArrayList<Long>();for(var item:list){if(!(item instanceof Number n)||n.longValue()<=0)return null;result.add(n.longValue());}return result.stream().distinct().sorted().toList();
     }
-    public static Map<String,Object> attach(Map<String,Object> signed,UUID revision,String key,String ruleHash,String hash,String role,String comment,List<Long> assets){
+    public static Map<String,Object> attach(Map<String,Object> signed,UUID revision,String key,String ruleHash,String hash,String role,String comment,List<Long> assets,Map<String,Object> evidence){
         var data=new LinkedHashMap<>(signed);var proof=new LinkedHashMap<>(record(signed));
-        proof.put("revisionId",revision.toString());proof.put("stageKey",key);proof.put("ruleHash",ruleHash);proof.put("contentHash",hash);proof.put("approverRole",role);
+        proof.put("evidence",evidence);proof.put("revisionId",revision.toString());proof.put("stageKey",key);proof.put("ruleHash",ruleHash);proof.put("contentHash",hash);proof.put("approverRole",role);
         if(comment!=null)proof.put("comment",comment);if(assets!=null)proof.put("assetIds",assets);
         data.put(StepDataRules.SIGN_OFF_KEY,proof);return data;
+    }
+    public static Map<String,Object> evidence(Map<String,Object> data){
+        var value=record(data).get("evidence");if(!(value instanceof Map<?,?> raw))return Map.of();
+        var result=new LinkedHashMap<String,Object>();raw.forEach((k,v)->result.put(String.valueOf(k),v));return result;
     }
     public static boolean matches(Map<String,Object> data,UUID revision,String key,String ruleHash,String hash){
         return revision.toString().equals(text(data,"revisionId"))&&Objects.equals(key,text(data,"stageKey"))

@@ -10,6 +10,8 @@ export type BlockSpec = { "type": BlockType; "title": string | null; "fields": A
 
 export type BlockType = "ORDER_PDF_LINK" | "LATEST_DESIGN" | "INTRO_MESSAGE" | "SCHOOL_GROUP" | "DESIGN_FILES" | "FIELDS" | "CHECKLIST" | "CDR_FOR_APPROVAL" | "HEAD_APPROVAL" | "ORDER_FOLDER" | "TITLE_CARD_QUANTITIES" | "SAVED_TITLE_CARDS" | "ITEM_QUANTITIES" | "VENDOR_DIRECTORY" | "VENDOR_SELECTION" | "VENDOR_GROUPS" | "INTERNAL_APPROVAL_GROUP" | "SIGN_OFF" | "SEND_BACK" | "LEGACY_DETAILS";
 
+export type CallbackMapping = { "callId": number; "contact": string; "stageKey": string | null; "fromStep": number | null; "fromTitle": string | null; "toStep": number | null; "toTitle": string | null; "dueAt": string | null; };
+
 export type ChecklistSpec = { "items": Array<string>; "signOffItem": number | null; "source": "prototype" | "sop" | "note" | "ours"; };
 
 export type CompiledWorkflow = { "document": WorkflowDocument; "template": WorkflowTemplate; "stageKeys": { [key: string]: string; }; "ruleHashes": { [key: string]: string; }; };
@@ -42,7 +44,7 @@ export type MigrationReceiptState = { "previewId": string; "status": string; "re
 
 export type MigrationStage = { "stageKey": string; "fromStep": number | null; "row": RuntimeStepRow; "approvalRetained": boolean; "approvalInvalidated": boolean; "unmetRequirements": Array<string>; };
 
-export type OrderMigrationPreview = { "orderId": string; "schoolId": number; "sourceRevisionId": string; "sourceName": string; "trackerVersion": number; "fingerprint": string; "assetIds": Array<number>; "plan": MigrationPlan; };
+export type OrderMigrationPreview = { "orderId": string; "schoolId": number; "sourceRevisionId": string; "sourceName": string; "trackerVersion": number; "fingerprint": string; "assetIds": Array<number>; "plan": MigrationPlan; "callbacks": Array<CallbackMapping>; "projection": (StatusProjection | null); };
 
 export type OrderMigrationReceipt = { "orderId": string; "instanceId": number; "sourceRevisionId": string; "targetRevisionId": string; "trackerVersion": number; "stageCount": number; "beforeFingerprint": string; "afterFingerprint": string; };
 
@@ -53,6 +55,8 @@ export type RuntimeStepRow = { "stepOrder": number; "status": string; "assigneeU
 export type SignOffSpec = { "label": string; "role": "OPERATOR" | "SUPERADMIN"; "banner": string | null; "approverRole"?: string | null; "commentRequired"?: boolean | null; };
 
 export type Sla = { "value": number; "unit": "HOURS" | "WORKING_DAYS"; };
+
+export type StatusProjection = { "definitionId": string; "stepCode": string; "stepTitle": string; "stepOrder": number; "totalSteps": number; "completedSteps": number; };
 
 export type StepSpec = { "order": number; "code": string; "title": string; "description": string; "phase": Phase; "defaultSla": (Sla | null); "customisedOnly": boolean; "icon": string; "tabs": Array<Tab>; "blocks": Array<BlockSpec>; "fields": { [key: string]: FieldSpec; }; "checklists": { [key: string]: ChecklistSpec; }; "gates": Array<GateSpec>; "signOff": (SignOffSpec | null); "superadminCompletes": boolean; };
 
@@ -68,7 +72,7 @@ export type TimingRevision = { "revisionId": string; "name": string; "revisionNu
 
 export type TimingStage = { "stageKey": string; "step": number; "code": string; "title": string; "defaultSla": (Sla | null); "overridden": boolean; "override": (Sla | null); "effective": (Sla | null); };
 
-export type WorkflowCreateRequest = { "scope": WorkflowScope; "name"?: string | null; "copyRevisionId"?: string | null; "minimum"?: boolean | null; };
+export type WorkflowCreateRequest = { "scope": WorkflowScope; "name"?: string | null; "copyRevisionId"?: string | null; "minimum"?: boolean | null; "operationId": string; };
 
 export type WorkflowDocument = { "name": string; "introMessage": string; "stages": Array<WorkflowStage>; };
 

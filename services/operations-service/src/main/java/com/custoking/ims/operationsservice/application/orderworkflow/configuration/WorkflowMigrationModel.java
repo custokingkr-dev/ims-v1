@@ -7,9 +7,11 @@ import java.util.*;
 public final class WorkflowMigrationModel {
     private WorkflowMigrationModel() { }
     public record OrderPreview(String orderId,long schoolId,UUID sourceRevisionId,String sourceName,long trackerVersion,
-                               String fingerprint,List<Long> assetIds,Plan plan){
-        public OrderPreview{assetIds=List.copyOf(assetIds);}
+                               String fingerprint,List<Long> assetIds,Plan plan,List<CallbackMapping> callbacks,StatusProjection projection){
+        public OrderPreview{assetIds=List.copyOf(assetIds);callbacks=callbacks==null?List.of():List.copyOf(callbacks);}
     }
+    public record CallbackMapping(long callId,String contact,String stageKey,Integer fromStep,String fromTitle,Integer toStep,String toTitle,String dueAt) { }
+    public record StatusProjection(String definitionId,String stepCode,String stepTitle,int stepOrder,int totalSteps,int completedSteps) { }
     public record Preview(UUID id,UUID targetRevisionId,String targetHash,long actorId,OffsetDateTime createdAt,
                           OffsetDateTime expiresAt,List<OrderPreview> orders){public Preview{orders=List.copyOf(orders);}}
     public record OrderReceipt(String orderId,long instanceId,UUID sourceRevisionId,UUID targetRevisionId,long trackerVersion,

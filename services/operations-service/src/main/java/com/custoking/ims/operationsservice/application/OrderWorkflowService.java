@@ -969,7 +969,7 @@ public class OrderWorkflowService {
             Map<String,Object> signed=StepDataRules.applySignOff(spec,row.data(),work.userId,now().toInstant());
             if(configured){
                 var evidence=approvalEvidence(work.t,spec,row.data(),currentCdrLink(work.progress,work.byOrder),assets);
-                signed=ConfiguredApprovalProof.attach(signed,evidence.resolution().revision().id(),evidence.stageKey(),evidence.ruleHash(),evidence.hash(),spec.signOff().approverRole(),clean,assets);
+                signed=ConfiguredApprovalProof.attach(signed,evidence.resolution().revision().id(),evidence.stageKey(),evidence.ruleHash(),evidence.hash(),spec.signOff().approverRole(),clean,assets,evidence.facts());
                 recordApproval(work,spec,"APPROVED",clean,evidence.facts());
             }
             requireSaved(repo.saveStepData(work.t.instanceId(),step,signed,work.userId,expectedVersion));
@@ -1781,7 +1781,7 @@ public class OrderWorkflowService {
     private ApprovalEvidence approvalEvidence(TrackerRow t,StepSpec step,Map<String,Object> data,String cdr,List<Long> assets){
         if(runtime==null)throw new IllegalStateException("Configured approvals require the pinned runtime");
         var resolved=runtime.resolve(t);var key=resolved.revision().compiled().stageKeys().get(step.order());var rule=resolved.revision().compiled().ruleHashes().get(key);
-        var facts=com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowApprovalFingerprint.facts(t,resolved.revision().id(),key,rule,data,cdr,assets,step.hasGate(GateType.DESIGN_FILES_PRESENT));
+        var facts=com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowApprovalFingerprint.facts(t,resolved.revision().id(),key,rule,data,cdr,assets,step);
         return new ApprovalEvidence(resolved,key,rule,WorkflowConfigurationCompiler.fingerprint(facts),facts);
     }
     private boolean approvalValid(TrackerRow t,StepSpec step,Map<String,Object> data,String cdr,List<Long> assets){

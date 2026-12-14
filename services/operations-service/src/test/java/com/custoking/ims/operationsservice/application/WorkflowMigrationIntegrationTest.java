@@ -89,7 +89,9 @@ class WorkflowMigrationIntegrationTest {
         var jdbc=JdbcClient.create(dataSource);var calls=new CallLogService(new CallLogRepository(jdbc,"workflow"),new VendorRepository(jdbc,"workflow"),new OrderWorkflowAccess(orders),new WorkflowRequestScope(jdbc),transactions,CLOCK,new StaffNames(ids->Map.of(),CLOCK));
         calls.log(id,new CallLogService.NewCall("SCHOOL","CALLBACK_REQUESTED","School contact",null,null,7,"Discuss date",OffsetDateTime.now().plusHours(1)));
         var doc=compiler.seed(s);var stages=new ArrayList<>(doc.stages());stages.removeIf(stage->stage.spec().code().equals("PRE_PRINT_QUALITY_CHECK"));var target=target(s,null,new Document(doc.name(),doc.introMessage(),stages));
-        asSetup();var preview=migrations.preview(target.id(),List.of(id));assertTrue(preview.orders().getFirst().plan().blockers().isEmpty(),preview.orders().getFirst().plan().blockers().toString());migrations.apply(preview.id());
+        asSetup();var preview=migrations.preview(target.id(),List.of(id));assertTrue(preview.orders().getFirst().plan().blockers().isEmpty(),preview.orders().getFirst().plan().blockers().toString());
+        var json=MAPPER.readTree(MAPPER.writeValueAsString(preview.orders().getFirst()));assertTrue(json.has("callbacks"),"Review must show callback mapping");assertEquals(7,json.get("callbacks").get(0).get("fromStep").asInt());assertEquals(6,json.get("callbacks").get(0).get("toStep").asInt());assertNotNull(json.get("callbacks").get(0).get("dueAt"));assertEquals(9,json.get("projection").get("totalSteps").asInt());assertEquals(1,json.get("projection").get("stepOrder").asInt());assertEquals(0,json.get("projection").get("completedSteps").asInt());
+        migrations.apply(preview.id());
         var current=service.runtime(id).view();int follow=target.compiled().template().stepByCode("PRODUCTION_FOLLOW_UP").orElseThrow().order();
         assertTrue(step(current,follow).notes().stream().anyMatch(n->n.body().equals("Retained follow-up note")));assertTrue(step(current,6).notes().stream().noneMatch(n->n.body().equals("Removed QC note")));assertTrue(current.internalNotes().stream().noneMatch(n->n.body().equals("Removed QC note")));
         Integer callbackStep=transactions.execute(x->{orders.configurationAware();return calls.openCallbacks(orders.findByOrder(id,false).orElseThrow().instanceId()).getFirst().stepOrder();});assertEquals(follow,callbackStep.intValue());
@@ -106,6 +108,22 @@ class WorkflowMigrationIntegrationTest {
         var retained=step(service.runtime(id).view(),2).signOff();assertNotNull(retained);assertEquals(signed.by(),retained.by());assertEquals(signed.at(),retained.at());assertEquals("Inspected batch",retained.comment());
         assertEquals(1,owner.sql("SELECT count(*) FROM workflow.workflow_stage_approvals WHERE instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id) AND decision='APPROVED'").param("id",id).query(Integer.class).single());
         if(!completed){asOperator(OP_A,7L);WorkflowRevisionContext.set(target.id());service.completeStep(id,2,version(id,2));}
+    }
+    @Test void completedDesignApprovalKeepsOriginalEvidenceThroughLaterChangesAndTwoMigrations(){
+        var ready=fixture.approval("ASSIGNED_OPERATOR",true);String id=ready.order();asOperator(OP_A,7L);service.approveStage(id,2,version(id,2),"Reviewed original design");var signed=step(service.runtime(id).view(),2).signOff();service.completeStep(id,2,version(id,2));
+        DRAFT_IDS.clear();DRAFT_IDS.add(502L);
+        var source=ready.revision();for(int i=0;i<2;i++){
+            var next=target(source.scope(),source.id(),source.compiled().document());asSetup();var preview=migrations.preview(next.id(),List.of(id));assertTrue(preview.orders().getFirst().plan().blockers().isEmpty(),preview.orders().getFirst().plan().blockers().toString());migrations.apply(preview.id());
+            var retained=step(service.runtime(id).view(),2).signOff();assertNotNull(retained);assertEquals(signed.by(),retained.by());assertEquals(signed.at(),retained.at());
+            String assets=owner.sql("SELECT data->'signOff'->'assetIds' FROM workflow.workflow_instance_steps WHERE instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id) AND step_order=2").param("id",id).query(String.class).single();assertEquals("[501]",assets);source=next;
+        }
+        assertEquals(1,owner.sql("SELECT count(*) FROM workflow.workflow_stage_approvals WHERE instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id) AND decision='APPROVED'").param("id",id).query(Integer.class).single());
+    }
+    @Test void manualApprovalIsUnaffectedByUnrelatedLaterVendorSelection(){
+        var ready=fixture.approval("ASSIGNED_OPERATOR",false);String id=ready.order();asOperator(OP_A,7L);service.approveStage(id,2,version(id,2),"Checked");
+        asSetup();transactions.executeWithoutResult(x->{orders.configurationAware();JdbcClient.create(dataSource).sql("UPDATE workflow.workflow_notebook_trackers SET vendor_selections='{\"BINDER\":[99]}'::jsonb WHERE order_id=:id").param("id",id).update();});
+        assertNotNull(step(service.runtime(id).view(),2).signOff());asOperator(OP_A,7L);service.completeStep(id,2,version(id,2));
+        var target=target(ready.revision().scope(),ready.revision().id(),ready.revision().compiled().document());asSetup();var preview=migrations.preview(target.id(),List.of(id));assertTrue(preview.orders().getFirst().plan().blockers().isEmpty(),preview.orders().getFirst().plan().blockers().toString());migrations.apply(preview.id());assertNotNull(step(service.runtime(id).view(),2).signOff());
     }
     @Test void changedExternalDesignEvidenceInvalidatesCurrentApprovalWithoutInventingOne(){
         var ready=fixture.approval("ASSIGNED_OPERATOR",true);String id=ready.order();asOperator(OP_A,7L);service.approveStage(id,2,version(id,2),"Reviewed design");DRAFT_IDS.clear();DRAFT_IDS.add(502L);

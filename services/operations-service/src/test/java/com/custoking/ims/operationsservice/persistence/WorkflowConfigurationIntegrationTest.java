@@ -38,6 +38,13 @@ class WorkflowConfigurationIntegrationTest {
     Scope unique(){return new Scope(scope.definitionId(),"TEST_"+UUID.randomUUID().toString().replace("-","").toUpperCase(Locale.ROOT),null);}
     DraftView create(Scope s){return tx(j->repo(j).create(s,compiler.seed(s),Protection.FULL,7));}
     RevisionView publish(DraftView d,UUID expected){return tx(j->repo(j).publish(d.id(),d.draftVersion(),expected,7,compiler));}
+    @Test void creationRetryReturnsOneDraftAndRejectsDifferentPayloadOrActor()throws Exception{
+        var s=unique();var op=UUID.randomUUID();var start=new CountDownLatch(1);var pool=Executors.newFixedThreadPool(2);
+        try{Callable<DraftView> create=()->{start.await();return tx(j->repo(j).createOnce(op,s,compiler.seed(s),Protection.FULL,7,"a".repeat(64)));};var a=pool.submit(create);var b=pool.submit(create);start.countDown();assertEquals(a.get(10,TimeUnit.SECONDS).id(),b.get(10,TimeUnit.SECONDS).id());}finally{pool.shutdownNow();}
+        assertEquals(1,tx(j->repo(j).list(s)).size());assertEquals(op,tx(j->repo(j).creation(op,7,"a".repeat(64))).id());
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->tx(j->repo(j).creation(op,7,"b".repeat(64)))).getStatusCode().value());
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->tx(j->repo(j).creation(op,8,"a".repeat(64)))).getStatusCode().value());
+    }
     @Test void draftsAreIsolatedAndSavesUseOptimisticVersions(){
         var s=unique();var draft=create(s);assertTrue(tx(j->repo(j).assigned(s,OffsetDateTime.now())).isEmpty());
         var renamed=new Document("Changed",draft.document().introMessage(),draft.document().stages());

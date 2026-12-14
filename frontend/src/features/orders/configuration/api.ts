@@ -29,7 +29,7 @@ export const configurationApi={
  categories:async()=>parseList<Awaited<ReturnType<typeof catalog.listAdminProductCategories>>[number]>(await catalog.listAdminProductCategories()),
  list:async(scope:WorkflowScope)=>parseList<unknown>(await owner.listWorkflowDrafts(query(scope))).map(value=>{const row=draft(value);if(scopeKey(row.scope)!==scopeKey(scope))throw new Error(NOT_UNDERSTOOD);return row;}),
  draft:async(id:string)=>{const row=draft(await owner.getWorkflowDraft({id}));if(row.id!==id)throw new Error(NOT_UNDERSTOOD);return row;},
- create:async(scope:WorkflowScope,name:string,copyRevisionId:string|null=null,minimum=false)=>draft(await owner.createWorkflowDraft({scope,name,copyRevisionId,minimum})),
+ create:async(scope:WorkflowScope,name:string,copyRevisionId:string|null=null,minimum=false,operationId:string=crypto.randomUUID())=>draft(await owner.createWorkflowDraft({scope,name,copyRevisionId,minimum,operationId})),
  save:async(id:string,expectedDraftVersion:number,document:WorkflowDocument)=>draft(await owner.saveWorkflowDraft({id},{expectedDraftVersion,document})),
  compile:async(id:string,document:WorkflowDocument)=>compiled(await owner.previewWorkflowDraft({id},document)),
  publish:async(id:string,expectedDraftVersion:number,expectedAssignmentRevisionId:string|null)=>revision(await owner.publishWorkflowDraft({id},{expectedDraftVersion,expectedAssignmentRevisionId})),

@@ -732,7 +732,8 @@ public class CatalogOrderFormService {
 
     /** Whether the workflow runs the design steps: a wholesale notebook skips them (design D7); every other item takes them. */
     private static boolean designStepsApply(Map<String, Object> order) {
-        return !isNotebook(order) || customized(map(order.get("order_selections")));
+        boolean notebookWorkflow = "NOTEBOOK_ORDER_TRACKER".equals(map(order.get("attributes")).get("workflowDefinition")) || isNotebook(order);
+        return !notebookWorkflow || customized(map(order.get("order_selections")));
     }
 
     private static String blankToNull(Object value) {

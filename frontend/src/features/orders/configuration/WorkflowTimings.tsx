@@ -7,7 +7,8 @@ import {workflowError} from '../shared/errors';
 import {configurationApi,scopeKey,type Sla,type TimingProfile,type TimingRevision,type TimingStage,type WorkflowScope} from './api';
 import './configuration.css';
 const text=(sla:Sla|null)=>sla?`${sla.value} ${sla.unit==='HOURS'?'hours':'working days'}`:'No timer';
-type Edit={version:number;value:string;unit:Sla['unit'];none:boolean};
+type Edit={version:number;value:string;unit:Sla['unit'];none:boolean;base:string};
+const baseline=(stage:TimingStage,school:boolean)=>JSON.stringify(school?[stage.defaultSla,stage.overridden,stage.override]:stage.defaultSla);
 
 export function WorkflowTimings({schools,onBlockingChange,onBusyChange,onRegisterDiscard}:{schools:SchoolOption[];onBlockingChange?:(blocked:boolean)=>void;onBusyChange?:(busy:boolean)=>void;onRegisterDiscard?:(action:(()=>void)|null)=>void}){
  const [categories,setCategories]=useState<Awaited<ReturnType<typeof setupApi.timingCategories>>|null>(null),[chosen,setChosen]=useWorkspaceDraft('workflow.timings.selection',''),[error,setError]=useState(''),[retry,setRetry]=useState(0);
@@ -57,11 +58,16 @@ function TimingRows({scope,revision,schoolId,label,onDirty,onBusy,onRegisterDisc
  useEffect(()=>{const listener=(event:BeforeUnloadEvent)=>{if(dirty||busy){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',listener);return()=>window.removeEventListener('beforeunload',listener);},[dirty,busy]);
  async function load(keepEdits=false){const request=++generation.current;setBusy(true);setError('');try{const row=await configurationApi.timingProfile(scope,revision,schoolId);if(alive.current&&generation.current===request){setProfile(row);if(!keepEdits)setEdits({});}}catch(e){if(alive.current&&generation.current===request)setError(workflowError(e));}finally{if(alive.current&&generation.current===request)setBusy(false);}}
  const key=(stage:TimingStage,school:boolean)=>`${school?'school':'default'}:${stage.stageKey}`;
- const value=(stage:TimingStage,school:boolean):Edit=>edits[key(stage,school)]??{version:profile!.profileVersion,value:String((school?stage.effective:stage.defaultSla)?.value??''),unit:(school?stage.effective:stage.defaultSla)?.unit??'HOURS',none:!(school?stage.effective:stage.defaultSla)};
+ const value=(stage:TimingStage,school:boolean):Edit=>edits[key(stage,school)]??{version:profile!.profileVersion,base:baseline(stage,school),value:String((school?stage.effective:stage.defaultSla)?.value??''),unit:(school?stage.effective:stage.defaultSla)?.unit??'HOURS',none:!(school?stage.effective:stage.defaultSla)};
  const edit=(stage:TimingStage,school:boolean,patch:Partial<Edit>)=>{setEdits(old=>({...old,[key(stage,school)]:{...value(stage,school),...patch}}));setNotice('');};
  const save=async(stage:TimingStage,school:boolean,reset=false)=>{if(!profile||busy)return;const captured=value(stage,school),id=key(stage,school);setBusy(true);setError('');
   try{const sla=captured.none?null:{value:Number(captured.value),unit:captured.unit};const next=reset?await configurationApi.resetSchoolTiming(scope,revision,schoolId!,stage.stageKey,captured.version):school?await configurationApi.setSchoolTiming(scope,revision,schoolId!,stage.stageKey,captured.version,sla):await configurationApi.setDefaultTiming(scope,revision,stage.stageKey,captured.version,sla,schoolId);
-   if(!alive.current)return;setProfile(next);setEdits(old=>{const rest={...old};delete rest[id];return rest;});setNotice(reset?`Step ${stage.step} back to default.`:`Step ${stage.step} ${school?'time slot':'default'} saved.`);
+   if(!alive.current)return;setProfile(next);setEdits(old=>{const rest={...old};delete rest[id];
+    // Only our successful single-version write proves no intervening writer. Rebase unchanged rows, never reads/restores.
+    if(next.profileVersion===captured.version+1)for(const [pendingId,pending] of Object.entries(rest)){
+     const isSchool=pendingId.startsWith('school:'),target=next.stages.find(row=>pendingId===key(row,isSchool));
+     if(pending.version===captured.version&&target&&pending.base===baseline(target,isSchool))rest[pendingId]={...pending,version:next.profileVersion};
+    }return rest;});setNotice(reset?`Step ${stage.step} back to default.`:`Step ${stage.step} ${school?'time slot':'default'} saved.`);
   }catch(e){if(alive.current)setError(workflowError(e));}finally{if(alive.current)setBusy(false);}
  };
  const controls=(stage:TimingStage,school:boolean)=>{const draft=value(stage,school),prefix=school?'School':'Default',valid=draft.none||/^\d+$/.test(draft.value)&&Number(draft.value)>0&&Number(draft.value)<=10000;return <div className="ck-sla-editor"><input type="text" inputMode="numeric" aria-label={`${prefix} value for step ${stage.step}`} disabled={busy||draft.none} value={draft.value} onChange={event=>edit(stage,school,{value:event.target.value})}/><select aria-label={`${prefix} unit for step ${stage.step}`} disabled={busy||draft.none} value={draft.unit} onChange={event=>edit(stage,school,{unit:event.target.value as Sla['unit']})}><option value="HOURS">Hours</option><option value="WORKING_DAYS">Working days</option></select><label className="ck-config-check"><input type="checkbox" aria-label={`No ${prefix.toLowerCase()} timer for step ${stage.step}`} disabled={busy} checked={draft.none} onChange={event=>edit(stage,school,{none:event.target.checked})}/>No timer</label><button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={busy||!valid||!edits[key(stage,school)]} aria-label={`Save ${prefix.toLowerCase()} for step ${stage.step}`} onClick={()=>void save(stage,school)}>Save</button></div>;};

@@ -79,16 +79,26 @@ public class WorkflowMigrationService {
         facts.put("epoch",repo.epoch(tracker.instanceId()));facts.put("callbacks",callbacks);facts.put("assets",assets);
         facts.put("sourceTimings",configs.timings().slots(resolved.scope(),resolved.revision(),tracker.schoolId()));facts.put("sourceTimingVersion",configs.timings().versionIfPresent(resolved.scope(),resolved.revision()));
         facts.put("targetTimings",configs.timings().slots(target.scope(),target,tracker.schoolId()));facts.put("targetTimingVersion",configs.timings().version(target.scope(),target));facts.put("catalogueEvidence",evidence);
-        var preview=new OrderPreview(id,tracker.schoolId(),resolved.revision().id(),resolved.revision().compiled().document().name(),tracker.version(),WorkflowConfigurationCompiler.fingerprint(facts),assets,plan);
+        var mappings=new ArrayList<CallbackMapping>();for(var call:callbacks){
+            String key=call.get("origin_stage_key") instanceof String value?value:resolved.revision().compiled().stageKeys().get(((Number)call.get("step_order")).intValue());
+            var before=resolved.revision().compiled().document().stages().stream().filter(stage->stage.key().equals(key)).findFirst().orElse(null);
+            var after=target.compiled().document().stages().stream().filter(stage->stage.key().equals(key)).findFirst().orElse(null);
+            mappings.add(new CallbackMapping(((Number)call.get("id")).longValue(),String.valueOf(call.get("contacted")),key,before==null?null:before.spec().order(),before==null?String.valueOf(call.get("origin_title")):before.spec().title(),after==null?null:after.spec().order(),after==null?null:after.spec().title(),call.get("next_follow_up_at")==null?null:call.get("next_follow_up_at").toString()));
+        }
+        var active=plan.stages().stream().filter(stage->stage.row().status().equals("ACTIVE")).findFirst().orElse(null);
+        var activeSpec=active==null?null:target.compiled().template().steps().stream().filter(stage->stage.order()==active.row().stepOrder()).findFirst().orElse(null);
+        var projection=activeSpec==null?null:new StatusProjection(target.scope().definitionId(),activeSpec.code(),activeSpec.title(),activeSpec.order(),plan.stages().size(),(int)plan.stages().stream().filter(stage->stage.row().status().equals("COMPLETED")).count());
+        var preview=new OrderPreview(id,tracker.schoolId(),resolved.revision().id(),resolved.revision().compiled().document().name(),tracker.version(),WorkflowConfigurationCompiler.fingerprint(facts),assets,plan,mappings,projection);
         return new Captured(tracker,resolved,rows,preview);
     }
     private Set<String> validApprovals(TrackerRow tracker,RevisionView revision,List<StepRow> rows,List<Long> assets){
         var valid=new HashSet<String>();String cdr=cdr(rows);for(var row:rows){var spec=revision.compiled().template().steps().stream().filter(s->s.order()==row.stepOrder()).findFirst().orElseThrow();
             if(spec.signOff()==null||spec.signOff().approverRole()==null||StepDataRules.signOffOf(row.data()).isEmpty())continue;
             if(!spec.signOff().approverRole().equals(ConfiguredApprovalProof.text(row.data(),"approverRole"))||spec.signOff().commentRequired()&&blank(ConfiguredApprovalProof.text(row.data(),"comment")))continue;
-            if(spec.hasGate(GateType.DESIGN_FILES_PRESENT)&&!Objects.equals(assets,ConfiguredApprovalProof.assets(row.data())))continue;
+            if(!row.status().equals("COMPLETED")&&spec.hasGate(GateType.DESIGN_FILES_PRESENT)&&!Objects.equals(assets,ConfiguredApprovalProof.assets(row.data())))continue;
             String key=revision.compiled().stageKeys().get(row.stepOrder()),rule=revision.compiled().ruleHashes().get(key);
-            String hash=WorkflowConfigurationCompiler.fingerprint(WorkflowApprovalFingerprint.facts(tracker,revision.id(),key,rule,row.data(),cdr,assets,spec.hasGate(GateType.DESIGN_FILES_PRESENT)));
+            var facts=row.status().equals("COMPLETED")?WorkflowApprovalFingerprint.historical(tracker,revision.id(),key,rule,row.data()):WorkflowApprovalFingerprint.facts(tracker,revision.id(),key,rule,row.data(),cdr,assets,spec);
+            if(facts.isEmpty())continue;String hash=WorkflowConfigurationCompiler.fingerprint(facts);
             if(ConfiguredApprovalProof.matches(row.data(),revision.id(),key,rule,hash))valid.add(key);
         }return valid;
     }
@@ -97,9 +107,10 @@ public class WorkflowMigrationService {
         for(var stage:plan.stages()){
             var row=stage.row();int position=row.stepOrder();var spec=target.compiled().template().steps().stream().filter(s->s.order()==position).findFirst().orElseThrow();
             if(stage.approvalRetained()&&spec.signOff()!=null&&spec.signOff().approverRole()!=null){
-                String rule=target.compiled().ruleHashes().get(stage.stageKey());boolean usesAssets=spec.hasGate(GateType.DESIGN_FILES_PRESENT);var assets=usesAssets?item.preview().assetIds():null;
-                String hash=WorkflowConfigurationCompiler.fingerprint(WorkflowApprovalFingerprint.facts(item.tracker(),target.id(),stage.stageKey(),rule,row.data(),cdr,assets,usesAssets));
-                var data=ConfiguredApprovalProof.attach(row.data(),target.id(),stage.stageKey(),rule,hash,spec.signOff().approverRole(),ConfiguredApprovalProof.text(row.data(),"comment"),assets);
+                String rule=target.compiled().ruleHashes().get(stage.stageKey());boolean usesAssets=spec.hasGate(GateType.DESIGN_FILES_PRESENT);var assets=usesAssets?(row.status().equals("COMPLETED")?ConfiguredApprovalProof.assets(row.data()):item.preview().assetIds()):null;
+                var evidence=row.status().equals("COMPLETED")?WorkflowApprovalFingerprint.rebind(ConfiguredApprovalProof.evidence(row.data()),target.id(),stage.stageKey(),rule,row.data()):WorkflowApprovalFingerprint.facts(item.tracker(),target.id(),stage.stageKey(),rule,row.data(),cdr,assets,spec);
+                String hash=WorkflowConfigurationCompiler.fingerprint(evidence);
+                var data=ConfiguredApprovalProof.attach(row.data(),target.id(),stage.stageKey(),rule,hash,spec.signOff().approverRole(),ConfiguredApprovalProof.text(row.data(),"comment"),assets,evidence);
                 var proof=new LinkedHashMap<>(ConfiguredApprovalProof.record(data));proof.putIfAbsent("originRevisionId",item.resolution().revision().id().toString());proof.putIfAbsent("originRuleHash",ConfiguredApprovalProof.text(row.data(),"ruleHash"));
                 data.put(StepDataRules.SIGN_OFF_KEY,proof);row=new StepRow(row.stepOrder(),row.status(),row.assigneeUserId(),row.assignedAt(),row.startedAt(),row.dueAt(),row.completedAt(),row.completedBy(),data,row.dataSavedAt(),row.dataSavedBy(),row.version());
             }

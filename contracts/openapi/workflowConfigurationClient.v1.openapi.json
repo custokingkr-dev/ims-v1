@@ -853,6 +853,69 @@
         ],
         "description": "Closed set of stage cards (section 3.3)"
       },
+      "CallbackMapping": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "callId",
+          "contact",
+          "stageKey",
+          "fromStep",
+          "fromTitle",
+          "toStep",
+          "toTitle",
+          "dueAt"
+        ],
+        "properties": {
+          "callId": {
+            "type": "integer"
+          },
+          "contact": {
+            "type": "string"
+          },
+          "stageKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fromStep": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "fromTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toStep": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "toTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "CallbackMapping",
+          "requireAll": true
+        }
+      },
       "ChecklistSpec": {
         "type": "object",
         "additionalProperties": false,
@@ -1517,7 +1580,9 @@
           "trackerVersion",
           "fingerprint",
           "assetIds",
-          "plan"
+          "plan",
+          "callbacks",
+          "projection"
         ],
         "properties": {
           "orderId": {
@@ -1547,6 +1612,22 @@
           },
           "plan": {
             "$ref": "#/components/schemas/MigrationPlan"
+          },
+          "callbacks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CallbackMapping"
+            }
+          },
+          "projection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatusProjection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "x-ims-java-record": {
@@ -1773,6 +1854,43 @@
         "x-ims-java-record": {
           "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/rules/Sla.java",
           "name": "Sla",
+          "requireAll": true
+        }
+      },
+      "StatusProjection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "definitionId",
+          "stepCode",
+          "stepTitle",
+          "stepOrder",
+          "totalSteps",
+          "completedSteps"
+        ],
+        "properties": {
+          "definitionId": {
+            "type": "string"
+          },
+          "stepCode": {
+            "type": "string"
+          },
+          "stepTitle": {
+            "type": "string"
+          },
+          "stepOrder": {
+            "type": "integer"
+          },
+          "totalSteps": {
+            "type": "integer"
+          },
+          "completedSteps": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "StatusProjection",
           "requireAll": true
         }
       },
@@ -2115,7 +2233,8 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "scope"
+          "scope",
+          "operationId"
         ],
         "properties": {
           "scope": {
@@ -2139,6 +2258,10 @@
               "boolean",
               "null"
             ]
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "x-ims-java-record": {

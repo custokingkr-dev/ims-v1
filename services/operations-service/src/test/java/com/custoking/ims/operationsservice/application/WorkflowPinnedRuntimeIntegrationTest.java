@@ -59,6 +59,16 @@ class WorkflowPinnedRuntimeIntegrationTest {
         return new ReadyApproval(id,revision);
     }
 
+    @Test void legacyRelayCannotClaimOrDeleteConfiguredStatusRows(){
+        var s=scope();var revision=publish(s,"Relay fence",null);String id=place(s,revision.publishedAt().plusSeconds(1));asSetup();
+        transactions.executeWithoutResult(x->{orders.configurationAware();var t=orders.findByOrder(id,false).orElseThrow();statuses.record(id,t.schoolId(),"ORDER_DETAILS",t.version()+1);});
+        transactions.executeWithoutResult(x->{var jdbc=JdbcClient.create(dataSource);jdbc.sql("SET LOCAL app.bypass_rls='on'").update();jdbc.sql("SET LOCAL app.workflow_configuration=''").update();jdbc.sql("SET LOCAL app.workflow_path_version='27'").update();
+            // The base relay's actual left-join claim with its old capability markers.
+            var rows=jdbc.sql("SELECT o.order_id,t.definition_id,t.category_code,t.customised FROM workflow.workflow_tracker_status_outbox o LEFT JOIN workflow.workflow_notebook_trackers t ON t.order_id=o.order_id WHERE o.next_attempt_at<=now() AND o.dead_lettered_at IS NULL AND o.order_id=:id ORDER BY o.next_attempt_at,o.order_id LIMIT 1 FOR UPDATE OF o SKIP LOCKED").param("id",id).query().listOfRows();
+            assertTrue(rows.isEmpty(),"An old relay must not claim a configured status without its projection");
+            assertEquals(0,jdbc.sql("DELETE FROM workflow.workflow_tracker_status_outbox WHERE order_id=:id").param("id",id).update());
+        });assertTrue(statuses.attempt(id));assertEquals(10,PUSHED_STEPS.getLast().totalSteps());assertEquals(0,owner.sql("SELECT count(*) FROM workflow.workflow_tracker_status_outbox WHERE order_id=:id").param("id",id).query(Integer.class).single());
+    }
     @Test void existingAndDelayedOrdersKeepOriginalWhileNewPlacementsPinPublishedVersion(){
         var s=scope();var before=OffsetDateTime.now().minusMinutes(1);String existing=place(s,before);var revision=publish(s,"Packing review",null);
         String delayed=place(s,before);String fresh=place(s,revision.publishedAt().plusSeconds(1));asSetup();
@@ -78,7 +88,7 @@ class WorkflowPinnedRuntimeIntegrationTest {
         WorkflowRevisionContext.set(UUID.randomUUID());assertEquals(409,status(()->service.saveStepData(id,1,Map.of("introChecks",List.of(0)),0)));
         WorkflowRevisionContext.set(revision.id());service.saveStepData(id,1,Map.of("introChecks",List.of(0)),0);service.completeStep(id,1,version(id,1));
         var snapshot=service.runtime(id);assertEquals("USER_",snapshot.template().steps().get(1).code().substring(0,5));
-        assertEquals("Packing review",PUSHED_STEPS.getLast().stepTitle());assertEquals(2,PUSHED_STEPS.getLast().stepOrder());assertEquals(10,PUSHED_STEPS.getLast().totalSteps());
+        assertEquals("Packing review",PUSHED_STEPS.getLast().stepTitle());assertEquals(2,PUSHED_STEPS.getLast().stepOrder());assertEquals(10,PUSHED_STEPS.getLast().totalSteps());assertEquals(0,owner.sql("SELECT count(*) FROM workflow.workflow_tracker_status_outbox WHERE order_id=:id").param("id",id).query(Integer.class).single());
     }
     @Test void configuredOrdersStillRequireOperatorSchoolAndCategoryScopeAndHideFromOldOwners(){
         var s=scope();var revision=publish(s,"Scoped",null);String id=place(s,revision.publishedAt().plusSeconds(1));
@@ -186,6 +196,13 @@ class WorkflowPinnedRuntimeIntegrationTest {
         var reset=setup.clearTimingSchool(s,revision.id(),7,key,2);assertEquals(3,reset.profileVersion());assertFalse(reset.stages().getFirst().overridden());assertEquals(17,reset.stages().getFirst().effective().value());
         var original=service.runtime(old).revisionId();assertTrue(setup.timingRevisions(s).stream().anyMatch(v->v.revisionId().equals(original)&&v.builtin()));
         asSuper();assertEquals(403,status(()->setup.timingProfile(s,revision.id(),7L)));asOperator(OP_A,7L);assertEquals(403,status(()->setup.timingProfile(s,revision.id(),7L)));
+    }
+    @Test void twoTimingRowsCanSaveSequentiallyWithReturnedVersionAndStaleWriterStillConflicts(){
+        var s=scope();var revision=publish(s,"Two rows",null);asSetup();var setup=new WorkflowConfigurationService(configs,catalog,transactions);var profile=setup.timingProfile(s,revision.id(),null);var a=profile.stages().get(0).stageKey();var b=profile.stages().get(1).stageKey();
+        var first=setup.setTimingDefault(s,revision.id(),a,profile.profileVersion(),com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.hours(8),null);
+        var second=setup.setTimingDefault(s,revision.id(),b,first.profileVersion(),com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla.hours(9),null);
+        assertEquals(2,second.profileVersion());assertEquals(8,second.stages().get(0).defaultSla().value());assertEquals(9,second.stages().get(1).defaultSla().value());
+        assertEquals(409,status(()->setup.setTimingDefault(s,revision.id(),b,profile.profileVersion(),null,null)));
     }
     @Test void unpinnedOriginalOrdersRequireTheNewTimingOwnerAfterVersionSettingsExist(){
         var s=scope();var oldOwner=serviceWith(orders,new StaffNames(ids->Map.of(),CLOCK));String id="OLD-TIME-"+ORDERS.incrementAndGet();asNobody();oldOwner.create(command(id,s,OffsetDateTime.now().minusMinutes(1)));

@@ -39,10 +39,24 @@ public class WorkflowConfigurationRepository {
     public void lockScope(Scope s){aware();jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))").param("key",s.lockKey()).query((r,n)->0).single();}
     public String databaseIdentity(){return hash(jdbc.sql("SELECT current_database()||'|'||coalesce(inet_server_addr()::text,'local')||'|'||coalesce(inet_server_port()::text,'local')").query(String.class).single());}
     public DraftView create(Scope scope,Document document,Protection protection,long actor){
-        aware();limit(document);UUID id=UUID.randomUUID();
+        return create(UUID.randomUUID(),scope,document,protection,actor);
+    }
+    private DraftView create(UUID id,Scope scope,Document document,Protection protection,long actor){
+        aware();limit(document);
         scope("INSERT INTO "+table("config_drafts")+"(id,definition_id,category_code,notebook_variant,protection,document,updated_by) VALUES(:id,:definition,:category,:variant,:protection,CAST(:document AS jsonb),:actor)",scope)
                 .param("id",id).param("protection",protection.name()).param("document",json.writeValueAsString(document)).param("actor",actor).update();
         audit(id,null,"CREATED",actor,Map.of("draftVersion",0));return get(id,false);
+    }
+    public DraftView creation(UUID id,long actor,String requestHash){
+        aware();jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))").param("key","workflow-create|"+id).query((r,n)->0).single();
+        return jdbc.sql("SELECT actor_id,request_hash FROM "+table("creation_receipts")+" WHERE id=:id").param("id",id).query((r,n)->{
+            if(r.getLong("actor_id")!=actor||!requestHash.equals(r.getString("request_hash")))throw conflict("Creation operation belongs to a different request");return true;
+        }).optional().isPresent()?get(id,false):null;
+    }
+    public DraftView createOnce(UUID id,Scope scope,Document document,Protection protection,long actor,String requestHash){
+        var existing=creation(id,actor,requestHash);if(existing!=null)return existing;
+        var draft=create(id,scope,document,protection,actor);
+        jdbc.sql("INSERT INTO "+table("creation_receipts")+"(id,actor_id,request_hash) VALUES(:id,:actor,:hash)").param("id",id).param("actor",actor).param("hash",requestHash).update();return draft;
     }
     public List<DraftView> list(Scope scope){aware();return scope(draftSelect()+" WHERE "+SCOPE+" ORDER BY updated_at DESC,id",scope).query(this::draft).list();}
     private String draftSelect(){return "SELECT d.*,(SELECT a.revision_id FROM "+table("config_assignments")+" a WHERE a.definition_id=d.definition_id AND a.category_code=d.category_code AND a.notebook_variant=d.notebook_variant ORDER BY a.effective_at DESC LIMIT 1) AS assigned_revision FROM "+table("config_drafts")+" d";}
