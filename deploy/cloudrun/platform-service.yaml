@@ -71,7 +71,9 @@ spec:
             - name: META_WHATSAPP_LIVE_ADMISSION
               value: "false"
             - name: TELEGRAM_LIVE_ADMISSION
-              value: "false"
+              value: "true" # Emergency kill switch only; DB mode defaults DISABLED and OSA activates explicitly.
+            - name: TELEGRAM_MANAGED_SECRET
+              value: "" # from-param: ${telegram_managed_secret}
             - name: META_WHATSAPP_TEMPLATE_APPROVED
               value: "false"
             - name: META_WHATSAPP_GRAPH_VERSION
