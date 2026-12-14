@@ -115,7 +115,7 @@ export function ItemQuantitiesBlock({ block }: { block: BlockSpec }) {
           <table className="ck-table ck-wf-table">
             <thead><tr><th scope="col">Sub Item</th><th scope="col">Details</th><th scope="col" className="ck-num">Quantity</th></tr></thead>
             <tbody>
-              {quantities.lines.map((line) => <tr key={line.lineNo}><td><strong>Sub Item {line.lineNo}</strong><div className="ck-wf-muted">{line.label}</div></td><td>{line.details ?? '—'}</td><td className="ck-num">{count(line.quantity)}</td></tr>)}
+              {quantities.lines.map((line) => <tr key={line.lineNo}><td><strong>Sub Item {line.lineNo}</strong>{line.label !== `Sub Item ${line.lineNo}` && <div className="ck-wf-muted">{line.label}</div>}</td><td>{line.details ?? '—'}</td><td className="ck-num">{count(line.quantity)}</td></tr>)}
             </tbody>
             <tfoot><tr><th scope="row" colSpan={2}>Total</th><td className="ck-num ck-wf-strong">{count(quantities.total)}</td></tr></tfoot>
           </table>

@@ -22,6 +22,7 @@ for(const item of cases)for(const width of [1440,390]) {
     const summary=item.category==='NOTEBOOKS'?makeSummary():item.category==='BILLBOOKS'?makeBillBookSummary():item.category==='CUSTOM_PRINTS'
       ?makeSummary({category:'CUSTOM_PRINTS',itemCode:'CP',itemLabel:'Custom prints',titleCards:null}):makeProductSummary(item.category);
     summary.orderId=id;
+    if(item.category==='CUSTOM_PRINTS'&&summary.quantities)summary.quantities.lines=summary.quantities.lines.map(line=>({...line,label:`Sub Item ${line.lineNo}`}));
     const view=makeView(template,{orderId:id,orderNumber:summary.orderNumber,categoryCode:item.category,itemCode:summary.itemCode,itemNoun:'item',customised:item.customised,active:item.category==='NOTEBOOKS'?5:1});
     const assets=[401,402].map((id,index)=>({id,assetKind:index?'PRINT_REFERENCE':'DESIGN',originalFilename:`placement-design-${index+1}.png`,contentType:'image/png',sizeBytes:image.length,uploadedAt:`2026-12-14T12:0${index}:00Z`,supersededAt:null}));
     const values:Record<string,unknown>={
@@ -43,6 +44,7 @@ for(const item of cases)for(const width of [1440,390]) {
     await expect.poll(()=>gallery.getByRole('img').evaluateAll(images=>images.every(image=>(image as HTMLImageElement).complete&&(image as HTMLImageElement).naturalWidth>0))).toBe(true);
     await expect(page.getByRole('button',{name:'Export Excel',exact:true})).toHaveCount(0);
     await expect(page.locator('input[type=file]')).toHaveCount(0);
+    if(item.category==='CUSTOM_PRINTS')await expect(page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Sub Item',exact:true})}).getByText('Sub Item 1',{exact:true})).toHaveCount(1);
     const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export PDF',exact:true}).click();const downloaded=await pending;
     expect(downloaded.suggestedFilename()).toMatch(/\.pdf$/);expect(await downloaded.failure()).toBeNull();expect(exported).toEqual(['pdf']);
     await expect(page.getByRole('link',{name:/Upload images in Google Drive/})).toHaveAttribute('href','https://drive.google.com/drive/folders/1avI0LroZ1KNtCLBTm5OlMRkxlunaT9Mh');

@@ -776,7 +776,7 @@ public class CatalogOrderFormService {
             total += quantity;
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("lineNo", line.get("lineNo"));
-            row.put("label", parts.isEmpty() ? "Line " + line.get("lineNo") : parts.getFirst());
+            row.put("label", parts.isEmpty() ? "Sub Item " + line.get("lineNo") : parts.getFirst());
             row.put("details", parts.size() < 2 ? null : String.join(" · ", parts.subList(1, parts.size())));
             row.put("quantity", quantity);
             lines.add(row);
