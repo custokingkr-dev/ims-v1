@@ -63,6 +63,7 @@ DO $$ DECLARE t text; BEGIN
             OR school_id=ANY(string_to_array(nullif(current_setting('app.operator_schools',true),''),',')::bigint[]))$p$,t);
     END LOOP;
     IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='app_rt') THEN
+        REVOKE ALL ON catalog.design_write_receipts,catalog.order_automation_occurrences FROM app_rt;
         GRANT SELECT,INSERT ON catalog.design_write_receipts,catalog.order_automation_occurrences TO app_rt;
         GRANT UPDATE(state,asset_id,generation,peer_finished,finished_at,peer_attempted,peer_next_attempt_at,peer_attempts) ON catalog.design_write_receipts TO app_rt;
         REVOKE UPDATE ON catalog.catalog_order_assets FROM app_rt;

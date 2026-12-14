@@ -90,7 +90,8 @@ class PrintOrderDetailsMigrationTest {
     }
 
     private static String unchangedRows(JdbcClient jdbc) {
-        return jdbc.sql("SELECT jsonb_agg(to_jsonb(o) ORDER BY id)::text FROM catalog.catalog_orders o WHERE id NOT IN ('open','prequeued','configured-category')")
+        // Compare all pre-existing business fields; V46 adds automation bookkeeping.
+        return jdbc.sql("SELECT jsonb_agg(to_jsonb(o)-ARRAY['design_generation','operations_image_uploads','operations_admin_image_uploads','automation_refresh_pending','automation_refresh_at','automation_refresh_next_attempt_at','automation_refresh_attempts','automation_placement_recorded','automation_completion_recorded'] ORDER BY id)::text FROM catalog.catalog_orders o WHERE id NOT IN ('open','prequeued','configured-category')")
                 .query(String.class).single();
     }
 
