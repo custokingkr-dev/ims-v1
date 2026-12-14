@@ -98,6 +98,21 @@ public class CatalogOrderFormController {
         return forms.trackerSummary(id);
     }
 
+    @GetMapping("/{id}/export")
+    public ResponseEntity<byte[]> exportDetails(@RequestHeader(value="X-Catalog-Service-Token",required=false) String token,
+                                                @PathVariable String id,@RequestParam String format,
+                                                @RequestParam(required=false) String portalOrigin) {
+        requireToken(token,"order:read");
+        if (!List.of("pdf","xlsx").contains(format)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose Excel or PDF");
+        final com.custoking.ims.schoolcoreservice.catalog.domain.OrderDetailsExport.File file;
+        try { file=forms.exportDetails(id,format,portalOrigin); }
+        catch (IllegalArgumentException invalid) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST,invalid.getMessage()); }
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(file.contentType()))
+                .header(HttpHeaders.CACHE_CONTROL,"private, no-store")
+                .header("X-Content-Type-Options","nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(file.filename()).build().toString()).body(file.bytes());
+    }
+
     @PostMapping(value = "/{id}/workbook-preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public NotebookOrderWorkbookParser.Preview previewNotebookWorkbook(
             @RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
@@ -133,6 +148,17 @@ public class CatalogOrderFormController {
         return revision==null?forms.upload(id,assetKind,file.getBytes(),file.getOriginalFilename()):forms.upload(id,assetKind,file.getBytes(),file.getOriginalFilename(),revision);
     }
     public Map<String,Object> upload(String token,String id,String assetKind,MultipartFile file)throws IOException{return upload(token,id,assetKind,file,null);}
+
+    /** A distinct route makes old deployments refuse line uploads rather than replace a shared design. */
+    @PostMapping(value="/{id}/lines/{lineKey}/design", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String,Object> uploadLineDesign(@RequestHeader(value="X-Catalog-Service-Token",required=false) String token,
+                                               @PathVariable String id, @PathVariable java.util.UUID lineKey,
+                                               @RequestParam MultipartFile file) throws IOException {
+        requireToken(token,"order:update");
+        if (file.getSize() > com.custoking.ims.schoolcoreservice.infrastructure.CatalogOrderAssetStorage.ABSOLUTE_MAX_BYTES) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Upload a file of 25 MB or smaller");
+        return forms.upload(id,"DESIGN",file.getBytes(),file.getOriginalFilename(),null,lineKey);
+    }
+
 
     @DeleteMapping("/{id}/assets/{assetId}")
     public ResponseEntity<Void> remove(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,

@@ -78,7 +78,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   const [input, setInput] = useState<FormInput>(() => initialOrder ? {
     orderSelections: selectionCodes(initialOrder.orderSelections),
     // Typed values (length, GSM, text) are stored on the line's attributes, apart from its option codes.
-    lines: initialOrder.lines.map((line) => ({ selections: cleanSelections(savedLineSelections(line)), bookCount: line.requestedBookCount ?? line.bookCount, pageCount: line.requestedPageCount ?? line.pageCount })),
+    lines: initialOrder.lines.map((line) => ({ ...(line.lineKey ? { lineKey: line.lineKey } : {}), selections: cleanSelections(savedLineSelections(line)), bookCount: line.requestedBookCount ?? line.bookCount, pageCount: line.requestedPageCount ?? line.pageCount })),
   } : {
     orderSelections: Object.fromEntries(orderGroups.map((g) => [g.code, renderOf(g) === 'SEGMENTED' ? firstOption(g) : ''])),
     lines: [],
@@ -94,6 +94,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   const [files, setFiles] = useState<Partial<Record<AssetKind, File>>>({});
   // Print references accumulate rather than replacing one another.
   const [referenceFiles, setReferenceFiles] = useState<File[]>([]);
+  const [lineFiles, setLineFiles] = useState<Record<string, File | undefined>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
@@ -112,10 +113,11 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
     && !assetRules.some((required) => required.params.assetKind === r.params.assetKind)
     && matches(r.matchOptions, input.orderSelections));
   const referenceRule = offerRules.find((r) => r.params.assetKind === 'PRINT_REFERENCE');
-  const singleOffers = offerRules.filter((r) => r !== referenceRule);
+  const singleOffers = offerRules.filter((r) => r !== referenceRule && !(orderCategory === 'FLEX' && r.params.assetKind === 'DESIGN'
+    && !saved?.assets.some(asset => asset.assetKind === 'DESIGN' && !asset.lineKey && !asset.supersededAt)));
   const ruleAccept = (rule: { params: Record<string, string | number> }) => rule.params.accept ? String(rule.params.accept) : undefined;
   const ruleMaxBytes = (rule: { params: Record<string, string | number> }) => Number(rule.params.maxBytes) || undefined;
-  const currentAsset = (kind: AssetKind) => saved?.assets.find((a) => a.assetKind === kind && !a.supersededAt);
+  const currentAsset = (kind: AssetKind) => saved?.assets.find((a) => a.assetKind === kind && !a.supersededAt && !a.lineKey);
   const canSave = preview || (saved ? can('order:update') : can('order:create'));
   const isPlaced = !!saved && saved.order.status !== 'DRAFT';
   const recordSaved = (detail: FormOrderDetail) => { savedRef.current = detail; setSaved(detail); };
@@ -189,7 +191,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
     if (missing) { setErrors({ context: `Enter ${missing.label.toLowerCase()}.` }); return; }
     if (!(Number(draftCount) > 0)) { setErrors({ context: `Enter a ${countLabel.toLowerCase()}.` }); return; }
     setErrors({});
-    setInput((current) => ({ ...current, lines: [...current.lines, { selections: cleanSelections(context), bookCount: Number(draftCount), pageCount: defaultPageCount }] }));
+    setInput((current) => ({ ...current, lines: [...current.lines, { ...(orderCategory === 'FLEX' ? { lineKey: crypto.randomUUID() } : {}), selections: cleanSelections(context), bookCount: Number(draftCount), pageCount: defaultPageCount }] }));
     setDraftCount('');
   };
 
@@ -212,7 +214,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   const save = async (place: boolean) => {
     if (preview || inFlight.current) return;
     const validation = { ...evaluation.fieldErrors };
-    if (Object.values(files).some(Boolean) && !can('order:update')) validation.assets = 'You do not have permission to upload attachments.';
+    if ((Object.values(files).some(Boolean) || Object.values(lineFiles).some(Boolean) || referenceFiles.length) && !can('order:update')) validation.assets = 'You do not have permission to upload attachments.';
     if (!input.lines.length) validation.lines = 'Add at least one line to the order.';
     input.lines.forEach((line, index) => {
       const customError = customValueError(line.selections);
@@ -248,16 +250,18 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
         detail = await getFormOrder(created.id);
       }
       recordSaved(detail);
-      const queued: [string, File][] = [
+      const queued: [string, File, string?][] = [
         ...Object.entries(files).filter((entry): entry is [string, File] => !!entry[1]),
         ...referenceFiles.map((file) => ['PRINT_REFERENCE', file] as [string, File]),
+        ...input.lines.flatMap(line => line.lineKey && lineFiles[line.lineKey] ? [['DESIGN', lineFiles[line.lineKey]!, line.lineKey] as [string, File, string]] : []),
       ];
-      for (const [kind, file] of queued) {
+      for (const [kind, file, lineKey] of queued) {
         const form = new FormData(); form.append('file', file); form.append('assetKind', kind);
-        await api.post(`/supply/orders/${detail.order.id}/assets`, form);
+        if (lineKey) form.append('lineKey', lineKey);
+        await api.post(lineKey ? `/supply/orders/${detail.order.id}/lines/${lineKey}/design` : `/supply/orders/${detail.order.id}/assets`, form);
         detail = await getFormOrder(detail.order.id); recordSaved(detail);
       }
-      if (queued.length) { setFiles({}); setReferenceFiles([]); }
+      if (queued.length) { setFiles({}); setReferenceFiles([]); setLineFiles({}); }
       if (place) { await api.post(`/catalog/orders/${detail.order.id}/place`); detail = await getFormOrder(detail.order.id); recordSaved(detail); }
       setNotice(place ? definition.category.code === 'NOTEBOOKS' ? 'Order placed. Our team will start work on it shortly.' : customized ? 'Order placed. Design approval and pricing are pending.' : 'Order placed. Processing and pricing are pending; no design approval is required.' : `Draft ${detail.order.id} saved.`);
       onSaved?.(detail, place);
@@ -433,6 +437,16 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
           </ul>
         </div>)}
       </section>
+
+      {orderCategory === 'FLEX' && input.lines.length > 0 && <section className="ck-product-line-designs" aria-label="Flex line designs">
+        <h3>Designs for each Flex line</h3>
+        <p className="ck-product-muted">Attach each line&apos;s artwork separately. Every uploaded line design appears in Latest uploaded design.</p>
+        {input.lines.map((line, index) => <OrderAssetField key={line.lineKey || index} assetKind="DESIGN" label={`Line ${index + 1} design`} requirement="Optional"
+          accept="image/png,image/jpeg,image/webp,application/pdf" maxBytes={10 * 1024 * 1024}
+          orderId={saved?.order.id} asset={saved?.assets.find(asset => !!line.lineKey && asset.lineKey === line.lineKey && !asset.supersededAt)}
+          file={line.lineKey ? lineFiles[line.lineKey] : undefined} disabled={saving || isPlaced || !can('order:update') || !line.lineKey}
+          onFile={file => { if (line.lineKey) setLineFiles(current => ({ ...current, [line.lineKey!]: file })); }} />)}
+      </section>}
 
       {evaluation.quantityResults.map((result, index) => <div key={index} className={`ck-product-quantity ${result.valid ? 'ck-product-quantity-complete' : ''}`} role="status">
         <div><strong>All sizes combined</strong><span>{result.actualTotal.toLocaleString('en-IN')} / {result.requiredTotal.toLocaleString('en-IN')} books</span></div>

@@ -5,7 +5,7 @@ import type {
   WorkflowTemplate,
 } from './types';
 
-export interface WorkflowUser { userId: number; fullName: string; superadmin: boolean }
+export interface WorkflowUser { userId: number; fullName: string; superadmin: boolean; role?: string; canUploadLineArtwork?: boolean }
 
 export interface DesignFilesState {
   /** The asset ledger, removed ones included; the default draft reader returns oldest first. Null while loading. */

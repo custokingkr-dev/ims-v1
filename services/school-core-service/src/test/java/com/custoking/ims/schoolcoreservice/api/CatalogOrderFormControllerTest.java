@@ -22,6 +22,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class CatalogOrderFormControllerTest {
+    @Test void orderDetailsExportRequiresTheServiceToken() throws Exception {
+        mvc.perform(get("/api/v1/supply/orders/CK-1/export").param("format","pdf")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(forms, orders);
+    }
+    @Test void exportAndLineUploadRequireTheirExistingPermissions() throws Exception {
+        TenantContext.set(new TenantContext(1L,"ops@example.test","OPERATIONS",10L,null,Set.of(),Set.of()));
+        mvc.perform(get("/api/v1/supply/orders/CK-1/export").param("format","pdf").header("X-Catalog-Service-Token","test-token")).andExpect(status().isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/supply/orders/CK-1/lines/11111111-1111-4111-8111-111111111111/design")
+                .file(new org.springframework.mock.web.MockMultipartFile("file","test.png","image/png",new byte[]{1})).header("X-Catalog-Service-Token","test-token")).andExpect(status().isForbidden());
+        verifyNoInteractions(forms,orders);
+    }
+    @Test void exportStreamsAnAttachmentAndRejectsUnknownFormats() throws Exception {
+        TenantContext.set(new TenantContext(1L,"ops@example.test","OPERATIONS",10L,null,Set.of(),Set.of("order:read")));
+        when(forms.exportDetails("CK-1","pdf","https://portal.example.test")).thenReturn(new com.custoking.ims.schoolcoreservice.catalog.domain.OrderDetailsExport.File(new byte[]{1,2},"Order_Details_CK-1.pdf","application/pdf"));
+        mvc.perform(get("/api/v1/supply/orders/CK-1/export").param("format","pdf").param("portalOrigin","https://portal.example.test").header("X-Catalog-Service-Token","test-token"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","private, no-store")).andExpect(header().string("Content-Type","application/pdf"))
+                .andExpect(header().string("Content-Disposition",org.hamcrest.Matchers.containsString("attachment")));
+        mvc.perform(get("/api/v1/supply/orders/CK-1/export").param("format","html").header("X-Catalog-Service-Token","test-token")).andExpect(status().isBadRequest());
+    }
     @Test void managedAssetWritesForwardTheRevisionConfirmation()throws Exception{
         TenantContext.set(new TenantContext(1L,"operator@example.invalid","OPERATIONS",10L,null,Set.of(),Set.of("order:update")));
         var revision=java.util.UUID.randomUUID();var file=new org.springframework.mock.web.MockMultipartFile("file","test.png","image/png",new byte[]{1,2});

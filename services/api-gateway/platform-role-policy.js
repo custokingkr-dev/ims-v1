@@ -15,6 +15,8 @@ function platformRoleAllowed(role, service, method, upstreamPath, search = '') {
   if (service === 'reporting') return read && path === '/api/v1/approvals'
     || method === 'POST' && /^\/api\/v1\/approvals\/catalog:[^/]+\/(approve|reject)$/.test(path);
   if (service === 'catalog') {
+    if (read && /^\/api\/v1\/(catalog|supply)\/orders\/[^/]+\/export$/.test(path)) return true;
+    if (method === 'POST' && /^\/api\/v1\/(catalog|supply)\/orders\/[^/]+\/lines\/[0-9a-fA-F-]{36}\/design$/.test(path)) return true;
     if (read && /^\/api\/v1\/(catalog\/(categories|items)|supply\/catalog-categories|supply\/product-catalog\/(categories|forms\/[^/]+))$/.test(path)) return true;
     if (read && /^\/api\/v1\/(catalog|supply)\/orders(?:\/(?:page|pending-approval|stats|summary|by-number\/[^/]+|[^/]+(?:\/(?:form|tracker-summary|production-workflow|assets(?:\/[^/]+\/content)?))?))?$/.test(path)) return true;
     if (read && /^\/api\/v1\/sa\/orders(?:\/[^/]+)?$/.test(path)) return true;

@@ -12,6 +12,8 @@ The component shows every matching current file, with Order artwork/Print refere
 
 No cross-kind replacement rule is invented: catalogue `DESIGN` replacement and accumulated references/drafts keep their ownership semantics. “Current” means not superseded in the source ledger, not approved artwork.
 
+[Flex line artwork and exports](flex-line-artwork-exports.md) extends intake with stable per-line design identities: replacement affects its own line while shared historical uploads remain shared. Verify that note's deployment status before relying on the extension.
+
 Relevant tests: `designFiles.test.ts`, `blocks/LatestDesignBlock.test.tsx`, `useDesignFiles.test.tsx`, `runtime-loading.test.tsx`; production browser `frontend/e2e/workflow-design-estimate.spec.ts` checks three loaded authenticated raster blobs, order, exclusions and expansion at 1440/390px.
 
 ## Estimated completion: required date, otherwise original placement plus full SLA

@@ -1,6 +1,7 @@
 import { useWorkflow } from './context';
 import { formatDay } from './model';
 import { displaySavedValue, FieldValues, SavedDesignLink } from './SavedDetails';
+import { LineDesignUpload } from './LineDesignUpload';
 
 export const detailedProductCategories = new Set(['FLIERS', 'FLEX', 'BELTS', 'TIES', 'FLUTE_BOARDS', 'CERTIFICATES', 'REPORT_CARDS', 'BROCHURES', 'STANDEES']);
 
@@ -25,6 +26,7 @@ export function ProductDetails() {
               field.value == null || !field.value.trim() ? 'Not provided' : `${field.value}${field.unit ? ` ${field.unit}` : ''}`]),
             ['Quantity', displaySavedValue(line.quantity)],
           ]} />
+          {summary.category==='FLEX'&&<LineDesignUpload key={`${summary.orderId}:${line.lineNo}`} lineNo={line.lineNo} lineKey={summary.lines.find(saved=>saved.lineNo===line.lineNo)?.lineKey}/>}
         </div>
       ))}
     </div>

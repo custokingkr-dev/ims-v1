@@ -27,7 +27,8 @@ class BillBookCustomPagesMigrationTest {
             assertThat(snapshot(jdbc)).isEqualTo(before);assertThat(fixedChoices(jdbc)).isEqualTo(choices);
         }
     }
-    private static String snapshot(JdbcClient jdbc) {return jdbc.sql("SELECT jsonb_build_object('order',(SELECT to_jsonb(o) FROM catalog.catalog_orders o WHERE id='old-pages'),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY line_no) FROM catalog.catalog_order_lines l WHERE order_id='old-pages'))::text").query(String.class).single();}
+    // V45 adds a technical line identity; keep comparing every existing business field across all later migrations.
+    private static String snapshot(JdbcClient jdbc) {return jdbc.sql("SELECT jsonb_build_object('order',(SELECT to_jsonb(o) FROM catalog.catalog_orders o WHERE id='old-pages'),'lines',(SELECT jsonb_agg(to_jsonb(l)-'line_key' ORDER BY line_no) FROM catalog.catalog_order_lines l WHERE order_id='old-pages'))::text").query(String.class).single();}
     private static String fixedChoices(JdbcClient jdbc) {return jdbc.sql("SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id)::text FROM catalog.product_options o JOIN catalog.product_option_groups g ON g.id=o.group_id WHERE g.category_code='BILLBOOKS' AND g.code='PAGES' AND o.code<>'CUSTOM'").query(String.class).single();}
     private static void migrate(PostgreSQLContainer<?> pg,String schema,String target) {var c=Flyway.configure().dataSource(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword()).schemas(schema).defaultSchema(schema).locations("classpath:db/migration/"+schema);if(target!=null)c.target(target);c.load().migrate();}
 }
