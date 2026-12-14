@@ -12,7 +12,7 @@ afterEach(cleanup);
 
 describe('versioned design management', () => {
   it('opens retained originals and identifies the item, recorded actor, revision and reason in history', async () => {
-    const revised = { ...first, id: 12, revisionNumber: 2, replacesAssetId: 10, changeReason: 'Correct school emblem', originalFilename: 'corrected.png', uploadedAt: '2026-12-15T03:00:00Z' };
+    const revised = { ...first, id: 12, revisionNumber: 2, subItemAtUpload: 'Sub Item 1', replacesAssetId: 10, changeReason: 'Correct school emblem', originalFilename: 'corrected.png', uploadedAt: '2026-12-15T03:00:00Z' };
     render(<DesignHistoryDialog orderId="CK-1" files={[{ ...first, supersededAt: revised.uploadedAt }, revised]} timeZone="Asia/Kolkata" onClose={vi.fn()} />);
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('Correct school emblem')).toBeInTheDocument();

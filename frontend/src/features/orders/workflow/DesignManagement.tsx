@@ -7,7 +7,7 @@ import { readRevisionOrder, saveDesignRevision, type DesignRevisionWrite, type R
 import type { DesignFile } from './types';
 
 const roleName = (role: unknown) => role === 'OPERATIONS' ? 'Operations' : role === 'OPERATOR_SUPERADMIN' ? 'Operator Superadmin' : typeof role === 'string' ? role.replace(/_/g, ' ') : 'Role not recorded';
-const historicScope = (file: DesignFile) => `${file.itemLabelAtUpload || 'Order artwork'} · ${file.subItemAtUpload ? `Sub Item ${file.subItemAtUpload}` : 'Shared / association not recorded'}`;
+const historicScope = (file: DesignFile) => `${file.itemLabelAtUpload || 'Order artwork'} · ${file.subItemAtUpload ? (/^Sub Item\b/i.test(String(file.subItemAtUpload)) ? file.subItemAtUpload : `Sub Item ${file.subItemAtUpload}`) : 'Shared / association not recorded'}`;
 
 export function DesignHistoryDialog({ orderId, files, timeZone, onClose }: { orderId: string; files: DesignFile[]; timeZone: string; onClose: () => void }) {
   const [error, setError] = useState('');
@@ -44,7 +44,7 @@ export function DesignRevisionDialog({ orderId, file, draft, workflowRevision, o
     if (locked.current || conflicted || confirmed || !snapshot) return;
     if (!pending.current) {
       if (!chosen || !reason.trim()) { setError('Choose a file and enter a reason for this design change.'); return; }
-      if (reason.trim().length > 1000) { setError('Keep the change reason within 1000 characters.'); return; }
+      if (reason.trim().length > 500) { setError('Keep the change reason within 500 characters.'); return; }
       if (!chosen.size || chosen.size > snapshot.maxBytes) { setError(`Choose a non-empty file up to ${Math.round(snapshot.maxBytes / 1024 / 1024)} MB. The category rules also apply.`); return; }
       pending.current = { requestId: crypto.randomUUID(), expectedVersion: snapshot.version, replacesAssetId: file?.id, ...(lineKey ? { lineKey } : {}), assetKind: kind, reason: reason.trim(), file: chosen };
     }
@@ -75,7 +75,7 @@ export function DesignRevisionDialog({ orderId, file, draft, workflowRevision, o
       <label className="field"><span>Design for</span><select aria-label="Design for" value={lineKey} disabled={frozen || !!file} onChange={event => setLineKey(event.target.value)}><option value="">Shared order artwork</option>{snapshot.lines.map(line => <option key={line.lineKey} value={line.lineKey}>Sub Item {line.lineNo}</option>)}</select></label>
       <label className="field"><span>{file ? 'Choose replacement file' : 'Choose design file'}</span><input type="file" aria-label={file ? 'Choose replacement file' : 'Choose design file'} disabled={frozen} accept={snapshot.accept} onChange={event => setChosen(event.target.files?.[0])} /></label>
       <p className="ck-wf-muted">Up to {Math.round(snapshot.maxBytes / 1024 / 1024)} MB. Category file rules apply.</p>
-      <label className="field"><span>Reason for design change</span><textarea aria-label="Reason for design change" value={reason} disabled={frozen} maxLength={1000} onChange={event => setReason(event.target.value)} /></label>
+      <label className="field"><span>Reason for design change</span><textarea aria-label="Reason for design change" value={reason} disabled={frozen} maxLength={500} onChange={event => setReason(event.target.value)} /></label>
     </div>}
   </Modal>;
 }
