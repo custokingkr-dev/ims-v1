@@ -58,4 +58,10 @@ public interface TrackerGateway {
 
     /** Throws {@link IllegalStateException} when the engine cannot be reached, so callers refuse instead of guessing. */
     ImageAccess imageAccess(String orderId, long userId, String role);
+    default ImageAccess imageAccess(String orderId,long userId,String role,java.util.UUID revision){return imageAccess(orderId,userId,role);}
+    class RevisionRefusal extends IllegalStateException {
+        private final int status;
+        public RevisionRefusal(int status){super("Workflow revision changed or is missing; reload the order");this.status=status;}
+        public int status(){return status;}
+    }
 }

@@ -37,6 +37,17 @@ public class SchoolCoreCatalogClient implements CatalogOrderGateway {
     }
 
     @Override
+    public WorkflowCapability workflowConfiguration(String categoryCode) {
+        requireConfigured();
+        try {
+            var result=http.client.get().uri("/api/v1/internal/catalog-orders/workflow-capability/{category}",categoryCode)
+                    .headers(http::authorize).retrieve().body(WorkflowCapability.class);
+            if(result==null || !categoryCode.equals(result.categoryCode()))throw new IllegalStateException("Invalid catalogue workflow capability");
+            return result;
+        }catch(RestClientException e){throw new IllegalStateException("Catalogue workflow capability unavailable",e);}
+    }
+
+    @Override
     public WhatsappContext whatsappContext(String orderId) {
         requireConfigured();
         try {

@@ -22,6 +22,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class CatalogOrderFormControllerTest {
+    @Test void managedAssetWritesForwardTheRevisionConfirmation()throws Exception{
+        TenantContext.set(new TenantContext(1L,"operator@example.invalid","OPERATIONS",10L,null,Set.of(),Set.of("order:update")));
+        var revision=java.util.UUID.randomUUID();var file=new org.springframework.mock.web.MockMultipartFile("file","test.png","image/png",new byte[]{1,2});
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/supply/orders/CK-1/assets").file(file).param("assetKind","DESIGN_DRAFT").header("X-Catalog-Service-Token","test-token").header("X-Workflow-Revision",revision.toString())).andExpect(status().isOk());
+        org.mockito.Mockito.verify(forms).upload(org.mockito.ArgumentMatchers.eq("CK-1"),org.mockito.ArgumentMatchers.eq("DESIGN_DRAFT"),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("test.png"),org.mockito.ArgumentMatchers.eq(revision));
+    }
     CatalogOrderFormService forms;
     CatalogReadRepository orders;
     MockMvc mvc;

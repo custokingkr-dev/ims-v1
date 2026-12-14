@@ -41,6 +41,11 @@ public class CatalogTrackerMachineController {
         return forms.draftImagesForTracker(orderId);
     }
 
+    @GetMapping("/workflow-capability/{categoryCode}")
+    public com.custoking.ims.schoolcoreservice.persistence.CatalogWorkflowPlacementProtocol.Capability workflowCapability(@PathVariable String categoryCode){
+        return forms.workflowConfigurationCapability(categoryCode);
+    }
+
     @GetMapping("/{orderId}/whatsapp-context")
     public CatalogOrderFormService.WhatsappContext whatsappContext(@PathVariable String orderId) {
         return forms.whatsappContextForTracker(orderId);

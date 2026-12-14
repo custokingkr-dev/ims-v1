@@ -51,7 +51,9 @@ public class OrderWorkflowMachineController {
 
     public record CreateResponse(long instanceId, boolean created) { }
 
-    public record DesignFileAccessRequest(Long userId, String role) { }
+    public record DesignFileAccessRequest(Long userId,String role,java.util.UUID expectedRevision){
+        public DesignFileAccessRequest(Long userId,String role){this(userId,role,null);}
+    }
 
     /** Idempotent: 201 for a new workflow, 200 with the existing one (its missing order number filled in). */
     @PostMapping("/order-workflows")
@@ -101,6 +103,7 @@ public class OrderWorkflowMachineController {
 
     private DesignFileAccess access(String orderId, DesignFileAccessRequest request) {
         if (request == null || request.userId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId is required");
-        return workflows.designFileAccess(orderId, request.userId(), request.role());
+        return request.expectedRevision()==null?workflows.designFileAccess(orderId,request.userId(),request.role())
+                :workflows.designFileAccess(orderId,request.userId(),request.role(),request.expectedRevision());
     }
 }

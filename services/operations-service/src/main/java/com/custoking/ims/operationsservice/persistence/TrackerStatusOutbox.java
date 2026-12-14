@@ -59,6 +59,10 @@ public class TrackerStatusOutbox implements QueueBacklog {
     private final String table;
     private final String trackers;
     private final String instanceSteps;
+    private final String instances;
+    private com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowRuntimeResolver runtime;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureRuntime(com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowRuntimeResolver runtime){this.runtime=runtime;}
     /** Suspends any surrounding transaction, so the peer call never runs inside one. */
     private final TransactionTemplate outsideTransaction;
     private final TransactionTemplate step;
@@ -72,6 +76,7 @@ public class TrackerStatusOutbox implements QueueBacklog {
         this.table = schema + ".workflow_tracker_status_outbox";
         this.trackers = schema + ".workflow_notebook_trackers";
         this.instanceSteps = schema + ".workflow_instance_steps";
+        this.instances = schema + ".workflow_instances";
         this.outsideTransaction = new TransactionTemplate(manager);
         this.outsideTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
         this.step = new TransactionTemplate(manager);
@@ -84,9 +89,10 @@ public class TrackerStatusOutbox implements QueueBacklog {
      * one that had been given up on.
      */
     public void record(String orderId, long schoolId, String status, long trackerVersion) {
-        jdbc.sql("INSERT INTO " + table + " AS queued (order_id, school_id, status, tracker_version) "
-                        + "VALUES (:order, :school, :status, :version) "
+        jdbc.sql("INSERT INTO " + table + " AS queued (order_id, school_id, status, tracker_version, workflow_configured) "
+                        + "VALUES (:order, :school, :status, :version, EXISTS(SELECT 1 FROM "+trackers+" t JOIN "+instances+" i ON i.id=t.instance_id WHERE t.order_id=:order AND i.workflow_configured)) "
                         + "ON CONFLICT (order_id) DO UPDATE SET status = EXCLUDED.status, tracker_version = EXCLUDED.tracker_version, "
+                        + "workflow_configured = queued.workflow_configured OR EXCLUDED.workflow_configured, "
                         + "attempts = 0, next_attempt_at = now(), last_error = NULL, dead_lettered_at = NULL, updated_at = now() "
                         + "WHERE EXCLUDED.tracker_version > queued.tracker_version")
                 .param("order", orderId).param("school", schoolId).param("status", status).param("version", trackerVersion).update();
@@ -163,13 +169,14 @@ public class TrackerStatusOutbox implements QueueBacklog {
     private Optional<Claim> claim(String orderId, List<String> claimed) {
         Optional<Claim> result = step.execute(status -> {
             jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
+            jdbc.sql("SET LOCAL app.workflow_configuration='v1'").update();
             // V27 fences older relays before their peer call; this transaction understands compact and historical paths.
             jdbc.sql("SELECT set_config('app.workflow_path_version', '27', true)").query(String.class).single();
             Optional<Claim> due;
             try {
-                var select = jdbc.sql("SELECT o.order_id, o.school_id, o.status, o.tracker_version, t.definition_id, t.category_code, t.customised, "
+                var select = jdbc.sql("SELECT o.order_id, o.school_id, o.status, o.tracker_version, t.definition_id, t.category_code, t.customised, i.workflow_revision_id, "
                         + "EXISTS(SELECT 1 FROM " + instanceSteps + " w WHERE w.instance_id=t.instance_id AND w.retired_at IS NULL AND w.step_order BETWEEN 6 AND 9) AS legacy_notebook_path FROM "
-                        + table + " o LEFT JOIN " + trackers + " t ON t.order_id = o.order_id"
+                        + table + " o LEFT JOIN " + trackers + " t ON t.order_id = o.order_id LEFT JOIN "+instances+" i ON i.id=t.instance_id"
                         + " WHERE o.next_attempt_at <= now() AND o.dead_lettered_at IS NULL"
                         + (orderId == null ? "" : " AND o.order_id = :order") + (claimed.isEmpty() ? "" : " AND o.order_id NOT IN (:claimed)")
                         + " ORDER BY o.next_attempt_at, o.order_id LIMIT 1 FOR UPDATE OF o SKIP LOCKED");
@@ -177,7 +184,7 @@ public class TrackerStatusOutbox implements QueueBacklog {
                 if (!claimed.isEmpty()) select = select.param("claimed", List.copyOf(claimed));
                 due = select.query((rs, n) -> new Claim(rs.getString("order_id"), rs.getLong("school_id"), rs.getString("status"),
                         rs.getLong("tracker_version"), 0, rs.getString("definition_id"), rs.getString("category_code"),
-                        (Boolean) rs.getObject("customised"), rs.getBoolean("legacy_notebook_path"))).optional();
+                        (Boolean) rs.getObject("customised"), rs.getBoolean("legacy_notebook_path"),rs.getObject("workflow_revision_id",java.util.UUID.class),null)).optional();
             } finally {
                 jdbc.sql("SELECT set_config('app.bypass_rls', 'off', true)").query(String.class).single();
             }
@@ -190,8 +197,10 @@ public class TrackerStatusOutbox implements QueueBacklog {
                             + "next_attempt_at = now() + make_interval(mins => LEAST(power(2, LEAST(attempts + 1, 6)), 60)::int) "
                             + "WHERE order_id = :order RETURNING attempts")
                     .param("order", picked.orderId()).query(Integer.class).single();
+            var pinned=runtime==null||picked.definitionId()==null||picked.customised()==null?null:runtime.templateForStatus(picked.revisionId(),
+                    new com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.Scope(picked.definitionId(),picked.categoryCode(),WorkflowTemplates.NOTEBOOK.equals(picked.definitionId())?picked.customised():null),picked.legacyNotebookPath());
             return Optional.of(new Claim(picked.orderId(), picked.schoolId(), picked.status(), picked.trackerVersion(), attempts,
-                    picked.definitionId(), picked.categoryCode(), picked.customised(), picked.legacyNotebookPath()));
+                    picked.definitionId(), picked.categoryCode(), picked.customised(), picked.legacyNotebookPath(),picked.revisionId(),pinned));
         });
         return result == null ? Optional.empty() : result;
     }
@@ -254,6 +263,7 @@ public class TrackerStatusOutbox implements QueueBacklog {
     }
 
     private void scopeTo(long schoolId) {
+        jdbc.sql("SET LOCAL app.workflow_configuration='v1'").update();
         jdbc.sql("SELECT set_config('app.bypass_rls', 'off', true), set_config('app.operator_schools', '', true), "
                         + "set_config('app.current_school_id', :school, true)")
                 .param("school", String.valueOf(schoolId)).query().singleRow();
@@ -265,7 +275,7 @@ public class TrackerStatusOutbox implements QueueBacklog {
      */
     CatalogOrderGateway.WorkflowStep stepOf(Claim claim) {
         if (claim.definitionId() == null || claim.customised() == null) return null;
-        return stepOf(templates.find(claim.definitionId(), claim.categoryCode(), claim.customised(), claim.legacyNotebookPath()).orElse(null), claim.customised(), claim.status());
+        return stepOf(claim.pinnedTemplate()!=null?claim.pinnedTemplate():templates.find(claim.definitionId(), claim.categoryCode(), claim.customised(), claim.legacyNotebookPath()).orElse(null), claim.customised(), claim.status());
     }
 
     /** The report for {@code status} on an order of {@code template}: COMPLETED names the last step, with every step done. */
@@ -287,7 +297,10 @@ public class TrackerStatusOutbox implements QueueBacklog {
     }
 
     record Claim(String orderId, long schoolId, String status, long trackerVersion, int attempts, String definitionId,
-                 String categoryCode, Boolean customised, boolean legacyNotebookPath) {
+                 String categoryCode, Boolean customised, boolean legacyNotebookPath,java.util.UUID revisionId,WorkflowTemplate pinnedTemplate) {
+        Claim(String orderId,long schoolId,String status,long trackerVersion,int attempts,String definitionId,String categoryCode,Boolean customised,boolean legacyNotebookPath){
+            this(orderId,schoolId,status,trackerVersion,attempts,definitionId,categoryCode,customised,legacyNotebookPath,null,null);
+        }
         Claim(String orderId, long schoolId, String status, long trackerVersion, int attempts, String definitionId,
               String categoryCode, Boolean customised) {
             this(orderId, schoolId, status, trackerVersion, attempts, definitionId, categoryCode, customised, false);

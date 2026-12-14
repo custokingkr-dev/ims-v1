@@ -530,6 +530,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "x-ims-controller": "CatalogOrderFormController",
@@ -594,6 +605,17 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "X-Workflow-Revision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ims-client-name": "workflowRevision",
+            "x-ims-header-encoding": "uri-component"
           }
         ],
         "x-ims-controller": "CatalogOrderFormController",
@@ -994,6 +1016,44 @@
             "description": "A rule refused it; the message says which"
           }
         }
+      }
+    },
+    "/api/v1/supply/product-catalog/categories/{code}/workflow-assignment": {
+      "put": {
+        "operationId": "assignCategoryWorkflow",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductCategory"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowAssignment"
+              }
+            }
+          }
+        },
+        "x-ims-controller": "CatalogProductFormController"
       }
     }
   },
@@ -1707,12 +1767,31 @@
       "ProductField": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["code", "label", "value", "unit"],
+        "required": [
+          "code",
+          "label",
+          "value",
+          "unit"
+        ],
         "properties": {
-          "code": { "type": "string" },
-          "label": { "type": "string" },
-          "value": { "type": ["string", "null"] },
-          "unit": { "type": ["string", "null"] }
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         },
         "x-ims-java-record": {
           "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/catalog/domain/ProductOrderDetails.java",
@@ -1723,11 +1802,24 @@
       "ProductLine": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["lineNo", "quantity", "fields"],
+        "required": [
+          "lineNo",
+          "quantity",
+          "fields"
+        ],
         "properties": {
-          "lineNo": { "type": "integer" },
-          "quantity": { "type": "integer" },
-          "fields": { "type": "array", "items": { "$ref": "#/components/schemas/ProductField" } }
+          "lineNo": {
+            "type": "integer"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductField"
+            }
+          }
         },
         "x-ims-java-record": {
           "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/catalog/domain/ProductOrderDetails.java",
@@ -1738,10 +1830,23 @@
       "ProductOrderDetails": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["designFileLink", "lines"],
+        "required": [
+          "designFileLink",
+          "lines"
+        ],
         "properties": {
-          "designFileLink": { "type": ["string", "null"] },
-          "lines": { "type": "array", "items": { "$ref": "#/components/schemas/ProductLine" } }
+          "designFileLink": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductLine"
+            }
+          }
         },
         "x-ims-java-record": {
           "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/catalog/domain/ProductOrderDetails.java",
@@ -1775,47 +1880,86 @@
             "type": "integer"
           },
           "size": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "pagesPerBook": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "description": "The numeric frozen PAGES option label; independent of the generic page count."
           },
           "pageCopies": {
-            "type": ["integer", "null"]
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "paperColorFirstPage": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "paperColorFirstCopy": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "paperColorSecondCopy": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "slipsPerPage": {
-            "type": ["integer", "null"]
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "printColorFirstPage": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "printColorFirstCopy": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "printColorSecondCopy": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "bookCount": {
             "type": "integer"
           },
           "numberingRequired": {
-            "type": ["boolean", "null"]
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "numberingStart": {
-            "type": ["integer", "null"]
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "numberingBasedOn": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "x-ims-java-record": {
@@ -1827,10 +1971,16 @@
       "BillBookDetails": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["designFileLink", "lines"],
+        "required": [
+          "designFileLink",
+          "lines"
+        ],
         "properties": {
           "designFileLink": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "lines": {
             "type": "array",
@@ -2040,8 +2190,12 @@
           },
           "productDetails": {
             "oneOf": [
-              { "$ref": "#/components/schemas/ProductOrderDetails" },
-              { "type": "null" }
+              {
+                "$ref": "#/components/schemas/ProductOrderDetails"
+              },
+              {
+                "type": "null"
+              }
             ],
             "description": "Whitelisted saved form fields for supported non-notebook workflow categories; bill books use billBookDetails. Null when no supported projection exists."
           },
@@ -2352,6 +2506,62 @@
               null
             ]
           }
+        }
+      },
+      "WorkflowAssignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedDefinition",
+          "expectedOrderCode",
+          "definitionId",
+          "orderCode",
+          "itemNoun"
+        ],
+        "properties": {
+          "expectedDefinition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "NOTEBOOK_ORDER_TRACKER",
+              "FLIER_ORDER_WORKFLOW",
+              "FLEX_ORDER_WORKFLOW",
+              "BILL_BOOK_ORDER_WORKFLOW",
+              "GENERAL_ITEM_ORDER_WORKFLOW"
+            ]
+          },
+          "expectedOrderCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "definitionId": {
+            "type": "string",
+            "enum": [
+              "NOTEBOOK_ORDER_TRACKER",
+              "FLIER_ORDER_WORKFLOW",
+              "FLEX_ORDER_WORKFLOW",
+              "BILL_BOOK_ORDER_WORKFLOW",
+              "GENERAL_ITEM_ORDER_WORKFLOW"
+            ]
+          },
+          "orderCode": {
+            "type": "string"
+          },
+          "itemNoun": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogProductFormController.java",
+          "name": "WorkflowAssignment",
+          "requireAll": true
         }
       }
     }

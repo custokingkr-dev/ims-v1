@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Phone } from 'lucide-react';
 import { Field } from '../../../pages/workspace/ui';
 import { CallLogPanel } from '../calls';
-import { workflowApi, workflowError } from './api';
+import { workflowError } from './api';
 import { useWorkflow } from './context';
 import { useServerDraft } from './hooks';
 import type { DesignerRow, Stage } from './types';
@@ -26,7 +26,7 @@ interface ContactForm { schoolContactName: string; schoolContactPhone: string; f
  * directory, and the vendor or factory contact. Phones are call links.
  */
 function ContactsCard() {
-  const { view, summary, mutate } = useWorkflow();
+  const { view, summary, mutate, api: workflowApi } = useWorkflow();
   const saved: ContactForm = {
     schoolContactName: view.contacts.schoolContactName ?? '',
     schoolContactPhone: view.contacts.schoolContactPhone ?? summary?.schoolContactPhone ?? '',
@@ -96,7 +96,7 @@ function ContactsCard() {
  * current stage (D35), whichever stage is being viewed; a finished order's calls belong to the order.
  */
 export function SchoolVendorTab({ stage }: { stage: Stage }) {
-  const { view, callPreset, callLogged, goToStage, toast } = useWorkflow();
+  const { view, callPreset, callLogged, goToStage, toast, revisionId, reload } = useWorkflow();
   const contacts = useMemo(() => {
     const contact = (name: string | null | undefined, phone: string | null | undefined, id?: number) =>
       (name?.trim() ? { name: name.trim(), phone: phone?.trim() || null, id: id ?? null } : undefined);
@@ -114,6 +114,9 @@ export function SchoolVendorTab({ stage }: { stage: Stage }) {
       {/* Not keyed by the preset: the panel applies a new preset itself, and a remount when the preset clears after a
           call is logged would drop its "Call logged" confirmation. */}
       <CallLogPanel
+        key={`${view.orderId}:${revisionId}`}
+        workflowRevision={revisionId}
+        onRevisionRefused={() => void reload()}
         orderId={view.orderId}
         currentStep={view.progress.currentStep ?? 0}
         contacts={contacts}

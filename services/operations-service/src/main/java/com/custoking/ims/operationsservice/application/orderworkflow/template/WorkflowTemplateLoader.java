@@ -46,7 +46,7 @@ public final class WorkflowTemplateLoader {
     public static final long DEFAULT_WORDS_MAX = 100;
     public static final long MAX_WORDS_LIMIT = 1000;
     public static final long DEFAULT_NUMBER_MAX = 100_000_000L;
-    public static final int MAX_CHECKLIST_ITEMS = 64;
+    public static final int MAX_CHECKLIST_ITEMS = 100;
 
     private static final Pattern DEFINITION_ID = Pattern.compile("[A-Z][A-Z0-9_]{1,99}");
     /** The order-status pattern school-core accepts (D5). */
@@ -61,7 +61,7 @@ public final class WorkflowTemplateLoader {
             "customisedOnly", "icon", "tabs", "blocks", "fields", "checklists", "gates", "signOff", "superadminCompletes");
     private static final Set<String> FIELD_KEYS = Set.of("kind", "label", "placeholder", "min", "max", "choices", "legacy");
     private static final Set<String> CHECKLIST_KEYS = Set.of("items", "signOffItem", "source");
-    private static final Set<String> SIGN_OFF_KEYS = Set.of("label", "role", "banner");
+    private static final Set<String> SIGN_OFF_KEYS = Set.of("label", "role", "banner", "approverRole", "commentRequired");
     private static final Set<String> SLA_KEYS = Set.of("value", "unit");
 
     /** The parameters each gate type takes, besides {@code type}. */
@@ -415,9 +415,15 @@ public final class WorkflowTemplateLoader {
             allowKeys(raw, path, SIGN_OFF_KEYS);
             String label = string(raw, "label", path, true);
             String role = raw.containsKey("role") ? string(raw, "role", path, true) : Role.SUPERADMIN.name();
-            if (role != null && !Role.SUPERADMIN.name().equals(role)) problem(path + ".role", "must be SUPERADMIN (D20)");
             String banner = string(raw, "banner", path, false);
-            return label == null ? null : new SignOffSpec(label, Role.SUPERADMIN, banner);
+            String approver = string(raw,"approverRole",path,false);
+            boolean comment = bool(raw,"commentRequired",path,false);
+            if (label == null || role == null) return null;
+            if (approver == null && !Role.SUPERADMIN.name().equals(role)) {
+                problem(path + ".role","must be SUPERADMIN (D20)"); return null;
+            }
+            try { return new SignOffSpec(label,Role.valueOf(role),banner,approver,comment); }
+            catch (IllegalArgumentException invalid) { problem(path + ".approverRole/role",invalid.getMessage()); return null; }
         }
 
         // ---- gates ----------------------------------------------------------------------------------------------------

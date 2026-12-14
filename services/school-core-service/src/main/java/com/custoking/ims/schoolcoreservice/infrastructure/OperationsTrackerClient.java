@@ -93,14 +93,21 @@ public class OperationsTrackerClient implements TrackerGateway {
      */
     @Override
     public ImageAccess imageAccess(String orderId, long userId, String role) {
+        return imageAccess(orderId,userId,role,null);
+    }
+    @Override public ImageAccess imageAccess(String orderId,long userId,String role,java.util.UUID revision){
         requireConfigured();
-        Map<String, Object> question = Map.of("userId", userId, "role", role == null ? "" : role);
+        Map<String,Object> question=new LinkedHashMap<>();question.put("userId",userId);question.put("role",role==null?"":role);
+        if(revision!=null)question.put("expectedRevision",revision);
         try {
             Map<String, Object> answer = http.client.post().uri(DESIGN_FILE_ACCESS_PATH, orderId).contentType(MediaType.APPLICATION_JSON)
                     .headers(http::authorize).body(question).retrieve().body(BODY);
             boolean allowed = answer != null && Boolean.TRUE.equals(answer.get("allowed"));
             Object reason = answer == null ? null : answer.get("reason");
             return new ImageAccess(allowed, reason == null ? null : String.valueOf(reason));
+        } catch(RestClientResponseException refused){
+            int status=refused.getStatusCode().value();if(status==409||status==428)throw new RevisionRefusal(status);
+            throw new IllegalStateException("order workflow engine is unavailable",refused);
         } catch (RestClientException failure) {
             throw new IllegalStateException("order workflow engine is unavailable", failure);
         }

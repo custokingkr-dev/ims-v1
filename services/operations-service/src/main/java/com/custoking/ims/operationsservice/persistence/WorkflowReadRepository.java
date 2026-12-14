@@ -43,7 +43,7 @@ public class WorkflowReadRepository {
         StringBuilder sql = new StringBuilder("""
                 SELECT id, name, description, active, created_at
                 FROM %s
-                WHERE 1=1
+                WHERE left(id,4)<>'CFG_'
                 """.formatted(definitionsTable));
         if (activeOnly) sql.append(" AND active = true");
         sql.append(" ORDER BY name");
@@ -55,7 +55,7 @@ public class WorkflowReadRepository {
                 SELECT id, definition_id, step_order, step_name, required_permission,
                        required_role, auto_approve
                 FROM %s
-                WHERE definition_id = :definitionId
+                WHERE definition_id = :definitionId AND left(definition_id,4)<>'CFG_'
                 ORDER BY step_order
                 """.formatted(stepsTable)).param("definitionId", definitionId)
                 .query(WorkflowStepRow.class)
@@ -125,7 +125,7 @@ public class WorkflowReadRepository {
         if (existing.isPresent()) { requireTenant(existing.get()); return existing.get(); }
 
         String definitionId = requireText(request.get("definitionId"), "definitionId is required");
-        long activeDefinition = jdbc.sql("SELECT COUNT(*) FROM " + definitionsTable + " WHERE id = :id AND active = true")
+        long activeDefinition = jdbc.sql("SELECT COUNT(*) FROM " + definitionsTable + " WHERE id = :id AND active = true AND left(id,4)<>'CFG_'")
                 .param("id", definitionId)
                 .query(Long.class)
                 .single();

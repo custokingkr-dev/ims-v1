@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Download, Eye, FileText, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { formatStamp } from '../../shared/slaFormat';
-import { workflowApi, workflowError } from '../api';
+import { isConflict, workflowError } from '../api';
 import { useWorkflow } from '../context';
 import {
   DESIGN_FILE_ACCEPT, DESIGN_FILE_CAPTION, MAX_DESIGN_FILES, MAX_DESIGN_TOTAL_BYTES, designFileName, designUsage, isCdr, openDesignFile, uploadProblems,
@@ -18,7 +18,7 @@ import { Badge, BlockCard, blockTitle } from './shared';
  * so the view is read again after every upload or removal along with the list.
  */
 export function DesignFilesBlock({ block }: { block: BlockSpec }) {
-  const { view, designFiles, toast, reload, user } = useWorkflow();
+  const { view, designFiles, toast, reload, user, api: workflowApi } = useWorkflow();
   const [chosen, setChosen] = useState<File[]>([]);
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -42,15 +42,19 @@ export function DesignFilesBlock({ block }: { block: BlockSpec }) {
     setBusy(true);
     const failures: string[] = [];
     let uploaded = 0;
+    let revisionRefused = false;
     for (const file of chosen) {
       try { await workflowApi.uploadDesignFile(view.orderId, file); uploaded += 1; }
-      catch (e) { failures.push(`${file.name}: ${workflowError(e, 'The file could not be uploaded.')}`); }
+      catch (e) {
+        failures.push(`${file.name}: ${workflowError(e, 'The file could not be uploaded.')}`);
+        if (isConflict(e)) { revisionRefused = true; break; }
+      }
     }
     setBusy(false);
     setChosen([]);
     if (input.current) input.current.value = '';
     setProblems(failures);
-    await (uploaded ? refresh() : designFiles.reload());
+    await (uploaded || revisionRefused ? refresh() : designFiles.reload());
     if (uploaded) toast(uploaded === 1 ? 'Design file uploaded' : `${uploaded} design files uploaded`);
   };
   const remove = async (id: number, name: string) => {

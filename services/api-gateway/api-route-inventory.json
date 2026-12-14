@@ -11,11 +11,11 @@
   ],
   "summary": {
     "services": 5,
-    "controllers": 69,
-    "endpoints": 548,
-    "canonicalEndpoints": 427,
+    "controllers": 71,
+    "endpoints": 572,
+    "canonicalEndpoints": 450,
     "compatibilityEndpoints": 91,
-    "internalEndpoints": 30,
+    "internalEndpoints": 31,
     "diagnosticAliases": 12,
     "gatewayRoutes": 73,
     "frontendCompatibilityCalls": 0,
@@ -1207,7 +1207,7 @@
       "basePaths": [
         "/api/v1/workflows"
       ],
-      "endpointCount": 35,
+      "endpointCount": 38,
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java"
     },
     {
@@ -1279,6 +1279,26 @@
       ],
       "endpointCount": 1,
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WhatsAppGroupImportController.java"
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "classification": "canonical",
+      "basePaths": [
+        "/api/v1/workflows/configurations"
+      ],
+      "endpointCount": 14,
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java"
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowMigrationController",
+      "classification": "canonical",
+      "basePaths": [
+        "/api/v1/workflows"
+      ],
+      "endpointCount": 5,
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowMigrationController.java"
     },
     {
       "service": "operations-service",
@@ -1528,7 +1548,7 @@
       "basePaths": [
         "/api/v1/supply/product-catalog"
       ],
-      "endpointCount": 13,
+      "endpointCount": 14,
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogProductFormController.java"
     },
     {
@@ -1558,7 +1578,7 @@
       "basePaths": [
         "/api/v1/internal/catalog-orders"
       ],
-      "endpointCount": 3,
+      "endpointCount": 4,
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogTrackerMachineController.java"
     },
     {
@@ -2510,7 +2530,7 @@
       "path": "/api/v1/internal/order-workflows",
       "classification": "internal",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowMachineController.java",
-      "line": 57
+      "line": 59
     },
     {
       "service": "operations-service",
@@ -2528,7 +2548,7 @@
       "path": "/api/v1/internal/order-workflows/{orderId}/design-file-access",
       "classification": "internal",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowMachineController.java",
-      "line": 63
+      "line": 65
     },
     {
       "service": "operations-service",
@@ -2577,6 +2597,168 @@
     },
     {
       "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "GET",
+      "path": "/api/v1/workflows/configurations",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 48
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "POST",
+      "path": "/api/v1/workflows/configurations",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 52
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "GET",
+      "path": "/api/v1/workflows/configurations/{id}",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 55
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "PUT",
+      "path": "/api/v1/workflows/configurations/{id}",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 56
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "POST",
+      "path": "/api/v1/workflows/configurations/{id}/preview",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 57
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "POST",
+      "path": "/api/v1/workflows/configurations/{id}/publish",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 58
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "GET",
+      "path": "/api/v1/workflows/configurations/{id}/versions",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 59
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowMigrationController",
+      "method": "GET",
+      "path": "/api/v1/workflows/configurations/migrations/candidates",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowMigrationController.java",
+      "line": 20
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowMigrationController",
+      "method": "POST",
+      "path": "/api/v1/workflows/configurations/migrations/previews",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowMigrationController.java",
+      "line": 21
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowMigrationController",
+      "method": "POST",
+      "path": "/api/v1/workflows/configurations/migrations/previews/{id}/apply",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowMigrationController.java",
+      "line": 24
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowMigrationController",
+      "method": "GET",
+      "path": "/api/v1/workflows/configurations/migrations/previews/{id}/receipt",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowMigrationController.java",
+      "line": 25
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "GET",
+      "path": "/api/v1/workflows/configurations/palette",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 23
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "GET",
+      "path": "/api/v1/workflows/configurations/revisions/{id}",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 60
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "GET",
+      "path": "/api/v1/workflows/configurations/timing-profiles/{revisionId}",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 32
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "PUT",
+      "path": "/api/v1/workflows/configurations/timing-profiles/{revisionId}/defaults",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 36
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "PUT",
+      "path": "/api/v1/workflows/configurations/timing-profiles/{revisionId}/schools/{schoolId}",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 40
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "POST",
+      "path": "/api/v1/workflows/configurations/timing-profiles/{revisionId}/schools/{schoolId}/reset",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 44
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowConfigurationController",
+      "method": "GET",
+      "path": "/api/v1/workflows/configurations/timing-revisions",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+      "line": 28
+    },
+    {
+      "service": "operations-service",
       "controller": "WorkflowReadController",
       "method": "GET",
       "path": "/api/v1/workflows/definitions",
@@ -2600,7 +2782,7 @@
       "path": "/api/v1/workflows/designers",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 302
+      "line": 321
     },
     {
       "service": "operations-service",
@@ -2609,7 +2791,7 @@
       "path": "/api/v1/workflows/designers",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 308
+      "line": 327
     },
     {
       "service": "operations-service",
@@ -2618,7 +2800,7 @@
       "path": "/api/v1/workflows/designers/{id}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 316
+      "line": 335
     },
     {
       "service": "operations-service",
@@ -2699,7 +2881,7 @@
       "path": "/api/v1/workflows/item-orders",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 104
+      "line": 105
     },
     {
       "service": "operations-service",
@@ -2708,7 +2890,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 139
+      "line": 140
     },
     {
       "service": "operations-service",
@@ -2726,7 +2908,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/assignee",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 217
+      "line": 236
     },
     {
       "service": "operations-service",
@@ -2753,7 +2935,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/claim",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 225
+      "line": 244
     },
     {
       "service": "operations-service",
@@ -2762,7 +2944,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/contacts",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 251
+      "line": 270
     },
     {
       "service": "operations-service",
@@ -2771,7 +2953,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/designer",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 243
+      "line": 262
     },
     {
       "service": "operations-service",
@@ -2780,7 +2962,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/head-approval/approve",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 191
+      "line": 210
     },
     {
       "service": "operations-service",
@@ -2789,7 +2971,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/head-approval/request-changes",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 199
+      "line": 218
     },
     {
       "service": "operations-service",
@@ -2798,7 +2980,34 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/notes",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 291
+      "line": 310
+    },
+    {
+      "service": "operations-service",
+      "controller": "WorkflowMigrationController",
+      "method": "GET",
+      "path": "/api/v1/workflows/item-orders/{orderId}/revision-history",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowMigrationController.java",
+      "line": 26
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderWorkflowController",
+      "method": "GET",
+      "path": "/api/v1/workflows/item-orders/{orderId}/runtime",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
+      "line": 147
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderWorkflowController",
+      "method": "POST",
+      "path": "/api/v1/workflows/item-orders/{orderId}/steps/{step}/approval",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
+      "line": 189
     },
     {
       "service": "operations-service",
@@ -2807,7 +3016,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/steps/{step}/assignee",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 209
+      "line": 228
     },
     {
       "service": "operations-service",
@@ -2816,7 +3025,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/steps/{step}/complete",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 157
+      "line": 164
     },
     {
       "service": "operations-service",
@@ -2825,7 +3034,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/steps/{step}/data",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 148
+      "line": 155
     },
     {
       "service": "operations-service",
@@ -2834,7 +3043,16 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/steps/{step}/reopen",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 165
+      "line": 172
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderWorkflowController",
+      "method": "POST",
+      "path": "/api/v1/workflows/item-orders/{orderId}/steps/{step}/request-changes",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
+      "line": 195
     },
     {
       "service": "operations-service",
@@ -2843,7 +3061,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/steps/{step}/request-review",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 183
+      "line": 202
     },
     {
       "service": "operations-service",
@@ -2852,7 +3070,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/steps/{step}/sign-off",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 175
+      "line": 182
     },
     {
       "service": "operations-service",
@@ -2861,7 +3079,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/telegram-alerts",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 272
+      "line": 291
     },
     {
       "service": "operations-service",
@@ -2870,7 +3088,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/vendor-selections",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 234
+      "line": 253
     },
     {
       "service": "operations-service",
@@ -2879,7 +3097,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/whatsapp-alerts",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 266
+      "line": 285
     },
     {
       "service": "operations-service",
@@ -2888,7 +3106,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/whatsapp-alerts/{eventId}/retry",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 278
+      "line": 297
     },
     {
       "service": "operations-service",
@@ -2897,7 +3115,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/whatsapp-consent",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 260
+      "line": 279
     },
     {
       "service": "operations-service",
@@ -2906,7 +3124,7 @@
       "path": "/api/v1/workflows/item-orders/{orderId}/whatsapp-consent",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 284
+      "line": 303
     },
     {
       "service": "operations-service",
@@ -2933,7 +3151,7 @@
       "path": "/api/v1/workflows/item-orders/templates",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 116
+      "line": 117
     },
     {
       "service": "operations-service",
@@ -2942,7 +3160,7 @@
       "path": "/api/v1/workflows/item-orders/templates/{definitionId}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 122
+      "line": 123
     },
     {
       "service": "operations-service",
@@ -2951,7 +3169,7 @@
       "path": "/api/v1/workflows/item-orders/templates/{definitionId}/steps/{step}/sla",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 131
+      "line": 132
     },
     {
       "service": "operations-service",
@@ -2960,7 +3178,7 @@
       "path": "/api/v1/workflows/item-orders/timing-profiles/{definitionId}/{categoryCode}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 349
+      "line": 368
     },
     {
       "service": "operations-service",
@@ -2969,7 +3187,7 @@
       "path": "/api/v1/workflows/item-orders/timing-profiles/{definitionId}/{categoryCode}/steps/{step}/sla",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 355
+      "line": 374
     },
     {
       "service": "operations-service",
@@ -3041,7 +3259,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 325
+      "line": 344
     },
     {
       "service": "operations-service",
@@ -3050,7 +3268,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}/{definitionId}/{step}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 341
+      "line": 360
     },
     {
       "service": "operations-service",
@@ -3059,7 +3277,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}/{definitionId}/{step}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 332
+      "line": 351
     },
     {
       "service": "operations-service",
@@ -3068,7 +3286,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}/profiles/{definitionId}/{categoryCode}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 362
+      "line": 381
     },
     {
       "service": "operations-service",
@@ -3077,7 +3295,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}/profiles/{definitionId}/{categoryCode}/{step}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 376
+      "line": 395
     },
     {
       "service": "operations-service",
@@ -3086,7 +3304,7 @@
       "path": "/api/v1/workflows/time-slots/{schoolId}/profiles/{definitionId}/{categoryCode}/{step}",
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
-      "line": 368
+      "line": 387
     },
     {
       "service": "operations-service",
@@ -4265,7 +4483,7 @@
       "path": "/api/v1/catalog/orders/{id}/assets/{assetId}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 135
+      "line": 137
     },
     {
       "service": "school-core-service",
@@ -4274,7 +4492,7 @@
       "path": "/api/v1/catalog/orders/{id}/assets/{assetId}/content",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 143
+      "line": 147
     },
     {
       "service": "school-core-service",
@@ -4418,7 +4636,7 @@
       "path": "/api/v1/catalog/orders/by-number/{orderNumber}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 161
+      "line": 165
     },
     {
       "service": "school-core-service",
@@ -4985,13 +5203,22 @@
       "path": "/api/v1/internal/catalog-orders/{orderId}/tracker-status",
       "classification": "internal",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogTrackerMachineController.java",
-      "line": 49
+      "line": 54
     },
     {
       "service": "school-core-service",
       "controller": "CatalogTrackerMachineController",
       "method": "GET",
       "path": "/api/v1/internal/catalog-orders/{orderId}/whatsapp-context",
+      "classification": "internal",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogTrackerMachineController.java",
+      "line": 49
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogTrackerMachineController",
+      "method": "GET",
+      "path": "/api/v1/internal/catalog-orders/workflow-capability/{categoryCode}",
       "classification": "internal",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogTrackerMachineController.java",
       "line": 44
@@ -5975,7 +6202,7 @@
       "path": "/api/v1/supply/orders/{id}/assets/{assetId}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 135
+      "line": 137
     },
     {
       "service": "school-core-service",
@@ -5984,7 +6211,7 @@
       "path": "/api/v1/supply/orders/{id}/assets/{assetId}/content",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 143
+      "line": 147
     },
     {
       "service": "school-core-service",
@@ -6092,7 +6319,7 @@
       "path": "/api/v1/supply/orders/by-number/{orderNumber}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
-      "line": 161
+      "line": 165
     },
     {
       "service": "school-core-service",
@@ -6119,7 +6346,7 @@
       "path": "/api/v1/supply/product-catalog/{resource}/{id}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogProductFormController.java",
-      "line": 104
+      "line": 110
     },
     {
       "service": "school-core-service",
@@ -6169,6 +6396,15 @@
     {
       "service": "school-core-service",
       "controller": "CatalogProductFormController",
+      "method": "PUT",
+      "path": "/api/v1/supply/product-catalog/categories/{code}/workflow-assignment",
+      "classification": "canonical",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogProductFormController.java",
+      "line": 81
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogProductFormController",
       "method": "GET",
       "path": "/api/v1/supply/product-catalog/forms/{categoryCode}",
       "classification": "canonical",
@@ -6182,7 +6418,7 @@
       "path": "/api/v1/supply/product-catalog/groups",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogProductFormController.java",
-      "line": 80
+      "line": 86
     },
     {
       "service": "school-core-service",
@@ -6191,7 +6427,7 @@
       "path": "/api/v1/supply/product-catalog/groups/{id}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogProductFormController.java",
-      "line": 84
+      "line": 90
     },
     {
       "service": "school-core-service",
@@ -6200,7 +6436,7 @@
       "path": "/api/v1/supply/product-catalog/options",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogProductFormController.java",
-      "line": 88
+      "line": 94
     },
     {
       "service": "school-core-service",
@@ -6209,7 +6445,7 @@
       "path": "/api/v1/supply/product-catalog/options/{id}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogProductFormController.java",
-      "line": 92
+      "line": 98
     },
     {
       "service": "school-core-service",
@@ -6218,7 +6454,7 @@
       "path": "/api/v1/supply/product-catalog/rules",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogProductFormController.java",
-      "line": 96
+      "line": 102
     },
     {
       "service": "school-core-service",
@@ -6227,7 +6463,7 @@
       "path": "/api/v1/supply/product-catalog/rules/{id}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogProductFormController.java",
-      "line": 100
+      "line": 106
     },
     {
       "service": "school-core-service",

@@ -8,6 +8,19 @@ const root = path.resolve(__dirname, '../..');
 const inventory = require('../../services/api-gateway/api-route-inventory.json');
 const read = (name) => JSON.parse(fs.readFileSync(path.join(root, 'contracts/openapi', name), 'utf8'));
 
+test('revision confirmation is allowed only on registered workflow mutations and managed asset writes', () => {
+  const header={name:'X-Workflow-Revision',in:'header',required:false,schema:{type:'string',format:'uuid'},'x-ims-client-name':'workflowRevision','x-ims-header-encoding':'uri-component'};
+  const spec=read('orderWorkflowClient.v1.openapi.json');const op=spec.paths['/api/v1/workflows/item-orders/{orderId}/steps/{step}/data'].put;
+  op.parameters=[...(op.parameters||[]).filter(p=>p.in!=='header'),structuredClone(header)];assert.doesNotThrow(()=>validateContract(spec,inventory));
+  assert.match(renderClient(spec,'workflow'),/parameters.workflowRevision === undefined/);
+  op.parameters.at(-1).name='Authorization';assert.throws(()=>validateContract(spec,inventory),/Unsupported/);
+  const catalog=read('catalogClient.v1.openapi.json');const upload=catalog.paths['/api/v1/catalog/orders/{id}/assets'].post;upload.parameters=[...upload.parameters.filter(p=>p.in!=='header'),structuredClone(header)];assert.doesNotThrow(()=>validateContract(catalog,inventory));
+  const readOnly=read('orderWorkflowClient.v1.openapi.json');readOnly.paths['/api/v1/workflows/item-orders/{orderId}'].get.parameters.push(header);assert.throws(()=>validateContract(readOnly,inventory),/Unsupported/);
+  const unrelated=read('feeClient.v1.openapi.json');const fee=operations(unrelated).find(o=>o.method==='post');fee.parameters.push(header);
+  // operations() returns a composed copy, so install the mutated parameter list on the actual operation.
+  unrelated.paths[fee.url][fee.method].parameters=fee.parameters;assert.throws(()=>validateContract(unrelated,inventory),/Unsupported/);
+});
+
 test('all domain contracts match canonical inventory and their Java record bindings', () => {
   let count = 0;
   for (const name of fs.readdirSync(path.join(root, 'contracts/openapi')).filter((file) => file.endsWith('.openapi.json'))) {

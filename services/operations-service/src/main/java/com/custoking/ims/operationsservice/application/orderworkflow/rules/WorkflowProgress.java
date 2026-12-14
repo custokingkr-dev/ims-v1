@@ -204,7 +204,9 @@ public final class WorkflowProgress {
 
     /** Superadmin records a stage's sign-off while the stage is open to them: active, or completed (D18, D20). */
     public boolean canSignOff(Role actor, int order) {
-        return actor == Role.SUPERADMIN && step(order).hasSignOff() && status(order) != StepStatus.LOCKED;
+        var approval = step(order).signOff();
+        return approval != null && actor == approval.role() && (approval.approverRole() == null
+                ? status(order) != StepStatus.LOCKED : status(order) == StepStatus.ACTIVE);
     }
 
     /** Stage notes may be added to any stage that has been reached; a locked stage is read-only. */

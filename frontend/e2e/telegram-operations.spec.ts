@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAs } from './support/session';
 import { indiaInput, scheduleInstant } from '../src/features/telegram/time';
-import { makeSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
+import { makeRuntime, makeSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
 import type { TelegramDestination } from '../src/generated/telegramClient';
 
 const group: TelegramDestination = { id: '00000000-0000-0000-0000-000000000001', kind: 'GROUP', bindingType: 'GROUP', subjectId: null, label: 'DPS · production group', chatTitle: 'DPS production team', schoolId: 7, vendorId: null, active: true, version: 0, grantedUserIds: [42] };
@@ -45,7 +45,7 @@ test('company bot setup stays safe and readable on desktop and mobile', async ({
   await fixture(page, { unconfigured: true });await page.goto('/dashboard?panel=telegram');
   await expect(page.getByRole('heading', { name: 'Set up the company bot' })).toBeVisible();await expect(page.getByRole('button', { name: 'Verify bot', exact: true })).toBeDisabled();await expect(page.getByRole('option', { name: 'Live', exact: true })).toBeDisabled();
   await expect(page.locator('input[type=password]')).toHaveCount(0);
-  for (const width of [1280, 390]) {await page.setViewportSize({ width, height: 960 });await fit(page);await accessible(page);await page.screenshot({ path: test.info().outputPath(`telegram-setup-${width}.png`), fullPage: true });}
+  for (const width of [1280, 390]) {await page.setViewportSize({ width, height: 960 });await fit(page);const refresh=page.getByRole('button',{name:'Refresh Telegram',exact:true});await expect(refresh).toBeEnabled();await expect.poll(()=>refresh.evaluate(button=>getComputedStyle(button).opacity)).toBe('1');await refresh.hover();await expect.poll(()=>refresh.evaluate(button=>getComputedStyle(button).filter)).toBe('brightness(1.08)');await accessible(page);await page.screenshot({ path: test.info().outputPath(`telegram-setup-${width}.png`), fullPage: true });}
 });
 test('Operator queues a personal schedule using India time in a different browser timezone', async ({ page }) => {
   const state = await fixture(page, { role: 'OPERATIONS' });await page.goto('/dashboard?panel=telegram');await page.getByLabel('Recipient', { exact: true }).selectOption(person.id);await page.getByLabel('Message', { exact: true }).fill('Please confirm the morning dispatch.');
@@ -56,7 +56,7 @@ test('Operator queues a personal schedule using India time in a different browse
 });
 test('a lost response survives reload and reuses one request identity', async ({ page }) => {
   const state = await fixture(page, { role: 'OPERATIONS', lostFirstResponse: true });await page.goto('/dashboard?panel=telegram');await page.getByLabel('Recipient', { exact: true }).selectOption(group.id);await page.getByLabel('Message', { exact: true }).fill('Please check the updated production plan.');await page.getByRole('button', { name: 'Queue dry run', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Retry pending request' })).toBeVisible();await page.reload();await page.getByRole('button', { name: 'Retry pending request' }).click();await expect(page.getByRole('button', { name: 'Retry pending request' })).toHaveCount(0);
+  await expect.poll(() => state.requests.length).toBe(1);await expect(page.getByRole('button', { name: 'Retry pending request' })).toBeEnabled();await page.reload();await page.getByRole('button', { name: 'Retry pending request' }).click();await expect(page.getByRole('button', { name: 'Retry pending request' })).toHaveCount(0);
   expect(state.requests).toHaveLength(2);expect(state.requests[1]).toEqual(state.requests[0]);expect(state.byRequest.size).toBe(1);
 });
 test('a confirmed first rejection leaves a correctable draft rather than a locked request', async ({ page }) => {
@@ -77,7 +77,7 @@ test('Operator Superadmin creates a group invitation without a browser bot token
 test('the order panel shows Telegram acceptance separately from delivered evidence', async ({ page }) => {
   await fixture(page);const template = normaliseTemplate(JSON.parse(readFileSync(new URL('../../services/operations-service/src/main/resources/workflow-templates/NOTEBOOK_ORDER_TRACKER.json', import.meta.url), 'utf8')));
   const values: Record<string, unknown> = { '/workflows/item-orders/templates': [template], '/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER': template,
-    '/workflows/item-orders/CK-1015': makeView(template, { active: 5, superadmin: true }), '/catalog/orders/CK-1015/tracker-summary': makeSummary(), '/catalog/orders/CK-1015/assets': [],
+    '/workflows/item-orders/CK-1015/runtime': makeRuntime(template,makeView(template, { active: 5, superadmin: true })), '/catalog/orders/CK-1015/tracker-summary': makeSummary(), '/catalog/orders/CK-1015/assets': [],
     '/workflows/item-orders/CK-1015/whatsapp-consent': { enabled: false, phone: null, version: 0, consentedAt: null, canEdit: false }, '/workflows/item-orders/CK-1015/whatsapp-alerts': [],
     '/workflows/item-orders/CK-1015/telegram-alerts': [{ eventId: 'event-one', orderId: 'CK-1015', stepOrder: 5, stepTitle: 'Production planning', stepVersion: 1, oldDate: '2026-12-15', newDate: '2026-12-18', occurredAt: now(), handoffStatus: 'RELAYED', handoffReason: null,
       delivery: { eventId: 'event-one', orderId: 'CK-1015', recordedMode: 'LIVE', status: 'PREPARED', reason: null, messages: [{ id: 'message-one', recipientKeys: ['SCHOOL'], state: 'SENT', reason: null, attempts: 1, updatedAt: now() }] } }],

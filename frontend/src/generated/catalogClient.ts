@@ -68,6 +68,8 @@ export type WorkflowView = { "orderId": string; "category": string; "status": st
 
 export type ProductCategoryRequest = { "code"?: string; "label"?: string; "emoji"?: string | null; "description"?: string | null; "orderType"?: "Recurring" | "One-time" | "Service"; "formEnabled"?: boolean | null; "sortOrder"?: number | null; "active"?: boolean | null; "orderCode"?: string | null; "itemNoun"?: string | null; "workflowDefinition"?: "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW" | null | null; };
 
+export type WorkflowAssignment = { "expectedDefinition": "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW" | null; "expectedOrderCode": string | null; "definitionId": "NOTEBOOK_ORDER_TRACKER" | "FLIER_ORDER_WORKFLOW" | "FLEX_ORDER_WORKFLOW" | "BILL_BOOK_ORDER_WORKFLOW" | "GENERAL_ITEM_ORDER_WORKFLOW"; "orderCode": string; "itemNoun": string | null; };
+
 export interface CatalogClient {
   getOrderPage(parameters?: { schoolId?: number; status?: string; page?: number; size?: number; q?: string; }): Promise<CatalogOrderPage>;
   getOrderSummary(parameters?: { schoolId?: number; }): Promise<CatalogOrderStatistics>;
@@ -79,8 +81,8 @@ export interface CatalogClient {
   previewNotebookOrderWorkbook(parameters: { id: string; }, request: NotebookWorkbookUpload): Promise<NotebookWorkbookPreview>;
   ensureOrderWorkflow(parameters: { id: string; }): Promise<OrderWorkflowEnsureResult>;
   listOrderAssets(parameters: { id: string; }): Promise<Array<OrderAsset>>;
-  uploadOrderAsset(parameters: { id: string; }, request: OrderAssetUpload): Promise<OrderAsset>;
-  deleteOrderAsset(parameters: { id: string; assetId: number; }): Promise<void>;
+  uploadOrderAsset(parameters: { id: string; workflowRevision?: string; }, request: OrderAssetUpload): Promise<OrderAsset>;
+  deleteOrderAsset(parameters: { id: string; assetId: number; workflowRevision?: string; }): Promise<void>;
   getOrderAssetContent(parameters: { id: string; assetId: number; }): Promise<Blob>;
   listProductCategories(): Promise<Array<ProductCategory>>;
   createProductCategory(request: ProductCategoryRequest): Promise<ProductCategory>;
@@ -89,6 +91,7 @@ export interface CatalogClient {
   getProductionWorkflow(parameters: { id: string; }): Promise<WorkflowView>;
   listAdminProductCategories(): Promise<Array<ProductCategory>>;
   updateProductCategory(parameters: { code: string; }, request: ProductCategoryRequest): Promise<ProductCategory>;
+  assignCategoryWorkflow(parameters: { code: string; }, request: WorkflowAssignment): Promise<ProductCategory>;
 }
 
 export function createCatalogClient(http: AxiosInstance): CatalogClient {
@@ -135,15 +138,15 @@ export function createCatalogClient(http: AxiosInstance): CatalogClient {
       const response = await http.get<Array<OrderAsset>>(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets`);
       return response.data;
     },
-    async uploadOrderAsset(parameters: { id: string; }, request: OrderAssetUpload) {
+    async uploadOrderAsset(parameters: { id: string; workflowRevision?: string; }, request: OrderAssetUpload) {
       const form = new FormData();
       form.append("assetKind", request.assetKind);
       form.append("file", request.file);
-      const response = await http.post<OrderAsset>(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets`, form);
+      const response = await (parameters.workflowRevision === undefined ? http.post<OrderAsset>(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets`, form) : http.post<OrderAsset>(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets`, form, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
       return response.data;
     },
-    async deleteOrderAsset(parameters: { id: string; assetId: number; }) {
-      await http.delete(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets/${encodeURIComponent(String(parameters.assetId))}`);
+    async deleteOrderAsset(parameters: { id: string; assetId: number; workflowRevision?: string; }) {
+      await (parameters.workflowRevision === undefined ? http.delete(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets/${encodeURIComponent(String(parameters.assetId))}`) : http.delete(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets/${encodeURIComponent(String(parameters.assetId))}`, { headers: { ...(parameters.workflowRevision === undefined ? {} : { "X-Workflow-Revision": encodeURIComponent(String(parameters.workflowRevision)) }) } }));
     },
     async getOrderAssetContent(parameters: { id: string; assetId: number; }) {
       const response = await http.get<Blob>(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/assets/${encodeURIComponent(String(parameters.assetId))}/content`, { responseType: 'blob' });
@@ -175,6 +178,10 @@ export function createCatalogClient(http: AxiosInstance): CatalogClient {
     },
     async updateProductCategory(parameters: { code: string; }, request: ProductCategoryRequest) {
       const response = await http.patch<ProductCategory>(`/supply/product-catalog/categories/${encodeURIComponent(String(parameters.code))}`, request);
+      return response.data;
+    },
+    async assignCategoryWorkflow(parameters: { code: string; }, request: WorkflowAssignment) {
+      const response = await http.put<ProductCategory>(`/supply/product-catalog/categories/${encodeURIComponent(String(parameters.code))}/workflow-assignment`, request);
       return response.data;
     },
   };

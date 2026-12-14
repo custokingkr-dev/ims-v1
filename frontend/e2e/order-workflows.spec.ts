@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { NOW, makeSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
+import { makeRuntime, NOW, makeSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
 import { signInAs } from './support/session';
 
 /**
@@ -54,6 +54,9 @@ async function json(route: Route, body: unknown) {
   await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 }
 
+const TIMING_REVISION='11111111-1111-4111-8111-111111111111';
+const timingProfile=(customised:boolean,version=0)=>({scope:{definitionId:NB.definitionId,categoryCode:'NOTEBOOKS',customised},revision:{revisionId:TIMING_REVISION,name:'Notebook workflow',revisionNumber:0,builtin:true,retainedNotebookPath:false,assigned:true,openOrders:1},profileVersion:version,schoolId:null,template:NB,stages:NB.steps.filter(step=>customised||!step.customisedOnly).map(step=>({stageKey:`sys:${step.code}`,step:step.order,code:step.code,title:step.title,defaultSla:step.defaultSla,overridden:false,override:null,effective:step.defaultSla}))});
+
 /** The workflow endpoints these screens read; anything else falls through to the session mock. */
 async function serveWorkflows(page: Page) {
   const byPath: Record<string, unknown> = {
@@ -61,7 +64,7 @@ async function serveWorkflows(page: Page) {
     '/api/v1/workflows/item-orders/templates': [NB],
     '/api/v1/workflows/item-orders/timing-profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS': NB,
     '/api/v1/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER': NB,
-    '/api/v1/workflows/item-orders/CK-1015': VIEW,
+    '/api/v1/workflows/item-orders/CK-1015/runtime': makeRuntime(NB,VIEW),
     '/api/v1/workflows/item-orders/CK-1015/calls': [],
     '/api/v1/workflows/item-orders/CK-1015/activity': { entries: [], nextBefore: null },
     '/api/v1/catalog/orders/CK-1015/tracker-summary': makeSummary(),
@@ -80,6 +83,8 @@ async function serveWorkflows(page: Page) {
   // Registered after the session mock, so it is asked first.
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if(path==='/api/v1/workflows/configurations/timing-revisions')return json(route,[timingProfile(true).revision]);
+    if(path.startsWith('/api/v1/workflows/configurations/timing-profiles/'))return json(route,timingProfile(new URL(route.request().url()).searchParams.get('customised')!=='false'));
     if (route.request().method() === 'GET' && path in byPath) return json(route, byPath[path]);
     return route.fallback();
   });
@@ -228,9 +233,10 @@ test('Workflow set-up lists vendors by category, readable and reflowing at every
 test('category time slots save the explicit non-custom notebook scope on desktop and mobile', async ({ page }) => {
   await open(page,'?panel=sa-nb-admin','OPERATOR_SUPERADMIN');
   const writes: {url:string;body:unknown}[]=[];
-  await page.route('**/api/v1/workflows/item-orders/timing-profiles/**',async route => {
+  await page.route('**/api/v1/workflows/configurations/timing-profiles/**',async route => {
     if(route.request().method()==='PUT') writes.push({url:route.request().url(),body:route.request().postDataJSON()});
-    return json(route,NB);
+    const customised=route.request().method()==='PUT'?route.request().postDataJSON().scope.customised:new URL(route.request().url()).searchParams.get('customised')!=='false';
+    return json(route,timingProfile(customised,route.request().method()==='PUT'?1:0));
   });
   await page.getByRole('tab',{name:'Time slots'}).click();
   await page.getByRole('combobox',{name:'Workflow template'}).selectOption('NOTEBOOK_ORDER_TRACKER:NOTEBOOKS:NON_CUSTOMISED');
@@ -240,7 +246,7 @@ test('category time slots save the explicit non-custom notebook scope on desktop
   await table.getByRole('textbox',{name:'Default value for step 5'}).fill('8');
   await table.getByRole('button',{name:'Save default for step 5'}).click();
   await expect(page.getByText('Step 5 default saved.')).toBeVisible();
-  expect(writes).toHaveLength(1);expect(writes[0].url).toContain('/NOTEBOOKS/steps/5/sla?customised=false');expect(writes[0].body).toEqual({value:8,unit:'HOURS'});
+  expect(writes).toHaveLength(1);expect(writes[0].url).toContain(`/configurations/timing-profiles/${TIMING_REVISION}/defaults`);expect(writes[0].body).toEqual({scope:{definitionId:'NOTEBOOK_ORDER_TRACKER',categoryCode:'NOTEBOOKS',customised:false},stageKey:'sys:PRODUCTION_PLANNING',expectedProfileVersion:0,value:8,unit:'HOURS'});
   await page.setViewportSize({width:375,height:900});
   const measured=await overflow(page);expect(measured.scroll).toBeLessThanOrEqual(measured.client+1);
 });

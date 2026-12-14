@@ -272,7 +272,9 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
                         CASE WHEN co.category = 'NOTEBOOKS' THEN 'NOTEBOOK_ORDER_TRACKER' END) AS definition_id,
                     pc.order_code AS item_code,
                     COALESCE(NULLIF(btrim(pc.item_noun), ''), rtrim(left(lower(btrim(pc.label)), :nounMax))) AS item_noun,
-                    co.category <> 'NOTEBOOKS' OR COALESCE(COALESCE(co.order_selections -> 'CUSTOMIZATION' ->> 'code',
+                    COALESCE(co.attributes ->> 'workflowDefinition', pc.workflow_definition,
+                        CASE WHEN co.category = 'NOTEBOOKS' THEN 'NOTEBOOK_ORDER_TRACKER' END) <> 'NOTEBOOK_ORDER_TRACKER'
+                        OR COALESCE(COALESCE(co.order_selections -> 'CUSTOMIZATION' ->> 'code',
                         co.order_selections ->> 'CUSTOMIZATION') = 'CUSTOMIZED', false) AS customised,
                     (SELECT COALESCE(sum(l.book_count), 0) FROM catalog.catalog_order_lines l WHERE l.order_id = co.id) AS ordered
                 FROM catalog.catalog_orders co JOIN tenant_school.schools s ON s.id = co.school_id

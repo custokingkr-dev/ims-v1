@@ -55,7 +55,7 @@ function SchoolFeedback() {
 }
 
 function InternalNotes() {
-  const { view, run, goToStage, stages } = useWorkflow();
+  const { view, run, goToStage, stages, api: workflowApi } = useWorkflow();
   const [body, setBody] = useState('');
   const ids = useId();
   const limit = wordLimit(body, NOTE_MAX_WORDS);

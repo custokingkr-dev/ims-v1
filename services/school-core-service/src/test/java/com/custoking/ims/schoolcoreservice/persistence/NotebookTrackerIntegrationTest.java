@@ -1566,12 +1566,14 @@ class NotebookTrackerIntegrationTest {
      */
     private String placedBeforeTheTracker(boolean custom) {
         var id = notebook(custom);
+        // Seed historical facts under the current guard; live old writers remain refused.
+        tx(()->{new CatalogWorkflowPlacementProtocol(jdbc).placementTime("NOTEBOOK_ORDER_TRACKER","NOTEBOOKS",custom);
         jdbc.sql("""
                 UPDATE catalog.catalog_orders SET status = :status, design_status = :design, superadmin_approval_status = :approval,
                     pricing_status = 'PENDING_PRICING', placed_at = now(), placed_by = 7, attributes = '{}'::jsonb,
                     order_number = 'NB-SA_IN-25-04-01-' || :id WHERE id = :id
                 """).param("id", id).param("status", custom ? "DESIGN_APPROVAL" : "PROCESSING")
-                .param("design", custom ? "PENDING" : "NOT_REQUIRED").param("approval", custom ? "NOT_SUBMITTED" : "PENDING").update();
+                .param("design", custom ? "PENDING" : "NOT_REQUIRED").param("approval", custom ? "NOT_SUBMITTED" : "PENDING").update();return null;});
         return id;
     }
 

@@ -85,11 +85,14 @@ public class CallLogService implements CallbackSource {
      */
     public record CallLogEntry(long id, Integer stepOrder, Contacted contacted, Outcome outcome, String contactLabel, Long vendorId,
                                Long designerId, String notes, OffsetDateTime nextFollowUpAt, long createdBy, String createdByName,
-                               OffsetDateTime createdAt) {
+                               OffsetDateTime createdAt,
+                               @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                               com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.StageOrigin origin) {
+        public CallLogEntry(long id,Integer stepOrder,Contacted contacted,Outcome outcome,String contactLabel,Long vendorId,Long designerId,String notes,OffsetDateTime nextFollowUpAt,long createdBy,String createdByName,OffsetDateTime createdAt){this(id,stepOrder,contacted,outcome,contactLabel,vendorId,designerId,notes,nextFollowUpAt,createdBy,createdByName,createdAt,null);}
         static CallLogEntry of(CallRow row, String createdByName) {
             return new CallLogEntry(row.id(), row.stepOrder(), Contacted.valueOf(row.contacted()), Outcome.valueOf(row.outcome()),
                     row.contactLabel(), row.vendorId(), row.designerId(), row.notes(), row.nextFollowUpAt(), row.createdBy(),
-                    createdByName, row.createdAt());
+                    createdByName, row.createdAt(),row.origin());
         }
     }
 

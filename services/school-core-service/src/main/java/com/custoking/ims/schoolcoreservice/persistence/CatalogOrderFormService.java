@@ -262,25 +262,31 @@ public class CatalogOrderFormService {
             }
             default -> throw bad("Unsupported order transition");
         }
+        var placementAt = "PLACE".equals(action) && startsTracker
+                ? new CatalogWorkflowPlacementProtocol(jdbc).placementTime(definition,string(order.get("category")),custom) : null;
         jdbc.sql("""
                 UPDATE catalog.catalog_orders SET status = :status, design_status = :design,
                     superadmin_approval_status = :approval, approved_design_asset_id = :asset,
-                    placed_at = CASE WHEN :placing THEN now() ELSE placed_at END,
+                    placed_at = CASE WHEN :placing THEN coalesce(CAST(:placementAt AS timestamptz),clock_timestamp()) ELSE placed_at END,
                     placed_by = CASE WHEN :placing THEN :actor ELSE placed_by END,
                     delivered_at = CASE WHEN :delivering THEN now() ELSE delivered_at END,
                     delivered_by = CASE WHEN :delivering THEN :actor ELSE delivered_by END,
                     updated_by = :actorString, version = version + 1 WHERE id = :id
                 """).param("id", id).param("status", nextStatus).param("design", design).param("approval", approval)
                 .param("asset", approvedAsset).param("placing", "PLACE".equals(action)).param("delivering", "DELIVERED".equals(action))
-                .param("actor", TenantContext.get().userId()).param("actorString", actorString()).update();
+                .param("placementAt",placementAt).param("actor", TenantContext.get().userId()).param("actorString", actorString()).update();
         if ("PLACE".equals(action)) OrderNumberAllocator.mint(jdbc, id);
         if (startsTracker) startTracker(id, number(order.get("school_id")), definition, isNotebook(order));
     }
 
     /** The template a placement of this category starts, or null when the category has no order workflow (design D3). */
     private String workflowDefinition(String category) {
-        return jdbc.sql("SELECT workflow_definition FROM catalog.product_categories WHERE code = :code")
+        return jdbc.sql("SELECT workflow_definition FROM catalog.product_categories WHERE code = :code FOR SHARE")
                 .param("code", category).query(String.class).optional().orElse(null);
+    }
+
+    public CatalogWorkflowPlacementProtocol.Capability workflowConfigurationCapability(String category){
+        return new CatalogWorkflowPlacementProtocol(jdbc).capability(category);
     }
 
     @Transactional
@@ -439,6 +445,9 @@ public class CatalogOrderFormService {
      * transaction of its own: call it with none open.
      */
     public Map<String, Object> upload(String id, String assetKind, byte[] bytes, String filename) {
+        return upload(id,assetKind,bytes,filename,null);
+    }
+    public Map<String,Object> upload(String id,String assetKind,byte[] bytes,String filename,java.util.UUID revision){
         TenantScope.requirePermissionIfAuthenticated("order:update");
         String kind = string(assetKind).toUpperCase(Locale.ROOT);
         boolean draft = DesignDraftRules.KIND.equals(kind);
@@ -449,7 +458,7 @@ public class CatalogOrderFormService {
                 requireDraftEligible(order);
                 return null;
             });
-            requireTrackerDraftAccess(id);
+            requireTrackerDraftAccess(id,revision);
         }
         return write(() -> store(id, kind, draft, bytes, filename));
     }
@@ -513,6 +522,9 @@ public class CatalogOrderFormService {
      * none open.
      */
     public void removeAsset(String id, long assetId) {
+        removeAsset(id,assetId,null);
+    }
+    public void removeAsset(String id,long assetId,java.util.UUID revision){
         TenantScope.requirePermissionIfAuthenticated("order:update");
         boolean draft = Boolean.TRUE.equals(read(() -> {
             Map<String, Object> unlocked = load(id, false);
@@ -525,7 +537,7 @@ public class CatalogOrderFormService {
             }
             return isDraft;
         }));
-        if (draft) requireTrackerDraftAccess(id);
+        if (draft) requireTrackerDraftAccess(id,revision);
         write(() -> {
             Map<String, Object> order = load(id, true);
             requireV2(order);
@@ -720,7 +732,8 @@ public class CatalogOrderFormService {
 
     /** Whether the workflow runs the design steps: a wholesale notebook skips them (design D7); every other item takes them. */
     private static boolean designStepsApply(Map<String, Object> order) {
-        return !isNotebook(order) || customized(map(order.get("order_selections")));
+        boolean notebookWorkflow = "NOTEBOOK_ORDER_TRACKER".equals(map(order.get("attributes")).get("workflowDefinition")) || isNotebook(order);
+        return !notebookWorkflow || customized(map(order.get("order_selections")));
     }
 
     private static String blankToNull(Object value) {
@@ -1161,7 +1174,7 @@ public class CatalogOrderFormService {
      * order takes design files. The workflow is asked with no transaction open, so a slow peer holds neither a pooled
      * connection nor the order lock; asking it from inside a transaction is a programming error.
      */
-    private void requireTrackerDraftAccess(String id) {
+    private void requireTrackerDraftAccess(String id,java.util.UUID revision) {
         if (TransactionSynchronizationManager.isActualTransactionActive() || TransactionSynchronizationManager.isSynchronizationActive()) {
             throw new IllegalStateException("The order workflow must be asked about design files with no transaction open");
         }
@@ -1169,7 +1182,9 @@ public class CatalogOrderFormService {
         TenantContext ctx = TenantContext.get();
         TrackerGateway.ImageAccess access;
         try {
-            access = tracker.imageAccess(id, ctx.userId() == null ? 0 : ctx.userId(), ctx.role());
+            access = tracker.imageAccess(id,ctx.userId()==null?0:ctx.userId(),ctx.role(),revision);
+        } catch(TrackerGateway.RevisionRefusal refused){
+            throw new ResponseStatusException(org.springframework.http.HttpStatusCode.valueOf(refused.status()),refused.getMessage());
         } catch (IllegalStateException unavailable) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The order workflow is not available");
         }

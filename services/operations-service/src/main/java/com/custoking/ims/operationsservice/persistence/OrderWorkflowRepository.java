@@ -49,10 +49,12 @@ public class OrderWorkflowRepository {
     private final String notes;
     private final String designers;
     private final String groupLinks;
+    private final String stageHistory;
 
     public OrderWorkflowRepository(JdbcClient jdbc, ObjectMapper json, @Value("${workflow.db.schema:workflow}") String schema) {
         if (!schema.matches("[A-Za-z_][A-Za-z0-9_]*")) throw new IllegalArgumentException("Invalid schema name");
         this.jdbc = jdbc;
+        this.stageHistory=schema+".stage_history";
         this.timings = new WorkflowTimingRepository(jdbc, schema);
         this.json = json;
         this.instances = schema + ".workflow_instances";
@@ -88,7 +90,10 @@ public class OrderWorkflowRepository {
     public record SchoolSla(int stepOrder, Optional<Sla> sla) { }
 
     /** A stage note ({@code stepOrder} set) or an order-level internal note. */
-    public record NoteRow(long id, Integer stepOrder, long authorUserId, String body, OffsetDateTime createdAt) { }
+    public record NoteRow(long id, Integer stepOrder, long authorUserId, String body, OffsetDateTime createdAt,
+                          com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.StageOrigin origin) {
+        public NoteRow(long id,Integer stepOrder,long authorUserId,String body,OffsetDateTime createdAt){this(id,stepOrder,authorUserId,body,createdAt,null);}
+    }
 
     /** A designer of the global directory. */
     public record DesignerRow(long id, String name, String phone, boolean active) { }
@@ -107,6 +112,7 @@ public class OrderWorkflowRepository {
      * then also filter each row on its (school, category) pair. Empty admits none. Nothing changes for anyone else.
      */
     public void applyOperatorScope() {
+        configurationAware();
         TenantContext ctx = TenantContext.get();
         if (!ctx.isOperations()) return;
         String csv = ctx.operatorSchoolsForAnyItem().stream().map(String::valueOf).collect(Collectors.joining(","));
@@ -115,16 +121,29 @@ public class OrderWorkflowRepository {
 
     /** For a machine read of one order by its id; there is no user, so the read is explicitly privileged. */
     public void applyBypassScope() {
+        configurationAware();
         jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
     }
 
     /** For the machine call that creates a workflow at placement: scope this transaction to the order's school. */
     public void applySchoolScope(long schoolId) {
+        configurationAware();
         jdbc.sql("SELECT set_config('app.current_school_id', :school, true)").param("school", String.valueOf(schoolId))
                 .query(String.class).single();
     }
 
     public WorkflowTimingRepository timings() { return timings; }
+    public void configurationAware(){jdbc.sql("SET LOCAL app.workflow_configuration='v1'").update();}
+    public void configurationTimingsAware(){jdbc.sql("SET LOCAL app.workflow_timing_profiles='on'").update();}
+    public record RuntimeLink(UUID revisionId,UUID initialRevisionId,String physicalDefinitionId,boolean configured) { }
+    public RuntimeLink runtimeLink(long instance,boolean lock){
+        configurationAware();return jdbc.sql("SELECT workflow_revision_id,workflow_initial_revision_id,definition_id,workflow_configured FROM "+instances+" WHERE id=:id"+(lock?" FOR UPDATE":""))
+                .param("id",instance).query((r,n)->new RuntimeLink(r.getObject("workflow_revision_id",UUID.class),r.getObject("workflow_initial_revision_id",UUID.class),r.getString("definition_id"),r.getBoolean("workflow_configured"))).single();
+    }
+    public void pinRuntime(long instance,UUID revision){
+        jdbc.sql("UPDATE "+instances+" SET workflow_revision_id=:revision,workflow_initial_revision_id=:revision WHERE id=:id AND workflow_revision_id IS NULL")
+                .param("revision",revision).param("id",instance).update();
+    }
 
     // ---- definitions and time slots -----------------------------------------------------------------------------------
 
@@ -142,6 +161,7 @@ public class OrderWorkflowRepository {
      * "no timer" by default.
      */
     public int updateDefaultSla(String definitionId, int stepOrder, Sla sla, long userId) {
+        timings.requireLegacyShared(definitionId);
         return jdbc.sql("UPDATE " + steps + " SET default_sla_value = CAST(:value AS integer), default_sla_unit = CAST(:unit AS varchar), "
                         + "updated_by = :user, updated_at = now() WHERE definition_id = :definition AND step_order = :step")
                 .param("value", sla == null ? null : (int) sla.value()).param("unit", sla == null ? null : sla.unit().name())
@@ -157,6 +177,7 @@ public class OrderWorkflowRepository {
     }
 
     public void upsertSchoolSla(long schoolId, String definitionId, int stepOrder, Sla sla, long userId) {
+        timings.requireLegacyShared(definitionId);
         jdbc.sql("INSERT INTO " + schoolSla + " (school_id, definition_id, step_order, sla_value, sla_unit, updated_by, updated_at) "
                         + "VALUES (:school, :definition, :step, :value, :unit, :user, now()) "
                         + "ON CONFLICT (school_id, definition_id, step_order) DO UPDATE SET sla_value = EXCLUDED.sla_value, "
@@ -167,6 +188,7 @@ public class OrderWorkflowRepository {
     }
 
     public int deleteSchoolSla(long schoolId, String definitionId, int stepOrder) {
+        timings.requireLegacyShared(definitionId);
         return jdbc.sql("DELETE FROM " + schoolSla + " WHERE school_id = :school AND definition_id = :definition AND step_order = :step")
                 .param("school", schoolId).param("definition", definitionId).param("step", stepOrder).update();
     }
@@ -246,11 +268,14 @@ public class OrderWorkflowRepository {
     }
 
     public long insertInstance(long schoolId, String orderId, String definitionId, int currentStep, String status, Long initiatedBy) {
+        return insertInstance(schoolId,orderId,definitionId,currentStep,status,initiatedBy,null,false);
+    }
+    public long insertInstance(long schoolId,String orderId,String definitionId,int currentStep,String status,Long initiatedBy,UUID revision,boolean configured){
         return jdbc.sql("INSERT INTO " + instances + " (definition_id, entity_type, entity_id, school_id, current_step, status, initiated_by, "
-                        + "completed_at) VALUES (:definition, :entityType, :order, :school, :current, :status, :by, "
+                        + "workflow_revision_id,workflow_initial_revision_id,workflow_configured,completed_at) VALUES (:definition, :entityType, :order, :school, :current, :status, :by,:revision,:revision,:configured, "
                         + "CASE WHEN :status = 'COMPLETED' THEN now() END) RETURNING id")
                 .param("definition", definitionId).param("entityType", ENTITY_TYPE).param("order", orderId).param("school", schoolId)
-                .param("current", currentStep).param("status", status).param("by", initiatedBy)
+                .param("current", currentStep).param("status", status).param("by", initiatedBy).param("revision",revision).param("configured",configured)
                 .query(Long.class).single();
     }
 
@@ -414,7 +439,7 @@ public class OrderWorkflowRepository {
 
     private static final String LIST_FROM = " FROM %s t JOIN %s i ON i.id = t.instance_id AND i.school_id = t.school_id "
             + "LEFT JOIN %s s ON s.instance_id = t.instance_id AND s.status = 'ACTIVE' AND s.retired_at IS NULL "
-            + "LEFT JOIN %s ws ON ws.definition_id = t.definition_id AND ws.step_order = i.current_step WHERE 1 = 1";
+            + "LEFT JOIN %s ws ON ws.definition_id = i.definition_id AND ws.step_order = i.current_step WHERE 1 = 1";
 
     private String listFrom() { return LIST_FROM.formatted(trackers, instances, instanceSteps, steps); }
 
@@ -629,10 +654,10 @@ public class OrderWorkflowRepository {
 
     /** Every stage and internal note of the order, newest first. */
     public List<NoteRow> notes(long instanceId) {
-        return jdbc.sql("SELECT id, step_order, author_user_id, body, created_at FROM " + notes
-                        + " WHERE instance_id = :id ORDER BY created_at DESC, id DESC")
+        return jdbc.sql("SELECT n.id,h.current_step AS step_order,n.author_user_id,n.body,n.created_at,"+StageHistory.COLUMNS+" FROM " + notes
+                        + " n LEFT JOIN LATERAL "+stageHistory+"(n.instance_id,n.workflow_revision_id,n.workflow_stage_key,n.step_order) h ON true WHERE n.instance_id = :id ORDER BY n.created_at DESC,n.id DESC")
                 .param("id", instanceId)
-                .query((rs, n) -> noteRow(rs)).list();
+                .query((rs, n) -> new NoteRow(rs.getLong("id"),rs.getObject("step_order",Integer.class),rs.getLong("author_user_id"),rs.getString("body"),rs.getObject("created_at",OffsetDateTime.class),StageHistory.read(rs))).list();
     }
 
     /** Appends a note; {@code createdAt} null means now. */

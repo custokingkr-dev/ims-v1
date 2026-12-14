@@ -8,6 +8,31 @@ const repositoryRoot = path.resolve(__dirname, '..');
 const methods = ['get', 'post', 'put', 'patch', 'delete'];
 const identifier = /^[A-Za-z_$][\w$]*$/;
 const parameterName = (parameter) => parameter['x-ims-client-name'] || parameter.name;
+// Exact operation/owner/path allowlist for the caller's revision confirmation, never authority or transport identity.
+const workflowRevisionOperations = [
+  ['OrderWorkflowController','put','saveStepData','/steps/{step}/data'],
+  ['OrderWorkflowController','post','completeStep','/steps/{step}/complete'],
+  ['OrderWorkflowController','post','reopenStep','/steps/{step}/reopen'],
+  ['OrderWorkflowController','post','signOffStep','/steps/{step}/sign-off'],
+  ['OrderWorkflowController','post','approveStage','/steps/{step}/approval'],
+  ['OrderWorkflowController','post','requestStageChanges','/steps/{step}/request-changes'],
+  ['OrderWorkflowController','post','requestOrderWorkflowReview','/steps/{step}/request-review'],
+  ['OrderWorkflowController','post','approveDesign','/head-approval/approve'],
+  ['OrderWorkflowController','post','requestDesignChanges','/head-approval/request-changes'],
+  ['OrderWorkflowController','put','assignStep','/steps/{step}/assignee'],
+  ['OrderWorkflowController','put','assignOrder','/assignee'],
+  ['OrderWorkflowController','post','claimOrder','/claim'],
+  ['OrderWorkflowController','put','setVendorSelections','/vendor-selections'],
+  ['OrderWorkflowController','put','setDesigner','/designer'],
+  ['OrderWorkflowController','put','setContacts','/contacts'],
+  ['OrderWorkflowController','post','addNote','/notes'],
+  ['OrderCallLogController','post','logCall','/calls'],
+  ['WorkflowSettingsController','put','setOrderSchoolGroup','/whatsapp-groups/school'],
+].map(([controller,method,id,suffix])=>['operations-service',controller,method,id,'/api/v1/workflows/item-orders/{orderId}'+suffix]);
+workflowRevisionOperations.push(
+  ['school-core-service','CatalogOrderFormController','post','uploadOrderAsset','/api/v1/catalog/orders/{id}/assets'],
+  ['school-core-service','CatalogOrderFormController','delete','deleteOrderAsset','/api/v1/catalog/orders/{id}/assets/{assetId}'],
+);
 
 function operations(spec) {
   return Object.entries(spec.paths || {}).flatMap(([url, item]) => methods
@@ -49,7 +74,7 @@ function validateContract(spec, inventory) {
     const names = new Set();
     for (const parameter of op.parameters) {
       const clientName = parameterName(parameter);
-      // Browser contracts may express only this user confirmation header. Peer,
+      // Browser contracts may express only these user confirmations. Peer,
       // authentication and tenant identity headers remain owned by the transport.
       const confirmation = parameter.in === 'header'
         && op.method === 'delete' && op.url === '/api/v1/students/{id}'
@@ -59,8 +84,13 @@ function validateContract(spec, inventory) {
         && parameter['x-ims-client-name'] === 'confirmation'
         && parameter['x-ims-header-encoding'] === 'uri-component'
         && parameter.required === true && parameter.schema?.type === 'string';
+      const revision = parameter.in === 'header' && parameter.name === 'X-Workflow-Revision'
+        && parameter['x-ims-client-name'] === 'workflowRevision' && parameter['x-ims-header-encoding'] === 'uri-component'
+        && parameter.schema?.type === 'string' && parameter.schema?.format === 'uuid'
+        && workflowRevisionOperations.some(([service,controller,method,id,url])=>service===spec['x-ims-service']
+          && controller===(op['x-ims-controller']||spec['x-ims-controller']) && method===op.method && id===op.operationId && url===op.url);
       if (!identifier.test(clientName) || names.has(clientName)
-        || (parameter.in === 'header' ? !confirmation
+        || (parameter.in === 'header' ? !confirmation&&!revision
           : !['path', 'query'].includes(parameter.in) || !identifier.test(parameter.name)
             || parameter['x-ims-client-name'] || parameter['x-ims-header-encoding'])) {
         throw new Error(`Unsupported or duplicate parameter in ${op.operationId}`);
@@ -186,14 +216,23 @@ function renderClient(spec, sourceName) {
     const query = op.parameters.filter((p) => p.in === 'query');
     if (query.length) options.push(`params: { ${query.map((p) => `${p.name}: parameters.${p.name}`).join(', ')} }`);
     const headers = op.parameters.filter((p) => p.in === 'header');
-    if (headers.length) options.push(`headers: { ${headers.map((p) => `${JSON.stringify(p.name)}: encodeURIComponent(String(parameters.${parameterName(p)}))`).join(', ')} }`);
+    if (headers.length) options.push(`headers: { ${headers.map((p) => {
+      const field=`${JSON.stringify(p.name)}: encodeURIComponent(String(parameters.${parameterName(p)}))`;
+      return p.required ? field : `...(parameters.${parameterName(p)} === undefined ? {} : { ${field} })`;
+    }).join(', ')} }`);
     if (response.binary) options.push("responseType: 'blob'");
     const args = [url];
     if (['post', 'put', 'patch'].includes(op.method) && (body || options.length)) args.push(body ? (body.mediaType === 'multipart/form-data' ? 'form' : 'request') : 'undefined');
     if (options.length) args.push(`{ ${options.join(', ')} }`);
     const call = `http.${op.method}${response.type === 'void' ? '' : `<${response.type}>`}(${args.join(', ')})`;
-    if (response.type === 'void') lines.push(`      await ${call};`);
-    else lines.push(`      const response = await ${call};`, '      return response.data;');
+    // Preserve the legacy call exactly when no optional confirmation was supplied.
+    const optionalHeadersOnly = headers.length && headers.every(p => !p.required) && !requestOptions.length && !query.length && !response.binary;
+    const legacyArgs = [url];
+    if (['post', 'put', 'patch'].includes(op.method) && body) legacyArgs.push(body.mediaType === 'multipart/form-data' ? 'form' : 'request');
+    const legacyCall = `http.${op.method}${response.type === 'void' ? '' : `<${response.type}>`}(${legacyArgs.join(', ')})`;
+    const chosenCall = optionalHeadersOnly ? `(${headers.map(p => `parameters.${parameterName(p)} === undefined`).join(' && ')} ? ${legacyCall} : ${call})` : call;
+    if (response.type === 'void') lines.push(`      await ${chosenCall};`);
+    else lines.push(`      const response = await ${chosenCall};`, '      return response.data;');
     lines.push('    },');
   }
   lines.push('  };', '}', '');

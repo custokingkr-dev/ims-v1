@@ -20,6 +20,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** The order workflow engine's two calls are served on the internal path; caller checks live in MachineCallerFilter. */
 class CatalogTrackerMachineControllerTest {
+    @Test void capabilityUsesTheExistingSignedCatalogueChannel()throws Exception{
+        when(forms.workflowConfigurationCapability("NOTEBOOKS")).thenReturn(new com.custoking.ims.schoolcoreservice.persistence.CatalogWorkflowPlacementProtocol.Capability(1,"database-hash","NOTEBOOKS","NOTEBOOK_ORDER_TRACKER","NB"));
+        mvc.perform(get("/api/v1/internal/catalog-orders/workflow-capability/NOTEBOOKS")).andExpect(status().isOk()).andExpect(jsonPath("$.protocolVersion").value(1)).andExpect(jsonPath("$.categoryCode").value("NOTEBOOKS"));
+    }
     CatalogOrderFormService forms;
     MockMvc mvc;
 

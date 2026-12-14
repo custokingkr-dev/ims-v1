@@ -74,6 +74,7 @@ public class OrderWorkflowController {
 
     /** The stage version the screen loaded. */
     public record StepVersionRequest(Long expectedVersion) { }
+    public record StageApprovalRequest(String comment,Long expectedVersion) { }
 
     public record StepReopenRequest(String reason, Long expectedVersion) { }
 
@@ -143,6 +144,12 @@ public class OrderWorkflowController {
         return workflows.view(orderId(orderId));
     }
 
+    @GetMapping("/item-orders/{orderId}/runtime")
+    public com.custoking.ims.operationsservice.application.orderworkflow.configuration.WorkflowConfigurationModel.RuntimeView runtime(
+            @RequestHeader(value="X-Workflow-Service-Token",required=false)String token,@PathVariable String orderId){
+        requireToken(token,"workflow:read");return workflows.runtime(orderId(orderId));
+    }
+
     // ---- stage work ---------------------------------------------------------------------------------------------------------
 
     @PutMapping("/item-orders/{orderId}/steps/{step}/data")
@@ -178,6 +185,18 @@ public class OrderWorkflowController {
                                      @RequestBody(required = false) StepVersionRequest request) {
         requireToken(token, "workflow:write");
         return workflows.signOff(orderId(orderId), step(step), version(request == null ? null : request.expectedVersion()));
+    }
+    @PostMapping("/item-orders/{orderId}/steps/{step}/approval")
+    public OrderWorkflowView approveStage(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,
+            @PathVariable String orderId,@PathVariable int step,@RequestBody(required=false)StageApprovalRequest request){
+        requireToken(token,"workflow:write");if(request==null)throw bad("Approval details are required");
+        return workflows.approveStage(orderId(orderId),step(step),version(request.expectedVersion()),request.comment());
+    }
+    @PostMapping("/item-orders/{orderId}/steps/{step}/request-changes")
+    public OrderWorkflowView requestStageChanges(@RequestHeader(value="X-Workflow-Service-Token",required=false)String token,
+            @PathVariable String orderId,@PathVariable int step,@RequestBody(required=false)StepReopenRequest request){
+        requireToken(token,"workflow:write");if(request==null)throw bad("A change reason is required");
+        return workflows.requestStageChanges(orderId(orderId),step(step),version(request.expectedVersion()),request.reason());
     }
 
     @PostMapping("/item-orders/{orderId}/steps/{step}/request-review")

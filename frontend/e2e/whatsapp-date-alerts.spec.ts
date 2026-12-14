@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { makeSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
+import { makeRuntime, makeSummary, makeView, normaliseTemplate } from '../src/features/orders/workflow/testFixtures';
 import { signInAs } from './support/session';
 
 const template = normaliseTemplate(JSON.parse(readFileSync(new URL('../../services/operations-service/src/main/resources/workflow-templates/NOTEBOOK_ORDER_TRACKER.json', import.meta.url), 'utf8')));
@@ -13,7 +13,7 @@ async function fixture(page: Page) {
     '/notifications/order-date-alerts/settings': settings, '/users/me/whatsapp-contact': own, '/users/whatsapp-contacts': [own],
     '/users/whatsapp-contacts/summary': { activeOptedInOperatorSuperadminCount: 0 },
     '/workflows/item-orders/templates': [template], '/workflows/item-orders/templates/NOTEBOOK_ORDER_TRACKER': template,
-    '/workflows/item-orders/CK-1015': makeView(template, { active: 5, superadmin: true }),
+    '/workflows/item-orders/CK-1015/runtime': makeRuntime(template,makeView(template, { active: 5, superadmin: true })),
     '/catalog/orders/CK-1015/tracker-summary': makeSummary(), '/catalog/orders/CK-1015/assets': [],
     '/workflows/item-orders/CK-1015/whatsapp-consent': { enabled: false, phone: '+919876543210', version: 0, consentedAt: null, canEdit: true },
     '/workflows/item-orders/CK-1015/whatsapp-alerts': [{ eventId: 'synthetic-event', orderId: 'CK-1015', stepOrder: 5, stepTitle: 'Production planning', stepVersion: 1,

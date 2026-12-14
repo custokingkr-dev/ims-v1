@@ -6,13 +6,13 @@ import { isPlatformRole } from '../../../types/auth';
 import { ProductOrderDetail } from '../../catalog/ProductOrderDetail';
 import { isNotFound, workflowApi, workflowError } from './api';
 import { OrderWorkflowPage } from './OrderWorkflowPage';
-import type { OrderWorkflowView } from './types';
+import type { WorkflowRuntime } from '../../../generated/orderWorkflowClient';
 import '../../catalog/product-form.css';
 import './workflow.css';
 
 type EntryState =
   | { kind: 'loading' }
-  | { kind: 'workflow'; view: OrderWorkflowView }
+  | { kind: 'workflow'; runtime: WorkflowRuntime }
   /** Placed as a workflow order, but creating its workflow is still being retried. */
   | { kind: 'pending' }
   | { kind: 'error'; message: string };
@@ -42,14 +42,14 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
   const [attempt, setAttempt] = useState(0);
   const [quoteOrderId, setQuoteOrderId] = useState<string | null>(null);
   const canViewTieQuote = isPlatformRole(user?.role) && can('catalog:quote')
-    && state.kind === 'workflow' && state.view.orderId === orderId && state.view.categoryCode === 'TIES';
+    && state.kind === 'workflow' && state.runtime.view.orderId === orderId && state.runtime.view.categoryCode === 'TIES';
 
   useEffect(() => {
     if (!onWorkflow) return undefined;
     let active = true;
     setState({ kind: 'loading' });
-    workflowApi.view(orderId).then(
-      (view) => { if (active) setState({ kind: 'workflow', view }); },
+    workflowApi.runtime(orderId).then(
+      (runtime) => { if (active) setState({ kind: 'workflow', runtime }); },
       async (error: unknown) => {
         // Not found is expected only while the workflow is still being created after placement; anything else is a failure.
         const next = isNotFound(error)
@@ -76,7 +76,7 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
   if (state.kind === 'workflow') {
     if (canViewTieQuote && quoteOrderId === orderId) return <ProductOrderDetail orderId={orderId} onBack={onBack} onChanged={onChanged}
       onOpenWorkflow={() => setQuoteOrderId(null)} />;
-    return <OrderWorkflowPage orderId={orderId} initial={state.view} onBack={onBack} onChanged={onChanged} backLabel={backLabel}
+    return <OrderWorkflowPage orderId={orderId} initial={state.runtime} onBack={onBack} onChanged={onChanged} backLabel={backLabel}
       onViewQuote={canViewTieQuote ? () => setQuoteOrderId(orderId) : undefined} />;
   }
   if (state.kind === 'error') {

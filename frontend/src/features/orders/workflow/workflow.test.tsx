@@ -4,7 +4,7 @@ import { OrderDetailEntry } from './OrderDetailEntry';
 import { OrderWorkflowPage } from './OrderWorkflowPage';
 import { clearWorkflowCaches, workflowApi } from './api';
 import { callsApi } from '../calls/api';
-import { makeBillBookSummary, makeProductSummary, makeSummary, makeView, normaliseTemplate, type ViewOptions } from './testFixtures';
+import { makeRuntime, makeBillBookSummary, makeProductSummary, makeSummary, makeView, normaliseTemplate, type ViewOptions } from './testFixtures';
 import type { DesignFile, OrderWorkflowView, VendorCategoryView, VendorView, WorkflowTemplate } from './types';
 
 // The real template files, as operations-service loads them: the screens must render whatever they declare.
@@ -35,15 +35,13 @@ vi.mock('../../catalog/ProductOrderDetail', () => ({ ProductOrderDetail: ({ orde
 vi.mock('./api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./api')>();
   const fn = () => vi.fn();
-  return {
-    ...actual,
-    workflowApi: {
-      list: fn(), templates: fn(), template: fn(), view: fn(), saveStepData: fn(), complete: fn(), reopen: fn(), signOff: fn(), approveDesign: fn(),
+  const fake={
+      list: fn(), templates: fn(), template: fn(), runtime:fn(), view: fn(), saveStepData: fn(), complete: fn(), reopen: fn(), signOff: fn(), approveDesign: fn(),
       requestChanges: fn(), requestReview: fn(), assignOrder: fn(), assignStep: fn(), claim: fn(), setVendorSelections: fn(), setDesigner: fn(), setContacts: fn(), addNote: fn(),
       calls: fn(), activity: fn(), setSchoolGroup: fn(), designers: fn(), vendors: fn(), vendorCategories: fn(), summary: fn(), ensure: fn(),
-      designFiles: fn(), uploadDesignFile: fn(), deleteDesignFile: fn(), designFileBlob: fn(), categories: fn(), operators: fn(), schools: fn(),
-    },
+      designFiles: fn(), uploadDesignFile: fn(), deleteDesignFile: fn(), designFileBlob: fn(), categories: fn(), operators: fn(), schools: fn(), approveStage:fn(),requestStageChanges:fn(),
   };
+  return {...actual,workflowApi:fake,workflowApiForRevision:vi.fn(()=>fake)};
 });
 
 const MIB = 1024 * 1024;
@@ -72,19 +70,21 @@ const nb = (options: ViewOptions = {}) => makeView(NB, options);
 const fe = (options: ViewOptions = {}) => makeView(FE, { itemCode: 'FE', itemNoun: 'flier', categoryCode: 'FLIERS', orderNumber: 'FE-DPS_GUR-26-11-13-0007', ...options });
 const bb = (options: ViewOptions = {}) => makeView(BB, { orderId: 'CK-3482', itemCode: 'BB', itemNoun: 'bill book', categoryCode: 'BILLBOOKS', orderNumber: 'BB-RIVER-2612120008', ...options });
 
-function renderPage(view: OrderWorkflowView) {
+function renderPage(view: OrderWorkflowView,template=TEMPLATES[view.definitionId]) {
   const onBack = vi.fn();
-  render(<OrderWorkflowPage orderId={view.orderId} initial={view} onBack={onBack} />);
+  render(<OrderWorkflowPage orderId={view.orderId} initial={makeRuntime(template,view)} onBack={onBack} />);
   return { onBack };
 }
 const heading = (name: RegExp | string) => screen.findByRole('heading', { level: 3, name });
 const stepper = () => screen.getByRole('navigation', { name: 'Workflow stages' });
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   clearWorkflowCaches();
   auth.user = { role: 'OPERATIONS', userId: 42, fullName: 'Asha Operator' };
   api.template.mockImplementation(async (id) => TEMPLATES[id]);
+  // view() supplies existing test data only; the production page calls runtime(), never this legacy endpoint.
+  api.runtime.mockImplementation(async id=>{const view=await api.view(id);return makeRuntime(TEMPLATES[view.definitionId],view);});
   api.summary.mockResolvedValue(makeSummary());
   api.designFiles.mockResolvedValue([]);
   api.calls.mockResolvedValue([]);
@@ -106,16 +106,16 @@ describe('the notebook workflow page', () => {
     api.view.mockResolvedValue(view);
     render(<OrderWorkflowPage orderId={view.orderId} initial={withInitial ? view : undefined} onBack={() => undefined} />);
     await heading('Step 1: Order Details');
-    expect(api.template).toHaveBeenCalledWith('FLIER_ORDER_WORKFLOW', 'FLIERS', view.customised, false);
+    expect(api.runtime).toHaveBeenCalledWith(view.orderId);expect(api.template).not.toHaveBeenCalled();
   });
 
   it.each([true, false])('loads the historical notebook template with initial view %s', async (withInitial) => {
     const legacy = { ...NB, steps: NB.steps.map(step => step.order >= 6 && step.order <= 9 ? { ...step, customisedOnly: false } : step) };
     const view = makeView(legacy, { customised: false, active: null });
-    api.view.mockResolvedValue(view);api.template.mockResolvedValue(legacy);
+    api.runtime.mockResolvedValue(makeRuntime(legacy,view));
     render(<OrderWorkflowPage orderId={view.orderId} initial={withInitial ? view : undefined} onBack={() => undefined} />);
     await heading('Step 12: Delivery & Invoicing');
-    expect(api.template).toHaveBeenCalledWith('NOTEBOOK_ORDER_TRACKER', 'NOTEBOOKS', false, true);
+    expect(api.runtime).toHaveBeenCalledWith(view.orderId);expect(api.template).not.toHaveBeenCalled();
   });
 
   it('shows the order number, school, quantities, progress and every stage of the template', async () => {
@@ -259,7 +259,7 @@ describe('the notebook workflow page', () => {
 
   it('keeps Approve disabled until a CDR link is saved, and requires a comment', async () => {
     auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 1, fullName: 'Operator Superadmin' };
-    const { unmount } = render(<OrderWorkflowPage orderId="CK-1015" initial={nb({ active: 4, operatorSuperadmin: true })} onBack={vi.fn()} />);
+    const { unmount } = render(<OrderWorkflowPage orderId="CK-1015" initial={makeRuntime(NB,nb({ active: 4, operatorSuperadmin: true }))} onBack={vi.fn()} />);
     await heading('Step 4: Head Approval');
     expect(screen.getByText('No CDR link saved yet. Go back to CDR Conversion and save the link first.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Approval comments'), { target: { value: 'Looks right' } });
@@ -294,7 +294,7 @@ describe('the notebook workflow page', () => {
   it('explains why a completed or unreached Head Approval has no decision form', async () => {
     auth.user = { role: 'OPERATOR_SUPERADMIN', userId: 1, fullName: 'Operator Superadmin' };
     const closed = { ...nb({ operatorSuperadmin: true }).can, canApproveDesign: false };
-    const { unmount } = render(<OrderWorkflowPage orderId="CK-1015" initial={nb({ active: 5, operatorSuperadmin: true, view: { can: closed } })} onBack={vi.fn()} />);
+    const { unmount } = render(<OrderWorkflowPage orderId="CK-1015" initial={makeRuntime(NB,nb({ active: 5, operatorSuperadmin: true, view: { can: closed } }))} onBack={vi.fn()} />);
     await heading('Step 5: Production Planning');
     fireEvent.click(within(stepper()).getByRole('button', { name: /Step 4: Head Approval/ }));
     await heading('Step 4: Head Approval');
@@ -645,7 +645,7 @@ describe('order details and the introduction message', () => {
     };
     api.template.mockImplementation(async () => custom);
     api.saveStepData.mockResolvedValue(makeView(custom, { active: 1, steps: { 1: { data: { introChecks: [0] } } } }));
-    renderPage(makeView(custom, { active: 1 }));
+    renderPage(makeView(custom, { active: 1 }),custom);
     await heading('Step 1: Order Details');
     const message = screen.getByLabelText('Message template') as HTMLTextAreaElement;
     expect(message).toHaveAttribute('maxLength', '500');
@@ -802,7 +802,7 @@ describe('vendors', () => {
     const initial = makeView(GENERAL, { active: 5, itemCode: 'SA', itemNoun: 'sash', categoryCode: 'SASHES',
       view: { vendorSelections: { SASHES: [75], DIARIES: [78], BOARD_SUPPLIERS: [1] }, groups } });
     api.setVendorSelections.mockResolvedValue({ ...initial, version: 6, vendorSelections: { DIARIES: [78], BOARD_SUPPLIERS: [1] } });
-    renderPage(initial);
+    renderPage(initial,stalePdfTemplate());
     await heading('Step 5: Production Planning');
     const selection = screen.getByRole('region', { name: 'Select Vendors for This Order' });
     const sashes = await within(selection).findByRole('group', { name: /Sashes/ });
@@ -867,7 +867,7 @@ describe('vendors', () => {
     const initial = nb({ active: 5, view: { vendorSelections: { BOARD_SUPPLIERS: [1] },
       groups: { school: { url: null, source: 'NONE' }, internalApproval: { url: null, source: 'NONE' }, vendors: [VENDORS[0]] } } });
     initial.can.canSelectVendors = false;
-    renderPage(initial);
+    renderPage(initial,stalePdfTemplate());
     await heading('Step 5: Production Planning');
     const contacts = screen.getByRole('region', { name: 'Supplier Contact Groups' });
     expect(await within(contacts).findByText('Shree Board Traders')).toBeInTheDocument();
@@ -883,7 +883,7 @@ describe('vendors', () => {
   it('shows the operator an empty selected-contact state without exposing unselected notebook vendors', async () => {
     const initial = nb({ active: 5 });
     initial.can.canSelectVendors = false;
-    renderPage(initial);
+    renderPage(initial,stalePdfTemplate());
     await heading('Step 5: Production Planning');
     const contacts = screen.getByRole('region', { name: 'Supplier Contact Groups' });
     expect((await within(contacts).findAllByText(/No .* selected for this order/)).length).toBeGreaterThan(0);
@@ -999,7 +999,7 @@ describe('roles, tabs and the sidebar', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'School & vendor' }));
     const form = await screen.findByRole('form', { name: 'Log a call or discussion' });
     fireEvent.click(within(form).getByRole('button', { name: 'Log call' }));
-    await waitFor(() => expect(callsApi.log).toHaveBeenCalledWith('CK-1015', expect.objectContaining({ stepOrder: 5 })));
+    await waitFor(() => expect(callsApi.log).toHaveBeenCalledWith('CK-1015', expect.objectContaining({ stepOrder: 5 }),'11111111-1111-4111-8111-111111111111'));
   });
 
   it('keeps typed, unsaved contacts when a call is logged and the order is read again', async () => {
@@ -1079,7 +1079,7 @@ describe('roles, tabs and the sidebar', () => {
     await waitFor(() => expect(callsApi.log).toHaveBeenCalledWith('CK-1015', {
       contacted: 'SCHOOL', outcome: 'CHANGES_REQUESTED', contactLabel: 'Rajesh Kumar', vendorId: null, designerId: null, stepOrder: 2,
       notes: 'Logo on the left', nextFollowUpAt: null,
-    }));
+    },'11111111-1111-4111-8111-111111111111'));
     expect(await screen.findByText('Call logged')).toBeInTheDocument();
     await waitFor(() => expect(api.view).toHaveBeenCalledWith('CK-1015'));
     expect(await within(feedback).findByText('Logo on the left')).toBeInTheDocument();
@@ -1192,22 +1192,22 @@ describe('roles, tabs and the sidebar', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Fonts outlined' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Someone else changed this stage. The order has been reloaded with the latest changes.');
     expect(await screen.findByDisplayValue('Their notes')).toBeInTheDocument();
-    expect(api.template).toHaveBeenLastCalledWith('NOTEBOOK_ORDER_TRACKER', 'NOTEBOOKS', true, false, true);
+    expect(api.runtime).toHaveBeenCalledWith('CK-1015');expect(api.template).not.toHaveBeenCalled();
   });
 });
 
 describe('template freshness and order isolation', () => {
   it('Refresh replaces stale cards while preserving a supported planning draft', async () => {
     const initial = makeView(GENERAL, { active: 5, categoryCode: 'FLUTE_BOARDS' });
-    api.template.mockResolvedValueOnce(stalePdfTemplate()).mockResolvedValue(GENERAL);
+
     api.view.mockResolvedValue(makeView(GENERAL, { active: 5, categoryCode: 'FLUTE_BOARDS', steps: { 5: { version: 7, data: { targetCompletion: '2026-12-20' } } } }));
-    renderPage(initial);
+    renderPage(initial,stalePdfTemplate());
     await heading('Step 5: Production Planning');
     expect(screen.getByRole('region', { name: 'Retired planning details' })).toBeInTheDocument();
     const label = GENERAL.steps.find(s => s.order === 5)!.fields.targetCompletion.label;
     fireEvent.change(screen.getByLabelText(label), { target: { value: '2026-12-25' } });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    await waitFor(() => expect(api.template).toHaveBeenLastCalledWith('GENERAL_ITEM_ORDER_WORKFLOW', 'FLUTE_BOARDS', initial.customised, false, true));
+    await waitFor(() => expect(api.runtime).toHaveBeenCalledWith(initial.orderId));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Retired planning details' })).not.toBeInTheDocument());
     expect(screen.getByLabelText(label)).toHaveValue('2026-12-25');
     expect(api.saveStepData).not.toHaveBeenCalled();
@@ -1217,8 +1217,7 @@ describe('template freshness and order isolation', () => {
     const options = { orderId: 'CK-FLUTE', categoryCode: 'FLUTE_BOARDS', active: 1 };
     const initial = makeView(GENERAL, { ...options, steps: { 1: { data: { introChecks: [0] } } } });
     const current = makeView(GENERAL, { ...options, steps: { 1: { version: 7, data: { introChecks: [0] } } } });
-    api.view.mockResolvedValueOnce(initial).mockResolvedValue(current);
-    api.template.mockResolvedValueOnce(stalePdfTemplate()).mockResolvedValue(GENERAL);
+    api.runtime.mockResolvedValueOnce(makeRuntime(stalePdfTemplate(),initial)).mockResolvedValue(makeRuntime(GENERAL,current));
     api.summary.mockResolvedValue(makeProductSummary('FLUTE_BOARDS', { orderId: options.orderId }));
     api.saveStepData.mockRejectedValue({ response: { status: 400, data: { code: 'INVALID_STEP_DATA', message: 'retiredReference is not a field of Order Details' } } });
     api.complete.mockResolvedValue(makeView(GENERAL, { ...options, active: 2 }));
@@ -1231,7 +1230,7 @@ describe('template freshness and order isolation', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/Review.*try again/i);
     expect(api.saveStepData).toHaveBeenCalledTimes(1);
     expect(api.complete).not.toHaveBeenCalled();
-    expect(api.template).toHaveBeenLastCalledWith('GENERAL_ITEM_ORDER_WORKFLOW', 'FLUTE_BOARDS', initial.customised, false, true);
+    expect(api.runtime).toHaveBeenCalledTimes(2);expect(api.template).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Complete stage & continue/ }));
     await heading('Step 2: Designing Activity');
     expect(api.complete).toHaveBeenCalledWith(options.orderId, 1, 7);
@@ -1243,7 +1242,7 @@ describe('template freshness and order isolation', () => {
     renderPage(nb({ active: 3 }));await heading('Step 3: CDR Conversion');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Fonts outlined' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('CDR link must use https');
-    expect(api.view).not.toHaveBeenCalled();expect(api.template).toHaveBeenCalledTimes(1);
+    expect(api.runtime).not.toHaveBeenCalled();expect(api.template).not.toHaveBeenCalled();
     expect(api.saveStepData).toHaveBeenCalledTimes(1);
   });
 
@@ -1265,13 +1264,13 @@ describe('template freshness and order isolation', () => {
     api.view.mockImplementation(async () => new Promise(resolve => { finishOld = resolve; }));
     api.template.mockResolvedValue(GENERAL);
     api.summary.mockImplementation(async id => makeSummary({ orderId: id, orderNumber: id === 'CK-A' ? 'FLUTE-A' : 'STAND-B', productDetails: null }));
-    const { rerender } = render(<OrderWorkflowPage orderId="CK-A" initial={first} onBack={() => undefined} />);
+    const { rerender } = render(<OrderWorkflowPage orderId="CK-A" initial={makeRuntime(GENERAL,first)} onBack={() => undefined} />);
     await heading('Step 5: Production Planning');
     const label = GENERAL.steps.find(s => s.order === 5)!.fields.targetCompletion.label;
     fireEvent.change(screen.getByLabelText(label), { target: { value: '2026-12-25' } });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(api.view).toHaveBeenCalledWith('CK-A'));
-    rerender(<OrderWorkflowPage orderId="CK-B" initial={second} onBack={() => undefined} />);
+    rerender(<OrderWorkflowPage orderId="CK-B" initial={makeRuntime(GENERAL,second)} onBack={() => undefined} />);
     expect(await screen.findByRole('heading', { level: 2, name: 'STAND-B' })).toBeInTheDocument();
     expect(screen.getByLabelText(label)).toHaveValue('2026-12-30');
     await act(async () => finishOld(first));

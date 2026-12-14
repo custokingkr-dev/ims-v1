@@ -1,6 +1,6 @@
 import api from '../../../services/api';
 import { NOT_UNDERSTOOD, WORKFLOW_UNAVAILABLE, httpStatus, parseList, workflowError } from '../shared/errors';
-import { createOrderWorkflowClient } from '../../../generated/orderWorkflowClient';
+import { createOrderWorkflowClient, type WorkflowRuntime } from '../../../generated/orderWorkflowClient';
 import { createVendorDirectoryClient } from '../../../generated/vendorDirectoryClient';
 import { createCatalogClient } from '../../../generated/catalogClient';
 import { createOperatorAdminClient } from '../../../generated/operatorAdminClient';
@@ -52,6 +52,18 @@ export function parseTemplate(value: unknown): WorkflowTemplate {
   return value as unknown as WorkflowTemplate;
 }
 
+/** A single owner snapshot: its path and stable keys must describe exactly the returned order. */
+export function parseRuntime(value: unknown, orderId: string): WorkflowRuntime {
+  if (!isRecord(value) || typeof value.revisionId !== 'string' || !isRecord(value.stageKeys) || typeof value.configured !== 'boolean') throw new Error(NOT_UNDERSTOOD);
+  const current = parseView(value.view), template = parseTemplate(value.template);
+  if (template.steps.some(step => !isRecord(step))) throw new Error(NOT_UNDERSTOOD);
+  const path = template.steps.filter(step => current.customised || !step.customisedOnly);
+  if (current.orderId !== orderId || current.definitionId !== template.definitionId || path.length !== current.steps.length
+    || path.some((spec, index) => !isRecord(spec) || spec.order !== current.steps[index].step || spec.code !== current.steps[index].code
+      || typeof (value.stageKeys as Record<string, unknown>)[spec.order] !== 'string')) throw new Error(NOT_UNDERSTOOD);
+  return { ...(value as unknown as WorkflowRuntime), view: current, template };
+}
+
 export function parsePage(value: unknown): OrderWorkflowPage {
   if (!isRecord(value) || !Array.isArray(value.items) || !isRecord(value.counts) || typeof value.total !== 'number') throw new Error(NOT_UNDERSTOOD);
   return value as unknown as OrderWorkflowPage;
@@ -68,9 +80,9 @@ export function gateFailures(error: unknown): GateFailure[] {
   return data.unmet.filter((item): item is GateFailure => isRecord(item) && typeof item.message === 'string');
 }
 
-/** A 409 that means somebody else changed the order first: the screen reloads and says so. */
+/** Stale state or missing revision confirmation: reload one runtime snapshot without replaying the action. */
 export function isConflict(error: unknown): boolean {
-  return httpStatus(error) === 409 && gateFailures(error).length === 0;
+  return [409, 428].includes(httpStatus(error) ?? 0) && gateFailures(error).length === 0;
 }
 
 /** A cached stage may still declare a field that the current owner no longer accepts. */
@@ -91,7 +103,7 @@ export function clearWorkflowCaches(): void {
 
 const view = async (request: Promise<unknown>) => parseView(await request);
 
-export const workflowApi = {
+function createWorkflowApi(workflowRevision?: string) { return {
   list: async (query: ListQuery): Promise<OrderWorkflowPage> => parsePage(await workflows.listOrderWorkflows(query)),
   templates: (): Promise<WorkflowTemplate[]> => {
     templatesCache ??= workflows.listWorkflowTemplates().then((value) => parseList<unknown>(value).map(parseTemplate));
@@ -112,33 +124,38 @@ export const workflowApi = {
     return cached;
   },
   view: (orderId: string) => view(workflows.getOrderWorkflow({ orderId })),
+  runtime: async (orderId: string) => parseRuntime(await workflows.getOrderWorkflowRuntime({ orderId }), orderId),
   saveStepData: (orderId: string, step: number, data: Record<string, unknown>, expectedVersion: number) =>
-    view(workflows.saveStepData({ orderId, step }, { data, expectedVersion })),
-  complete: (orderId: string, step: number, expectedVersion: number) => view(workflows.completeStep({ orderId, step }, { expectedVersion })),
+    view(workflows.saveStepData({ orderId, step, workflowRevision }, { data, expectedVersion })),
+  complete: (orderId: string, step: number, expectedVersion: number) => view(workflows.completeStep({ orderId, step, workflowRevision }, { expectedVersion })),
   reopen: (orderId: string, step: number, reason: string, expectedVersion: number) =>
-    view(workflows.reopenStep({ orderId, step }, { reason, expectedVersion })),
-  signOff: (orderId: string, step: number, expectedVersion: number) => view(workflows.signOffStep({ orderId, step }, { expectedVersion })),
+    view(workflows.reopenStep({ orderId, step, workflowRevision }, { reason, expectedVersion })),
+  signOff: (orderId: string, step: number, expectedVersion: number) => view(workflows.signOffStep({ orderId, step, workflowRevision }, { expectedVersion })),
+  approveStage: (orderId: string, step: number, comment: string | null, expectedVersion: number) =>
+    view(workflows.approveStage({ orderId, step, workflowRevision }, { comment, expectedVersion })),
+  requestStageChanges: (orderId: string, step: number, comment: string, expectedVersion: number) =>
+    view(workflows.requestStageChanges({ orderId, step, workflowRevision }, { comment, expectedVersion })),
   requestReview: (orderId: string, step: number, expectedVersion: number) =>
-    view(workflows.requestOrderWorkflowReview({ orderId, step }, { expectedVersion })),
-  approveDesign: (orderId: string, comment: string, expectedVersion: number) => view(workflows.approveDesign({ orderId }, { comment, expectedVersion })),
+    view(workflows.requestOrderWorkflowReview({ orderId, step, workflowRevision }, { expectedVersion })),
+  approveDesign: (orderId: string, comment: string, expectedVersion: number) => view(workflows.approveDesign({ orderId, workflowRevision }, { comment, expectedVersion })),
   requestChanges: (orderId: string, comment: string, expectedVersion: number) =>
-    view(workflows.requestDesignChanges({ orderId }, { comment, expectedVersion })),
-  assignOrder: (orderId: string, userId: number) => view(workflows.assignOrder({ orderId }, { userId })),
-  assignStep: (orderId: string, step: number, userId: number) => view(workflows.assignStep({ orderId, step }, { userId })),
-  claim: (orderId: string) => view(workflows.claimOrder({ orderId })),
+    view(workflows.requestDesignChanges({ orderId, workflowRevision }, { comment, expectedVersion })),
+  assignOrder: (orderId: string, userId: number) => view(workflows.assignOrder({ orderId, workflowRevision }, { userId })),
+  assignStep: (orderId: string, step: number, userId: number) => view(workflows.assignStep({ orderId, step, workflowRevision }, { userId })),
+  claim: (orderId: string) => view(workflows.claimOrder({ orderId, workflowRevision })),
   setVendorSelections: (orderId: string, selections: Record<string, number[]>, expectedVersion: number) =>
-    view(workflows.setVendorSelections({ orderId }, { selections, expectedVersion })),
-  setDesigner: (orderId: string, designerId: number | null) => view(workflows.setDesigner({ orderId }, { designerId })),
-  setContacts: (orderId: string, contacts: OrderContactsRequest) => view(workflows.setContacts({ orderId }, contacts)),
+    view(workflows.setVendorSelections({ orderId, workflowRevision }, { selections, expectedVersion })),
+  setDesigner: (orderId: string, designerId: number | null) => view(workflows.setDesigner({ orderId, workflowRevision }, { designerId })),
+  setContacts: (orderId: string, contacts: OrderContactsRequest) => view(workflows.setContacts({ orderId, workflowRevision }, contacts)),
   addNote: (orderId: string, body: string, stepOrder?: number) =>
-    workflows.addNote({ orderId }, stepOrder == null ? { body } : { body, stepOrder }),
+    workflows.addNote({ orderId, workflowRevision }, stepOrder == null ? { body } : { body, stepOrder }),
   calls: async (orderId: string, limit?: number): Promise<CallLogEntry[]> => parseList<CallLogEntry>(await workflows.listCalls({ orderId, limit })),
   activity: async (orderId: string, params: { before?: string; step?: number; limit?: number } = {}): Promise<ActivityPage> => {
     const page = await workflows.getOrderActivity({ orderId, ...params });
     if (!isRecord(page) || !Array.isArray(page.entries)) throw new Error(NOT_UNDERSTOOD);
     return page;
   },
-  setSchoolGroup: async (orderId: string, inviteUrl: string): Promise<ResolvedGroups> => workflows.setOrderSchoolGroup({ orderId }, { inviteUrl }),
+  setSchoolGroup: async (orderId: string, inviteUrl: string): Promise<ResolvedGroups> => workflows.setOrderSchoolGroup({ orderId, workflowRevision }, { inviteUrl }),
   designers: async (): Promise<DesignerRow[]> => parseList<DesignerRow>(await workflows.listDesigners()),
 
   vendors: async (): Promise<VendorView[]> => parseList<VendorView>(await directory.listVendors({})),
@@ -160,8 +177,8 @@ export const workflowApi = {
   designFiles: async (orderId: string): Promise<DesignFile[]> => parseList<DesignFile>(await catalog.listOrderAssets({ id: orderId }))
     .filter((asset) => asset.assetKind === 'DESIGN_DRAFT')
     .sort((left, right) => left.uploadedAt.localeCompare(right.uploadedAt) || left.id - right.id),
-  uploadDesignFile: async (orderId: string, file: File) => { await catalog.uploadOrderAsset({ id: orderId }, { assetKind: 'DESIGN_DRAFT', file }); },
-  deleteDesignFile: (orderId: string, assetId: number) => catalog.deleteOrderAsset({ id: orderId, assetId }),
+  uploadDesignFile: async (orderId: string, file: File) => { await catalog.uploadOrderAsset({ id: orderId, workflowRevision }, { assetKind: 'DESIGN_DRAFT', file }); },
+  deleteDesignFile: (orderId: string, assetId: number) => catalog.deleteOrderAsset({ id: orderId, assetId, workflowRevision }),
   designFileBlob: (orderId: string, assetId: number) => catalog.getOrderAssetContent({ id: orderId, assetId }),
   categories: async (): Promise<ProductCategory[]> => parseList<ProductCategory>(await catalog.listProductCategories()),
 
@@ -177,4 +194,8 @@ export const workflowApi = {
   schools: async (): Promise<Array<{ id: number; name: string; city?: string | null }>> =>
     parseList<{ id: number; name: string; city?: string | null }>(await tenant.listSuperadminSchools())
       .map((school) => ({ id: school.id, name: school.name, city: typeof school.city === 'string' ? school.city : null })),
-};
+}; }
+
+/** Revision lives in the screen's captured API, never in an order-wide mutable cache. */
+export const workflowApiForRevision = (revision: string) => createWorkflowApi(revision);
+export const workflowApi = createWorkflowApi();

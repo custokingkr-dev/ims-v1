@@ -28,6 +28,14 @@ import static org.junit.jupiter.api.Assertions.*;
  * shared token, no user context) and fail closed on every kind of failure.
  */
 class PeerClientsTest {
+    @Test void imageAccessCarriesRevisionAndPreservesItsSpecificRefusal()throws Exception{
+        var revision=java.util.UUID.randomUUID();var client=new OperationsTrackerClient(serve(200,"{\"allowed\":true}"),"never",1000,2000);
+        assertTrue(client.imageAccess("CK-1",8,"OPERATIONS",revision).allowed());assertTrue(seen.getFirst().body().contains(revision.toString()));
+        for(int code:List.of(409,428)){
+            var refused=new OperationsTrackerClient(serve(code,"{\"message\":\"Reload\"}"),"never",1000,2000);
+            assertEquals(code,assertThrows(TrackerGateway.RevisionRefusal.class,()->refused.imageAccess("CK-1",8,"OPERATIONS",revision)).status());
+        }
+    }
     private static final String METADATA_PATH = "/computeMetadata/v1/instance/service-accounts/default/identity";
 
     private record Seen(String method, String uri, Map<String, List<String>> headers, String body) {

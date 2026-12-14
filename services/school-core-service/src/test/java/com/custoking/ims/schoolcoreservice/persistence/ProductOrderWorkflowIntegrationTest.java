@@ -100,6 +100,7 @@ class ProductOrderWorkflowIntegrationTest {
 
     static PostgreSQLContainer<?> pg;
     static JdbcClient owner;
+    static org.springframework.transaction.support.TransactionTemplate historicalTransaction;
     static AnnotationConfigApplicationContext context;
     static CatalogReadRepository orders;
     static NotebookTrackerCreationQueue queue;
@@ -129,7 +130,9 @@ class ProductOrderWorkflowIntegrationTest {
             Flyway.configure().dataSource(pg.getJdbcUrl(), "owner", "owner").schemas(schema).defaultSchema(schema)
                     .locations("classpath:db/migration/" + schema).load().migrate();
         }
-        owner = JdbcClient.create(new DriverManagerDataSource(pg.getJdbcUrl(), "owner", "owner"));
+        var ownerDataSource=new DriverManagerDataSource(pg.getJdbcUrl(), "owner", "owner");
+        owner = JdbcClient.create(ownerDataSource);
+        historicalTransaction=new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(ownerDataSource));
         owner.sql("INSERT INTO tenant_school.schools(id, name, short_code, active, created_at) VALUES (1,'School A','SCA',true,now()),(2,'School B','SCB',true,now()),(3,'Disabled School','SCD',true,now())").update();
         owner.sql("INSERT INTO tenant_school.school_module_entitlements(school_id,module_code,enabled) VALUES (1,'ORDERS',true),(2,'ORDERS',true),(3,'ORDERS',false)").update();
         owner.sql("CREATE ROLE app_rt LOGIN PASSWORD 'app_rt' NOINHERIT NOCREATEROLE NOCREATEDB NOBYPASSRLS").update();
@@ -215,6 +218,31 @@ class ProductOrderWorkflowIntegrationTest {
                     .andExpect(jsonPath("$.order.productionWorkflowAvailable").doesNotExist());
         }
         assertThat(workflows()).as("nothing creates a retired product workflow any more").isZero();
+    }
+
+
+    @Test void anOrdinaryCategoryUsingNotebookFamilyLocksAndCreatesItsActualVariant()throws Exception{
+        String category="NBC_"+java.util.UUID.randomUUID().toString().replace("-","").toUpperCase(java.util.Locale.ROOT);
+        var products=context.getBean(ProductCatalogRepository.class);TenantContext.set(context(OPERATOR_SUPERADMIN));
+        products.create("categories",Map.of("code",category,"label","Configurable notebook","active",true,"formEnabled",true,"workflowDefinition","NOTEBOOK_ORDER_TRACKER","orderCode","CNB","itemNoun","notebook"));
+        var group=products.create("groups",Map.of("categoryCode",category,"code","CUSTOMIZATION","label","Customization","selectionType","SINGLE","scope","ORDER","level",1));
+        products.create("options",Map.of("groupId",group.get("id"),"code","CUSTOMIZED","label","Customised"));
+        products.create("options",Map.of("groupId",group.get("id"),"code","NON_CUSTOMIZED","label","Non-customised"));
+        var executor=Executors.newSingleThreadExecutor();
+        try{for(boolean custom:List.of(false,true)){
+            TenantContext.set(context(SCHOOL_ADMIN));String id=orders.createOrder(Map.of("category",category,"orderData",Map.of("orderSelections",Map.of("CUSTOMIZATION",custom?"CUSTOMIZED":"NON_CUSTOMIZED"),"lines",List.of(Map.of("bookCount",1000,"pageCount",1,"selections",Map.of()))))).id();
+            String key="workflow-configuration|NOTEBOOK_ORDER_TRACKER|"+category+"|"+(custom?"CUSTOMISED":"NON_CUSTOMISED");
+            var future=new java.util.concurrent.atomic.AtomicReference<Future<?>>();
+            var released=historicalTransaction.execute(x->{
+                owner.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))").param("key",key).query((r,n)->0).single();
+                future.set(executor.submit(()->{TenantContext.set(context(SCHOOL_ADMIN));try{orders.placeOrder(id,SCHOOL_ADMIN.userId());}finally{TenantContext.clear();}}));
+                long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);boolean waiting=false;
+                while(System.nanoTime()<until){waiting=owner.sql("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted AND ((classid::bigint<<32)|objid::bigint)=hashtextextended(:key,0))").param("key",key).query(Boolean.class).single();if(waiting)break;try{Thread.sleep(20);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new IllegalStateException(interrupted);}}
+                assertThat(waiting).as("placement waits on the selected Notebook variant").isTrue();return owner.sql("SELECT clock_timestamp()").query(java.time.OffsetDateTime.class).single();
+            });
+            future.get().get(10,TimeUnit.SECONDS);var placed=owner.sql("SELECT placed_at FROM catalog.catalog_orders WHERE id=:id").param("id",id).query(java.time.OffsetDateTime.class).single();assertThat(placed).isAfterOrEqualTo(released);
+            TenantContext.clear();assertThat(queue.drain(10)).isEqualTo(1);var command=CREATED.stream().filter(row->row.orderId().equals(id)).findFirst().orElseThrow();assertThat(command.definitionId()).isEqualTo("NOTEBOOK_ORDER_TRACKER");assertThat(command.categoryCode()).isEqualTo(category);assertThat(command.customised()).as("creation uses the same scope as publication and placement").isEqualTo(custom);
+        }}finally{executor.shutdownNow();TenantContext.clear();}
     }
 
     @Test
@@ -382,15 +410,19 @@ class ProductOrderWorkflowIntegrationTest {
         String tie = draft("TROPHIES");
         String notebook = draft("NOTEBOOKS");
         // The previous revision's placements, as its SQL wrote them (CatalogOrderFormService.transition at origin/dev).
+        // Historical seed only: use the current protocol without weakening the live old-writer fence.
+        historicalTransaction.executeWithoutResult(x->{new CatalogWorkflowPlacementProtocol(owner).placementTime("FLIER_ORDER_WORKFLOW","FLIERS",true);
         owner.sql("""
                 UPDATE catalog.catalog_orders SET status = 'PROCESSING', design_status = 'NOT_REQUIRED', superadmin_approval_status = 'PENDING',
                     placed_at = now(), placed_by = 7, updated_by = '7', version = version + 1 WHERE id IN (:ids)
                 """).param("ids", List.of(flier, tie)).update();
+        new CatalogWorkflowPlacementProtocol(owner).placementTime("NOTEBOOK_ORDER_TRACKER","NOTEBOOKS",false);
         owner.sql("""
                 UPDATE catalog.catalog_orders SET status = 'ORDER_DETAILS', placed_at = now(), placed_by = 7, version = version + 1,
                     pricing_status = 'NOT_APPLICABLE', attributes = attributes || jsonb_build_object('trackerManaged', true, 'trackerPending', true)
                 WHERE id = :id
                 """).param("id", notebook).update();
+        });
         assertThat(owner.sql("SELECT to_regclass('catalog.notebook_tracker_creation_queue') IS NULL").query(Boolean.class).single())
                 .as("catalog V40 dropped the old queue").isTrue();
         assertThat(owner.sql("SELECT order_id FROM catalog.order_workflow_creation_queue WHERE repair ORDER BY order_id").query(String.class).list())
@@ -423,7 +455,7 @@ class ProductOrderWorkflowIntegrationTest {
     @Test
     void aRepairIsDoneOnce() {
         String flier = draft("FLIERS");
-        owner.sql("UPDATE catalog.catalog_orders SET status = 'PROCESSING', placed_at = now(), placed_by = 7 WHERE id = :id").param("id", flier).update();
+        historicalTransaction.executeWithoutResult(x->{new CatalogWorkflowPlacementProtocol(owner).placementTime("FLIER_ORDER_WORKFLOW","FLIERS",true);owner.sql("UPDATE catalog.catalog_orders SET status = 'PROCESSING', placed_at = now(), placed_by = 7 WHERE id = :id").param("id", flier).update();});
         assertThat(queue.drain(10)).isEqualTo(1);
         Object number = row(flier).get("order_number");
         owner.sql("INSERT INTO catalog.order_workflow_creation_queue (order_id, school_id, repair) VALUES (:id, 1, true)").param("id", flier).update();

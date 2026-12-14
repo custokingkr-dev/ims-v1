@@ -5,7 +5,6 @@ import { Field } from '../../../pages/workspace/ui';
 import { formatStamp } from '../shared/slaFormat';
 import { NOTE_MAX_WORDS, REASON_MAX_CHARS, REASON_MAX_WORDS, WORD_LIMITED_MAX_CHARS, wordLimit } from '../shared/words';
 import { ActivityTab } from './ActivityTab';
-import { workflowApi } from './api';
 import { Block } from './blocks/Block';
 import { LegacyDetailsBlock } from './blocks/SignOffBlocks';
 import { StageContext, useStage, type StageContextValue } from './blocks/shared';
@@ -42,7 +41,7 @@ function StageDescription({ spec, announce = false }: { spec: StepSpec; announce
 }
 
 function StageNotes({ stage }: { stage: Stage }) {
-  const { view, run } = useWorkflow();
+  const { view, run, api: workflowApi } = useWorkflow();
   const [body, setBody] = useState('');
   const limit = wordLimit(body, NOTE_MAX_WORDS);
   // The stage's own capability: a stage not reached yet takes no notes (the server refuses them, and D18 keeps it read-only).
@@ -69,6 +68,7 @@ function StageNotes({ stage }: { stage: Stage }) {
           {stage.view.notes.map((note) => (
             <li key={note.id}>
               <div className="ck-wf-muted">{note.authorName ?? `User ${note.authorUserId}`} · {formatStamp(note.createdAt, view.timeZone)}</div>
+              {note.origin&&<p className="ck-wf-muted">Recorded at step {note.origin.step}: {note.origin.title??'Stage'}{note.origin.archived?' (archived)':''}</p>}
               <p>{note.body}</p>
             </li>
           ))}
@@ -80,7 +80,7 @@ function StageNotes({ stage }: { stage: Stage }) {
 
 /** The superadmin's "⋯" menu on a stage: reopen it with a reason, or give it to an operator. */
 function StageMenu({ stage }: { stage: Stage }) {
-  const { view, mutate } = useWorkflow();
+  const { view, mutate, api: workflowApi } = useWorkflow();
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<'reopen' | 'assign' | null>(null);
   const [reason, setReason] = useState('');
@@ -158,7 +158,7 @@ function StageMenu({ stage }: { stage: Stage }) {
 function WorkArea({ stage, previous, next, overdue, dirty }: {
   stage: Stage; previous: Stage | undefined; next: Stage | undefined; overdue: boolean; dirty: boolean;
 }) {
-  const { view, mutate, goToStage, busy } = useWorkflow();
+  const { view, mutate, goToStage, busy, api: workflowApi } = useWorkflow();
   const context = useStage();
   const status = stage.view.status;
   const locked = status === 'LOCKED';
@@ -227,7 +227,7 @@ export function StagePanel({ stage, previous, next, overdue, tab, onTab, draft, 
   draft: Record<string, string>; onDraft: (step: number, next: Record<string, string>) => void;
 }) {
   const workflow = useWorkflow();
-  const { view, offsetMs, mutate } = workflow;
+  const { view, offsetMs, mutate, api: workflowApi } = workflow;
   const tabs = tabsOf(stage.spec);
   const shown = tabs.includes(tab) ? tab : 'WORK';
   const base = useId();
@@ -261,7 +261,7 @@ export function StagePanel({ stage, previous, next, overdue, tab, onTab, draft, 
         return next.steps.find((item) => item.step === step) ?? null;
       },
     };
-  }, [stage, editable, draft, onDraft, mutate, view.orderId, dirtyKeys.join('|')]);
+  }, [stage, editable, draft, onDraft, mutate, workflowApi, view.orderId, dirtyKeys.join('|')]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = tabs.length - 1;

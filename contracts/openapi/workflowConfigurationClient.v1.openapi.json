@@ -1,0 +1,2660 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Custoking workflow configuration",
+    "version": "1.0.0",
+    "description": "Operator Superadmin setup, immutable published versions, revision timings and explicitly reviewed open-order migration. Owner permissions and evidence checks remain authoritative."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "x-ims-service": "operations-service",
+  "x-ims-gateway-service": "workflow",
+  "x-ims-controller": "WorkflowConfigurationController",
+  "x-ims-audience": "browser",
+  "x-ims-client-name": "WorkflowConfigurationClient",
+  "x-ims-client-file": "workflowConfigurationClient.ts",
+  "x-ims-client-base-path": "/api/v1",
+  "paths": {
+    "/api/v1/workflows/configurations": {
+      "get": {
+        "operationId": "listWorkflowDrafts",
+        "parameters": [
+          {
+            "name": "definitionId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryCode",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customised",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkflowDraft"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createWorkflowDraft",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDraft"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowCreateRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/palette": {
+      "get": {
+        "operationId": "getWorkflowPalette",
+        "parameters": [
+          {
+            "name": "definitionId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryCode",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customised",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "protection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowPalette"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/{id}": {
+      "get": {
+        "operationId": "getWorkflowDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDraft"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveWorkflowDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDraft"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowSaveRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/{id}/preview": {
+      "post": {
+        "operationId": "previewWorkflowDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompiledWorkflow"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowDocument"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/{id}/publish": {
+      "post": {
+        "operationId": "publishWorkflowDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRevision"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowPublishRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/{id}/versions": {
+      "get": {
+        "operationId": "listWorkflowVersions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkflowRevision"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/revisions/{id}": {
+      "get": {
+        "operationId": "getWorkflowRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRevision"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/timing-revisions": {
+      "get": {
+        "operationId": "listWorkflowTimingRevisions",
+        "parameters": [
+          {
+            "name": "definitionId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryCode",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customised",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimingRevision"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/timing-profiles/{revisionId}": {
+      "get": {
+        "operationId": "getWorkflowTimingProfile",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definitionId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryCode",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customised",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimingProfile"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/timing-profiles/{revisionId}/defaults": {
+      "put": {
+        "operationId": "setWorkflowTimingDefault",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimingProfile"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimingChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/timing-profiles/{revisionId}/schools/{schoolId}": {
+      "put": {
+        "operationId": "setWorkflowTimingSchool",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "schoolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimingProfile"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimingChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/timing-profiles/{revisionId}/schools/{schoolId}/reset": {
+      "post": {
+        "operationId": "resetWorkflowTimingSchool",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "schoolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimingProfile"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimingReset"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workflows/configurations/migrations/candidates": {
+      "get": {
+        "operationId": "listWorkflowMigrationCandidates",
+        "parameters": [
+          {
+            "name": "targetRevisionId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationCandidates"
+                }
+              }
+            }
+          }
+        },
+        "x-ims-controller": "WorkflowMigrationController"
+      }
+    },
+    "/api/v1/workflows/configurations/migrations/previews": {
+      "post": {
+        "operationId": "previewWorkflowMigration",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationPreview"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MigrationPreviewRequest"
+              }
+            }
+          }
+        },
+        "x-ims-controller": "WorkflowMigrationController"
+      }
+    },
+    "/api/v1/workflows/configurations/migrations/previews/{id}/apply": {
+      "post": {
+        "operationId": "applyWorkflowMigration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationReceipt"
+                }
+              }
+            }
+          }
+        },
+        "x-ims-controller": "WorkflowMigrationController"
+      }
+    },
+    "/api/v1/workflows/configurations/migrations/previews/{id}/receipt": {
+      "get": {
+        "operationId": "getWorkflowMigrationReceipt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationReceiptState"
+                }
+              }
+            }
+          }
+        },
+        "x-ims-controller": "WorkflowMigrationController"
+      }
+    },
+    "/api/v1/workflows/item-orders/{orderId}/revision-history": {
+      "get": {
+        "operationId": "getOrderWorkflowRevisionHistory",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MigrationHistory"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-ims-controller": "WorkflowMigrationController"
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApprovalRule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "approverRole",
+          "commentRequired"
+        ],
+        "properties": {
+          "approverRole": {
+            "type": "string"
+          },
+          "commentRequired": {
+            "type": "boolean"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "ApprovalRule",
+          "requireAll": true
+        }
+      },
+      "BlockSpec": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "title",
+          "fields",
+          "checklist",
+          "save",
+          "categories",
+          "suggestedByItem"
+        ],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/BlockType"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Card title; null uses the block type's default"
+          },
+          "fields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "FIELDS / ORDER_PDF_LINK / LEGACY_DETAILS: the step fields the card shows, in order; INTRO_MESSAGE: the one TEXT field the tick saves the message as sent into"
+          },
+          "checklist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CHECKLIST / INTRO_MESSAGE: the checklist key"
+          },
+          "save": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Card-level save button label, e.g. \"Save QC evidence\""
+          },
+          "categories": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "VENDOR_DIRECTORY / VENDOR_SELECTION / VENDOR_GROUPS: vendor categories shown; null means all (selection: all 18; groups: every selected vendor)"
+          },
+          "suggestedByItem": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "VENDOR_SELECTION: item code -> categories listed first and expanded"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/template/BlockSpec.java",
+          "name": "BlockSpec",
+          "requireAll": true
+        }
+      },
+      "BlockType": {
+        "type": "string",
+        "enum": [
+          "ORDER_PDF_LINK",
+          "LATEST_DESIGN",
+          "INTRO_MESSAGE",
+          "SCHOOL_GROUP",
+          "DESIGN_FILES",
+          "FIELDS",
+          "CHECKLIST",
+          "CDR_FOR_APPROVAL",
+          "HEAD_APPROVAL",
+          "ORDER_FOLDER",
+          "TITLE_CARD_QUANTITIES",
+          "SAVED_TITLE_CARDS",
+          "ITEM_QUANTITIES",
+          "VENDOR_DIRECTORY",
+          "VENDOR_SELECTION",
+          "VENDOR_GROUPS",
+          "INTERNAL_APPROVAL_GROUP",
+          "SIGN_OFF",
+          "SEND_BACK",
+          "LEGACY_DETAILS"
+        ],
+        "description": "Closed set of stage cards (section 3.3)"
+      },
+      "CallbackMapping": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "callId",
+          "contact",
+          "stageKey",
+          "fromStep",
+          "fromTitle",
+          "toStep",
+          "toTitle",
+          "dueAt"
+        ],
+        "properties": {
+          "callId": {
+            "type": "integer"
+          },
+          "contact": {
+            "type": "string"
+          },
+          "stageKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fromStep": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "fromTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toStep": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "toTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "CallbackMapping",
+          "requireAll": true
+        }
+      },
+      "ChecklistSpec": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "signOffItem",
+          "source"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Verbatim item labels; saved data stores ticked zero-based indexes"
+          },
+          "signOffItem": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Zero-based index of the item only the sign-off ticks (NB Step 7 item 8 = 7); null otherwise"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "prototype",
+              "sop",
+              "note",
+              "ours"
+            ],
+            "description": "Where the wording comes from (D17)"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/template/ChecklistSpec.java",
+          "name": "ChecklistSpec",
+          "requireAll": true
+        }
+      },
+      "CompiledWorkflow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document",
+          "template",
+          "stageKeys",
+          "ruleHashes"
+        ],
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/WorkflowDocument"
+          },
+          "template": {
+            "$ref": "#/components/schemas/WorkflowTemplate"
+          },
+          "stageKeys": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "ruleHashes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "Compiled",
+          "requireAll": true
+        }
+      },
+      "FieldKind": {
+        "type": "string",
+        "enum": [
+          "TEXT",
+          "WORDS",
+          "URL",
+          "DATE",
+          "WHOLE",
+          "NUMBER",
+          "CHOICE"
+        ],
+        "description": "TEXT (max characters), WORDS (max words, 4,000-character cap), URL (https only, <= 1,000), DATE (yyyy-mm-dd), WHOLE (integer), NUMBER, CHOICE"
+      },
+      "FieldSpec": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "label",
+          "placeholder",
+          "min",
+          "max",
+          "choices",
+          "legacy"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FieldKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "placeholder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "WHOLE/NUMBER: smallest value; null otherwise"
+          },
+          "max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "TEXT: max characters; WORDS: max words; WHOLE/NUMBER: largest value; null for no limit beyond the kind's own"
+          },
+          "choices": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "CHOICE: [value, label] pairs in display order; null otherwise"
+          },
+          "legacy": {
+            "type": "boolean",
+            "description": "Accepted on save and kept, but only shown read-only under \"Earlier details\""
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/template/FieldSpec.java",
+          "name": "FieldSpec",
+          "requireAll": true
+        }
+      },
+      "GateSpec": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "fields",
+          "field",
+          "values",
+          "checklist",
+          "except",
+          "categories"
+        ],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/GateType"
+          },
+          "fields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "FIELDS_PRESENT: the fields that must be saved"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CHOICE_IN: the field"
+          },
+          "values": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "CHOICE_IN: accepted values"
+          },
+          "checklist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ALL_CHECKED: the checklist key"
+          },
+          "except": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "description": "ALL_CHECKED: zero-based items not required (e.g. the sign-off item)"
+          },
+          "categories": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "VENDORS_SELECTED: each listed category needs a vendor; null means any one category"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/template/GateSpec.java",
+          "name": "GateSpec",
+          "requireAll": true
+        }
+      },
+      "GateType": {
+        "type": "string",
+        "enum": [
+          "FIELDS_PRESENT",
+          "ALL_CHECKED",
+          "CHOICE_IN",
+          "DESIGN_FILES_PRESENT",
+          "VENDORS_SELECTED",
+          "HEAD_APPROVED",
+          "SIGNED_OFF",
+          "COUNTS_CONSISTENT"
+        ],
+        "description": "Closed set of completion rules (D19)"
+      },
+      "MigrationCandidate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "orderNumber",
+          "schoolId",
+          "schoolName",
+          "revisionId",
+          "currentStep",
+          "currentTitle",
+          "trackerVersion"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schoolId": {
+            "type": "integer"
+          },
+          "schoolName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currentStep": {
+            "type": "integer"
+          },
+          "currentTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trackerVersion": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "Candidate",
+          "requireAll": true
+        }
+      },
+      "MigrationCandidates": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orders",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationCandidate"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "Candidates",
+          "requireAll": true
+        }
+      },
+      "MigrationChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stageKey",
+          "kind",
+          "fromStep",
+          "toStep",
+          "title"
+        ],
+        "properties": {
+          "stageKey": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "fromStep": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "toStep": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationPlanner.java",
+          "name": "Change",
+          "requireAll": true
+        }
+      },
+      "MigrationHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "previewId",
+          "sourceRevisionId",
+          "targetRevisionId",
+          "actorId",
+          "at",
+          "snapshot",
+          "plan"
+        ],
+        "properties": {
+          "previewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorId": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snapshot": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "plan": {
+            "$ref": "#/components/schemas/MigrationPlan"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "History",
+          "requireAll": true
+        }
+      },
+      "MigrationPlan": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceRevisionId",
+          "targetRevisionId",
+          "activeStageKey",
+          "stages",
+          "changes",
+          "blockers"
+        ],
+        "properties": {
+          "sourceRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "activeStageKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationStage"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationChange"
+            }
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationPlanner.java",
+          "name": "Plan",
+          "requireAll": true
+        }
+      },
+      "MigrationPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "targetRevisionId",
+          "targetHash",
+          "actorId",
+          "createdAt",
+          "expiresAt",
+          "orders"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetHash": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderMigrationPreview"
+            }
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "Preview",
+          "requireAll": true
+        }
+      },
+      "MigrationPreviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "targetRevisionId",
+          "orderIds"
+        ],
+        "properties": {
+          "targetRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowMigrationController.java",
+          "name": "PreviewRequest",
+          "requireAll": true
+        }
+      },
+      "MigrationReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "previewId",
+          "actorId",
+          "appliedAt",
+          "orders"
+        ],
+        "properties": {
+          "previewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorId": {
+            "type": "integer"
+          },
+          "appliedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderMigrationReceipt"
+            }
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "Receipt",
+          "requireAll": true
+        }
+      },
+      "MigrationReceiptState": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "previewId",
+          "status",
+          "receipt"
+        ],
+        "properties": {
+          "previewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MigrationReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "ReceiptState",
+          "requireAll": true
+        }
+      },
+      "MigrationStage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stageKey",
+          "fromStep",
+          "row",
+          "approvalRetained",
+          "approvalInvalidated",
+          "unmetRequirements"
+        ],
+        "properties": {
+          "stageKey": {
+            "type": "string"
+          },
+          "fromStep": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "row": {
+            "$ref": "#/components/schemas/RuntimeStepRow"
+          },
+          "approvalRetained": {
+            "type": "boolean"
+          },
+          "approvalInvalidated": {
+            "type": "boolean"
+          },
+          "unmetRequirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationPlanner.java",
+          "name": "MappedStage",
+          "requireAll": true
+        }
+      },
+      "OrderMigrationPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "schoolId",
+          "sourceRevisionId",
+          "sourceName",
+          "trackerVersion",
+          "fingerprint",
+          "assetIds",
+          "plan",
+          "callbacks",
+          "projection"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "integer"
+          },
+          "sourceRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "trackerVersion": {
+            "type": "integer"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "plan": {
+            "$ref": "#/components/schemas/MigrationPlan"
+          },
+          "callbacks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CallbackMapping"
+            }
+          },
+          "projection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatusProjection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "OrderPreview",
+          "requireAll": true
+        }
+      },
+      "OrderMigrationReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "instanceId",
+          "sourceRevisionId",
+          "targetRevisionId",
+          "trackerVersion",
+          "stageCount",
+          "beforeFingerprint",
+          "afterFingerprint"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": "integer"
+          },
+          "sourceRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackerVersion": {
+            "type": "integer"
+          },
+          "stageCount": {
+            "type": "integer"
+          },
+          "beforeFingerprint": {
+            "type": "string"
+          },
+          "afterFingerprint": {
+            "type": "string"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "OrderReceipt",
+          "requireAll": true
+        }
+      },
+      "Phase": {
+        "type": "string",
+        "enum": [
+          "INTAKE",
+          "PLANNING",
+          "PRODUCTION",
+          "VERIFICATION",
+          "DELIVERY"
+        ],
+        "description": "Board column / stage group: Intake & design, Planning, Production, Verification, Delivery"
+      },
+      "RuntimeStepRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stepOrder",
+          "status",
+          "assigneeUserId",
+          "assignedAt",
+          "startedAt",
+          "dueAt",
+          "completedAt",
+          "completedBy",
+          "data",
+          "dataSavedAt",
+          "dataSavedBy",
+          "version"
+        ],
+        "properties": {
+          "stepOrder": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "assigneeUserId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "assignedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "dataSavedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "dataSavedBy": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/persistence/OrderWorkflowRepository.java",
+          "name": "StepRow",
+          "requireAll": true
+        }
+      },
+      "SignOffSpec": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "role",
+          "banner"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "OPERATOR",
+              "SUPERADMIN"
+            ]
+          },
+          "banner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approverRole": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commentRequired": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/template/SignOffSpec.java",
+          "name": "SignOffSpec",
+          "requireAll": false
+        }
+      },
+      "Sla": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A time slot: 24/7 calendar hours, or Monday-Friday working days.",
+        "required": [
+          "value",
+          "unit"
+        ],
+        "properties": {
+          "value": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "HOURS",
+              "WORKING_DAYS"
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/rules/Sla.java",
+          "name": "Sla",
+          "requireAll": true
+        }
+      },
+      "StatusProjection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "definitionId",
+          "stepCode",
+          "stepTitle",
+          "stepOrder",
+          "totalSteps",
+          "completedSteps"
+        ],
+        "properties": {
+          "definitionId": {
+            "type": "string"
+          },
+          "stepCode": {
+            "type": "string"
+          },
+          "stepTitle": {
+            "type": "string"
+          },
+          "stepOrder": {
+            "type": "integer"
+          },
+          "totalSteps": {
+            "type": "integer"
+          },
+          "completedSteps": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowMigrationModel.java",
+          "name": "StatusProjection",
+          "requireAll": true
+        }
+      },
+      "StepSpec": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "order",
+          "code",
+          "title",
+          "description",
+          "phase",
+          "defaultSla",
+          "customisedOnly",
+          "icon",
+          "tabs",
+          "blocks",
+          "fields",
+          "checklists",
+          "gates",
+          "signOff",
+          "superadminCompletes"
+        ],
+        "properties": {
+          "order": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "code": {
+            "type": "string",
+            "description": "Also the order status while this step is active"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/Phase"
+          },
+          "defaultSla": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Sla"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current default time slot (superadmin-editable); null means no SLA. The template file may spell it \"sla\"."
+          },
+          "customisedOnly": {
+            "type": "boolean",
+            "description": "Skipped for wholesale notebook orders"
+          },
+          "icon": {
+            "type": "string",
+            "description": "lucide-react icon name for the stage tile, e.g. \"ShieldCheck\""
+          },
+          "tabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tab"
+            }
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockSpec"
+            }
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FieldSpec"
+            },
+            "description": "Typed fields by key"
+          },
+          "checklists": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ChecklistSpec"
+            },
+            "description": "Checklists by key"
+          },
+          "gates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GateSpec"
+            }
+          },
+          "signOff": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignOffSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "superadminCompletes": {
+            "type": "boolean",
+            "description": "Legacy platform edit/completion flag; assigned Operators may complete Head Approval only with current approved design, while other restricted steps retain their policy"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/template/StepSpec.java",
+          "name": "StepSpec",
+          "requireAll": true
+        }
+      },
+      "Tab": {
+        "type": "string",
+        "enum": [
+          "WORK",
+          "SCHOOL_VENDOR",
+          "CHECKLIST",
+          "ACTIVITY"
+        ],
+        "description": "Stage tabs: Work area, School & vendor, Checklist, Activity history"
+      },
+      "TimingChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "stageKey",
+          "expectedProfileVersion",
+          "value",
+          "unit"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WorkflowScope"
+          },
+          "stageKey": {
+            "type": "string"
+          },
+          "expectedProfileVersion": {
+            "type": "integer"
+          },
+          "value": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+          "name": "TimingChange",
+          "requireAll": true
+        }
+      },
+      "TimingProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "revision",
+          "profileVersion",
+          "schoolId",
+          "template",
+          "stages"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WorkflowScope"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/TimingRevision"
+          },
+          "profileVersion": {
+            "type": "integer"
+          },
+          "schoolId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "template": {
+            "$ref": "#/components/schemas/WorkflowTemplate"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimingStage"
+            }
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "TimingProfile",
+          "requireAll": true
+        }
+      },
+      "TimingReset": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "stageKey",
+          "expectedProfileVersion"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WorkflowScope"
+          },
+          "stageKey": {
+            "type": "string"
+          },
+          "expectedProfileVersion": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+          "name": "TimingReset",
+          "requireAll": true
+        }
+      },
+      "TimingRevision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revisionId",
+          "name",
+          "revisionNumber",
+          "builtin",
+          "retainedNotebookPath",
+          "assigned",
+          "openOrders"
+        ],
+        "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revisionNumber": {
+            "type": "integer"
+          },
+          "builtin": {
+            "type": "boolean"
+          },
+          "retainedNotebookPath": {
+            "type": "boolean"
+          },
+          "assigned": {
+            "type": "boolean"
+          },
+          "openOrders": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "TimingRevision",
+          "requireAll": true
+        }
+      },
+      "TimingStage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stageKey",
+          "step",
+          "code",
+          "title",
+          "defaultSla",
+          "overridden",
+          "override",
+          "effective"
+        ],
+        "properties": {
+          "stageKey": {
+            "type": "string"
+          },
+          "step": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "defaultSla": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sla"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "overridden": {
+            "type": "boolean"
+          },
+          "override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sla"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effective": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sla"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "TimingStage",
+          "requireAll": true
+        }
+      },
+      "WorkflowCreateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "operationId"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WorkflowScope"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "copyRevisionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "minimum": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+          "name": "CreateRequest",
+          "requireAll": false
+        }
+      },
+      "WorkflowDocument": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "introMessage",
+          "stages"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "introMessage": {
+            "type": "string"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStage"
+            }
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "Document",
+          "requireAll": true
+        }
+      },
+      "WorkflowDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "scope",
+          "protection",
+          "draftVersion",
+          "document",
+          "assignedRevisionId",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/WorkflowScope"
+          },
+          "protection": {
+            "type": "string",
+            "enum": [
+              "FULL",
+              "MINIMUM"
+            ]
+          },
+          "draftVersion": {
+            "type": "integer"
+          },
+          "document": {
+            "$ref": "#/components/schemas/WorkflowDocument"
+          },
+          "assignedRevisionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "DraftView",
+          "requireAll": true
+        }
+      },
+      "WorkflowPalette": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "stages",
+          "requiredStageKeys",
+          "approvalRoles",
+          "maxStages",
+          "maxFields",
+          "maxChecklistItems"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WorkflowScope"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStage"
+            }
+          },
+          "requiredStageKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approvalRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxStages": {
+            "type": "integer"
+          },
+          "maxFields": {
+            "type": "integer"
+          },
+          "maxChecklistItems": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "Palette",
+          "requireAll": true
+        }
+      },
+      "WorkflowPublishRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedDraftVersion",
+          "expectedAssignmentRevisionId"
+        ],
+        "properties": {
+          "expectedDraftVersion": {
+            "type": "integer"
+          },
+          "expectedAssignmentRevisionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+          "name": "PublishRequest",
+          "requireAll": true
+        }
+      },
+      "WorkflowRevision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "workflowId",
+          "scope",
+          "protection",
+          "revisionNumber",
+          "physicalDefinitionId",
+          "compiled",
+          "contentHash",
+          "publishedAt",
+          "publishedBy",
+          "builtin"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workflowId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/WorkflowScope"
+          },
+          "protection": {
+            "type": "string",
+            "enum": [
+              "FULL",
+              "MINIMUM"
+            ]
+          },
+          "revisionNumber": {
+            "type": "integer"
+          },
+          "physicalDefinitionId": {
+            "type": "string"
+          },
+          "compiled": {
+            "$ref": "#/components/schemas/CompiledWorkflow"
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedBy": {
+            "type": "integer"
+          },
+          "builtin": {
+            "type": "boolean"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "RevisionView",
+          "requireAll": true
+        }
+      },
+      "WorkflowSaveRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedDraftVersion",
+          "document"
+        ],
+        "properties": {
+          "expectedDraftVersion": {
+            "type": "integer"
+          },
+          "document": {
+            "$ref": "#/components/schemas/WorkflowDocument"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/WorkflowConfigurationController.java",
+          "name": "SaveRequest",
+          "requireAll": true
+        }
+      },
+      "WorkflowScope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "definitionId",
+          "categoryCode",
+          "customised"
+        ],
+        "properties": {
+          "definitionId": {
+            "type": "string",
+            "enum": [
+              "NOTEBOOK_ORDER_TRACKER",
+              "FLIER_ORDER_WORKFLOW",
+              "FLEX_ORDER_WORKFLOW",
+              "BILL_BOOK_ORDER_WORKFLOW",
+              "GENERAL_ITEM_ORDER_WORKFLOW"
+            ]
+          },
+          "categoryCode": {
+            "type": "string"
+          },
+          "customised": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "Scope",
+          "requireAll": true
+        }
+      },
+      "WorkflowStage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "spec",
+          "fieldOrder",
+          "checklistOrder",
+          "checklistItemKeys",
+          "requiredFields",
+          "approval"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/StepSpec"
+          },
+          "fieldOrder": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checklistOrder": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checklistItemKeys": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "requiredFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalRule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/configuration/WorkflowConfigurationModel.java",
+          "name": "Stage",
+          "requireAll": true
+        }
+      },
+      "WorkflowTemplate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "definitionId",
+          "title",
+          "introMessage",
+          "steps"
+        ],
+        "properties": {
+          "definitionId": {
+            "type": "string",
+            "enum": [
+              "NOTEBOOK_ORDER_TRACKER",
+              "FLIER_ORDER_WORKFLOW",
+              "FLEX_ORDER_WORKFLOW",
+              "BILL_BOOK_ORDER_WORKFLOW",
+              "GENERAL_ITEM_ORDER_WORKFLOW"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "introMessage": {
+            "type": "string",
+            "description": "SOP introduction text with {Name} (and {Item} in the General template), filled by the browser"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StepSpec"
+            },
+            "description": "Every step of the template; a wholesale order's path omits customisedOnly steps"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/application/orderworkflow/template/WorkflowTemplate.java",
+          "name": "WorkflowTemplate",
+          "requireAll": true
+        }
+      }
+    }
+  }
+}
