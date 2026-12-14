@@ -107,6 +107,6 @@ Consumes Task1–5 endpoints; provides Configure workflows under existing setup,
 
 - [x] Appropriate full owner/catalogue/frontend/contract/ACL/static/browser checks; inspect every result. New source/permission APIs have targeted tests. No new claim without observed output.
 - [x] One fresh whole-branch reviewer and one fix pass for actual material findings, with RED→GREEN. Save review and final source cut.
-- [ ] Publish one exact-head dev PR, verify digest-bound CI proof, merge and use automatic CD with proof reuse. No application main promotion or redundant manual workflow runs.
-- [ ] Verify image/signature/approval/schema/serving receipts and unchanged production. Hosted owned synthetic category/workflow/orders cover publish, old/new pinning, actual previewed migration, conflicts, timings, approvals, history and cleanup; both live channels off.
-- [ ] Refresh guide/index/source inventory and release evidence; documentation-only followup; primary FF preserving settings, private hashes/evidence archive and retained worktrees. Finish only when authorised feature and verification scope are complete.
+- [x] Publish one exact-head dev PR, verify digest-bound CI proof, merge and use automatic CD with proof reuse. No application main promotion or redundant manual workflow runs.
+- [x] Verify image/signature/approval/schema/serving receipts and unchanged production. Hosted owned synthetic category/workflow/orders cover publish, old/new pinning, actual previewed migration, conflicts, timings, approvals, history and cleanup; both live channels off.
+- [x] Refresh guide/index/source inventory and release evidence; documentation-only followup; primary FF preserving settings, private hashes/evidence archive and retained worktrees. Finish only when authorised feature and verification scope are complete.
