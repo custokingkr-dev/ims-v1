@@ -36,7 +36,7 @@ async function openProduct(page: Page, summary: OrderWorkflowSummary, template =
     const url = new URL(route.request().url());
     const path = url.pathname.replace('/api/v1', '');
     if (path === `/workflows/item-orders/templates/${template.definitionId}`) {
-      
+
       return route.fulfill({ json: template });
     }
     if (path===`/workflows/item-orders/${summary.orderId}/runtime`)runtimeReads.push(path);

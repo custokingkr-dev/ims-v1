@@ -1199,7 +1199,7 @@ describe('roles, tabs and the sidebar', () => {
 describe('template freshness and order isolation', () => {
   it('Refresh replaces stale cards while preserving a supported planning draft', async () => {
     const initial = makeView(GENERAL, { active: 5, categoryCode: 'FLUTE_BOARDS' });
-    
+
     api.view.mockResolvedValue(makeView(GENERAL, { active: 5, categoryCode: 'FLUTE_BOARDS', steps: { 5: { version: 7, data: { targetCompletion: '2026-12-20' } } } }));
     renderPage(initial,stalePdfTemplate());
     await heading('Step 5: Production Planning');
