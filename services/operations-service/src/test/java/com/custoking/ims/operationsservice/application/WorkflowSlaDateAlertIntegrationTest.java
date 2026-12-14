@@ -68,6 +68,41 @@ class WorkflowSlaDateAlertIntegrationTest {
     int pending(){return owner.sql("SELECT count(*) FROM workflow.workflow_sla_date_changes WHERE status='PENDING'").query(Integer.class).single();}
     void due(){owner.sql("UPDATE workflow.workflow_sla_date_changes SET next_attempt_at=now()-interval '1 second',claim_until=NULL WHERE status='PENDING'").update();}
 
+    @Test void oldRuntimeTimingWritersAreFencedForBothCompatibilityAndDeployedRoles() throws Exception {
+        asSetup();var revision=transactions.execute(x->{
+            var compiler=new WorkflowConfigurationCompiler();var draft=configs.create(scope,compiler.seed(scope),Protection.FULL,SUPER);
+            return configs.publish(draft.id(),0,null,SUPER,compiler);
+        });
+        String id=place(scope,198,revision.publishedAt().plusSeconds(1),"Asia/Kolkata");
+        try(var connection=java.sql.DriverManager.getConnection(PG.getJdbcUrl(),"owner","owner");var statement=connection.createStatement()){
+            statement.execute("CREATE ROLE ims_operations_rt LOGIN PASSWORD 'fixture' NOINHERIT NOCREATEROLE NOCREATEDB NOBYPASSRLS");
+            statement.execute("GRANT USAGE ON SCHEMA workflow TO ims_operations_rt");
+            statement.execute("GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA workflow TO ims_operations_rt");
+            statement.execute("GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA workflow TO ims_operations_rt");
+        }
+        String stage=revision.compiled().stageKeys().get(1),rev=revision.id().toString(),cat=scope.categoryCode();
+        owner.sql("INSERT INTO workflow.workflow_revision_school_sla(revision_id,category_code,stage_key,school_id,sla_value,sla_unit,updated_by) VALUES(CAST(:rev AS uuid),:cat,:stage,198,24,'HOURS',:actor)")
+                .param("rev",rev).param("cat",cat).param("stage",stage).param("actor",SUPER).update();
+        var mutations=List.of(
+            "UPDATE workflow.workflow_revision_step_sla SET sla_value=48,sla_unit='HOURS' WHERE revision_id='"+rev+"' AND category_code='"+cat+"' AND step_order=1",
+            "INSERT INTO workflow.workflow_revision_school_sla(revision_id,category_code,stage_key,school_id,sla_value,sla_unit,updated_by) VALUES('"+rev+"','"+cat+"','"+stage+"',199,48,'HOURS',77)",
+            "UPDATE workflow.workflow_revision_school_sla SET sla_value=48 WHERE revision_id='"+rev+"' AND category_code='"+cat+"' AND school_id=198",
+            "DELETE FROM workflow.workflow_revision_school_sla WHERE revision_id='"+rev+"' AND category_code='"+cat+"' AND school_id=198");
+        for(String role:List.of("app_rt","ims_operations_rt"))for(String sql:mutations){
+            try(var connection=java.sql.DriverManager.getConnection(PG.getJdbcUrl(),role,role.equals("app_rt")?"app_rt":"fixture");var statement=connection.createStatement()){
+                connection.setAutoCommit(false);
+                statement.execute("SET LOCAL app.bypass_rls='on'");statement.execute("SET LOCAL app.workflow_configuration='v1'");
+                statement.execute("SET LOCAL app.workflow_revision_timings='v1'");statement.execute("SET LOCAL app.workflow_sla_date_capture=''");
+                var error=assertThrows(java.sql.SQLException.class,()->statement.executeUpdate(sql),role+" old writer must fail closed");
+                assertEquals("55000",error.getSQLState());assertTrue(error.getMessage().contains("SLA alert capture owner required"));
+                connection.rollback();
+            }
+        }
+        // The new writer still commits the timing and its captured event atomically.
+        transactions.executeWithoutResult(x->configs.timings().setSchool(scope,revision,198,stage,0,Sla.hours(72),SUPER));
+        resolver.resolve(10);assertEquals(1,events(id).size());
+    }
+
     @Test void defaultFanoutUsesCatalogueRequiredDateAndLeavesActiveDeadlineFixed(){
         String a=place(71),b=place(72);required.put(b,"2026-12-25");
         var due=service.view(a).steps().getFirst().dueAt();setDefault(48);assertEquals(2,pending());

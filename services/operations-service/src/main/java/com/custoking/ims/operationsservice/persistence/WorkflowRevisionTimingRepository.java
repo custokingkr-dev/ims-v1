@@ -26,6 +26,8 @@ public final class WorkflowRevisionTimingRepository {
     private void aware(){
         if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Version timings require an owner transaction");
         jdbc.sql("SET LOCAL app.workflow_configuration='v1'").update();jdbc.sql("SET LOCAL app.workflow_timing_profiles='on'").update();jdbc.sql("SET LOCAL app.workflow_revision_timings='v1'").update();
+        // Profile materialization/publication also inserts timers, preserving their effective values.
+        jdbc.sql("SET LOCAL app.workflow_sla_date_capture='v1'").update();
     }
     private JdbcClient.StatementSpec query(String sql,Scope scope,UUID revision){return jdbc.sql(sql).param("revision",revision).param("category",scope.categoryCode());}
     private JdbcClient.StatementSpec legacyQuery(String sql,Scope s){return jdbc.sql(sql).param("definition",s.definitionId()).param("category",s.categoryCode()).param("variant",s.variant());}

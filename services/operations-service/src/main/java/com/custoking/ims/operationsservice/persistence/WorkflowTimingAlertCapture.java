@@ -17,6 +17,7 @@ public final class WorkflowTimingAlertCapture {
         jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('workflow-sla-date-capture',0))").query((r,n)->0).single();
         jdbc.sql("SET LOCAL app.workflow_configuration='v1'").update();
         jdbc.sql("SET LOCAL app.workflow_revision_timings='v1'").update();
+        jdbc.sql("SET LOCAL app.workflow_sla_date_capture='v1'").update();
     }
     private String table(String name){return schema+".workflow_"+name;}
 

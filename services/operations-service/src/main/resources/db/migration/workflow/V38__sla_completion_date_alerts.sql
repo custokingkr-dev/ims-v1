@@ -57,6 +57,25 @@ CREATE CONSTRAINT TRIGGER complete_sla_date_snapshot AFTER INSERT ON workflow.wo
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workflow.require_complete_sla_date_snapshot();
 
 -- Stage-data history retains its original identity. SLA changes have an independent monotonic version.
+-- Migration runs before rollout. Reject an old runtime writer instead of silently losing its date event.
+-- Dedicated hosted role is ims_operations_rt; app_rt remains the supported local compatibility role.
+-- Migrators/admin owners may seed immutable definitions; their SQL is outside application-write semantics.
+CREATE FUNCTION workflow.require_sla_date_capture_owner() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+    IF current_user IN ('app_rt','ims_operations_rt')
+        AND current_setting('app.workflow_sla_date_capture',true) IS DISTINCT FROM 'v1' THEN
+        RAISE EXCEPTION 'SLA alert capture owner required; reload after rollout' USING ERRCODE='55000';
+    END IF;
+    IF TG_OP='DELETE' THEN RETURN OLD;END IF;RETURN NEW;
+END $$;
+CREATE TRIGGER enforce_sla_capture_owner BEFORE UPDATE OF default_sla_value,default_sla_unit
+    ON workflow.workflow_steps FOR EACH ROW EXECUTE FUNCTION workflow.require_sla_date_capture_owner();
+DO $$ DECLARE name TEXT;BEGIN
+    FOREACH name IN ARRAY ARRAY['workflow_school_step_sla','workflow_category_step_sla','workflow_category_school_sla',
+        'workflow_revision_step_sla','workflow_revision_school_sla'] LOOP
+        EXECUTE format('CREATE TRIGGER enforce_sla_capture_owner BEFORE INSERT OR UPDATE OR DELETE ON workflow.%I FOR EACH ROW EXECUTE FUNCTION workflow.require_sla_date_capture_owner()',name);
+    END LOOP;
+END $$;
+
 ALTER TABLE workflow.order_date_alerts ADD COLUMN source VARCHAR(16) NOT NULL DEFAULT 'STAGE_DATA'
     CHECK(source IN ('STAGE_DATA','SLA_TIMING'));
 ALTER TABLE workflow.order_date_alerts DROP CONSTRAINT order_date_alerts_instance_id_step_order_step_version_key;
