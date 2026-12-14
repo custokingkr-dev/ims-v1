@@ -9,6 +9,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.*;
 
 class PlatformRolePolicyTest {
+    @Test void orderExportsAndLineDesignUploadsAreNarrowExecutionPaths() {
+        for(String prefix:java.util.List.of("catalog","supply")) {
+            String base="/api/v1/"+prefix+"/orders/CK-1";
+            assertThat(PlatformRolePolicy.allows("GET",base+"/export")).isTrue();
+            assertThat(PlatformRolePolicy.allows("POST",base+"/lines/11111111-1111-4111-8111-111111111111/design")).isTrue();
+            assertThat(PlatformRolePolicy.allows("POST",base+"/export")).isFalse();
+            assertThat(PlatformRolePolicy.allows("DELETE",base+"/lines/11111111-1111-4111-8111-111111111111/design")).isFalse();
+        }
+    }
     @AfterEach void clear() { TenantContext.clear(); }
 
     @Test void removedAdministrationIsDeniedBeforeTheControllerDespiteStalePermissions() throws Exception {

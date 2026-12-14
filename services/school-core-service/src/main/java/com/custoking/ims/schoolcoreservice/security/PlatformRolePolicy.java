@@ -12,6 +12,8 @@ public final class PlatformRolePolicy {
     public static boolean permits(String permission) { return ORDER_PERMISSIONS.contains(permission); }
 
     public static boolean allows(String method, String path) {
+        if ("GET".equals(method) && path.matches("/api/v1/(catalog|supply)/orders/[^/]+/export")) return true;
+        if ("POST".equals(method) && path.matches("/api/v1/(catalog|supply)/orders/[^/]+/lines/[0-9a-fA-F-]{36}/design")) return true;
         if ("GET".equals(method) && (path.equals("/api/v1/sa/schools")
                 || path.equals("/api/v1/catalog/categories") || path.equals("/api/v1/catalog/items")
                 || path.equals("/api/v1/supply/catalog-categories")

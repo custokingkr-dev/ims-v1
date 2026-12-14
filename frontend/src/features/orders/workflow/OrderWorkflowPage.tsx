@@ -130,6 +130,11 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
   const viewingOrder = viewing != null && stages.some((stage) => stage.view.step === viewing) ? viewing : view ? defaultStageOrder(view) : 1;
   const index = stages.findIndex((stage) => stage.view.step === viewingOrder);
   const stage = stages[index];
+  useEffect(() => {
+    if (!/^#design-asset-\d+$/.test(window.location.hash)) return;
+    const artworkStage=stages.find(item=>item.spec.blocks.some(block=>['LATEST_DESIGN','ORDER_PDF_LINK','ORDER_FOLDER'].includes(block.type)));
+    if (artworkStage) {setViewing(artworkStage.view.step);setTab('WORK');}
+  }, [orderId,runtime?.revisionId]);
   const current = stages.find((item) => item.view.status === 'ACTIVE');
   const currentOverdue = !!current && (current.view.overdue || (!!current.view.dueAt && now > Date.parse(current.view.dueAt)));
 
@@ -266,7 +271,8 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
 
   const context: WorkflowContextValue = {
     view, template, stages, summary, summaryError, api: boundApi, revisionId: runtime.revisionId,
-    user: { userId: user.userId, fullName: user.fullName ?? '', superadmin: isPlatformRole(user.role) },
+    user: { userId: user.userId, fullName: user.fullName ?? '', superadmin: isPlatformRole(user.role), role: user.role,
+      canUploadLineArtwork: !!user.permissions?.includes('order:update') && (isPlatformRole(user.role) || user.role==='OPERATIONS' && !!user.operatorSchools?.includes(view.schoolId)) },
     offsetMs, busy, mutate, run, reload, toast: show, goToStage, openCallForm, callPreset, designFiles, directory, callsVersion, callLogged,
   };
 

@@ -41,16 +41,18 @@ export interface FormDefinition {
   enabled: boolean; category: ProductCategory; groups: ProductGroup[];
   dependencies: { parentOptionId: number; childOptionId: number; allowed: boolean }[]; rules: ProductRule[];
 }
-export interface FormLine { selections: Record<string, string>; bookCount: number; pageCount: number }
+export interface FormLine { selections: Record<string, string>; bookCount: number; pageCount: number; lineKey?: string }
 export interface FormInput { orderSelections: Record<string, string>; lines: FormLine[] }
 export type AssetKind = 'DESIGN' | 'PRE_DELIVERY_PHOTO' | 'PRINT_REFERENCE';
 export interface OrderAsset {
   id: number; assetKind: AssetKind; contentType: string; sizeBytes: number; originalFilename: string;
   contentUrl: string; uploadedAt: string; supersededAt?: string | null;
+  lineKey?: string | null; lineNo?: number | null;
 }
 export type SelectionSnapshot = Record<string, string | { code: string; label: string; spec?: string; specText?: string }>;
 export interface SavedLine {
   id: number; lineNo: number; optionSelections: SelectionSnapshot;
+  lineKey?: string;
   attributes?: Record<string, string | number>;
   requestedBookCount: number; bookCount: number; requestedPageCount: number; pageCount: number;
   unitPricePaise: number | null; lineTotalPaise: number | null;

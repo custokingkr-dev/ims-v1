@@ -567,6 +567,90 @@ class CatalogOrderFormIntegrationTest {
                 "lines", detailLines(detail).stream().map(line -> Map.of("id", line.get("id"), "unitPricePaise", unit)).toList());
     }
 
+    @Test
+    void flexLinesHaveStableArtworkIdentitiesAcrossDraftSaves() {
+        var firstKey = java.util.UUID.randomUUID().toString();
+        var secondKey = java.util.UUID.randomUUID().toString();
+        var input = Map.of("orderSelections", Map.of(), "lines", List.of(
+                Map.of("lineKey", firstKey, "selections", Map.of("FLEX_TYPE", "STAR", "LENGTH_FT", "32", "BREADTH_FT", "22"), "bookCount", 321, "pageCount", 1),
+                Map.of("lineKey", secondKey, "selections", Map.of("FLEX_TYPE", "STAR", "LENGTH_FT", "3", "BREADTH_FT", "2"), "bookCount", 11, "pageCount", 1)));
+        String id = tx(() -> forms.create(Map.of("category", "FLEX", "orderData", input)));
+        var detail = tx(() -> forms.detail(id));
+        assertThat(detailLines(detail)).extracting(line -> line.get("lineKey")).containsExactly(firstKey, secondKey);
+        tx(() -> { forms.updateDraft(id, Map.of("version", detail.get("version"), "orderData", input)); return null; });
+        assertThat(detailLines(tx(() -> forms.detail(id)))).extracting(line -> line.get("lineKey")).containsExactly(firstKey, secondKey);
+    }
+
+    @Test void flexLineArtworkDeduplicatesAndReplacesOnlyItsOwnLine() {
+        String id=flexDraft();var lines=detailLines(tx(()->forms.detail(id)));
+        String first=String.valueOf(lines.get(0).get("lineKey")),second=String.valueOf(lines.get(1).get("lineKey"));
+        var a=uploadLine(id,first,1);var b=uploadLine(id,second,1);
+        assertThat(a.get("id")).isNotEqualTo(b.get("id")); // Even identical bytes may belong to different lines.
+        assertThat(uploadLine(id,first,1).get("id")).isEqualTo(a.get("id"));
+        var replacement=uploadLine(id,first,2);
+        assertThat(tx(()->forms.assets(id))).extracting(asset->asset.get("id")).containsExactly(b.get("id"),replacement.get("id"));
+        upload(id,"DESIGN",3); // Shared artwork cannot replace either line.
+        assertThat(tx(()->forms.assets(id))).hasSize(3);
+        assertThatThrownBy(()->uploadLine(id,java.util.UUID.randomUUID().toString(),4)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("existing Flex order line");
+        school(2);
+        assertThatThrownBy(()->uploadLine(id,first,5)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void removingOneDraftLineRetiresOnlyItsDesignAndRenumbersTheSurvivor() {
+        String id=flexDraft();var lines=detailLines(tx(()->forms.detail(id)));
+        String first=String.valueOf(lines.get(0).get("lineKey")),second=String.valueOf(lines.get(1).get("lineKey"));
+        uploadLine(id,first,1);var retained=uploadLine(id,second,2);var detail=tx(()->forms.detail(id));
+        tx(()->{forms.updateDraft(id,Map.of("version",detail.get("version"),"orderData",Map.of("orderSelections",Map.of(),"lines",List.of(
+                Map.of("lineKey",second,"selections",Map.of("FLEX_TYPE","STAR","LENGTH_FT","3","BREADTH_FT","2"),"bookCount",11,"pageCount",1)))));return null;});
+        var current=tx(()->forms.assets(id));assertThat(current).hasSize(1);assertThat(current.getFirst()).containsEntry("id",retained.get("id")).containsEntry("lineNo",1).containsEntry("lineKey",second);
+    }
+
+    @Test void oldDraftClientsAndOldDatabaseWritersCannotDestroyLineArtwork() {
+        String id=flexDraft();var lines=detailLines(tx(()->forms.detail(id)));
+        uploadLine(id,String.valueOf(lines.getFirst().get("lineKey")),1);var detail=tx(()->forms.detail(id));
+        assertThatThrownBy(()->tx(()->{forms.updateDraft(id,Map.of("version",detail.get("version"),"orderData",Map.of("orderSelections",Map.of(),"lines",List.of(
+                Map.of("selections",Map.of("FLEX_TYPE","STAR","LENGTH_FT","3","BREADTH_FT","2"),"bookCount",11,"pageCount",1)))));return null;}))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+        assertThatThrownBy(()->tx(()->jdbc.sql("UPDATE catalog.catalog_order_assets SET superseded_at=now() WHERE order_id=:id").param("id",id).update()))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class).hasMessageContaining("line artwork protocol");
+        assertThatThrownBy(()->tx(()->jdbc.sql("DELETE FROM catalog.catalog_order_lines WHERE order_id=:id").param("id",id).update()))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class).hasMessageContaining("line artwork protocol");
+        assertThat(tx(()->forms.assets(id))).hasSize(1);
+    }
+    @Test void initialLineArtworkCannotChangeAfterIntake() {
+        String id=flexDraft();String key=String.valueOf(detailLines(tx(()->forms.detail(id))).getFirst().get("lineKey"));
+        var existing=uploadLine(id,key,1);
+        tx(()->jdbc.sql("UPDATE catalog.catalog_orders SET status='PRODUCTION' WHERE id=:id").param("id",id).update());
+        assertThatThrownBy(()->uploadLine(id,key,1)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+        assertThatThrownBy(()->forms.removeAsset(id,((Number)existing.get("id")).longValue())).isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+        assertThat(tx(()->forms.assets(id))).hasSize(1);
+    }
+
+    private String flexDraft() {
+        return tx(()->forms.create(Map.of("category","FLEX","orderData",Map.of("orderSelections",Map.of(),"lines",List.of(
+                Map.of("selections",Map.of("FLEX_TYPE","STAR","LENGTH_FT","32","BREADTH_FT","22"),"bookCount",321,"pageCount",1),
+                Map.of("selections",Map.of("FLEX_TYPE","STAR","LENGTH_FT","3","BREADTH_FT","2"),"bookCount",11,"pageCount",1))))));
+    }
+    @Test void exportsUseTheSameOrderScopeAndIncludeActualSavedDimensions() throws Exception {
+        String id=flexDraft();
+        tx(()->jdbc.sql("UPDATE catalog.catalog_orders SET attributes='{\"trackerManaged\":true}'::jsonb,status='ORDER_DETAILS' WHERE id=:id").param("id",id).update());
+        TenantContext.set(new TenantContext(9L,"ops@example.test","OPERATIONS",null,null,Set.of(2L),Set.of("order:read")));
+        assertThatThrownBy(()->tx(()->forms.exportDetails(id,"xlsx","https://portal.example.test"))).isInstanceOf(ResponseStatusException.class);
+        TenantContext.set(new TenantContext(9L,"ops@example.test","OPERATIONS",null,null,Set.of(1L),Set.of("order:read")));
+        var file=tx(()->forms.exportDetails(id,"xlsx","https://portal.example.test"));
+        try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(file.bytes()))) {
+            var sheet=book.getSheet("Order Details");assertThat(sheet.getLastRowNum()).isEqualTo(2);
+            assertThat(sheet.getRow(1).getCell(5).getStringCellValue()).isEqualTo("32");
+            assertThat(sheet.getRow(2).getCell(5).getStringCellValue()).isEqualTo("3");
+        }
+    }
+    private Map<String,Object> uploadLine(String id,String key,int color) {
+        try {
+            var image=new BufferedImage(2,2,BufferedImage.TYPE_INT_RGB);image.setRGB(0,0,color);var output=new ByteArrayOutputStream();ImageIO.write(image,"png",output);
+            return tx(()->forms.upload(id,"DESIGN",output.toByteArray(),"line-design.png",null,java.util.UUID.fromString(key)));
+        } catch(java.io.IOException error) {throw new AssertionError(error);}
+    }
+
     // Every prototype offers an optional upload, and bill books and fliers additionally take several
     // print reference images plus a note. Only the notebook design existed before.
     @Test

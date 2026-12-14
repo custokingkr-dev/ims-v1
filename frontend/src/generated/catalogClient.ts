@@ -16,7 +16,7 @@ export type AnnualPlanReviewItem = { "id": string; "term": string | null; "categ
 
 export type AnnualPlanReview = { "schoolId": number; "academicYearId": string; "yearLabel": string; "items": Array<AnnualPlanReviewItem>; "fingerprint": string; "confirmation": (AnnualPlanConfirmation | null); [key: string]: unknown; };
 
-export type OrderAsset = { "id": number; "assetKind": string; "contentType": string; "sizeBytes": number; "checksumSha256"?: string; "originalFilename"?: string | null; "uploadedBy"?: number | null; "uploadedAt": string; "supersededAt"?: string | null; "supersededBy"?: number | null; [key: string]: unknown; };
+export type OrderAsset = { "id": number; "assetKind": string; "contentType": string; "sizeBytes": number; "checksumSha256"?: string; "originalFilename"?: string | null; "uploadedBy"?: number | null; "uploadedAt": string; "supersededAt"?: string | null; "supersededBy"?: number | null; "lineKey"?: string | null; "lineNo"?: number | null; [key: string]: unknown; };
 
 export type OrderAssetUpload = { "assetKind": string; "file": Blob; };
 
@@ -50,7 +50,7 @@ export type BillBookLine = { "lineNo": number; "size": string | null; "pagesPerB
 
 export type BillBookDetails = { "designFileLink": string | null; "lines": Array<BillBookLine>; };
 
-export type OrderWorkflowSummary = { "orderId": string; "orderNumber": string | null; "category": string; "itemCode": string | null; "itemLabel": string; "schoolId": number; "schoolName": string | null; "schoolCity": string | null; "schoolContactEmail": string | null; "schoolContactPhone": string | null; "status": string; "customised": boolean; "requiredByDate": string | null; "placedAt": string | null; "schoolNotes": string | null; "orderedCount": number; "lines": Array<{ "lineNo": number; "selections": { [key: string]: (string | { "code": string; "label": string; "spec"?: string; "specText"?: string; [key: string]: unknown; }); }; "bookCount": number; "pageCount": number; }>; "quantities": OrderQuantities; "titleCards": (TitleCards | null); "billBookDetails": (BillBookDetails | null); "productDetails": (ProductOrderDetails | null); "trackerPending": boolean; };
+export type OrderWorkflowSummary = { "orderId": string; "orderNumber": string | null; "category": string; "itemCode": string | null; "itemLabel": string; "schoolId": number; "schoolName": string | null; "schoolCity": string | null; "schoolContactEmail": string | null; "schoolContactPhone": string | null; "status": string; "customised": boolean; "requiredByDate": string | null; "placedAt": string | null; "schoolNotes": string | null; "orderedCount": number; "lines": Array<{ "lineNo": number; "selections": { [key: string]: (string | { "code": string; "label": string; "spec"?: string; "specText"?: string; [key: string]: unknown; }); }; "bookCount": number; "pageCount": number; "lineKey"?: string; }>; "quantities": OrderQuantities; "titleCards": (TitleCards | null); "billBookDetails": (BillBookDetails | null); "productDetails": (ProductOrderDetails | null); "trackerPending": boolean; };
 
 export type OrderWorkflowEnsureResult = { "trackerPending": boolean; };
 
@@ -92,6 +92,8 @@ export interface CatalogClient {
   listAdminProductCategories(): Promise<Array<ProductCategory>>;
   updateProductCategory(parameters: { code: string; }, request: ProductCategoryRequest): Promise<ProductCategory>;
   assignCategoryWorkflow(parameters: { code: string; }, request: WorkflowAssignment): Promise<ProductCategory>;
+  uploadOrderLineDesign(parameters: { id: string; lineKey: string; }, request: { "file": Blob; }): Promise<OrderAsset>;
+  exportOrderDetails(parameters: { id: string; format: "pdf" | "xlsx"; portalOrigin?: string; }): Promise<Blob>;
 }
 
 export function createCatalogClient(http: AxiosInstance): CatalogClient {
@@ -182,6 +184,16 @@ export function createCatalogClient(http: AxiosInstance): CatalogClient {
     },
     async assignCategoryWorkflow(parameters: { code: string; }, request: WorkflowAssignment) {
       const response = await http.put<ProductCategory>(`/supply/product-catalog/categories/${encodeURIComponent(String(parameters.code))}/workflow-assignment`, request);
+      return response.data;
+    },
+    async uploadOrderLineDesign(parameters: { id: string; lineKey: string; }, request: { "file": Blob; }) {
+      const form = new FormData();
+      form.append("file", request.file);
+      const response = await http.post<OrderAsset>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/lines/${encodeURIComponent(String(parameters.lineKey))}/design`, form);
+      return response.data;
+    },
+    async exportOrderDetails(parameters: { id: string; format: "pdf" | "xlsx"; portalOrigin?: string; }) {
+      const response = await http.get<Blob>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/export`, { params: { format: parameters.format, portalOrigin: parameters.portalOrigin }, responseType: 'blob' });
       return response.data;
     },
   };

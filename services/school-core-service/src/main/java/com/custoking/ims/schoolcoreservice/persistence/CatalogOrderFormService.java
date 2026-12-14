@@ -186,6 +186,19 @@ public class CatalogOrderFormService {
         requireStatus(order, "DRAFT");
         rejectPrices(request);
         NormalisationResult result = normalise(map(order.get("form_snapshot")), request.get("orderData"));
+        lineDesignWriter();
+        // Old clients cannot safely edit a draft containing line-bound artwork: require the stable keys first.
+        var rawLines = objectList(map(request.get("orderData")).get("lines"));
+        if (rawLines.stream().anyMatch(line -> !line.containsKey("lineKey")) && assets(id).stream().anyMatch(asset -> asset.get("lineKey") != null)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Refresh this draft before editing its line designs");
+        }
+        var retainedKeys = result.lines().stream().map(line -> string(line.get("lineKey"))).collect(java.util.stream.Collectors.toSet());
+        for (var asset : assets(id)) {
+            if (asset.get("lineKey") != null && !retainedKeys.contains(string(asset.get("lineKey")))) {
+                jdbc.sql("UPDATE catalog.catalog_order_assets SET superseded_at=now(),superseded_by=:actor WHERE id=:id")
+                        .param("actor", TenantContext.get().userId()).param("id", asset.get("id")).update();
+            }
+        }
         jdbc.sql("DELETE FROM catalog.catalog_order_lines WHERE order_id = :id").param("id", id).update();
         saveLines(id, number(order.get("school_id")), result);
         jdbc.sql("""
@@ -405,14 +418,16 @@ public class CatalogOrderFormService {
                 SELECT id, asset_kind AS "assetKind", content_type AS "contentType", size_bytes AS "sizeBytes",
                     checksum_sha256 AS "checksumSha256", original_filename AS "originalFilename",
                     uploaded_by AS "uploadedBy", uploaded_at AS "uploadedAt", superseded_at AS "supersededAt",
-                    superseded_by AS "supersededBy"
+                    superseded_by AS "supersededBy", line_key AS "lineKey",
+                    (SELECT line_no FROM catalog.catalog_order_lines l WHERE l.order_id = :id AND l.line_key = catalog_order_assets.line_key) AS "lineNo"
                 FROM catalog.catalog_order_assets WHERE order_id = :id
                 """ + (includeSuperseded ? "" : " AND superseded_at IS NULL") + (internal ? "" : " AND asset_kind <> 'DESIGN_DRAFT'") + " ORDER BY uploaded_at, id")
                 .param("id", id).query((rs, rowNum) -> {
                     Map<String, Object> asset = new LinkedHashMap<>();
-                    for (String field : List.of("id", "assetKind", "contentType", "sizeBytes", "checksumSha256", "originalFilename", "uploadedBy", "uploadedAt", "supersededAt", "supersededBy")) {
+                    for (String field : List.of("id", "assetKind", "contentType", "sizeBytes", "checksumSha256", "originalFilename", "uploadedBy", "uploadedAt", "supersededAt", "supersededBy", "lineNo")) {
                         asset.put(field, field.endsWith("At") ? timestamp(rs.getObject(field)) : rs.getObject(field));
                     }
+                    asset.put("lineKey", rs.getObject("lineKey") == null ? null : rs.getObject("lineKey").toString());
                     asset.put("contentUrl", "/api/v1/supply/orders/" + id + "/assets/" + rs.getLong("id") + "/content");
                     return asset;
                 }).list();
@@ -448,6 +463,9 @@ public class CatalogOrderFormService {
         return upload(id,assetKind,bytes,filename,null);
     }
     public Map<String,Object> upload(String id,String assetKind,byte[] bytes,String filename,java.util.UUID revision){
+        return upload(id, assetKind, bytes, filename, revision, null);
+    }
+    public Map<String,Object> upload(String id,String assetKind,byte[] bytes,String filename,java.util.UUID revision,java.util.UUID lineKey){
         TenantScope.requirePermissionIfAuthenticated("order:update");
         String kind = string(assetKind).toUpperCase(Locale.ROOT);
         boolean draft = DesignDraftRules.KIND.equals(kind);
@@ -460,13 +478,20 @@ public class CatalogOrderFormService {
             });
             requireTrackerDraftAccess(id,revision);
         }
-        return write(() -> store(id, kind, draft, bytes, filename));
+        return write(() -> store(id, kind, draft, bytes, filename, lineKey));
     }
 
-    private Map<String, Object> store(String id, String kind, boolean draft, byte[] bytes, String filename) {
+    private Map<String, Object> store(String id, String kind, boolean draft, byte[] bytes, String filename, java.util.UUID lineKey) {
         Map<String, Object> order = load(id, true);
+        lineDesignWriter();
         if (!draft) refuseItemOnlyOperator(order);
         requireV2(order);
+        if (lineKey != null && (!"FLEX".equals(order.get("category")) || !"DESIGN".equals(kind)
+                || jdbc.sql("SELECT count(*) FROM catalog.catalog_order_lines WHERE order_id=:id AND line_key=:key")
+                .param("id", id).param("key", lineKey).query(Long.class).single() != 1)) {
+            throw bad("Select an existing Flex order line for this design");
+        }
+        if (lineKey!=null) requireLineDesignEditable(order);
         if (!Set.of("DESIGN", "PRE_DELIVERY_PHOTO", "PRINT_REFERENCE", DesignDraftRules.KIND).contains(kind)) throw bad("Select a valid attachment kind");
         // Spec v4: the order workflow records delivery itself, and every notebook draft goes onto it when it is placed. An
         // order placed before (D1), and an order of a category without a workflow, still takes its photo.
@@ -477,7 +502,8 @@ public class CatalogOrderFormService {
         requireAssetEditable(order, kind);
         var validated = storage.validate(bytes, filename, kind, maxUploadBytes(string(order.get("category")), kind));
         for (Map<String, Object> current : assets(id)) {
-            if (kind.equals(current.get("assetKind")) && validated.checksumSha256().equals(current.get("checksumSha256"))) return current;
+            if (kind.equals(current.get("assetKind")) && java.util.Objects.equals(lineKey == null ? null : lineKey.toString(), current.get("lineKey"))
+                    && validated.checksumSha256().equals(current.get("checksumSha256"))) return current;
         }
         if (draft) {
             // Under the order's row lock (load above): a concurrent upload waits here and then counts this one (design D26).
@@ -501,16 +527,16 @@ public class CatalogOrderFormService {
         if (!"PRINT_REFERENCE".equals(kind) && !draft) {
             jdbc.sql("""
                     UPDATE catalog.catalog_order_assets SET superseded_at = now(), superseded_by = :actor
-                    WHERE order_id = :id AND asset_kind = :kind AND superseded_at IS NULL
-                    """).param("id", id).param("kind", kind).param("actor", TenantContext.get().userId()).update();
+                    WHERE order_id = :id AND asset_kind = :kind AND superseded_at IS NULL AND line_key IS NOT DISTINCT FROM CAST(:lineKey AS uuid)
+                    """).param("id", id).param("kind", kind).param("lineKey", lineKey).param("actor", TenantContext.get().userId()).update();
         }
         Long assetId = jdbc.sql("""
                 INSERT INTO catalog.catalog_order_assets(order_id, school_id, asset_kind, storage_key, content_type,
-                    size_bytes, checksum_sha256, original_filename, uploaded_by)
-                VALUES (:id, :school, :kind, :key, :type, :bytes, :checksum, :filename, :actor) RETURNING id
+                    size_bytes, checksum_sha256, original_filename, uploaded_by, line_key)
+                VALUES (:id, :school, :kind, :key, :type, :bytes, :checksum, :filename, :actor, :lineKey) RETURNING id
                 """).param("id", id).param("school", order.get("school_id")).param("kind", kind).param("key", key)
                 .param("type", validated.contentType()).param("bytes", bytes.length).param("checksum", validated.checksumSha256())
-                .param("filename", validated.filename()).param("actor", TenantContext.get().userId()).query(Long.class).single();
+                .param("filename", validated.filename()).param("lineKey", lineKey).param("actor", TenantContext.get().userId()).query(Long.class).single();
         assetChanged(order, kind);
         emit(id);
         return assets(id).stream().filter(asset -> number(asset.get("id")) == assetId).findFirst().orElseThrow();
@@ -546,7 +572,9 @@ public class CatalogOrderFormService {
             if (DesignDraftRules.KIND.equals(kind)) requireDraftEligible(order);
             else refuseItemOnlyOperator(order);
             requireAssetEditable(order, kind);
+            if (asset.get("line_key")!=null) requireLineDesignEditable(order);
             // The remover is kept beside the time (design D40): the Activity history names who took a design file out.
+            lineDesignWriter();
             jdbc.sql("UPDATE catalog.catalog_order_assets SET superseded_at = now(), superseded_by = :actor WHERE id = :asset AND order_id = :id")
                     .param("asset", assetId).param("id", id).param("actor", TenantContext.get().userId()).update();
             assetChanged(order, kind);
@@ -653,6 +681,7 @@ public class CatalogOrderFormService {
         summary.put("lines", orderLines.stream().map(line -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("lineNo", line.get("lineNo"));
+            row.put("lineKey", line.get("lineKey"));
             row.put("selections", line.get("optionSelections"));
             row.put("bookCount", line.get("bookCount"));
             row.put("pageCount", line.get("pageCount"));
@@ -665,6 +694,12 @@ public class CatalogOrderFormService {
         summary.put("productDetails", ProductOrderDetails.from(category, map(order.get("order_selections")), orderLines));
         summary.put("trackerPending", Boolean.TRUE.equals(map(order.get("attributes")).get("trackerPending")));
         return summary;
+    }
+
+    @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public com.custoking.ims.schoolcoreservice.catalog.domain.OrderDetailsExport.File exportDetails(String id,String format,String portalOrigin) {
+        TenantScope.requirePermissionIfAuthenticated("order:read");
+        return com.custoking.ims.schoolcoreservice.catalog.domain.OrderDetailsExport.create(format, trackerSummary(id), assets(id), portalOrigin);
     }
 
     /**
@@ -899,6 +934,12 @@ public class CatalogOrderFormService {
         if ("DESIGN".equals(kind) && "APPROVED".equals(order.get("status"))) throw bad("Artwork cannot change after final approval");
     }
 
+    private void requireLineDesignEditable(Map<String,Object> order) {
+        if (!Set.of("DRAFT",FIRST_TRACKER_STATUS).contains(string(order.get("status")))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Initial line designs can change only in Draft or Order Details. Use the design-review workflow after intake.");
+        }
+    }
+
     private Map<String, Object> asset(String id, long assetId) {
         return asset(id, assetId, false);
     }
@@ -910,8 +951,12 @@ public class CatalogOrderFormService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment not found"));
     }
 
+    private void lineDesignWriter() {
+        jdbc.sql("SELECT set_config('app.line_design_write','v1',true)").query(String.class).single();
+    }
+
     private Long currentAsset(String id, String kind) {
-        return jdbc.sql("SELECT id FROM catalog.catalog_order_assets WHERE order_id = :id AND asset_kind = :kind AND superseded_at IS NULL")
+        return jdbc.sql("SELECT id FROM catalog.catalog_order_assets WHERE order_id = :id AND asset_kind = :kind AND superseded_at IS NULL AND line_key IS NULL")
                 .param("id", id).param("kind", kind).query(Long.class).optional().orElse(null);
     }
 
@@ -947,7 +992,17 @@ public class CatalogOrderFormService {
         rejectPrices(data);
         List<Map<String, Object>> lines = objectList(data.get("lines"));
         lines.forEach(this::rejectPrices);
-        return rules.normalise(definition, map(data.get("orderSelections")), lines);
+        NormalisationResult result = rules.normalise(definition, map(data.get("orderSelections")), lines);
+        Set<String> keys = new HashSet<>();
+        for (int index = 0; index < result.lines().size(); index++) {
+            Object supplied = lines.get(index).get("lineKey");
+            String key;
+            try { key = supplied == null ? java.util.UUID.randomUUID().toString() : java.util.UUID.fromString(string(supplied)).toString(); }
+            catch (IllegalArgumentException invalid) { throw bad("Refresh the order: its line identity is invalid"); }
+            if (!keys.add(key)) throw bad("Each order line needs a different identity");
+            result.lines().get(index).put("lineKey", key);
+        }
+        return result;
     }
 
     private void saveLines(String id, long schoolId, NormalisationResult result) {
@@ -955,16 +1010,16 @@ public class CatalogOrderFormService {
             jdbc.sql("""
                     INSERT INTO catalog.catalog_order_lines(order_id, school_id, line_no, option_selections,
                         attributes, requested_book_count, book_count, requested_page_count, page_count,
-                        applied_rules, created_by)
+                        applied_rules, created_by, line_key)
                     VALUES (:order, :school, :line, CAST(:options AS jsonb), CAST(:attributes AS jsonb),
-                        :requestedBooks, :books, :requestedPages, :pages, CAST(:rules AS jsonb), :actor)
+                        :requestedBooks, :books, :requestedPages, :pages, CAST(:rules AS jsonb), :actor, CAST(:lineKey AS uuid))
                     """).param("order", id).param("school", schoolId).param("line", line.get("lineNo"))
                     .param("options", Json.write(line.get("optionSelections")))
                     .param("attributes", Json.write(line.getOrDefault("attributes", Map.of())))
                     .param("requestedBooks", line.get("requestedBookCount"))
                     .param("books", line.get("bookCount")).param("requestedPages", line.get("requestedPageCount"))
                     .param("pages", line.get("pageCount")).param("rules", Json.write(line.get("appliedRules")))
-                    .param("actor", TenantContext.get().userId()).update();
+                    .param("actor", TenantContext.get().userId()).param("lineKey", line.get("lineKey")).update();
         }
         jdbc.sql("UPDATE catalog.catalog_orders SET quantity_rule_results = CAST(:results AS jsonb) WHERE id = :id")
                 .param("id", id).param("results", Json.write(aggregateWithLineIds(id, result.aggregateResults()))).update();
@@ -985,13 +1040,14 @@ public class CatalogOrderFormService {
 
     private List<Map<String, Object>> lines(String id) {
         return jdbc.sql("""
-                SELECT id, line_no, option_selections, attributes, requested_book_count, book_count,
+                SELECT id, line_no, line_key, option_selections, attributes, requested_book_count, book_count,
                     requested_page_count, page_count, applied_rules, unit_price_paise, line_total_paise
                 FROM catalog.catalog_order_lines WHERE order_id = :id ORDER BY line_no, id
                 """).param("id", id).query((rs, n) -> {
                     Map<String, Object> line = new LinkedHashMap<>();
                     line.put("id", rs.getLong("id"));
                     line.put("lineNo", rs.getInt("line_no"));
+                    line.put("lineKey", rs.getObject("line_key").toString());
                     line.put("optionSelections", map(rs.getString("option_selections")));
                     line.put("attributes", map(rs.getString("attributes")));
                     line.put("requestedBookCount", rs.getInt("requested_book_count"));

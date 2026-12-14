@@ -1,6 +1,7 @@
 import { useWorkflow } from '../context';
 import { BillBookDetails } from '../BillBookDetails';
 import { detailedProductCategories, ProductDetails } from '../ProductDetails';
+import { OrderDetailsActions } from '../OrderDetailsActions';
 import { capitalise } from '../model';
 import type { BlockSpec } from '../types';
 import { Badge, BlockCard, blockTitle, Warning } from './shared';
@@ -80,12 +81,14 @@ export function ItemQuantitiesBlock({ block }: { block: BlockSpec }) {
     <BlockCard title={blockTitle(block, 'Bill book order details')} badge={<Badge>Saved order form</Badge>}>
       <SummaryStatus />
       <BillBookDetails />
+      <OrderDetailsActions />
     </BlockCard>
   );
   if (detailedProductCategories.has(view.categoryCode)) return (
     <BlockCard title={blockTitle(block, 'Order details')} badge={<Badge>Saved order form</Badge>}>
       <SummaryStatus />
       <ProductDetails />
+      <OrderDetailsActions />
     </BlockCard>
   );
   const quantities = summary?.quantities;
@@ -117,6 +120,7 @@ export function ItemQuantitiesBlock({ block }: { block: BlockSpec }) {
           </table>
         </div>
       )}
+      <OrderDetailsActions />
     </BlockCard>
   );
 }

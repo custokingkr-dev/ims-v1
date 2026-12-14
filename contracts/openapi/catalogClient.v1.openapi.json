@@ -1055,6 +1055,142 @@
         },
         "x-ims-controller": "CatalogProductFormController"
       }
+    },
+    "/api/v1/supply/orders/{id}/lines/{lineKey}/design": {
+      "post": {
+        "operationId": "uploadOrderLineDesign",
+        "tags": [
+          "Catalog orders"
+        ],
+        "x-ims-controller": "CatalogOrderFormController",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderAsset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid attachment or line"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not permitted"
+          },
+          "404": {
+            "description": "Order not found"
+          }
+        }
+      }
+    },
+    "/api/v1/supply/orders/{id}/export": {
+      "get": {
+        "operationId": "exportOrderDetails",
+        "tags": [
+          "Catalog orders"
+        ],
+        "x-ims-controller": "CatalogOrderFormController",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pdf",
+                "xlsx"
+              ]
+            }
+          },
+          {
+            "name": "portalOrigin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved order details file",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid format or origin"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not permitted"
+          },
+          "404": {
+            "description": "Order not found"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1391,6 +1527,21 @@
             ],
             "format": "int64",
             "description": "User id of whoever removed or replaced the file (catalog V39); null while current, and for removals recorded before V39"
+          },
+          "lineKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Stable Flex line identity; null for shared order artwork."
+          },
+          "lineNo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Current line number for a bound Flex design."
           }
         },
         "required": [
@@ -1613,7 +1764,7 @@
               "string",
               "null"
             ],
-            "description": "The line's other selection labels joined with \" · \"; null when there are none"
+            "description": "The line's other selection labels joined with \" \u00b7 \"; null when there are none"
           },
           "quantity": {
             "type": "integer",
@@ -2159,6 +2310,10 @@
                 },
                 "pageCount": {
                   "type": "integer"
+                },
+                "lineKey": {
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
             }

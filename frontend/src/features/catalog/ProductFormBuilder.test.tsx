@@ -277,6 +277,21 @@ describe('ProductFormBuilder', () => {
 // draft used to rebuild each line from the option codes alone, so the order list read
 // "Star flex · ft · ft" and Save draft sent the line without its measurements (CK-1018).
 describe('ProductFormBuilder reopening a draft with typed line values', () => {
+  it('saves and uploads both Flex line designs against their own stable identities',async()=>{
+    const detail=savedFlex();const first='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222';
+    detail.lines[0].lineKey=first;detail.lines.push({...detail.lines[0],id:202,lineNo:2,lineKey:second,attributes:{LENGTH_FT:3,BREADTH_FT:2},bookCount:11,requestedBookCount:11});
+    vi.mocked(api.patch).mockResolvedValue({data:detail});vi.mocked(api.get).mockResolvedValue({data:detail});vi.mocked(api.post).mockResolvedValue({data:{id:1}});
+    render(<ProductFormBuilder definition={flexDefinition} initialOrder={detail}/>);
+    const one=new File(['first'],'line-one.png',{type:'image/png'}),two=new File(['second'],'line-two.png',{type:'image/png'});
+    fireEvent.change(within(screen.getByRole('region',{name:'Line 1 design'})).getByLabelText('Choose file'),{target:{files:[one]}});
+    fireEvent.change(within(screen.getByRole('region',{name:'Line 2 design'})).getByLabelText('Choose file'),{target:{files:[two]}});
+    fireEvent.click(screen.getByRole('button',{name:'Save draft'}));
+    await waitFor(()=>expect(api.post).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.post).mock.calls.map(([path,body])=>[path,(body as FormData).get('file')])).toEqual([
+      [`/supply/orders/CK-1018/lines/${first}/design`,one],[`/supply/orders/CK-1018/lines/${second}/design`,two],
+    ]);
+    expect((vi.mocked(api.patch).mock.calls[0][1] as {orderData:{lines:{lineKey:string}[]}}).orderData.lines.map(line=>line.lineKey)).toEqual([first,second]);
+  });
   it('shows the saved measurements and saves them back unchanged', async () => {
     const detail = savedFlex();
     vi.mocked(api.patch).mockResolvedValue({ data: detail });
