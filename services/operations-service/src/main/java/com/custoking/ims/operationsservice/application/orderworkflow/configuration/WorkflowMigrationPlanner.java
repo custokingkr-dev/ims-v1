@@ -56,12 +56,13 @@ public final class WorkflowMigrationPlanner {
             Map<String,Object> data=mapData(old,next,row.data(),blockers);
             boolean signed=row.data().containsKey(StepDataRules.SIGN_OFF_KEY);
             boolean configured=old.spec().signOff()!=null&&old.spec().signOff().approverRole()!=null;
-            boolean retain=signed&&same&&(!configured||source.validApprovalKeys().contains(key));
+            boolean sameContent=approvalContent(old,row.data()).equals(approvalContent(next,data));
+            boolean retain=signed&&same&&sameContent&&(!configured||source.validApprovalKeys().contains(key));
             if(signed&&!retain){
                 if("COMPLETED".equals(row.status()))blockers.add("COMPLETED_APPROVAL_UNVERIFIED: "+key);
                 data=StepDataRules.clearSignOff(next.spec(),data);changes.add(new Change(key,"APPROVAL_INVALIDATED",row.stepOrder(),position,next.spec().title()));
             }else if(retain){data.put(StepDataRules.SIGN_OFF_KEY,row.data().get(StepDataRules.SIGN_OFF_KEY));}
-            if(!same)data.remove(StepDataRules.REVIEW_REQUEST_KEY);
+            if(!same||!sameContent)data.remove(StepDataRules.REVIEW_REQUEST_KEY);
             else if(row.data().containsKey(StepDataRules.REVIEW_REQUEST_KEY))data.put(StepDataRules.REVIEW_REQUEST_KEY,row.data().get(StepDataRules.REVIEW_REQUEST_KEY));
             var result=new StepRow(position,row.status(),row.assigneeUserId(),row.assignedAt(),row.startedAt(),row.dueAt(),row.completedAt(),row.completedBy(),Collections.unmodifiableMap(data),row.dataSavedAt(),row.dataSavedBy(),row.version());
             mapped.add(new MappedStage(key,row.stepOrder(),result,retain,signed&&!retain,requirements(next,data)));
@@ -117,6 +118,21 @@ public final class WorkflowMigrationPlanner {
             }else blockers.add("CHECKLIST_DATA_INVALID: "+old.key()+"/"+name);
             result.put(name,List.copyOf(ticks));
         });return result;
+    }
+    /** Checklist indices can move without changing approved content; dropped legacy values cannot. */
+    private static String approvalContent(Stage stage,Map<String,Object> data){
+        var visible=new TreeMap<String,Object>(data);visible.remove(StepDataRules.SIGN_OFF_KEY);visible.remove(StepDataRules.REVIEW_REQUEST_KEY);
+        stage.checklistItemKeys().forEach((name,keys)->{
+            if(visible.get(name) instanceof List<?> ticks){
+                var stable=new ArrayList<String>();
+                for(var tick:ticks){
+                    if(tick instanceof Number index&&index.doubleValue()==index.intValue()&&index.intValue()>=0&&index.intValue()<keys.size())stable.add(keys.get(index.intValue()));
+                    else stable.add("INVALID:"+tick);
+                }
+                Collections.sort(stable);visible.put(name,stable);
+            }
+        });
+        return WorkflowConfigurationCompiler.fingerprint(visible);
     }
     private static List<String> requirements(Stage stage,Map<String,Object> data){
         var missing=new ArrayList<String>();

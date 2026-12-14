@@ -76,4 +76,16 @@ class WorkflowMigrationPlannerTest {
         var src=source(compiled,5,Map.of(old.spec().order(),Map.of("revisedCompletion","2026-12-19")),Set.of(),Set.of());
         var result=plan(src,stages(doc,all));assertTrue(result.blockers().contains("COMPLETION_DATE_CHANGED"));assertEquals("2026-12-19",src.rows().stream().filter(r->r.stepOrder()==old.spec().order()).findFirst().orElseThrow().data().get("revisedCompletion"));
     }
+    @Test void droppingPreviouslyApprovedLegacyContentInvalidatesCurrentAndBlocksCompletedApproval(){
+        var compiled=base();var doc=compiled.document();var old=byCode(doc,"PRE_PRINT_QUALITY_CHECK");
+        var approved=new Stage(old.key(),old.spec(),old.fieldOrder(),old.checklistOrder(),old.checklistItemKeys(),old.requiredFields(),new ApprovalRule("OPERATOR_SUPERADMIN",false));
+        var with=compiler.compile(scope,replace(doc,old,approved));int position=old.spec().order();
+        var saved=Map.<String,Object>of("legacyApprovedValue","must not silently disappear","signOff",Map.of("by",42,"at",started.toString()));
+        var current=plan(source(with,position,Map.of(position,saved),Set.of(),Set.of(old.key())),with.document());
+        var row=current.stages().stream().filter(stage->stage.stageKey().equals(old.key())).findFirst().orElseThrow();
+        assertTrue(row.approvalInvalidated());assertFalse(row.approvalRetained());assertFalse(row.row().data().containsKey("signOff"));
+        var completed=plan(source(with,position+1,Map.of(position,saved),Set.of(),Set.of(old.key())),with.document());
+        assertTrue(completed.blockers().stream().anyMatch(reason->reason.startsWith("COMPLETED_APPROVAL_UNVERIFIED")));
+    }
+
 }

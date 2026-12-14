@@ -106,3 +106,6 @@ Configured sign-off cards now collect the declared optional/required comment (10
 
 
 `configuration/model.ts` generates compiler-compatible stable keys, retains checklist/sign-off identity during item moves and removes derived manual approval metadata before a rule changes. `WorkflowStageEditor` exposes typed field/choice/required controls, checklist titles/items/order, stage instructions/phase, initial new-stage timing and a single-role approval/comment rule. Backend palette originals lock protected field types, required evidence and specialised review authority. The five focused model/editor cases and TypeScript checking pass. Its parent category/draft/version screen is still pending.
+
+
+Migration approval content correction: `WorkflowMigrationPlanner.approvalContent` compares saved values before and after remapping, normalising checklist ticks to stable item IDs. A focused failing check reproduced retention of an approval after a legacy approved value was dropped. Current approval now clears; a completed approval blocks that migration. Planner/real SQL migration selection passed22 tests with no failures/errors/skips. Earlier values remain in the archival source.
