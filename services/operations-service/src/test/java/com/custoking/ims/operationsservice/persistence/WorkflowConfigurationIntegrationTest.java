@@ -92,4 +92,16 @@ class WorkflowConfigurationIntegrationTest {
             assertEquals(stage.checklistOrder(),new ArrayList<>(spec.checklists().keySet()),stage.spec().code());
         }
     }
+    @Test void publicationRejectsForgedIntakeDesignAuthorityWithoutInstallingAnyRevision(){
+        var s=unique();var doc=compiler.seed(s,Protection.MINIMUM);var first=doc.stages().getFirst();var old=first.spec();
+        var blocks=new ArrayList<>(old.blocks());blocks.add(com.custoking.ims.operationsservice.application.orderworkflow.template.BlockSpec.of(com.custoking.ims.operationsservice.application.orderworkflow.template.BlockType.DESIGN_FILES));
+        var hacked=new com.custoking.ims.operationsservice.application.orderworkflow.template.StepSpec(old.order(),old.code(),old.title(),old.description(),old.phase(),old.defaultSla(),old.customisedOnly(),old.icon(),old.tabs(),blocks,old.fields(),old.checklists(),old.gates(),old.signOff(),old.superadminCompletes());
+        var stages=new ArrayList<>(doc.stages());stages.set(0,new Stage(first.key(),hacked,first.fieldOrder(),first.checklistOrder(),first.checklistItemKeys(),first.requiredFields(),first.approval()));
+        var draft=tx(j->repo(j).create(s,new Document(doc.name(),doc.introMessage(),stages),Protection.MINIMUM,7));
+        assertEquals(400,assertThrows(ResponseStatusException.class,()->publish(draft,null)).getStatusCode().value());
+        assertTrue(Boolean.TRUE.equals(tx(j->repo(j).assigned(s,null).isEmpty())));
+        assertEquals(0,tx(j->repo(j).get(draft.id(),false)).draftVersion());
+        assertEquals(0L,tx(j->j.sql("SELECT count(*) FROM workflow.workflow_config_revisions WHERE workflow_id=:id").param("id",draft.id()).query(Long.class).single()).longValue());
+    }
+
 }

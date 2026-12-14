@@ -48,6 +48,8 @@ public class WorkflowMigrationService {
                 var current=capture(before.orderId(),target,assets.get(before.orderId()));
                 if(!before.fingerprint().equals(current.preview().fingerprint())||!current.preview().plan().blockers().isEmpty())throw conflict("Order "+before.orderId()+" changed or is blocked; refresh the migration preview");captured.add(current);
             }
+            // Capturing can wait behind ordinary order edits. Consent must still be current once every lock is held.
+            if(repo.expired(id))throw conflict("Migration preview expired; refresh the preview");
             var results=new ArrayList<OrderReceipt>();for(var item:captured){
                 var t=item.tracker();var plan=rebind(item,target);var snapshot=repo.snapshot(t);
                 repo.install(t,item.resolution().revision(),target,item.resolution().initialRevisionId(),plan,id,actor(),snapshot);

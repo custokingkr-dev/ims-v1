@@ -38,19 +38,26 @@ export function addField(stage:WorkflowStage,kind:FieldKind='TEXT'):WorkflowStag
 export function addChecklist(stage:WorkflowStage):WorkflowStage{
  const name=key('check');return cleanDerived({...stage,checklistOrder:[...stage.checklistOrder,name],checklistItemKeys:{...stage.checklistItemKeys,[name]:[key('item')]},spec:{...stage.spec,checklists:{...stage.spec.checklists,[name]:{items:['New check'],source:'ours',signOffItem:null}}}});
 }
-export function addChecklistItem(stage:WorkflowStage,name:string):WorkflowStage{
- const list=stage.spec.checklists[name];return cleanDerived({...stage,spec:{...stage.spec,checklists:{...stage.spec.checklists,[name]:{...list,items:[...list.items,'New check']}}},checklistItemKeys:{...stage.checklistItemKeys,[name]:[...stage.checklistItemKeys[name],key('item')]}});
+export function addChecklistItem(stage:WorkflowStage,name:string,maxFields=50):WorkflowStage{
+ const list=stage.spec.checklists[name],comment=stage.spec.blocks.find(block=>block.type==='CHECKLIST'&&block.checklist===name&&block.fields?.length);
+ if(comment&&stage.fieldOrder.length>=maxFields)return stage;
+ const field=comment?key('field'):null;
+ const fields=field?{...stage.spec.fields,[field]:{...(stage.spec.fields[comment!.fields![0]]??fieldFor('WORDS')),label:'New check comments'}}:stage.spec.fields;
+ const blocks=stage.spec.blocks.map(block=>field&&block.type==='CHECKLIST'&&block.checklist===name&&block.fields?{...block,fields:[...block.fields,field]}:block);
+ return cleanDerived({...stage,fieldOrder:field?[...stage.fieldOrder,field]:stage.fieldOrder,spec:{...stage.spec,fields,blocks,checklists:{...stage.spec.checklists,[name]:{...list,items:[...list.items,'New check']}}},checklistItemKeys:{...stage.checklistItemKeys,[name]:[...stage.checklistItemKeys[name],key('item')]}});
 }
 export function moveChecklistItem(stage:WorkflowStage,name:string,from:number,delta:number):WorkflowStage{
  const list=stage.spec.checklists[name],to=from+delta;if(to<0||to>=list.items.length)return stage;
  const items=[...list.items],ids=[...stage.checklistItemKeys[name]],signOff=list.signOffItem===null?null:ids[list.signOffItem];
  [items[from],items[to]]=[items[to],items[from]];[ids[from],ids[to]]=[ids[to],ids[from]];
- return cleanDerived({...stage,spec:{...stage.spec,checklists:{...stage.spec.checklists,[name]:{...list,items,signOffItem:signOff===null?null:ids.indexOf(signOff)}}},checklistItemKeys:{...stage.checklistItemKeys,[name]:ids}});
+ const blocks=stage.spec.blocks.map(block=>{if(block.type!=='CHECKLIST'||block.checklist!==name||!block.fields)return block;const fields=[...block.fields];[fields[from],fields[to]]=[fields[to],fields[from]];return {...block,fields};});
+ return cleanDerived({...stage,spec:{...stage.spec,blocks,checklists:{...stage.spec.checklists,[name]:{...list,items,signOffItem:signOff===null?null:ids.indexOf(signOff)}}},checklistItemKeys:{...stage.checklistItemKeys,[name]:ids}});
 }
 export function removeChecklistItem(stage:WorkflowStage,name:string,index:number):WorkflowStage{
  const list=stage.spec.checklists[name];if(list.signOffItem===index||list.items.length===1)return stage;
  const items=list.items.filter((_,at)=>at!==index),ids=stage.checklistItemKeys[name].filter((_,at)=>at!==index);
  const signOff=list.signOffItem===null?null:stage.checklistItemKeys[name][list.signOffItem];
- return cleanDerived({...stage,spec:{...stage.spec,checklists:{...stage.spec.checklists,[name]:{...list,items,signOffItem:signOff===null?null:ids.indexOf(signOff)}}},checklistItemKeys:{...stage.checklistItemKeys,[name]:ids}});
+ const blocks=stage.spec.blocks.map(block=>block.type==='CHECKLIST'&&block.checklist===name&&block.fields?{...block,fields:block.fields.filter((_,at)=>at!==index)}:block);
+ return cleanDerived({...stage,spec:{...stage.spec,blocks,checklists:{...stage.spec.checklists,[name]:{...list,items,signOffItem:signOff===null?null:ids.indexOf(signOff)}}},checklistItemKeys:{...stage.checklistItemKeys,[name]:ids}});
 }
 export const approvalLabel=(role:string)=>({ASSIGNED_OPERATOR:'Assigned Operator',OPERATOR_SUPERADMIN:'Operator Superadmin',SUPERADMIN:'Superadmin'}[role]??'Unknown reviewer');

@@ -88,4 +88,42 @@ class WorkflowMigrationPlannerTest {
         assertTrue(completed.blockers().stream().anyMatch(reason->reason.startsWith("COMPLETED_APPROVAL_UNVERIFIED")));
     }
 
+    @Test void migrationComparesBlockDrivenCapabilitiesEvenForEarlierPublishedDocuments(){
+        var compiled=base();var old=compiled.document().stages().getFirst();var blocks=new ArrayList<>(old.spec().blocks());blocks.add(BlockSpec.of(BlockType.DESIGN_FILES));
+        var forged=controls(old,blocks,old.spec().gates());var document=replace(compiled.document(),old,forged);
+        var template=new WorkflowTemplate(compiled.template().definitionId(),compiled.template().title(),compiled.template().introMessage(),document.stages().stream().map(Stage::spec).toList());
+        var earlier=new Compiled(document,template,compiled.stageKeys(),compiled.ruleHashes());
+        var result=planner.plan(source(compiled,1,Map.of(),Set.of(),Set.of()),scope,target,earlier);
+        assertTrue(result.blockers().contains("EXTERNAL_CAPABILITY_CHANGED"));
+    }
+
+    @Test void savedBillBookCommentsCannotMoveToADifferentCheckAndCompatibleMovesKeepTheirMeaning(){
+        var bb=new Scope(WorkflowTemplates.BILL_BOOK,"BILLBOOKS",null);var base=compiler.compile(bb,compiler.seed(bb));var old=byCode(base.document(),"PRODUCTION_FOLLOW_UP");var name=old.checklistOrder().getFirst();
+        var fields=old.spec().blocks().stream().filter(block->block.type()==BlockType.CHECKLIST&&name.equals(block.checklist())).findFirst().orElseThrow().fields();
+        var saved=Map.<String,Object>of(fields.get(0),"Paper ready",fields.get(1),"Printing planned",name,List.of(0));
+        var raw=source(base,old.spec().order(),Map.of(old.spec().order(),saved),Set.of(),Set.of());var source=new Source(bb,raw.status(),raw.revisionId(),raw.compiled(),raw.rows(),raw.callbackStageKeys(),raw.validApprovalKeys());
+        var document=replace(base.document(),old,movedChecklist(old,name,false));var template=new WorkflowTemplate(bb.definitionId(),base.template().title(),base.template().introMessage(),document.stages().stream().map(Stage::spec).toList());
+        var unsafe=new Compiled(document,template,base.stageKeys(),base.ruleHashes());var rejected=planner.plan(source,bb,target,unsafe);
+        assertTrue(rejected.blockers().stream().anyMatch(reason->reason.startsWith("SAVED_CHECKLIST_COMMENT_INCOMPATIBLE")));
+        var safe=compiler.compile(bb,replace(base.document(),old,movedChecklist(old,name,true)));var moved=planner.plan(source,bb,target,safe);
+        assertTrue(moved.blockers().isEmpty(),moved.blockers().toString());var row=moved.stages().stream().filter(stage->stage.stageKey().equals(old.key())).findFirst().orElseThrow().row();
+        assertEquals("Paper ready",row.data().get(fields.get(0)));assertEquals("Printing planned",row.data().get(fields.get(1)));assertEquals(List.of(1),row.data().get(name));
+        var allChecked=new LinkedHashMap<>(saved);allChecked.put(name,List.of(0,1,2,3));var done=source(base,old.spec().order()+1,Map.of(old.spec().order(),allChecked),Set.of(),Set.of());
+        var completed=new Source(bb,done.status(),done.revisionId(),done.compiled(),done.rows(),done.callbackStageKeys(),done.validApprovalKeys());
+        var retained=planner.plan(completed,bb,target,safe);assertTrue(retained.blockers().isEmpty(),retained.blockers().toString());
+    }
+
+    @Test void aSavedChoiceCannotAcquireAnotherLabelWhenAnOpenOrderMigrates(){
+        var document=base().document();var extra=compiler.newStage("Manual decision",Phase.PRODUCTION);String field="field"+UUID.randomUUID().toString().replace("-","");
+        var choice=new FieldSpec(FieldKind.CHOICE,"Decision",null,null,null,List.of(List.of("accepted","Approved"),List.of("pending","Pending")),false);
+        extra=new Stage(extra.key(),change(extra.spec(),extra.spec().title(),Map.of(field,choice),Map.of(),List.of()),List.of(field),List.of(),Map.of(),List.of(),null);
+        var stages=new ArrayList<>(document.stages());stages.add(5,extra);var before=compiler.compile(scope,stages(document,stages));var old=before.document().stages().get(5);
+        var renamed=new FieldSpec(choice.kind(),choice.label(),choice.placeholder(),choice.min(),choice.max(),List.of(List.of("accepted","Rejected"),List.of("pending","Pending")),false);
+        var next=spec(old,change(old.spec(),old.spec().title(),Map.of(field,renamed),old.spec().checklists(),old.spec().gates()));
+        var selected=source(before,6,Map.of(6,Map.of(field,"accepted")),Set.of(),Set.of());
+        assertTrue(plan(selected,replace(before.document(),old,next)).blockers().stream().anyMatch(reason->reason.startsWith("SAVED_CHOICE_MEANING_CHANGED")));
+        var empty=source(before,6,Map.of(),Set.of(),Set.of());assertTrue(plan(empty,replace(before.document(),old,next)).blockers().isEmpty());
+        var other=source(before,6,Map.of(6,Map.of(field,"pending")),Set.of(),Set.of());assertTrue(plan(other,replace(before.document(),old,next)).blockers().isEmpty());
+    }
+
 }

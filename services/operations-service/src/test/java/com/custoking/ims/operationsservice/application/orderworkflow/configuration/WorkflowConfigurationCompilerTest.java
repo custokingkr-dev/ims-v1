@@ -192,4 +192,31 @@ class WorkflowConfigurationCompilerTest {
             bad(()->compiler.seed(new Scope(WorkflowTemplates.GENERAL_ITEM,category,null),Protection.MINIMUM));
     }
 
+    static Stage controls(Stage old,List<BlockSpec> blocks,List<GateSpec> gates){
+        var s=old.spec();return spec(old,new StepSpec(s.order(),s.code(),s.title(),s.description(),s.phase(),s.defaultSla(),s.customisedOnly(),s.icon(),s.tabs(),blocks,s.fields(),s.checklists(),gates,s.signOff(),s.superadminCompletes()));
+    }
+    @Test void specialisedControlsCannotBeIntroducedOnIntakeOrDuplicatedOnSystemStages(){
+        var minimumScope=new Scope(WorkflowTemplates.GENERAL_ITEM,"NEW_CATEGORY",null);var minimum=compiler.seed(minimumScope,Protection.MINIMUM);var intake=minimum.stages().getFirst();
+        var forged=new ArrayList<>(intake.spec().blocks());forged.add(BlockSpec.of(BlockType.DESIGN_FILES));
+        bad(()->compiler.compile(minimumScope,replace(minimum,intake,controls(intake,forged,intake.spec().gates())),Protection.MINIMUM));
+        var doc=compiler.seed(belt);var design=byCode(doc,"DESIGNING_ACTIVITY");var duplicate=new ArrayList<>(design.spec().blocks());duplicate.add(design.spec().blocks().stream().filter(block->block.type()==BlockType.DESIGN_FILES).findFirst().orElseThrow());
+        bad(()->compiler.compile(belt,replace(doc,design,controls(design,duplicate,design.spec().gates()))));
+        var gates=new ArrayList<>(design.spec().gates());gates.add(GateSpec.of(GateType.DESIGN_FILES_PRESENT));
+        bad(()->compiler.compile(belt,replace(doc,design,controls(design,design.spec().blocks(),gates))));
+    }
+
+    static Stage movedChecklist(Stage old,String name,boolean commentsFollow){
+        var original=old.spec().checklists().get(name);var labels=new ArrayList<>(original.items());Collections.swap(labels,0,1);
+        var ids=new ArrayList<>(old.checklistItemKeys().get(name));Collections.swap(ids,0,1);var lists=new LinkedHashMap<>(old.spec().checklists());lists.put(name,new ChecklistSpec(labels,original.signOffItem(),original.source()));
+        var keys=new LinkedHashMap<>(old.checklistItemKeys());keys.put(name,ids);
+        var blocks=old.spec().blocks().stream().map(block->{if(commentsFollow&&block.type()==BlockType.CHECKLIST&&name.equals(block.checklist())&&block.fields()!=null){var fields=new ArrayList<>(block.fields());Collections.swap(fields,0,1);return new BlockSpec(block.type(),block.title(),fields,block.checklist(),block.save(),block.categories(),block.suggestedByItem());}return block;}).toList();
+        var s=old.spec();var spec=new StepSpec(s.order(),s.code(),s.title(),s.description(),s.phase(),s.defaultSla(),s.customisedOnly(),s.icon(),s.tabs(),blocks,s.fields(),lists,s.gates(),s.signOff(),s.superadminCompletes());
+        return new Stage(old.key(),spec,old.fieldOrder(),old.checklistOrder(),keys,old.requiredFields(),old.approval());
+    }
+    @Test void billBookCommentsCannotBeReassignedToAnotherChecklistIdentity(){
+        var scope=new Scope(WorkflowTemplates.BILL_BOOK,"BILLBOOKS",null);var doc=compiler.seed(scope);var old=byCode(doc,"PRODUCTION_FOLLOW_UP");var name=old.checklistOrder().getFirst();
+        bad(()->compiler.compile(scope,replace(doc,old,movedChecklist(old,name,false))));
+        assertDoesNotThrow(()->compiler.compile(scope,replace(doc,old,movedChecklist(old,name,true))));
+    }
+
 }

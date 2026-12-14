@@ -47,11 +47,12 @@ export function WorkflowStageEditor({stage,original,palette,required=false,disab
    {stage.fieldOrder.length===0&&<p className="ck-setup-muted">No fields added.</p>}
    {stage.fieldOrder.map((name,index)=>{
     const value=stage.spec.fields[name],protectedField=!!original?.spec.fields[name],requiredField=!!original?.requiredFields.includes(name),number=index+1;
+    const linkedComment=stage.spec.blocks.some(block=>block.type==='CHECKLIST'&&block.fields?.includes(name));
     return <div className="ck-config-definition" key={name}>
      <div className="ck-config-definition-heading"><strong>Field {number}</strong>{protectedField&&<span className="ck-setup-muted">Required domain field</span>}<div className="ck-config-buttons">
       <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={index===0} aria-label={`Move field ${number} up`} onClick={()=>moveField(index,-1)}><ArrowUp size={14}/></button>
       <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={index===stage.fieldOrder.length-1} aria-label={`Move field ${number} down`} onClick={()=>moveField(index,1)}><ArrowDown size={14}/></button>
-      <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={protectedField} aria-label={`Remove field ${number}`} onClick={()=>removeField(name)}><Trash2 size={14}/></button>
+      <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={protectedField||linkedComment} title={linkedComment?'Remove the linked checklist item to detach its comment field.':undefined} aria-label={`Remove field ${number}`} onClick={()=>removeField(name)}><Trash2 size={14}/></button>
      </div></div>
      <div className="ck-setup-fields">
       <label className="field">Field name {number}<input value={value.label} maxLength={200} onChange={event=>field(name,{...value,label:event.target.value})}/></label>
@@ -80,7 +81,7 @@ export function WorkflowStageEditor({stage,original,palette,required=false,disab
       <label className="field">Check {item+1} in checklist {number}<textarea rows={2} maxLength={1000} value={text} onChange={event=>spec({checklists:{...stage.spec.checklists,[name]:{...list,items:list.items.map((old,at)=>at===item?event.target.value:old)}}})}/>{list.signOffItem===item&&<small>Recorded by the authorised reviewer.</small>}</label>
       <div className="ck-config-buttons"><button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={item===0} onClick={()=>onChange(moveChecklistItem(stage,name,item,-1))} aria-label={`Move check ${item+1} in checklist ${number} up`}><ArrowUp size={14}/></button><button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={item===list.items.length-1} onClick={()=>onChange(moveChecklistItem(stage,name,item,1))} aria-label={`Move check ${item+1} in checklist ${number} down`}><ArrowDown size={14}/></button><button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={list.signOffItem===item||list.items.length===1} onClick={()=>onChange(removeChecklistItem(stage,name,item))} aria-label={`Remove check ${item+1} from checklist ${number}`}><Trash2 size={14}/></button></div>
      </div>)}
-     <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={itemsCount>=palette.maxChecklistItems} onClick={()=>onChange(addChecklistItem(stage,name))}>Add check to checklist {number}</button>
+     <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={itemsCount>=palette.maxChecklistItems||stage.fieldOrder.length>=palette.maxFields&&stage.spec.blocks.some(block=>block.type==='CHECKLIST'&&block.checklist===name&&!!block.fields?.length)} onClick={()=>onChange(addChecklistItem(stage,name,palette.maxFields))}>Add check to checklist {number}</button>
     </div>;
    })}
 

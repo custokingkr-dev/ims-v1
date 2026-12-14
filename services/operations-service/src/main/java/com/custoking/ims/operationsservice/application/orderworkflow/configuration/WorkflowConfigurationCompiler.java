@@ -72,6 +72,14 @@ public final class WorkflowConfigurationCompiler {
                     throw bad("Custom stages cannot impersonate system controls");
             } else checkProtected(scope,old,stage);
             checkIdentities(stage,identities,old);
+            var comments=WorkflowChecklistBindings.comments(stage);
+            if(old!=null){
+                var before=WorkflowChecklistBindings.comments(old);
+                comments.forEach((field,binding)->{
+                    if(old.spec().fields().containsKey(field)&&(before.get(field)==null||!before.get(field).itemKey().equals(binding.itemKey())))
+                        throw bad("A system comment field must stay with its original checklist item");
+                });
+            }
             validateRaw(scope,stage.spec());
             var compiled = compileStage(stage,result.size()+1);
             result.add(new Stage(stage.key(),compiled,stage.fieldOrder(),stage.checklistOrder(),stage.checklistItemKeys(),stage.requiredFields(),stage.approval()));
@@ -124,6 +132,17 @@ public final class WorkflowConfigurationCompiler {
     }
     private void checkProtected(Scope scope,Stage original, Stage changed) {
         var old = original.spec(); var next = changed.spec();
+        // Manual cards/rules are derived from typed fields and checklists. Domain capabilities must stay
+        // on their original stage exactly once, including when a minimum profile omits the design chain.
+        var oldCards=old.blocks().stream().filter(block->block.type()!=BlockType.FIELDS&&block.type()!=BlockType.CHECKLIST).toList();
+        var newCards=next.blocks().stream().filter(block->block.type()!=BlockType.FIELDS&&block.type()!=BlockType.CHECKLIST
+                &&!(block.type()==BlockType.SIGN_OFF&&!old.hasSignOff()&&changed.approval()!=null)).toList();
+        if(!controlsEqual(oldCards,newCards))throw bad("System cards cannot be added, duplicated or moved");
+        var oldRules=old.gates().stream().filter(gate->gate.type()!=GateType.FIELDS_PRESENT&&gate.type()!=GateType.ALL_CHECKED).toList();
+        var newRules=next.gates().stream().filter(gate->gate.type()!=GateType.FIELDS_PRESENT&&gate.type()!=GateType.ALL_CHECKED
+                &&!(gate.type()==GateType.SIGNED_OFF&&!old.hasSignOff()&&changed.approval()!=null)).toList();
+        if(!controlsEqual(oldRules,newRules))throw bad("System gates cannot be added, duplicated or moved");
+        if(next.blocks().stream().filter(block->block.type()==BlockType.SIGN_OFF).count()>1)throw bad("A stage has one approval card");
         if (!old.code().equals(next.code()) || (policy.required(scope).contains(old.code()) && old.phase() != next.phase()) || old.superadminCompletes() != next.superadminCompletes())
             throw bad("System stage identity, phase and authority are protected");
         if (old.hasSignOff() || old.hasGate(GateType.HEAD_APPROVED)) {
@@ -154,6 +173,10 @@ public final class WorkflowConfigurationCompiler {
                     throw bad("Server-owned sign-off item is protected");
             }
         });
+    }
+    private static boolean controlsEqual(List<?> before,List<?> after){
+        return before.stream().map(WorkflowConfigurationCompiler::fingerprint).sorted().toList()
+                .equals(after.stream().map(WorkflowConfigurationCompiler::fingerprint).sorted().toList());
     }
     private StepSpec compileStage(Stage stage, int order) {
         var s = stage.spec(); var fields = new LinkedHashMap<String,FieldSpec>(); var checks = new LinkedHashMap<String,ChecklistSpec>();

@@ -100,6 +100,7 @@ class ProductOrderWorkflowIntegrationTest {
 
     static PostgreSQLContainer<?> pg;
     static JdbcClient owner;
+    static org.springframework.transaction.support.TransactionTemplate historicalTransaction;
     static AnnotationConfigApplicationContext context;
     static CatalogReadRepository orders;
     static NotebookTrackerCreationQueue queue;
@@ -129,7 +130,9 @@ class ProductOrderWorkflowIntegrationTest {
             Flyway.configure().dataSource(pg.getJdbcUrl(), "owner", "owner").schemas(schema).defaultSchema(schema)
                     .locations("classpath:db/migration/" + schema).load().migrate();
         }
-        owner = JdbcClient.create(new DriverManagerDataSource(pg.getJdbcUrl(), "owner", "owner"));
+        var ownerDataSource=new DriverManagerDataSource(pg.getJdbcUrl(), "owner", "owner");
+        owner = JdbcClient.create(ownerDataSource);
+        historicalTransaction=new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(ownerDataSource));
         owner.sql("INSERT INTO tenant_school.schools(id, name, short_code, active, created_at) VALUES (1,'School A','SCA',true,now()),(2,'School B','SCB',true,now()),(3,'Disabled School','SCD',true,now())").update();
         owner.sql("INSERT INTO tenant_school.school_module_entitlements(school_id,module_code,enabled) VALUES (1,'ORDERS',true),(2,'ORDERS',true),(3,'ORDERS',false)").update();
         owner.sql("CREATE ROLE app_rt LOGIN PASSWORD 'app_rt' NOINHERIT NOCREATEROLE NOCREATEDB NOBYPASSRLS").update();
@@ -382,15 +385,19 @@ class ProductOrderWorkflowIntegrationTest {
         String tie = draft("TROPHIES");
         String notebook = draft("NOTEBOOKS");
         // The previous revision's placements, as its SQL wrote them (CatalogOrderFormService.transition at origin/dev).
+        // Historical seed only: use the current protocol without weakening the live old-writer fence.
+        historicalTransaction.executeWithoutResult(x->{new CatalogWorkflowPlacementProtocol(owner).placementTime("FLIER_ORDER_WORKFLOW","FLIERS",true);
         owner.sql("""
                 UPDATE catalog.catalog_orders SET status = 'PROCESSING', design_status = 'NOT_REQUIRED', superadmin_approval_status = 'PENDING',
                     placed_at = now(), placed_by = 7, updated_by = '7', version = version + 1 WHERE id IN (:ids)
                 """).param("ids", List.of(flier, tie)).update();
+        new CatalogWorkflowPlacementProtocol(owner).placementTime("NOTEBOOK_ORDER_TRACKER","NOTEBOOKS",false);
         owner.sql("""
                 UPDATE catalog.catalog_orders SET status = 'ORDER_DETAILS', placed_at = now(), placed_by = 7, version = version + 1,
                     pricing_status = 'NOT_APPLICABLE', attributes = attributes || jsonb_build_object('trackerManaged', true, 'trackerPending', true)
                 WHERE id = :id
                 """).param("id", notebook).update();
+        });
         assertThat(owner.sql("SELECT to_regclass('catalog.notebook_tracker_creation_queue') IS NULL").query(Boolean.class).single())
                 .as("catalog V40 dropped the old queue").isTrue();
         assertThat(owner.sql("SELECT order_id FROM catalog.order_workflow_creation_queue WHERE repair ORDER BY order_id").query(String.class).list())
@@ -423,7 +430,7 @@ class ProductOrderWorkflowIntegrationTest {
     @Test
     void aRepairIsDoneOnce() {
         String flier = draft("FLIERS");
-        owner.sql("UPDATE catalog.catalog_orders SET status = 'PROCESSING', placed_at = now(), placed_by = 7 WHERE id = :id").param("id", flier).update();
+        historicalTransaction.executeWithoutResult(x->{new CatalogWorkflowPlacementProtocol(owner).placementTime("FLIER_ORDER_WORKFLOW","FLIERS",true);owner.sql("UPDATE catalog.catalog_orders SET status = 'PROCESSING', placed_at = now(), placed_by = 7 WHERE id = :id").param("id", flier).update();});
         assertThat(queue.drain(10)).isEqualTo(1);
         Object number = row(flier).get("order_number");
         owner.sql("INSERT INTO catalog.order_workflow_creation_queue (order_id, school_id, repair) VALUES (:id, 1, true)").param("id", flier).update();

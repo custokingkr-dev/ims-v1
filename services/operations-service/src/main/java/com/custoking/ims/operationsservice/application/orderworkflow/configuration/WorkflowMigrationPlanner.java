@@ -22,7 +22,8 @@ public final class WorkflowMigrationPlanner {
                        List<Change> changes,List<String> blockers){
         public Plan{stages=List.copyOf(stages);changes=List.copyOf(changes);blockers=List.copyOf(blockers);}
     }
-    private static final Set<GateType> EXTERNAL=Set.of(GateType.DESIGN_FILES_PRESENT,GateType.HEAD_APPROVED,GateType.VENDORS_SELECTED);
+    private static final Set<GateType> EXTERNAL=Set.of(GateType.DESIGN_FILES_PRESENT,GateType.HEAD_APPROVED,GateType.VENDORS_SELECTED,GateType.COUNTS_CONSISTENT);
+    private static final Set<BlockType> CAPABILITIES=Set.of(BlockType.DESIGN_FILES,BlockType.VENDOR_SELECTION,BlockType.SEND_BACK,BlockType.HEAD_APPROVAL,BlockType.CDR_FOR_APPROVAL);
     public Plan plan(Source source,Scope targetScope,UUID targetRevisionId,Compiled target){
         var blockers=new LinkedHashSet<String>();var changes=new ArrayList<Change>();var mapped=new ArrayList<MappedStage>();
         if(!"IN_PROGRESS".equals(source.status()))blockers.add("ORDER_CLOSED");
@@ -83,7 +84,7 @@ public final class WorkflowMigrationPlanner {
     public static String meaning(Stage stage){
         var spec=stage.spec();var values=new LinkedHashMap<String,Object>();
         values.put("code",spec.code());values.put("title",spec.title());values.put("description",spec.description());values.put("phase",spec.phase());
-        values.put("fields",spec.fields());values.put("blocks",spec.blocks());values.put("tabs",spec.tabs());values.put("approval",spec.signOff());values.put("authority",spec.superadminCompletes());
+        values.put("fields",spec.fields());values.put("blocks",spec.blocks().stream().map(block->semanticBlock(stage,block)).toList());values.put("tabs",spec.tabs());values.put("approval",spec.signOff());values.put("authority",spec.superadminCompletes());
         var lists=new TreeMap<String,Object>();
         spec.checklists().forEach((name,list)->{var items=new TreeMap<String,String>();var keys=stage.checklistItemKeys().get(name);for(int i=0;i<keys.size();i++)items.put(keys.get(i),list.items().get(i));
             var value=new LinkedHashMap<String,Object>();value.put("items",items);value.put("signOffItem",list.signOffItem()==null?null:keys.get(list.signOffItem()));lists.put(name,value);});
@@ -97,14 +98,30 @@ public final class WorkflowMigrationPlanner {
         if(g.type()==GateType.ALL_CHECKED)result.put("except",g.except()==null?List.of():g.except().stream().map(i->stage.checklistItemKeys().get(g.checklist()).get(i)).sorted().toList());
         return result;
     }
+    private static Object semanticBlock(Stage stage,BlockSpec block){
+        if(block.type()!=BlockType.CHECKLIST||block.fields()==null)return block;
+        var bindings=new TreeMap<String,String>();var ids=stage.checklistItemKeys().get(block.checklist());
+        for(int index=0;index<block.fields().size();index++)bindings.put(ids.get(index),block.fields().get(index));
+        return List.of(new BlockSpec(block.type(),block.title(),null,block.checklist(),block.save(),block.categories(),block.suggestedByItem()),bindings);
+    }
     private static Map<String,List<String>> external(Map<String,Stage> stages){
-        var result=new TreeMap<String,List<String>>();stages.forEach((key,stage)->{var gates=stage.spec().gates().stream().filter(g->EXTERNAL.contains(g.type())).map(g->WorkflowConfigurationCompiler.fingerprint(g)).sorted().toList();if(!gates.isEmpty())result.put(key,gates);});return result;
+        var result=new TreeMap<String,List<String>>();stages.forEach((key,stage)->{
+            var facts=new ArrayList<String>();stage.spec().gates().stream().filter(g->EXTERNAL.contains(g.type())).forEach(g->facts.add("gate:"+WorkflowConfigurationCompiler.fingerprint(g)));
+            stage.spec().blocks().stream().filter(b->CAPABILITIES.contains(b.type())).forEach(b->facts.add("block:"+WorkflowConfigurationCompiler.fingerprint(b)));
+            if(!facts.isEmpty()){Collections.sort(facts);result.put(key,List.copyOf(facts));}
+        });return result;
     }
     private static LinkedHashMap<String,Object> mapData(Stage old,Stage next,Map<String,Object> saved,Set<String> blockers){
         var result=new LinkedHashMap<String,Object>();
+        var oldComments=WorkflowChecklistBindings.comments(old);var nextComments=WorkflowChecklistBindings.comments(next);
         saved.forEach((key,value)->{
             if(old.spec().fields().containsKey(key)&&next.spec().fields().containsKey(key)){
-                if(old.spec().fields().get(key).kind()!=next.spec().fields().get(key).kind())blockers.add("SAVED_FIELD_INCOMPATIBLE: "+old.key()+"/"+key);
+                if(nextComments.containsKey(key)&&!Objects.equals(oldComments.get(key),nextComments.get(key))&&value!=null&&!value.toString().isBlank())
+                    blockers.add("SAVED_CHECKLIST_COMMENT_INCOMPATIBLE: "+old.key()+"/"+key);
+                else if(old.spec().fields().get(key).kind()!=next.spec().fields().get(key).kind())blockers.add("SAVED_FIELD_INCOMPATIBLE: "+old.key()+"/"+key);
+                else if(old.spec().fields().get(key).kind()==FieldKind.CHOICE
+                        &&!Objects.equals(choiceLabel(old.spec().fields().get(key),value),choiceLabel(next.spec().fields().get(key),value)))
+                    blockers.add("SAVED_CHOICE_MEANING_CHANGED: "+old.key()+"/"+key);
                 else try{StepDataRules.validate(next.spec(),Map.of(key,value));result.put(key,value);}catch(RuntimeException invalid){blockers.add("SAVED_FIELD_INCOMPATIBLE: "+old.key()+"/"+key);}
             }
         });
@@ -118,6 +135,9 @@ public final class WorkflowMigrationPlanner {
             }else blockers.add("CHECKLIST_DATA_INVALID: "+old.key()+"/"+name);
             result.put(name,List.copyOf(ticks));
         });return result;
+    }
+    private static String choiceLabel(FieldSpec field,Object value){
+        return field.choices()==null?null:field.choices().stream().filter(choice->Objects.equals(choice.getFirst(),value)).map(choice->choice.get(1)).findFirst().orElse(null);
     }
     /** Checklist indices can move without changing approved content; dropped legacy values cannot. */
     private static String approvalContent(Stage stage,Map<String,Object> data){

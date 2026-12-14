@@ -18,6 +18,7 @@ import static com.custoking.ims.operationsservice.application.WorkflowPinnedRunt
 class WorkflowMigrationIntegrationTest {
     static WorkflowMigrationService migrations;
     static WorkflowMigrationRepository migrationRows;
+    static com.custoking.ims.operationsservice.infrastructure.CatalogOrderGateway evidence;
     static final Map<String,String> CATALOG_STATES=new ConcurrentHashMap<>();
     static boolean contextDown=false;
     static final List<Boolean> CONTEXT_IN_TX=new CopyOnWriteArrayList<>();
@@ -25,7 +26,7 @@ class WorkflowMigrationIntegrationTest {
     final WorkflowConfigurationCompiler compiler=new WorkflowConfigurationCompiler();
     @BeforeAll static void start()throws Exception{
         WorkflowPinnedRuntimeIntegrationTest.start();var jdbc=JdbcClient.create(dataSource);migrationRows=new WorkflowMigrationRepository(jdbc,MAPPER,"workflow");
-        var evidence=new com.custoking.ims.operationsservice.infrastructure.CatalogOrderGateway(){
+        evidence=new com.custoking.ims.operationsservice.infrastructure.CatalogOrderGateway(){
             public List<DraftImage> draftImages(String id){return catalog.draftImages(id);}
             public void pushStatus(String id,String state,long version,WorkflowStep step){catalog.pushStatus(id,state,version,step);}
             public WhatsappContext whatsappContext(String id){
@@ -148,6 +149,41 @@ class WorkflowMigrationIntegrationTest {
     @Test void catalogueContextUnavailableFailsClosedIncludingNonCustomNotebooks(){
         var s=new Scope(WorkflowTemplates.NOTEBOOK,"CONFIG_PLAIN_"+UUID.randomUUID().toString().replace("-","").toUpperCase(Locale.ROOT),false);String id=original(s);var target=target(s,null);asSetup();
         contextDown=true;assertEquals(503,status(()->migrations.preview(target.id(),List.of(id))));
+    }
+
+    @Test void billBookCommentAndTickBindingsSurviveAnActualReviewedMigration(){
+        var s=new Scope(WorkflowTemplates.BILL_BOOK,"CONFIG_BILL_"+UUID.randomUUID().toString().replace("-","").toUpperCase(Locale.ROOT),null);String id=original(s);asSetup();
+        var document=compiler.seed(s);var old=document.stages().stream().filter(stage->stage.spec().code().equals("PRODUCTION_FOLLOW_UP")).findFirst().orElseThrow();String listName=old.checklistOrder().getFirst();
+        var card=old.spec().blocks().stream().filter(block->block.type()==BlockType.CHECKLIST&&listName.equals(block.checklist())).findFirst().orElseThrow();String paper=card.fields().get(0),printing=card.fields().get(1);
+        owner.sql("UPDATE workflow.workflow_instance_steps SET status=CASE WHEN step_order<7 THEN 'COMPLETED' WHEN step_order=7 THEN 'ACTIVE' ELSE 'LOCKED' END,started_at=CASE WHEN step_order<=7 THEN coalesce(started_at,now()) ELSE NULL END,due_at=CASE WHEN step_order=7 THEN now()+interval '8 hours' ELSE NULL END,completed_at=CASE WHEN step_order<7 THEN now() ELSE NULL END,completed_by=CASE WHEN step_order<7 THEN 7 ELSE NULL END WHERE instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id)").param("id",id).update();
+        owner.sql("UPDATE workflow.workflow_instance_steps SET data=CAST(:data AS jsonb),started_at=now(),due_at=now()+interval '8 hours' WHERE step_order=7 AND instance_id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id)").param("id",id).param("data",MAPPER.writeValueAsString(Map.of(paper,"Paper ready",printing,"Print planned",listName,List.of(0)))).update();
+        owner.sql("UPDATE workflow.workflow_instances SET current_step=7 WHERE id=(SELECT instance_id FROM workflow.workflow_notebook_trackers WHERE order_id=:id)").param("id",id).update();
+        var checklist=old.spec().checklists().get(listName);var labels=new ArrayList<>(checklist.items());Collections.swap(labels,0,1);var ids=new ArrayList<>(old.checklistItemKeys().get(listName));Collections.swap(ids,0,1);
+        var checks=new LinkedHashMap<>(old.spec().checklists());checks.put(listName,new ChecklistSpec(labels,checklist.signOffItem(),checklist.source()));var keys=new LinkedHashMap<>(old.checklistItemKeys());keys.put(listName,ids);
+        var blocks=old.spec().blocks().stream().map(block->{if(block==card){var fields=new ArrayList<>(block.fields());Collections.swap(fields,0,1);return new BlockSpec(block.type(),block.title(),fields,block.checklist(),block.save(),block.categories(),block.suggestedByItem());}return block;}).toList();
+        var spec=old.spec();var changed=new Stage(old.key(),new StepSpec(spec.order(),spec.code(),spec.title(),spec.description(),spec.phase(),spec.defaultSla(),spec.customisedOnly(),spec.icon(),spec.tabs(),blocks,spec.fields(),checks,spec.gates(),spec.signOff(),spec.superadminCompletes()),old.fieldOrder(),old.checklistOrder(),keys,old.requiredFields(),old.approval());
+        var stages=document.stages().stream().map(stage->stage.key().equals(old.key())?changed:stage).toList();var target=target(s,null,new Document(document.name(),document.introMessage(),stages));
+        var preview=migrations.preview(target.id(),List.of(id));assertTrue(preview.orders().getFirst().plan().blockers().isEmpty(),preview.orders().getFirst().plan().blockers().toString());migrations.apply(preview.id());
+        var current=service.runtime(id);var row=step(current.view(),7);assertEquals("Paper ready",row.data().get(paper));assertEquals("Print planned",row.data().get(printing));assertEquals(List.of(1),row.data().get(listName));
+        var currentCard=current.template().steps().get(6).blocks().stream().filter(block->block.type()==BlockType.CHECKLIST&&listName.equals(block.checklist())).findFirst().orElseThrow();assertEquals(List.of(printing,paper),currentCard.fields().subList(0,2));assertEquals(1,migrations.history(id).size());
+    }
+
+    @Test void previewThatExpiresWhileWaitingForAnOrderLockCannotApply()throws Exception{
+        var s=fixture.scope();String id=original(s);var target=target(s,null);asSetup();var preview=migrations.preview(target.id(),List.of(id));String before=fingerprint(id);
+        var expiryChecked=new CountDownLatch(1);var locked=new CountDownLatch(1);var release=new CountDownLatch(1);
+        var observed=new WorkflowMigrationRepository(JdbcClient.create(dataSource),MAPPER,"workflow"){
+            @Override public boolean expired(UUID value){boolean result=super.expired(value);expiryChecked.countDown();return result;}
+        };
+        var delayed=new WorkflowMigrationService(observed,configs,orders,runtime,evidence,statuses,transactions);var pool=Executors.newFixedThreadPool(2);
+        try{
+            var holder=pool.submit(()->{asSetup();try{transactions.executeWithoutResult(x->{orders.configurationAware();orders.findByOrder(id,true).orElseThrow();locked.countDown();try{if(!release.await(10,TimeUnit.SECONDS))throw new IllegalStateException("Test lock timed out");}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new IllegalStateException(interrupted);}});}finally{TenantContext.clear();}});
+            assertTrue(locked.await(10,TimeUnit.SECONDS));
+            var apply=pool.submit(()->{asSetup();try{return (Object)delayed.apply(preview.id());}catch(ResponseStatusException refused){return refused.getStatusCode().value();}finally{TenantContext.clear();}});
+            assertTrue(expiryChecked.await(10,TimeUnit.SECONDS));
+            owner.sql("UPDATE workflow.workflow_migration_previews SET created_at=clock_timestamp()-interval '1 hour',expires_at=clock_timestamp()-interval '1 second' WHERE id=:id").param("id",preview.id()).update();
+            release.countDown();assertEquals(409,apply.get(10,TimeUnit.SECONDS));holder.get(10,TimeUnit.SECONDS);
+            asSetup();assertEquals(before,fingerprint(id));assertNull(migrations.receipt(preview.id()));assertTrue(migrations.history(id).isEmpty());
+        }finally{release.countDown();pool.shutdownNow();}
     }
 
 }

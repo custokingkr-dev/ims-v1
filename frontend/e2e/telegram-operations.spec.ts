@@ -45,7 +45,7 @@ test('company bot setup stays safe and readable on desktop and mobile', async ({
   await fixture(page, { unconfigured: true });await page.goto('/dashboard?panel=telegram');
   await expect(page.getByRole('heading', { name: 'Set up the company bot' })).toBeVisible();await expect(page.getByRole('button', { name: 'Verify bot', exact: true })).toBeDisabled();await expect(page.getByRole('option', { name: 'Live', exact: true })).toBeDisabled();
   await expect(page.locator('input[type=password]')).toHaveCount(0);
-  for (const width of [1280, 390]) {await page.setViewportSize({ width, height: 960 });await fit(page);await accessible(page);await page.screenshot({ path: test.info().outputPath(`telegram-setup-${width}.png`), fullPage: true });}
+  for (const width of [1280, 390]) {await page.setViewportSize({ width, height: 960 });await fit(page);const refresh=page.getByRole('button',{name:'Refresh Telegram',exact:true});await expect(refresh).toBeEnabled();await expect.poll(()=>refresh.evaluate(button=>getComputedStyle(button).opacity)).toBe('1');await refresh.hover();await expect.poll(()=>refresh.evaluate(button=>getComputedStyle(button).filter)).toBe('brightness(1.08)');await accessible(page);await page.screenshot({ path: test.info().outputPath(`telegram-setup-${width}.png`), fullPage: true });}
 });
 test('Operator queues a personal schedule using India time in a different browser timezone', async ({ page }) => {
   const state = await fixture(page, { role: 'OPERATIONS' });await page.goto('/dashboard?panel=telegram');await page.getByLabel('Recipient', { exact: true }).selectOption(person.id);await page.getByLabel('Message', { exact: true }).fill('Please confirm the morning dispatch.');
