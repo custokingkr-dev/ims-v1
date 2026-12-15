@@ -1,6 +1,6 @@
 # Using Telegram in the portal
 
-The tutorial demonstrates the actual portal with synthetic data and Dry run. No real Telegram messages are sent. The Operator Superadmin setup controls and common secure storage are now deployed to dev; [release evidence](../codebase/deployment-evidence.md#artwork-completion-estimates-and-telegram-self-service-in-dev) records actual hosted checks. Creating and enrolling the real company bot remains an operator setup step.
+The video demonstrates the actual portal with synthetic data and Dry run; it sends no real Telegram messages. Dev has since connected its company bot and Internal Ops Team group. [Current dev completion evidence](../codebase/deployment-evidence.md#telegram-dev-completion-and-preview-readiness) records a separate authorized live automatic test and actual synthetic midnight check. The video predates Automations / Scheduler; use the steps below for those newer controls. Production remains held.
 
 [Watch the narrated video](../../artifacts/tutorials/telegram-operations/telegram-portal-tutorial.mp4) (4 minutes 40 seconds, 8.6 MB) · [Player with chapter buttons](../../artifacts/tutorials/telegram-operations/index.html) · [Captions](../../artifacts/tutorials/telegram-operations/telegram-portal-tutorial.vtt) · [Transcript](../../artifacts/tutorials/telegram-operations/transcript.md). Media files are saved in this workspace's ignored `artifacts/tutorials/telegram-operations/` directory; share that complete folder for the player. They are not versioned source files.
 
@@ -43,6 +43,12 @@ Operator Superadmin manages bot replacement/disconnection, delivery mode, daily 
 Open **Order workflows → an order → School & vendor → Telegram date alerts**. History shows saved old/new dates, recorded mode, fixed eligible recipients and their states. Recipients are the enrolled school contact, assigned Operator and Operator Superadmins. Later registration does not enroll someone into an old event.
 
 Estimated completion uses the order's required date first. Without one, it uses original placement plus the full applicable SLA path. Planning/revised-date edits do not change this tile. An SLA edit that changes an open order's SLA-based calendar estimate creates an automatic date alert; an order with a required date keeps that date. This demonstration uses a synthetic historical event, not observed live delivery.
+
+## Configure automatic messages
+
+As Operator Superadmin, open **Telegram → Automations / Scheduler → Create automation**. Choose a trigger: Operations image upload (set upload number4), Estimated Completion overdue, Order placed or Order completed. Pick categories/schools and enrolled recipients, enter the message and delay, then save disabled. Preview an existing order without sending. If order data is still syncing, check the ID and retry shortly; your draft stays editable.
+
+Edit the saved rule to enable Dry run, cause a future matching event and inspect **History**. The fourth successful Operations image upload includes replacements; retries and unchanged files do not count twice. An overdue event follows the displayed completion date at the order's next local midnight. To send live, review the recipients/template and explicitly choose Live on a verified live bot. Current dev acceptance is limited to synthetic orders; the temporary test rules are disabled afterward. [Full setup and activation runbook](../runbooks/telegram-operations.md#configure-order-automation-rules).
 
 ## Rotate or stop the bot
 

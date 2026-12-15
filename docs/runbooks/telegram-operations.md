@@ -2,9 +2,7 @@
 
 [Feature trace](../codebase/telegram-operations.md) · [Design](../superpowers/specs/2026-12-13-telegram-operations-design.md)
 
-The original Telegram release was `80d57ef7` ([PR #445](https://github.com/custokingkr-dev/ims-v1/pull/445)); the current dev release is recorded below. No company bot, token or live destination has been supplied. Telegram is **DRY_RUN**, WhatsApp **DISABLED**. The bot speaks as the company; portal history identifies the staff member who queued a message. Complete the setup below before real enrollment or designated live acceptance.
-
-The self-service controls below are now deployed to dev as `95bc25ee1cb66c18f1dd2b3ff7a6538d3e26a202`. [Current provisioning, runtime and acceptance evidence](../codebase/deployment-evidence.md#artwork-completion-estimates-and-telegram-self-service-in-dev) verifies the empty dev secret, narrow IAM and configured Platform revision. Current mode is DRY_RUN; WhatsApp is DISABLED. No company bot is configured. The first paragraph records the earlier release, not current mode.
+The original Telegram release was `80d57ef7` ([PR #445](https://github.com/custokingkr-dev/ims-v1/pull/445)); self-service setup followed in `95bc25ee`. Dev now has a configured live bot and the registered **Internal Ops Team** group. The [15 December dev completion evidence](../codebase/deployment-evidence.md#telegram-dev-completion-and-preview-readiness) records one authorized automatic provider acceptance and a real-midnight synthetic DRY_RUN check. Test rules are disabled afterward; this does not activate business-wide automation. Read current portal settings before acting. Production remains held and needs separate provisioning/release authorization. The bot speaks as the company; portal history identifies the staff member who queued a message.
 
 ## Create the company bot
 
@@ -47,6 +45,12 @@ Drafts and unsubmitted schedules can be edited/cancelled using their current ver
 
 Automatic submission is allowed at most **15 minutes after the intended time**, as approved by the user. Later work pauses for review. A delayed order-date handoff retains the original change time; its arrival cannot refresh the deadline. Review and explicitly reschedule a paused manual message, or create a reviewed new message for an old automatic alert. Fixed automatic event facts are not rewritten. Removing deployment live admission also pauses queued live work; restoring the gate does not replay it.
 
-## Remaining external verification
+## Configure order automation rules
 
-Dev's common infrastructure, application release and runtime settings are verified. Company bot creation, actual token-version binding, Start/group registration and designated live acceptance remain external steps; other environments still need their own provisioning and release. Operator Superadmin performs bot connection, rotation, disconnection and activation from the portal. Synthetic protocol tests and hosted non-live checks do not establish real Telegram delivery.
+Operator Superadmin opens **Telegram → Automations / Scheduler → Create automation**. Select Operations image upload (upload number4 includes successful replacements), Estimated Completion overdue, Order placed or Order completed. Select explicit categories/schools, current order roles and/or fixed enrolled destinations, then write the plain-text message and delay. Blank category/school selections mean all; use synthetic filters for dev acceptance. Save disabled first, preview an order, then edit the saved version to enable Dry run. A missing reporting snapshot shows a syncing message: check the ID and retry shortly; the draft remains editable. Preview sends nothing.
+
+After reviewing Dry run history, an authorized Operator Superadmin can explicitly select Live and acknowledge the recipients/template/version. Global verified Live admission must also be ready. Rule history shows immutable versions, occurrences and per-message attempts. Changes stop unsubmitted old-version work; they do not recall in-flight submissions or replay history. Disable the test rule afterward. See the [execution trace](../codebase/design-history-telegram-automations.md#telegram-rule-creation-to-delivery) for eligibility, retries and the15-minute lateness boundary.
+
+## Verification limits
+
+Dev setup, real group enrollment, one designated automatic provider acceptance and actual synthetic midnight processing are observed. Provider acceptance does not establish delivery or reading. A real provider outage/lateness recovery and provider-side Stop/removal remain unexercised hosted scenarios; protocol tests cover these paths. Other environments still need their own provisioning and release. Operator Superadmin owns connection, rotation, disconnection and activation in the portal.
