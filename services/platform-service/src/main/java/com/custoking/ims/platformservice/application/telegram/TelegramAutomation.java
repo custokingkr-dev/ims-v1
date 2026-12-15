@@ -6,6 +6,7 @@ import java.util.UUID;
 
 /** Typed, immutable owner occurrences. Reporting order snapshots are deliberately not accepted. */
 public final class TelegramAutomation {
+    public static final String PREVIEW_NOT_READY = "ORDER_PREVIEW_NOT_READY";
     private TelegramAutomation() { }
     public record Change(UUID requestId,Long expectedVersion,String name,String trigger,Integer nthUpload,Boolean includeAdmins,
                          List<String> categoryCodes,List<Long> schoolIds,List<UUID> destinationIds,List<String> recipientRoles,

@@ -3919,7 +3919,7 @@
       "path": "/api/v1/notifications/telegram/automations",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java",
-      "line": 20
+      "line": 22
     },
     {
       "service": "platform-service",
@@ -3928,7 +3928,7 @@
       "path": "/api/v1/notifications/telegram/automations",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java",
-      "line": 22
+      "line": 24
     },
     {
       "service": "platform-service",
@@ -3937,7 +3937,7 @@
       "path": "/api/v1/notifications/telegram/automations/{id}",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java",
-      "line": 24
+      "line": 26
     },
     {
       "service": "platform-service",
@@ -3946,7 +3946,7 @@
       "path": "/api/v1/notifications/telegram/automations/{id}/history",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java",
-      "line": 28
+      "line": 30
     },
     {
       "service": "platform-service",
@@ -3955,7 +3955,7 @@
       "path": "/api/v1/notifications/telegram/automations/preview",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java",
-      "line": 26
+      "line": 28
     },
     {
       "service": "platform-service",

@@ -1,6 +1,7 @@
 package com.custoking.ims.platformservice.persistence;
 
 import com.custoking.ims.platformservice.application.telegram.Telegram;
+import com.custoking.ims.platformservice.application.telegram.TelegramAutomationRules;
 import com.custoking.ims.platformservice.application.telegram.TelegramAutomation.*;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
@@ -77,5 +78,15 @@ class TelegramAutomationRepositoryIntegrationTest {
     }
     @Test void sharedSubmissionUnknownIsNeverAutomaticallyRetried(){
         configured("LIVE");var r=enabled("LIVE",List.of(destination("GROUP",null,"-1001")),List.of());var w=captured(r);db(()->rules.prepare(w,policy(),true));var claim=db(ledger::claim).orElseThrow();var attempt=db(()->rules.reserve(w,claim,policy(),true,123456,FP)).orElseThrow();db(()->{ledger.finish(attempt.id(),new com.custoking.ims.platformservice.infrastructure.telegram.TelegramBotClient.Outcome("UNKNOWN",null,"SUBMISSION_UNCONFIRMED",0));return null;});clock.advance(901);assertTrue(db(ledger::claim).isEmpty());assertEquals("UNKNOWN",db(()->rules.history(r.id())).occurrences().getFirst().messages().getFirst().state());assertEquals(1,owner.sql("SELECT count(*) FROM notification.telegram_attempts").query(Integer.class).single());
+    }
+    @Test void missingReportingSnapshotIsPendingRatherThanInvalidRule(){
+        owner.sql("CREATE SCHEMA IF NOT EXISTS reporting").update();
+        owner.sql("CREATE TABLE IF NOT EXISTS reporting.fact_catalog_order(id text PRIMARY KEY,school_id bigint,category text,order_number text,required_by_date date)").update();
+        owner.sql("GRANT USAGE ON SCHEMA reporting TO app_rt").update();owner.sql("GRANT SELECT ON reporting.fact_catalog_order TO app_rt").update();
+        var rule=TelegramAutomationRules.rule(UUID.randomUUID(),1,clock.instant(),clock.instant(),change(UUID.randomUUID(),null,false,"DRY_RUN",List.of(),List.of("OPERATOR")));
+        var failure=assertThrows(ResponseStatusException.class,()->db(()->rules.previewEvent("ABSENT-PREVIEW-ORDER",rule)));
+        assertEquals(409,failure.getStatusCode().value());assertEquals("ORDER_PREVIEW_NOT_READY",failure.getReason());
+        owner.sql("INSERT INTO reporting.fact_catalog_order VALUES('READY-PREVIEW-ORDER',1,'FLEX','FX-READY','2026-12-31') ON CONFLICT DO NOTHING").update();
+        assertEquals("FX-READY",db(()->rules.previewEvent("READY-PREVIEW-ORDER",rule)).orderNumber());
     }
 }

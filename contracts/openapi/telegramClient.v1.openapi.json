@@ -505,6 +505,39 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The reporting order snapshot is not available yet; check the order ID and retry shortly. Preview performs no write.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Suggested delay in seconds before a user retries preview."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "ORDER_PREVIEW_NOT_READY"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "requestBody": {

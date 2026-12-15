@@ -5,11 +5,13 @@ import com.custoking.ims.platformservice.application.telegram.TelegramService;
 import com.custoking.ims.platformservice.application.telegram.TelegramAutomation.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
+import static com.custoking.ims.platformservice.application.telegram.TelegramAutomation.PREVIEW_NOT_READY;
 
 @RestController
 @RequestMapping("/api/v1/notifications/telegram/automations")
@@ -27,4 +29,11 @@ public class TelegramAutomationController {
     public Preview preview(@RequestHeader(value="X-Notification-Service-Token",required=false) String token,@RequestBody(required=false) PreviewRequest request){authorize(token);return service.preview(request);}
     @GetMapping("/{id}/history")
     public History history(@RequestHeader(value="X-Notification-Service-Token",required=false) String token,@PathVariable UUID id){authorize(token);return service.history(id);}
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String,String>> previewState(ResponseStatusException failure){
+        if(failure.getStatusCode().value()!=409||!PREVIEW_NOT_READY.equals(failure.getReason()))throw failure;
+        return ResponseEntity.status(HttpStatus.CONFLICT).header("Retry-After","5").body(Map.of(
+            "code",PREVIEW_NOT_READY,
+            "message","Order data is not ready for preview. New orders may still be syncing. Check the order ID and retry shortly."));
+    }
 }

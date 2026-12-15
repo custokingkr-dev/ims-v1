@@ -12,6 +12,7 @@ import java.sql.*;
 import java.time.*;
 import java.util.*;
 import static com.custoking.ims.platformservice.persistence.TelegramRepository.*;
+import static com.custoking.ims.platformservice.application.telegram.TelegramAutomation.PREVIEW_NOT_READY;
 
 /** Owner-only SQL. HTTP, current Identity grants and Operations policy are resolved outside these transactions. */
 @Repository
@@ -143,7 +144,7 @@ public class TelegramAutomationRepository {
         return jdbc.sql("SELECT id,school_id,category,order_number,required_by_date FROM reporting.fact_catalog_order WHERE id=:id").param("id",order)
             .query((r,n)->new Event(UUID.randomUUID(),rule.trigger(),order,r.getLong("school_id"),r.getString("category"),r.getString("order_number"),null,null,now(),null,"OPERATIONS",0,
                 rule.nthUpload()==null?null:rule.nthUpload().longValue(),rule.nthUpload()==null?null:rule.nthUpload().longValue(),"1","example-design.png",r.getString("required_by_date"),null)).optional()
-            .orElseThrow(()->bad("Order is not available in the reporting read model yet"));
+            .orElseThrow(()->new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,PREVIEW_NOT_READY));
     }
     /** Lock order matches all writers: settings -> rule head -> message. Same transaction as SUBMITTING. */
     public Optional<Telegram.Attempt> reserve(Work work,Telegram.Message claim,Policy policy,boolean authority,long bot,String fingerprint){

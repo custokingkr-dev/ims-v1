@@ -49,3 +49,13 @@ it('shows immutable versions, due time, rule source and UNKNOWN without a resend
 it.each(['OPERATIONS', 'SUPERADMIN'])('does not expose rule management to %s with forged permissions', async role => {
   auth.role = role;vi.mocked(api.get).mockImplementation(async path => ({ data: String(path).endsWith('/settings') ? settings : [] }));render(<TelegramPanel />);if (role === 'OPERATIONS') await screen.findByRole('button', { name: 'Messages' });expect(screen.queryByRole('button', { name: 'Automations / Scheduler' })).toBeNull();expect(vi.mocked(api.get).mock.calls.some(([path]) => String(path).endsWith('/automations'))).toBe(false);
 });
+
+it('keeps the rule editable and lets a pending order preview be retried without sending', async () => {
+  vi.mocked(api.post).mockRejectedValueOnce({ response: { status: 409, data: { code: 'ORDER_PREVIEW_NOT_READY', message: 'Order data is not ready for preview. New orders may still be syncing. Check the order ID and retry shortly.' } } })
+    .mockResolvedValueOnce({ data: { text: 'Ready preview', recipients: [], dueAt: '2026-12-15T06:00:00Z', trackingBoundary: 'Preview never sends.' } });
+  await create();fireEvent.change(screen.getByLabelText('Preview order ID'), { target: { value: 'CK-NEW' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview recipients and message' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('may still be syncing');expect(screen.getByLabelText('Automation name')).toHaveValue('Fourth image');expect(screen.getByLabelText('Automation name')).not.toBeDisabled();expect(api.post).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Preview recipients and message' }));expect(await screen.findByLabelText('Automation preview')).toHaveTextContent('Ready preview');
+  expect(api.post).toHaveBeenCalledTimes(2);expect(vi.mocked(api.post).mock.calls.every(([path]) => path === '/notifications/telegram/automations/preview')).toBe(true);expect(api.put).not.toHaveBeenCalled();
+});
