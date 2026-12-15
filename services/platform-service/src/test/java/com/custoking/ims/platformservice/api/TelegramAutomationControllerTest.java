@@ -23,4 +23,12 @@ class TelegramAutomationControllerTest {
         for(String role:List.of("OPERATIONS","SUPERADMIN")){actor(role);api.perform(get(base).header("X-Notification-Service-Token","gateway-token")).andExpect(status().isForbidden());api.perform(post(base+"/preview").header("X-Notification-Service-Token","gateway-token").contentType("application/json").content("{}")).andExpect(status().isForbidden());}verifyNoInteractions(service);
     }
     @Test void exactOperatorSuperadminUsesRuleOwner()throws Exception{actor("OPERATOR_SUPERADMIN");when(service.list()).thenReturn(List.of());api.perform(get(base).header("X-Notification-Service-Token","gateway-token")).andExpect(status().isOk()).andExpect(content().json("[]"));verify(service).list();}
+    @Test void pendingOrderPreviewHasAnActionableTypedResponse()throws Exception{
+        actor("OPERATOR_SUPERADMIN");
+        when(service.preview(any())).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"ORDER_PREVIEW_NOT_READY"));
+        api.perform(post(base+"/preview").header("X-Notification-Service-Token","gateway-token").contentType("application/json").content("{}"))
+            .andExpect(status().isConflict()).andExpect(header().string("Retry-After","5"))
+            .andExpect(jsonPath("$.code").value("ORDER_PREVIEW_NOT_READY"))
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("syncing")));
+    }
 }
