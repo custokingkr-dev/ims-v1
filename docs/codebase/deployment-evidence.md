@@ -1,5 +1,11 @@
 # Deployed feature settings and activity
 
+## Hosted Telegram edge checks in dev
+
+On15 December 2026, the [hosted edge-check record](telegram-hosted-edge-checks.md) completed the user-selected isolated fixture scope against application cut `73efb92a1ae4c30e77122d5b67e909661a9ba8fd`, source/docs baseline `0ce5df3bc34e2fbab84ca58ee480085af8984448`. Cloud Run execution `ims-tg-edges-20261215-bqvs-675cg` succeeded in15.96 seconds with **18 cases** covering unknown submission/no resend, known rate-limit recovery/bounds, the15-minute cutoff/rescheduling, authority recovery, Stop/removal, fresh enrollment and401/403 fencing. The hosted JAR SHA256 matched the exact released Platform image; the record binds image/result hashes, execution success and the narrow log reconciliation after the wrapper's log-download timeout. Provider and clock inputs were isolated fixtures; no real bot/provider outage or shared Scheduler interruption was induced.
+
+Real dev gateway/owner acceptance on **CK-1112** verified approved-replacement403, Superadmin/Operations reopen403, exact Operator Superadmin reopen, withdrawal of old approval, locked later stages, successful replacement, retry deduplication, retained originals and fresh approval/completion. The order was completed, category deactivated and accounts219/220 disabled. Telegram settings and destinations were preserved. The temporary hosted job and fixture image were deleted. All **seven dev** and **eight production** serving tuples were unchanged; no application deployment occurred. Production remains held. [Detailed source entries, observed results, cleanup and limits](telegram-hosted-edge-checks.md).
+
 ## Telegram dev completion and preview readiness
 
 [PR461](https://github.com/custokingkr-dev/ims-v1/pull/461) merged head **`decf49330f0e60f5149c63d8e52a34ea685487e0`**, base `a382cc3190c974b66fe0ec379b11072eead8ae60`, as dev application cut **`73efb92a1ae4c30e77122d5b67e909661a9ba8fd`**. Tested/merged tree **`4570923c5593d81b080006419a62571b3ff77061`** is identical. [Current trace](design-history-telegram-automations.md#telegram-rule-creation-to-delivery) covers typed pending previews, draft preservation and deliberate retry. The user's release scope is dev only; production is held. Live acceptance was explicitly limited to **Internal Ops Team**, with automation filters limited to synthetic orders.
