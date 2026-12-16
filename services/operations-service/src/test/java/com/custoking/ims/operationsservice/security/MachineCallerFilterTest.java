@@ -58,6 +58,7 @@ class MachineCallerFilterTest {
  // ---- order workflow machine routes (spec 3.1; design 3.5; the notebook-tracker aliases were retired after one release) ----
  private static final java.util.Map<String,String> TRACKER_ROUTES=java.util.Map.of(
    "POST /api/v1/internal/order-workflows","school-core",
+   "POST /api/v1/internal/order-workflows/production-orders","school-core",
    "POST /api/v1/internal/order-workflows/CK-2026_0001/design-file-access","school-core",
    "GET /api/v1/internal/catalog-orders/CK-2026_0001/draft-images","operations",
    "PUT /api/v1/internal/catalog-orders/CK-2026_0001/tracker-status","operations",

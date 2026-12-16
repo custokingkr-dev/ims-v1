@@ -2434,6 +2434,11 @@
                 "lineKey": {
                   "type": "string",
                   "format": "uuid"
+                },
+                "attributes": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "Saved typed production specifications, including medal colour counts."
                 }
               }
             }
@@ -2477,6 +2482,18 @@
           "trackerPending": {
             "type": "boolean",
             "description": "The workflow is queued but operations has not created it yet"
+          },
+          "productionProfile": {
+            "type": "string",
+            "enum": [
+              "AWARDS_V1"
+            ],
+            "description": "Only present for a captured production form; older snapshots retain the original response."
+          },
+          "orderSelections": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Saved production order selections, including component sources."
           }
         }
       },
