@@ -23,10 +23,12 @@ function platformRoleAllowed(role, service, method, upstreamPath, search = '') {
     if (method === 'PATCH' && /^\/api\/v1\/(catalog|supply)\/orders\/[^/]+(?:\/status)?$/.test(path)) return true;
     if (method === 'PATCH' && /^\/api\/v1\/sa\/orders\/[^/]+\/status$/.test(path)) return true;
     if (method === 'PUT' && /^\/api\/v1\/(catalog|supply)\/orders\/[^/]+\/(quote|production-workflow\/stages\/[^/]+)$/.test(path)) return true;
-    if (method === 'POST' && /^\/api\/v1\/(catalog|supply)\/orders\/[^/]+\/(place|deliver|design-approved|superadmin-approve|superadmin-reject|vendor-paid|tracker\/ensure|workbook-preview|assets|production-workflow\/stages\/[^/]+\/complete)$/.test(path)) return true;
+    if (method === 'POST' && /^\/api\/v1\/(catalog|supply)\/orders\/[^/]+\/(place|deliver|design-approved|superadmin-approve|superadmin-reject|vendor-paid|tracker\/ensure|workbook-preview|assets|design-revisions|production-workflow\/stages\/[^/]+\/complete)$/.test(path)) return true;
     return method === 'DELETE' && /^\/api\/v1\/(catalog|supply)\/orders\/[^/]+\/assets\/[^/]+$/.test(path);
   }
   if (service === 'workflow') {
+    if (read && /^\/api\/v1\/workflows\/production-orders(?:\/[^/]+)?$/.test(path)) return true;
+    if (method === 'POST' && /^\/api\/v1\/workflows\/production-orders\/[^/]+\/tracks\/[^/]+\/stages\/[^/]+\/actions$/.test(path)) return true;
     if (['GET', 'PUT'].includes(method) && /^\/api\/v1\/workflows\/item-orders\/[^/]+\/whatsapp-consent$/.test(path)) return true;
     if (read && /^\/api\/v1\/workflows\/item-orders\/[^/]+\/whatsapp-alerts$/.test(path)) return true;
     if (read && /^\/api\/v1\/workflows\/item-orders\/[^/]+\/telegram-alerts$/.test(path)) return true;
