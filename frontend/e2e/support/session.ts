@@ -60,6 +60,8 @@ export async function mockAuthenticatedApi(page: Page, overrides: SessionOverrid
     if (pathname === '/api/v1/billing/sa/invoices/stats') {
       return json(route, { pending: pendingInvoices ?? 0, total: pendingInvoices ?? 0 });
     }
+    if (pathname === '/api/v1/workflows/production-orders') return json(route, {items:[],total:0});
+    if (pathname.startsWith('/api/v1/workflows/production-orders/')) return json(route, {message:'Not found'},404);
     if (pathname === '/api/v1/schools') return json(route, []);
     if (pathname === '/api/v1/zones') return json(route, []);
     return json(route, {});

@@ -29,13 +29,13 @@ export function DesignHistoryDialog({ orderId, files, timeZone, onClose }: { ord
   </Modal>;
 }
 
-export function DesignRevisionDialog({ orderId, file, draft, workflowRevision, onClose, onSaved }: {
-  orderId: string; file?: DesignFile; draft: boolean; workflowRevision?: string; onClose: () => void; onSaved: () => void | Promise<void>;
+export function DesignRevisionDialog({ orderId, file, draft, workflowRevision, allowedLineKeys, onClose, onSaved }: {
+  orderId: string; file?: DesignFile; draft: boolean; workflowRevision?: string; allowedLineKeys?: string[]; onClose: () => void; onSaved: () => void | Promise<void>;
 }) {
   const kind = file?.assetKind || (draft ? 'DESIGN_DRAFT' : 'DESIGN');
   const [snapshot, setSnapshot] = useState<RevisionOrder | null>(null);
   const [error, setError] = useState(''); const [reason, setReason] = useState(''); const [chosen, setChosen] = useState<File>();
-  const [lineKey, setLineKey] = useState(file?.lineKey || ''); const [busy, setBusy] = useState(false);
+  const [lineKey, setLineKey] = useState(file?.lineKey || allowedLineKeys?.[0] || ''); const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false); const [conflicted, setConflicted] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const pending = useRef<DesignRevisionWrite | null>(null); const locked = useRef(false); const active = useRef(true);
@@ -43,6 +43,7 @@ export function DesignRevisionDialog({ orderId, file, draft, workflowRevision, o
   const submit = async () => {
     if (locked.current || conflicted || confirmed || !snapshot) return;
     if (!pending.current) {
+      if (allowedLineKeys && (!lineKey || !allowedLineKeys.includes(lineKey))) { setError('Choose a Sub Item belonging to this production track.'); return; }
       if (!chosen || !reason.trim()) { setError('Choose a file and enter a reason for this design change.'); return; }
       if (reason.trim().length > 500) { setError('Keep the change reason within 500 characters.'); return; }
       if (!chosen.size || chosen.size > snapshot.maxBytes) { setError(`Choose a non-empty file up to ${Math.round(snapshot.maxBytes / 1024 / 1024)} MB. The category rules also apply.`); return; }
@@ -72,7 +73,7 @@ export function DesignRevisionDialog({ orderId, file, draft, workflowRevision, o
     {error && <p role="alert" className="ck-wf-error">{error}</p>}
     {snapshot && <div className="ck-wf-design-editor">
       <p className="ck-wf-muted">The previous file stays in design history. Approved designs can change only after Operator Superadmin reopens their stage.</p>
-      <label className="field"><span>Design for</span><select aria-label="Design for" value={lineKey} disabled={frozen || !!file} onChange={event => setLineKey(event.target.value)}><option value="">Shared order artwork</option>{snapshot.lines.map(line => <option key={line.lineKey} value={line.lineKey}>Sub Item {line.lineNo}</option>)}</select></label>
+      <label className="field"><span>Design for</span><select aria-label="Design for" value={lineKey} disabled={frozen || !!file} onChange={event => setLineKey(event.target.value)}>{!allowedLineKeys && <option value="">Shared order artwork</option>}{snapshot.lines.filter(line => !allowedLineKeys || allowedLineKeys.includes(line.lineKey)).map(line => <option key={line.lineKey} value={line.lineKey}>Sub Item {line.lineNo}</option>)}</select></label>
       <label className="field"><span>{file ? 'Choose replacement file' : 'Choose design file'}</span><input type="file" aria-label={file ? 'Choose replacement file' : 'Choose design file'} disabled={frozen} accept={snapshot.accept} onChange={event => setChosen(event.target.files?.[0])} /></label>
       <p className="ck-wf-muted">Up to {Math.round(snapshot.maxBytes / 1024 / 1024)} MB. Category file rules apply.</p>
       <label className="field"><span>Reason for design change</span><textarea aria-label="Reason for design change" value={reason} disabled={frozen} maxLength={500} onChange={event => setReason(event.target.value)} /></label>

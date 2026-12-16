@@ -74,6 +74,7 @@ const CATEGORY = { code: 'NOTEBOOKS', label: 'Notebooks', emoji: '', description
 
 function serveOrder(view: OrderWorkflowView) {
   let current = view;
+  on('GET', '/workflows/production-orders', { items: [], total: 0 });
   on('GET', '/workflows/item-orders', { items: [NB_ITEM], total: 1, counts: { open: 1, overdue: 0, dueToday: 1, unassigned: 0, mine: 1 }, now: NOW });
   on('GET', '/workflows/item-orders/templates', [NB]);
     on('GET', '/workflows/item-orders/timing-profiles/NOTEBOOK_ORDER_TRACKER/NOTEBOOKS', NB);

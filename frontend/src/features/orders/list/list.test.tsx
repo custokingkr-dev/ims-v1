@@ -1,3 +1,4 @@
+vi.mock('../production/api', () => ({ productionApi: { list: vi.fn(async () => ({items:[],total:0})) } }));
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

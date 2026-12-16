@@ -23,9 +23,9 @@ function setup(category = 'TIES', orderId = 'CK-TIES') {
     order: { ...savedNotebook('PRODUCTION_PLANNING', false).order, id: orderId, trackerManaged: true }, orderSelections: {},
     lines: [{ ...savedNotebook().lines[0], optionSelections: { TIE_TYPE: { code: 'SATIN', label: 'Satin Tie' }, LENGTH: { code: 'LONG_TIE', label: 'Long Tie', spec: '48 inch' } }, pageCount: 1 }],
   };
-  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url.endsWith('/form') ? detail
+  vi.mocked(api.get).mockImplementation(async (url) => { if(url.startsWith('/workflows/production-orders/')) throw {response:{status:404}}; return ({ data: url.endsWith('/form') ? detail
     : url.endsWith('/tracker-summary') ? summary : url.includes('/templates/') ? template
-      : url === `/workflows/item-orders/${orderId}/runtime` ? makeRuntime(template,view) : url.endsWith('/activity') ? { entries: [], nextBefore: null } : [] }));
+      : url === `/workflows/item-orders/${orderId}/runtime` ? makeRuntime(template,view) : url.endsWith('/activity') ? { entries: [], nextBefore: null } : [] }); });
   vi.mocked(api.put).mockResolvedValue({ data: {} });
   return { view, detail };
 }

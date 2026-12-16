@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import { ProductionWorklist } from '../../../features/orders/production/ProductionWorklist';
 import { OrderWorkflowList } from '../../../features/orders/list';
 import { asOrderNumber, compactOrderNumber } from '../../../features/orders/shared/orderLabel';
 import { OrderDetailEntry } from '../../../features/orders/workflow';
@@ -80,5 +81,5 @@ export function NotebookWorklistPanel() {
 
   if (orderNumber) return <OrderNumberLink key={orderNumber} orderNumber={orderNumber} onFound={found} onBack={close} />;
   if (orderId) return <OrderDetailEntry key={orderId} orderId={orderId} trackerManaged onBack={close} backLabel="Order workflows" />;
-  return <OrderWorkflowList onOpen={open} />;
+  return <><ProductionWorklist onOpen={open} /><OrderWorkflowList onOpen={open} /></>;
 }

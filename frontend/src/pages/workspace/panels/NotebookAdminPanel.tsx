@@ -1,3 +1,4 @@
+import { ProductionSetup } from '../../../features/orders/production/ProductionSetup';
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
@@ -401,7 +402,7 @@ function GroupsTab({ schools }: { schools: SchoolOption[] }) {
   );
 }
 
-const TABS = [['vendors', 'Vendors'], ['designers', 'Designers'], ['configurations','Configure workflows'], ['slots', 'Time slots'], ['groups', 'Groups'], ['operators', 'Operators']] as const;
+const TABS = [['vendors', 'Vendors'], ['designers', 'Designers'], ['configurations','Configure workflows'], ['production','Medal, Trophy & Tie'], ['slots', 'Time slots'], ['groups', 'Groups'], ['operators', 'Operators']] as const;
 type Tab = typeof TABS[number][0];
 
 function SetupHeading() {
@@ -467,6 +468,7 @@ function WorkflowSetup() {
         {tab === 'vendors' && <VendorDirectory />}
         {tab === 'designers' && <DesignersTab />}
         {tab === 'configurations' && <WorkflowConfigurator onBlockingChange={setBlocked} onBusyChange={setWorking} onRegisterDiscard={registerDiscard}/> }
+        {tab === 'production' && <ProductionSetup schools={schools.rows ?? []} onBlockingChange={setBlocked} onBusyChange={setWorking} onRegisterDiscard={registerDiscard}/>}
         {tab === 'slots' && <WorkflowTimings schools={schools.rows ?? []} onBlockingChange={setBlocked} onBusyChange={setWorking} onRegisterDiscard={registerDiscard}/>}
         {tab === 'groups' && <GroupsTab schools={schools.rows ?? []} />}
         {tab === 'operators' && <OperatorsTab schools={schools.rows ?? []} />}

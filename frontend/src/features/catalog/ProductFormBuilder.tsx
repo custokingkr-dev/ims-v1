@@ -9,6 +9,8 @@ import { OrderAssetField } from './OrderAssetField';
 import { TrophyCatalogue } from './trophies/TrophyCatalogue';
 import { trophyReferencePrice } from './trophies/catalogue';
 import { savedLineSelections, selectionCodes, type AssetKind, type FormDefinition, type FormInput, type FormLine, type FormOrderDetail, type ProductGroup, type ProductOption } from './types';
+import { awardsErrors, medalCount, sourceNeeded } from './awardsRules';
+import { WorkbookImport } from './WorkbookImport';
 import './product-form.css';
 
 interface Props {
@@ -29,11 +31,13 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   // The definition names its own category, so an order is never filed under another one.
   const orderCategory = categoryCode || definition.category.code;
   const groups = definition.groups.filter((g) => g.active).sort((a, b) => a.level - b.level);
+  const awards = definition.category.productionProfile === 'AWARDS_V1';
+  const medals = awards && definition.category.code === 'MEDALS';
   const orderGroups = groups.filter((g) => g.scope === 'ORDER');
   const lineGroups = groups.filter((g) => g.scope === 'LINE');
   // The prototypes split into two shapes: a table whose rows are one group's options, each with its
   // own quantity (notebook rulings, belt lengths), or a builder that adds one line at a time.
-  const matrixGroup = lineGroups.find((g) => renderOf(g) === 'MATRIX');
+  const matrixGroup = medals ? undefined : lineGroups.find((g) => renderOf(g) === 'MATRIX');
   const contextGroups = lineGroups.filter((g) => g !== matrixGroup);
   const billBook = definition.category.code === 'BILLBOOKS';
   const customNumbers = [
@@ -57,6 +61,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   const defaultPageCount = paged ? 196 : 1;
   const applicableGroup = (group: ProductGroup, selections: Record<string, string>) => {
     const companion = billBook ? customNumbers.find(item => item.field === group.code) : undefined;
+    if (medals && /_STICKER_ONLY$/.test(group.code)) return Number(selections[group.code.replace('_STICKER_ONLY', '_QTY')]) > 0;
     return !companion || selections[companion.selection] === 'CUSTOM';
   };
   const cleanSelections = (selections: Record<string, string>) => {
@@ -80,12 +85,12 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
     // Typed values (length, GSM, text) are stored on the line's attributes, apart from its option codes.
     lines: initialOrder.lines.map((line) => ({ lineKey: line.lineKey || crypto.randomUUID(), selections: cleanSelections(savedLineSelections(line)), bookCount: line.requestedBookCount ?? line.bookCount, pageCount: line.requestedPageCount ?? line.pageCount })),
   } : {
-    orderSelections: Object.fromEntries(orderGroups.map((g) => [g.code, renderOf(g) === 'SEGMENTED' ? firstOption(g) : ''])),
+    orderSelections: Object.fromEntries(orderGroups.map((g) => [g.code, !awards && renderOf(g) === 'SEGMENTED' ? firstOption(g) : ''])),
     lines: [],
   });
   // What the builder at the top is currently set to, before anything is added to the order.
   const [context, setContext] = useState<Record<string, string>>(() =>
-    Object.fromEntries(contextGroups.map((g) => [g.code, renderOf(g) === 'SEGMENTED' ? firstOption(g) : ''])));
+    Object.fromEntries(contextGroups.map((g) => [g.code, !awards && renderOf(g) === 'SEGMENTED' ? firstOption(g) : ''])));
   const [draftCount, setDraftCount] = useState('');
   const [matrixQty, setMatrixQty] = useState<Record<string, string>>({});
   const [matrixPages, setMatrixPages] = useState<Record<string, string>>({});
@@ -94,7 +99,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   const [files, setFiles] = useState<Partial<Record<AssetKind, File>>>({});
   // Print references accumulate rather than replacing one another.
   const [referenceFiles, setReferenceFiles] = useState<File[]>([]);
-  const [lineFiles, setLineFiles] = useState<Record<string, File | undefined>>({});
+  const [lineFiles, setLineFiles] = useState<Record<string, File[] | undefined>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
@@ -190,14 +195,22 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
     if (customError) { setErrors({ context: customError.message }); return; }
     const missing = contextGroups.find((g) => g.required && applicableGroup(g, context) && !context[g.code]);
     if (missing) { setErrors({ context: `Enter ${missing.label.toLowerCase()}.` }); return; }
-    if (!(Number(draftCount) > 0)) { setErrors({ context: `Enter a ${countLabel.toLowerCase()}.` }); return; }
+    const count = medals ? medalCount(context) : Number(draftCount);
+    if (!count || !Number.isInteger(count) || count < 0 || count > 2147483647) { setErrors({ context: `Enter a ${countLabel.toLowerCase()}.` }); return; }
     setErrors({});
-    setInput((current) => ({ ...current, lines: [...current.lines, { lineKey: crypto.randomUUID(), selections: cleanSelections(context), bookCount: Number(draftCount), pageCount: defaultPageCount }] }));
+    setInput((current) => ({ ...current, lines: [...current.lines, { lineKey: crypto.randomUUID(), selections: cleanSelections(context), bookCount: count!, pageCount: defaultPageCount }] }));
     setDraftCount('');
   };
 
   const addTrophy = (variant: string, quantity: number) => {
     if (saving || isPlaced) return false;
+    if (awards) {
+      const missing = contextGroups.find(g => g.code !== 'VARIANT' && g.required && !context[g.code]?.trim());
+      if (missing) { setErrors({ context: `Enter ${missing.label.toLowerCase()}.` }); return false; }
+      if (input.lines.length >= 500) { setErrors({ lines: 'An order supports up to 500 Sub Items.' }); return false; }
+      setInput(current => ({ ...current, lines: [...current.lines, { lineKey: crypto.randomUUID(), selections: { ...context, VARIANT: variant }, bookCount: quantity, pageCount: 1 }] }));
+      setErrors({}); return true;
+    }
     const currentLine = input.lines.find((line) => line.selections.VARIANT === variant);
     if ((!currentLine && input.lines.length >= 500) || (currentLine && currentLine.bookCount + quantity > 2147483647)) {
       setErrors({ lines: 'The order exceeds the supported line or quantity limit.' }); return false;
@@ -214,14 +227,14 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
 
   const save = async (place: boolean) => {
     if (preview || inFlight.current) return;
-    const validation = { ...evaluation.fieldErrors };
-    if ((Object.values(files).some(Boolean) || Object.values(lineFiles).some(Boolean) || referenceFiles.length) && !can('order:update')) validation.assets = 'You do not have permission to upload attachments.';
+    const validation = { ...evaluation.fieldErrors, ...(awards ? awardsErrors(orderCategory, input) : {}) };
+    if ((Object.values(files).some(Boolean) || Object.values(lineFiles).some(files => !!files?.length) || referenceFiles.length) && !can('order:update')) validation.assets = 'You do not have permission to upload attachments.';
     if (!input.lines.length) validation.lines = 'Add at least one line to the order.';
     input.lines.forEach((line, index) => {
       const customError = customValueError(line.selections);
       if (customError) validation[`lines[${index}].${customError.field}`] = customError.message;
     });
-    for (const group of orderGroups.filter((g) => g.required)) {
+    for (const group of orderGroups.filter((g) => g.required && (!awards || sourceNeeded(g.code, input)))) {
       if (!input.orderSelections[group.code]) {
         const action = renderOf(group) === 'FIELD' ? 'Enter' : 'Select';
         validation[`orderSelections.${group.code}`] = `${action} ${group.label.toLowerCase()}.`;
@@ -231,14 +244,14 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
       if (evaluation.quantityResults.some((r) => !r.valid)) validation.quantity = 'The combined book count must match the required total before placing.';
       for (const rule of assetRules.filter((r) => r.params.stage === 'ON_PLACE')) {
         const kind = rule.params.assetKind as AssetKind;
-        if (!files[kind] && !currentAsset(kind) && !(kind === 'DESIGN' && (Object.values(lineFiles).some(Boolean) || saved?.assets.some(asset => asset.assetKind === 'DESIGN' && !!asset.lineKey && !asset.supersededAt)))) validation[kind] = 'Attach design artwork before placing this order.';
+        if (!files[kind] && !currentAsset(kind) && !(kind === 'DESIGN' && (Object.values(lineFiles).some(files => !!files?.length) || saved?.assets.some(asset => asset.assetKind === 'DESIGN' && !!asset.lineKey && !asset.supersededAt)))) validation[kind] = 'Attach design artwork before placing this order.';
       }
     }
     setErrors(validation); setNotice('');
     if (Object.keys(validation).length) return;
     setSaving(true); inFlight.current = true;
     try {
-      const body = { orderData: { ...input, lines: input.lines.map((line) => ({ ...line, selections: cleanSelections(line.selections) })) }, requiredByDate: requiredByDate || null, notes };
+      const body = { orderData: { ...input, orderSelections: Object.fromEntries(Object.entries(input.orderSelections).filter(([key]) => !awards || sourceNeeded(key, input))), lines: input.lines.map((line) => ({ ...line, selections: cleanSelections(line.selections) })) }, requiredByDate: requiredByDate || null, notes };
       let detail: FormOrderDetail;
       if (savedRef.current) {
         detail = parseFormOrderDetail((await api.patch<unknown>(`/supply/orders/${savedRef.current.order.id}`, { ...body, version: savedRef.current.version })).data);
@@ -254,12 +267,15 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
       const queued: [string, File, string?][] = [
         ...Object.entries(files).filter((entry): entry is [string, File] => !!entry[1]),
         ...referenceFiles.map((file) => ['PRINT_REFERENCE', file] as [string, File]),
-        ...input.lines.flatMap(line => line.lineKey && lineFiles[line.lineKey] ? [['DESIGN', lineFiles[line.lineKey]!, line.lineKey] as [string, File, string]] : []),
+        ...input.lines.flatMap(line => line.lineKey ? (lineFiles[line.lineKey] || []).map(file => ['DESIGN', file, line.lineKey] as [string, File, string]) : []),
       ];
       for (const [kind, file, lineKey] of queued) {
         const form = new FormData(); form.append('file', file); form.append('assetKind', kind);
         if (lineKey) form.append('lineKey', lineKey);
         await api.post(lineKey ? `/supply/orders/${detail.order.id}/lines/${lineKey}/design` : `/supply/orders/${detail.order.id}/assets`, form);
+        if (lineKey) setLineFiles(current => ({ ...current, [lineKey]: current[lineKey]?.filter(pending => pending !== file).length ? current[lineKey]?.filter(pending => pending !== file) : undefined }));
+        else if (kind === 'PRINT_REFERENCE') setReferenceFiles(current => current.filter(pending => pending !== file));
+        else setFiles(current => ({ ...current, [kind]: current[kind as AssetKind] === file ? undefined : current[kind as AssetKind] }));
         detail = await getFormOrder(detail.order.id); recordSaved(detail);
       }
       if (queued.length) { setFiles({}); setReferenceFiles([]); setLineFiles({}); }
@@ -324,7 +340,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
   // Report cards use rule-based estimates; trophies use the reviewed supplier catalogue.
   // Both are advisory and never submitted as customer-owned prices.
   const estimateRates = estimateRatesFrom(definition.rules);
-  const trophyEstimate = trophies && input.lines.length ? input.lines.reduce((total, line) =>
+  const trophyEstimate = trophies && !awards && input.lines.length ? input.lines.reduce((total, line) =>
     total + (trophyReferencePrice(line.selections.VARIANT) || 0) * line.bookCount, 0) : null;
   const missingTrophyPrices = trophies && input.lines.some((line) => trophyReferencePrice(line.selections.VARIANT) === null);
   const estimate = trophyEstimate ?? (estimateRates && input.lines.length ? input.lines.reduce((total, line) => {
@@ -348,11 +364,11 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
 
     <fieldset className="ck-product-fieldset" disabled={saving || isPlaced}>
       <div className="ck-product-fields">
-        {orderGroups.map((group) => groupField(group, input.orderSelections[group.code],
+        {orderGroups.filter(group => !awards || sourceNeeded(group.code, input)).map((group) => groupField(group, input.orderSelections[group.code],
           (value) => setInput((current) => ({ ...current, orderSelections: { ...current.orderSelections, [group.code]: value } })), builderSelections))}
-        {!trophies && contextGroups.filter((group) => applicableGroup(group, context)).map((group) => groupField(group, context[group.code],
+        {(!trophies || awards) && contextGroups.filter((group) => (!trophies || group.code !== 'VARIANT') && applicableGroup(group, context)).map((group) => groupField(group, context[group.code],
           (value) => setContext((current) => cleanSelections({ ...current, [group.code]: value })), builderSelections))}
-        {!trophies && !matrixGroup && <label className="field"><span>{countLabel}</span>
+        {!trophies && !medals && !matrixGroup && <label className="field"><span>{countLabel}</span>
           <input aria-label={countLabel} type="number" min="1" step="1" value={draftCount} onChange={(e) => setDraftCount(e.target.value)} />
         </label>}
         <label className="field"><span>Required by date</span><input type="date" value={requiredByDate} onChange={(e) => setRequiredByDate(e.target.value)} /></label>
@@ -360,6 +376,11 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
 
       {/* The prototypes keep the upload inside the choices card, above the line builder: a school
           attaches the artwork while it is choosing, not after the order has been assembled. */}
+      {awards && !preview && !isPlaced && <WorkbookImport category={orderCategory} definition={definition} schoolId={schoolId} orderId={saved?.order.id} disabled={saving} onConfirm={(imported, images) => {
+        if (input.lines.length + imported.lines.length > 500 || imported.lines.some(line => input.lines.some(existing => existing.lineKey === line.lineKey))) { setErrors({ import: 'Imported Sub Items exceed the 500-row limit or repeat a current Sub Item. Start a fresh preview.' }); return false; }
+        setInput(current => ({ orderSelections: { ...current.orderSelections, ...imported.orderSelections }, lines: [...current.lines, ...imported.lines] }));
+        setLineFiles(current => ({ ...current, ...images })); setErrors({});
+      }} />}
       <div className="ck-product-assets">{assetRules.map((rule) => <OrderAssetField assetKind={rule.params.assetKind as AssetKind} key={rule.id ?? String(rule.params.assetKind)}
         label={rule.params.assetKind === 'DESIGN' ? 'Design artwork' : 'Pre-delivery photo'}
         requirement={rule.params.stage === 'ON_PLACE' ? 'Required to place order' : 'Required before delivery'}
@@ -393,7 +414,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
       </div>}</div>
 
       {trophies ? <TrophyCatalogue options={trophyOptions} disabled={saving || isPlaced}
-        onAdd={addTrophy} /> : matrixGroup ? <div className="ck-product-matrix">
+        referenceOnly={awards && context.STICKER_ONLY !== 'NO'} onAdd={addTrophy} /> : matrixGroup ? <div className="ck-product-matrix">
         <table className="ck-product-matrix-table">
           <thead><tr><th>{matrixGroup.label}</th><th>{countLabel}</th>{paged && <th>Pages</th>}</tr></thead>
           <tbody>{activeOptions(matrixGroup).map((option) => <tr key={option.code}>
@@ -418,15 +439,15 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
         {blocks.map((block, blockIndex) => <div className="ck-product-order-block" key={blockIndex}>
           {block.label && <div className="ck-product-order-context">{block.label}</div>}
           <ul className="ck-product-order-lines">
-            {block.lines.map(({ line, index }) => <li key={index}>
+            {block.lines.map(({ line, index }) => <li key={line.lineKey || index}>
               <span className="ck-product-order-name"><span className="ck-product-sub-item">Sub Item {index + 1}</span><span>{lineLabel(line)}</span></span>
-              <button type="button" className="ck-btn ck-btn-ghost ck-product-icon" aria-label={`Decrease ${lineLabel(line)}`}
-                onClick={() => setLineCount(index, (line.bookCount || 0) - 1)}><Minus size={15} /></button>
+              {!medals && <button type="button" className="ck-btn ck-btn-ghost ck-product-icon" aria-label={`Decrease ${lineLabel(line)}`}
+                onClick={() => setLineCount(index, (line.bookCount || 0) - 1)}><Minus size={15} /></button>}
               {/* Distinct from the builder's own entry above, which carries the same option name. */}
               <input aria-label={`Ordered ${countLabel.toLowerCase()} for ${lineLabel(line)}`} type="number" min="0" step="1"
-                value={line.bookCount || 0} onChange={(e) => setLineCount(index, Number(e.target.value))} />
-              <button type="button" className="ck-btn ck-btn-ghost ck-product-icon" aria-label={`Increase ${lineLabel(line)}`}
-                onClick={() => setLineCount(index, (line.bookCount || 0) + 1)}><Plus size={15} /></button>
+                disabled={medals} value={line.bookCount || 0} onChange={(e) => setLineCount(index, Number(e.target.value))} />
+              {!medals && <button type="button" className="ck-btn ck-btn-ghost ck-product-icon" aria-label={`Increase ${lineLabel(line)}`}
+                onClick={() => setLineCount(index, (line.bookCount || 0) + 1)}><Plus size={15} /></button>}
               {paged && <span className="ck-product-order-pages">{line.pageCount} pages</span>}
               {evaluation.lines[index] && evaluation.lines[index].bookCount !== line.bookCount
                 && <span className="ck-product-adjustment">Raised to {evaluation.lines[index].bookCount.toLocaleString('en-IN')}</span>}
@@ -434,6 +455,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
                 && <span className="ck-product-adjustment">Rounded from {line.pageCount} to {evaluation.lines[index].pageCount}</span>}
               <button type="button" className="ck-btn ck-btn-ghost ck-product-icon" aria-label={`Remove ${lineLabel(line)}`}
                 onClick={() => removeLine(index)}><Trash2 size={15} /></button>
+            {awards && <div className="ck-product-fields ck-award-line-fields">{lineGroups.filter(group => group.code !== 'VARIANT' && applicableGroup(group, line.selections)).map(group => groupField({ ...group, label: `Sub Item ${index + 1} ${group.label}` }, line.selections[group.code], value => setInput(current => ({ ...current, lines: current.lines.map((old, i) => { if (i !== index) return old; const selections = { ...old.selections, [group.code]: value }; return { ...old, selections, bookCount: medals ? medalCount(selections) ?? 0 : old.bookCount }; }) })), { ...input.orderSelections, ...line.selections }))}</div>}
             </li>)}
           </ul>
         </div>)}
@@ -442,11 +464,13 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
       {lineArtwork && input.lines.length > 0 && <section className="ck-product-line-designs" aria-label="Sub Item designs">
         <div className="ck-product-design-heading"><h3>Upload designs</h3>
           <p className="ck-product-muted">Add artwork for each Sub Item before placing the order. Uploaded designs appear in the order workflow.</p></div>
-        {input.lines.map((line, index) => <OrderAssetField key={line.lineKey || index} assetKind="DESIGN" label={`Sub Item ${index + 1} design`} requirement="Optional"
+        {input.lines.map((line, index) => <div key={line.lineKey || index}><OrderAssetField key={line.lineKey || index} assetKind="DESIGN" label={`Sub Item ${index + 1} design`} requirement="Optional"
           accept={artworkRule ? ruleAccept(artworkRule) : 'image/png,image/jpeg,image/webp,application/pdf'} maxBytes={artworkRule ? ruleMaxBytes(artworkRule) : 5 * 1024 * 1024}
           orderId={saved?.order.id} asset={saved?.assets.find(asset => !!line.lineKey && asset.lineKey === line.lineKey && !asset.supersededAt)}
-          file={line.lineKey ? lineFiles[line.lineKey] : undefined} disabled={saving || isPlaced || !can('order:update') || !line.lineKey}
-          onFile={file => { if (line.lineKey) setLineFiles(current => ({ ...current, [line.lineKey!]: file })); }} />)}
+          file={line.lineKey ? lineFiles[line.lineKey]?.[0] : undefined} disabled={saving || isPlaced || !can('order:update') || !line.lineKey}
+          onFile={file => { if (line.lineKey) setLineFiles(current => ({ ...current, [line.lineKey!]: file ? [file] : undefined })); }} />
+          {(line.lineKey ? lineFiles[line.lineKey]?.slice(1) : [])?.map((file,i) => <p key={`${file.name}:${i}`}>{file.name} ? Sub Item {index+1}<button type="button" className="ck-btn ck-btn-ghost" disabled={saving||isPlaced} onClick={()=>setLineFiles(current=>({...current,[line.lineKey!]:current[line.lineKey!]?.filter(pending=>pending!==file)}))}>Remove imported image {i+2}</button></p>)}
+        </div>)}
       </section>}
 
       {evaluation.quantityResults.map((result, index) => <div key={index} className={`ck-product-quantity ${result.valid ? 'ck-product-quantity-complete' : ''}`} role="status">
@@ -456,7 +480,7 @@ export function ProductFormBuilder({ categoryCode, definition: suppliedDefinitio
 
       {definition.category.notesEnabled && <label className="field"><span>Notes</span>
         <textarea rows={2} value={notes} maxLength={255} onChange={(e) => setNotes(e.target.value)} /></label>}
-      {!customized && <p className="ck-product-muted">No design approval required</p>}
+      {!customized && !awards && <p className="ck-product-muted">No design approval required</p>}
     </fieldset>
 
     {estimate !== null && <div className="ck-product-estimate" role="status">

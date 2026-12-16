@@ -7,26 +7,30 @@ export const OPERATIONS_DESIGN_FOLDER = 'https://drive.google.com/drive/folders/
 
 export function OrderDetailsActions() {
   const { summary, view, user, preview } = useWorkflow();
+  return <OrderPdfActions orderId={view.orderId} orderNumber={summary?.orderNumber} role={user?.role} disabled={!summary || !!preview} />;
+}
+
+export function OrderPdfActions({orderId, orderNumber, role, disabled=false}: {orderId:string;orderNumber?:string|null;role?:string;disabled?:boolean}) {
   const [busy,setBusy]=useState(false);const locked=useRef(false);const [error,setError]=useState('');
-  const scope=useRef(view.orderId);scope.current=view.orderId;
+  const scope=useRef(orderId);scope.current=orderId;
   const generation=useRef(0);
-  useEffect(()=>{++generation.current;locked.current=false;setBusy(false);setError('');return()=>{++generation.current;};},[view.orderId]);
+  useEffect(()=>{++generation.current;locked.current=false;setBusy(false);setError('');return()=>{++generation.current;};},[orderId]);
   const download=async()=>{
-    if (locked.current || !summary || preview) return;
-    const id=view.orderId;const request=generation.current;locked.current=true;setBusy(true);setError('');
+    if (locked.current || disabled) return;
+    const id=orderId;const request=generation.current;locked.current=true;setBusy(true);setError('');
     try {
       const result=await api.get<Blob>(`/catalog/orders/${encodeURIComponent(id)}/export`,{params:{format:'pdf',portalOrigin:window.location.origin},responseType:'blob'});
       if (scope.current!==id||generation.current!==request) return;
       const url=URL.createObjectURL(new Blob([result.data],{type:'application/pdf'}));const anchor=document.createElement('a');
-      anchor.href=url;anchor.download=`Order_Details_${(summary.orderNumber || id).replace(/[^A-Za-z0-9_-]/g,'_')}.pdf`;
+      anchor.href=url;anchor.download=`Order_Details_${(orderNumber || id).replace(/[^A-Za-z0-9_-]/g,'_')}.pdf`;
       document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
     } catch { if(scope.current===id&&generation.current===request)setError('PDF could not be exported. Please try again.'); }
     finally {if(scope.current===id&&generation.current===request){locked.current=false;setBusy(false);}}
   };
-  const operations=user?.role==='OPERATIONS'||user?.role==='OPERATOR_SUPERADMIN';
+  const operations=role==='OPERATIONS'||role==='OPERATOR_SUPERADMIN';
   return <div className="ck-wf-order-actions">
     <div className="ck-wf-order-export" role="group" aria-label="Export order details">
-      <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm ck-wf-export-pdf" disabled={busy||!summary||!!preview} onClick={()=>void download()}><Download size={14} aria-hidden="true"/>Export PDF</button>
+      <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm ck-wf-export-pdf" disabled={busy||disabled} onClick={()=>void download()}><Download size={14} aria-hidden="true"/>Export PDF</button>
       {busy&&<span role="status">Preparing PDF…</span>}
     </div>
     {error&&<p role="alert" className="ck-wf-error">{error}</p>}

@@ -135,3 +135,6 @@
 .ck-product-line-designs .ck-product-asset { min-width: 0; margin: 0; }
 
 .ck-product-sub-item { display: block; margin-bottom: 3px; color: var(--ck-text-secondary); font-size: var(--ck-text-xs); font-weight: 600; }
+
+/* New captured awards schemas keep their native controls within the existing form. */
+.ck-award-line-fields{flex-basis:100%;padding:8px 0}.ck-product-order-lines .ck-award-line-fields input{width:100%;text-align:left}.ck-workbook{padding:16px;border:1px solid var(--border);border-radius:10px;margin:16px 0}.ck-workbook-rows{max-height:65vh;overflow:auto}.ck-workbook fieldset{min-width:0;margin:12px 0;border:1px solid var(--border);border-radius:8px}.ck-workbook-images{list-style:none;display:flex;gap:12px;flex-wrap:wrap;padding:0}.ck-workbook-images img{width:120px;height:100px;object-fit:contain}.ck-workbook-images li{max-width:160px;overflow-wrap:anywhere}
