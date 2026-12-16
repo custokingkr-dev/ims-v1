@@ -85,7 +85,7 @@ public class SchoolCoreCatalogClient implements CatalogOrderGateway {
                     .headers(http::authorize).retrieve().body(DRAFTS);
             if (rows == null) return List.of();
             return rows.stream().map(row -> new DraftImage(((Number) row.get("id")).longValue(),
-                    String.valueOf(row.get("contentType")), String.valueOf(row.get("originalFilename")))).toList();
+                    String.valueOf(row.get("contentType")), String.valueOf(row.get("originalFilename")),row.get("lineKey")==null?null:java.util.UUID.fromString(row.get("lineKey").toString()),row.get("checksumSha256")==null?null:row.get("checksumSha256").toString(),row.get("assetKind")==null?null:row.get("assetKind").toString())).toList();
         } catch (RestClientException | ClassCastException | NullPointerException failure) {
             throw new IllegalStateException("the order catalogue is unavailable", failure);
         }

@@ -42,7 +42,10 @@ public class OrderDateAlertPolicy {
                                 WorkflowTemplates templates,StaffNames names) {
         this.tx=tx;this.workflows=workflows;this.alerts=alerts;this.consents=consents;this.catalog=catalog;this.directory=directory;this.templates=templates;this.names=names;
     }
+    private ProductionExecutionService production;
+    @org.springframework.beans.factory.annotation.Autowired public void configureProduction(ProductionExecutionService production){this.production=production;}
     public Policy resolve(String order,UUID eventId) {
+        if(production!=null&&production.exists(order))return production.datePolicy(order,eventId);
         if(TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Policy peers must run outside a transaction");
         Snapshot snapshot=tx.execute(status->snapshot(order,eventId));
         CatalogOrderGateway.WhatsappContext context;

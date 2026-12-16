@@ -205,7 +205,8 @@ public class OrderWorkflowService {
     public record CreateWorkflow(String orderId, long schoolId, boolean customised, int orderedCount, OffsetDateTime placedAt,
                                  String timeZone, Long placedBy, Long assigneeUserId, String schoolName, String definitionId,
                                  String categoryCode, String itemCode, String itemNoun, String orderNumber,
-                                 List<ImportedStep> importedProgress, Long designGeneration) {
+                                 List<ImportedStep> importedProgress, Long designGeneration, String productionProfile, Map<String,Object> productionFacts) {
+        public CreateWorkflow(String orderId,long schoolId,boolean customised,int orderedCount,OffsetDateTime placedAt,String timeZone,Long placedBy,Long assigneeUserId,String schoolName,String definitionId,String categoryCode,String itemCode,String itemNoun,String orderNumber,List<ImportedStep> importedProgress,Long designGeneration){this(orderId,schoolId,customised,orderedCount,placedAt,timeZone,placedBy,assigneeUserId,schoolName,definitionId,categoryCode,itemCode,itemNoun,orderNumber,importedProgress,designGeneration,null,null);}
         public CreateWorkflow {
             importedProgress = importedProgress == null ? List.of() : importedProgress.stream().filter(Objects::nonNull).toList();
         }
@@ -270,7 +271,11 @@ public class OrderWorkflowService {
      * creation has committed, so the order's list shows its step at once; so is an existing one's when its number is filled
      * (see {@code reportAgain}), since a workflow created before numbers never pushed its step.
      */
+    private ProductionExecutionService production;
+    @org.springframework.beans.factory.annotation.Autowired public void configureProduction(ProductionExecutionService production){this.production=production;}
     public Created create(CreateWorkflow cmd) {
+        if(cmd.productionProfile()!=null){if(production==null)throw bad("Production execution is unavailable");return production.create(cmd);}
+        if(production!=null&&production.exists(cmd.orderId()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Order requires AWARDS_V1 production execution");
         if(cmd.designGeneration()!=null&&cmd.designGeneration()<0)throw bad("designGeneration must be nonnegative");
         if (cmd.orderId() == null || !ORDER_ID.matcher(cmd.orderId()).matches()) {
             throw bad("orderId is required: letters, digits, '-' and '_' (255 characters at most)");
@@ -491,7 +496,12 @@ public class OrderWorkflowService {
     public DesignFileAccess designFileAccess(String orderId, long userId, String role) {
         return designFileAccess(orderId,userId,role,null);
     }
+    public DesignFileAccess designFileAccess(String orderId,long userId,String role,java.util.UUID expectedRevision,java.util.UUID lineKey){
+        if(production!=null&&production.exists(orderId))return production.designAccess(orderId,userId,role,expectedRevision,lineKey);
+        return designFileAccess(orderId,userId,role,expectedRevision);
+    }
     public DesignFileAccess designFileAccess(String orderId,long userId,String role,java.util.UUID expectedRevision){
+        if(production!=null&&production.exists(orderId))return production.designAccess(orderId,userId,role,expectedRevision,null);
         return tx.execute(status -> {
             repo.applyBypassScope();
             Optional<TrackerRow> found = repo.findByOrder(orderId, true);

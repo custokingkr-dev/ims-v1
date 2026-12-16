@@ -1,0 +1,287 @@
+[ {
+  "orderId" : "CK-1001",
+  "schoolId" : 1,
+  "customised" : true,
+  "orderedCount" : 5,
+  "placedAt" : "2026-12-16T16:53:19.82078Z",
+  "timeZone" : "Asia/Kolkata",
+  "placedBy" : 7,
+  "assigneeUserId" : null,
+  "schoolName" : "Awards school",
+  "definitionId" : "GENERAL_ITEM_ORDER_WORKFLOW",
+  "categoryCode" : "TROPHIES",
+  "itemCode" : "TRP",
+  "itemNoun" : "trophy",
+  "orderNumber" : "TRP-AS_IN-2612160001",
+  "importedProgress" : [ ],
+  "designGeneration" : 0,
+  "productionProfile" : "AWARDS_V1",
+  "productionFacts" : {
+    "lines" : [ {
+      "id" : 1,
+      "lineNo" : 1,
+      "lineKey" : "f1668a7b-37bf-45c1-b954-eca6874e80a2",
+      "bookCount" : 2,
+      "pageCount" : 1,
+      "attributes" : {
+        "AWARD_TEXT" : "First award"
+      },
+      "appliedRules" : [ ],
+      "lineTotalPaise" : null,
+      "unitPricePaise" : null,
+      "optionSelections" : {
+        "VARIANT" : {
+          "code" : "T_9256_A",
+          "spec" : "Trophy; catalogue Rs. 274",
+          "label" : "9256 / Size A",
+          "widthMm" : null,
+          "heightMm" : null
+        },
+        "STICKER_ONLY" : {
+          "code" : "YES",
+          "spec" : "",
+          "label" : "Yes",
+          "widthMm" : null,
+          "heightMm" : null
+        }
+      },
+      "requestedBookCount" : 2,
+      "requestedPageCount" : 1
+    }, {
+      "id" : 2,
+      "lineNo" : 2,
+      "lineKey" : "be777247-2257-4bb4-8da4-c5c40a3c5c6d",
+      "bookCount" : 3,
+      "pageCount" : 1,
+      "attributes" : {
+        "AWARD_TEXT" : "Second award"
+      },
+      "appliedRules" : [ ],
+      "lineTotalPaise" : null,
+      "unitPricePaise" : null,
+      "optionSelections" : {
+        "VARIANT" : {
+          "code" : "T_9256_A",
+          "spec" : "Trophy; catalogue Rs. 274",
+          "label" : "9256 / Size A",
+          "widthMm" : null,
+          "heightMm" : null
+        },
+        "STICKER_ONLY" : {
+          "code" : "NO",
+          "spec" : "",
+          "label" : "No",
+          "widthMm" : null,
+          "heightMm" : null
+        }
+      },
+      "requestedBookCount" : 3,
+      "requestedPageCount" : 1
+    } ],
+    "categoryCode" : "TROPHIES",
+    "schemaVersion" : 1,
+    "sourceVersion" : 1,
+    "requiredByDate" : "2027-01-15",
+    "orderSelections" : { }
+  }
+}, {
+  "orderId" : "CK-1002",
+  "schoolId" : 1,
+  "customised" : true,
+  "orderedCount" : 3,
+  "placedAt" : "2026-12-16T16:53:20.017473Z",
+  "timeZone" : "Asia/Kolkata",
+  "placedBy" : 7,
+  "assigneeUserId" : null,
+  "schoolName" : "Awards school",
+  "definitionId" : "GENERAL_ITEM_ORDER_WORKFLOW",
+  "categoryCode" : "MEDALS",
+  "itemCode" : "MDL",
+  "itemNoun" : "medal",
+  "orderNumber" : "MDL-AS_IN-2612160001",
+  "importedProgress" : [ ],
+  "designGeneration" : 0,
+  "productionProfile" : "AWARDS_V1",
+  "productionFacts" : {
+    "lines" : [ {
+      "id" : 3,
+      "lineNo" : 1,
+      "lineKey" : "c452e5a5-092e-47ab-a37e-aba96529880c",
+      "bookCount" : 3,
+      "pageCount" : 1,
+      "attributes" : {
+        "GOLD_QTY" : 2,
+        "AWARD_TEXT" : "Gold champion",
+        "BRONZE_QTY" : 0,
+        "SILVER_QTY" : 1
+      },
+      "appliedRules" : [ ],
+      "lineTotalPaise" : null,
+      "unitPricePaise" : null,
+      "optionSelections" : {
+        "HOOK_NEEDED" : {
+          "code" : "YES",
+          "spec" : "",
+          "label" : "Yes",
+          "widthMm" : null,
+          "heightMm" : null
+        },
+        "RIBBON_TYPE" : {
+          "code" : "SATIN_1_INCH",
+          "spec" : "",
+          "label" : "Satin 1 inch",
+          "widthMm" : null,
+          "heightMm" : null
+        },
+        "GOLD_STICKER_ONLY" : {
+          "code" : "YES",
+          "spec" : "",
+          "label" : "Yes",
+          "widthMm" : null,
+          "heightMm" : null
+        },
+        "SILVER_STICKER_ONLY" : {
+          "code" : "NO",
+          "spec" : "",
+          "label" : "No",
+          "widthMm" : null,
+          "heightMm" : null
+        }
+      },
+      "requestedBookCount" : 3,
+      "requestedPageCount" : 1
+    } ],
+    "categoryCode" : "MEDALS",
+    "schemaVersion" : 1,
+    "sourceVersion" : 1,
+    "requiredByDate" : "2027-01-15",
+    "orderSelections" : {
+      "HOOK_SOURCE" : {
+        "code" : "CUSTOKING",
+        "spec" : "",
+        "label" : "Custoking",
+        "widthMm" : null,
+        "heightMm" : null
+      },
+      "RIBBON_SOURCE" : {
+        "code" : "SCHOOL",
+        "spec" : "",
+        "label" : "School",
+        "widthMm" : null,
+        "heightMm" : null
+      }
+    }
+  }
+}, {
+  "orderId" : "CK-1003",
+  "schoolId" : 1,
+  "customised" : true,
+  "orderedCount" : 6,
+  "placedAt" : "2026-12-16T16:53:20.14969Z",
+  "timeZone" : "Asia/Kolkata",
+  "placedBy" : 7,
+  "assigneeUserId" : null,
+  "schoolName" : "Awards school",
+  "definitionId" : "GENERAL_ITEM_ORDER_WORKFLOW",
+  "categoryCode" : "TIES",
+  "itemCode" : "TIE",
+  "itemNoun" : "tie",
+  "orderNumber" : "TIE-AS_IN-2612160001",
+  "importedProgress" : [ ],
+  "designGeneration" : 0,
+  "productionProfile" : "AWARDS_V1",
+  "productionFacts" : {
+    "lines" : [ {
+      "id" : 4,
+      "lineNo" : 1,
+      "lineKey" : "c28d55cd-ef1a-4fc3-9dbd-266ffbce24ba",
+      "bookCount" : 2,
+      "pageCount" : 1,
+      "attributes" : {
+        "CATEGORY_TEXT" : "Primary"
+      },
+      "appliedRules" : [ ],
+      "lineTotalPaise" : null,
+      "unitPricePaise" : null,
+      "optionSelections" : {
+        "LENGTH" : {
+          "code" : "LEN_10",
+          "spec" : "10 inch",
+          "label" : "10 inch",
+          "widthMm" : null,
+          "heightMm" : null
+        },
+        "TIE_TYPE" : {
+          "code" : "READYMADE",
+          "spec" : "",
+          "label" : "Readymade ties",
+          "widthMm" : null,
+          "heightMm" : null
+        }
+      },
+      "requestedBookCount" : 2,
+      "requestedPageCount" : 1
+    }, {
+      "id" : 5,
+      "lineNo" : 2,
+      "lineKey" : "7b24bfa3-77ca-490d-86ea-c7e03763d40e",
+      "bookCount" : 3,
+      "pageCount" : 1,
+      "attributes" : { },
+      "appliedRules" : [ ],
+      "lineTotalPaise" : null,
+      "unitPricePaise" : null,
+      "optionSelections" : {
+        "LENGTH" : {
+          "code" : "LEN_12",
+          "spec" : "12 inch",
+          "label" : "12 inch",
+          "widthMm" : null,
+          "heightMm" : null
+        },
+        "TIE_TYPE" : {
+          "code" : "CLOTH",
+          "spec" : "",
+          "label" : "Cloth Tie",
+          "widthMm" : null,
+          "heightMm" : null
+        }
+      },
+      "requestedBookCount" : 3,
+      "requestedPageCount" : 1
+    }, {
+      "id" : 6,
+      "lineNo" : 3,
+      "lineKey" : "935fcc10-0f82-4f5a-a75b-46f00f9ea0b0",
+      "bookCount" : 1,
+      "pageCount" : 1,
+      "attributes" : { },
+      "appliedRules" : [ ],
+      "lineTotalPaise" : null,
+      "unitPricePaise" : null,
+      "optionSelections" : {
+        "LENGTH" : {
+          "code" : "LONG_TIE",
+          "spec" : "48 inch",
+          "label" : "Long Tie",
+          "widthMm" : null,
+          "heightMm" : null
+        },
+        "TIE_TYPE" : {
+          "code" : "SATIN",
+          "spec" : "",
+          "label" : "Satin Tie",
+          "widthMm" : null,
+          "heightMm" : null
+        }
+      },
+      "requestedBookCount" : 1,
+      "requestedPageCount" : 1
+    } ],
+    "categoryCode" : "TIES",
+    "schemaVersion" : 1,
+    "sourceVersion" : 1,
+    "requiredByDate" : "2027-01-15",
+    "orderSelections" : { }
+  }
+} ]
