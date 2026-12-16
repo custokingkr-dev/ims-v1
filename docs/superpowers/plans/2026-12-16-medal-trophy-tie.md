@@ -72,10 +72,10 @@ School Core summary/PDF exposes all newly saved fields without dropping assets. 
 
 **Interfaces:** produces catalogue fields/profile marker, workbook-preview contract and trusted NewTracker production facts above. Consumes production peer design-access/reservation rules. Own only School Core files, not generated contracts.
 
-- [ ] Add failing normalization/import/placement regressions for the supplied examples, supply sources, zero/fraction/overflow counts, distinct trophy awards, missing Tie length and unchanged old snapshots.
-- [ ] Implement new category/fields, profile snapshots, strict authoritative normalization, workbook preview and all retained PDF fields/images. Preserve compatibility constructors and original file ownership.
-- [ ] Run focused School Core tests in the isolated worktree; report actual results and integrate any peer-shape failures with Task 2.
-- [ ] Commit scoped changes and record test evidence.
+- [x] Add failing normalization/import/placement regressions for the supplied examples, supply sources, zero/fraction/overflow counts, distinct trophy awards, missing Tie length and unchanged old snapshots.
+- [x] Implement new category/fields, profile snapshots, strict authoritative normalization, workbook preview and all retained PDF fields/images. Preserve compatibility constructors and original file ownership.
+- [x] Run focused School Core tests in the isolated worktree; report actual results and integrate any peer-shape failures with Task 2.
+- [x] Commit scoped changes and record test evidence.
 
 ## Task 2: Operations production execution, profiles, permissions and aggregate events
 
@@ -83,10 +83,10 @@ School Core summary/PDF exposes all newly saved fields without dropping assets. 
 
 **Interfaces:** consumes NewTracker.productionProfile/facts and implements the ProductionOrder/profile/action APIs above. Generates monotonic aggregate catalogue status and policy/date facts; exposes exact design write eligibility per canonical order/line/track/revision.
 
-- [ ] Add tests for 9/9/5/7/7 paths, all gates, two sibling actions, mixed supply/receipt checks, strict OSA decisions and scoped visibility.
-- [ ] Implement atomic persisted groups, captured composition, immutable pinned profiles, typed stage validation/actions, history, request idempotency, shared counts/longest-path estimate and safe migration previews.
-- [ ] Integrate legacy internal dispatch, new design write protocols and aggregate lifecycle/date/overdue events through existing private callers/outboxes; no provider activation.
-- [ ] Run focused owner/database tests, including old paths; commit scoped changes and report evidence.
+- [x] Add tests for 9/9/5/7/7 paths, all gates, two sibling actions, mixed supply/receipt checks, strict OSA decisions and scoped visibility.
+- [x] Implement atomic persisted groups, captured composition, immutable pinned profiles, typed stage validation/actions, history, request idempotency, shared counts/longest-path estimate and safe migration previews.
+- [x] Integrate legacy internal dispatch, new design write protocols and aggregate lifecycle/date/overdue events through existing private callers/outboxes; no provider activation.
+- [x] Run focused owner/database tests, including old paths; commit scoped changes and report evidence.
 
 ## Task 3: Portal forms, workbook preview, production work area and setup
 
@@ -94,11 +94,11 @@ School Core summary/PDF exposes all newly saved fields without dropping assets. 
 
 **Interfaces:** consumes all shared wire contracts above; use typed handwritten clients until coordinator generates/reconciles registered contracts. Existing legacy forms/routes continue when productionProfile is absent; a production execution is selected by actual owner GET, not category name alone.
 
-- [ ] Add tests for separate Trophy award rows, Medal fields/source visibility/count validation, Tie type/length entry and import review/error recovery.
-- [ ] Implement native forms with existing Sub Item asset controls and stable keys; preview workbook import with row correction and explicit confirmation.
-- [ ] Implement independent Tie tabs and version-bound actions, OSA approvals/configuration/timings, history/design gallery/PDF links, safe unsaved edits and responsive layout.
-- [ ] Add production worklist integration and leave old workflow entry intact. Run focused Vitest/build/browser checks; report actual endpoint/shape mismatches promptly.
-- [ ] Commit scoped changes and record results.
+- [x] Add tests for separate Trophy award rows, Medal fields/source visibility/count validation, Tie type/length entry and import review/error recovery.
+- [x] Implement native forms with existing Sub Item asset controls and stable keys; preview workbook import with row correction and explicit confirmation.
+- [x] Implement independent Tie tabs and version-bound actions, OSA approvals/configuration/timings, history/design gallery/PDF links, safe unsaved edits and responsive layout.
+- [x] Add production worklist integration and leave old workflow entry intact. Run focused Vitest/build/browser checks; report actual endpoint/shape mismatches promptly.
+- [x] Commit scoped changes and record results.
 
 ## Task 4: Integrate, verify, publish and deploy dev
 

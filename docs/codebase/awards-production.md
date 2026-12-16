@@ -1,6 +1,6 @@
 # Medal, Trophy and Tie production
 
-Implementation baseline: `0606cea0f7d0055df9bc4a293af698057170415b`; approved requirements are in [the design](../superpowers/specs/2026-12-16-medal-trophy-tie-design.md), with [client evidence](client-autosync-medal-trophy-tie.md). This note is being completed with implementation and release evidence. Dev deployment is not yet claimed; production remains held.
+Implementation baseline: `0606cea0f7d0055df9bc4a293af698057170415b`; approved requirements are in [the design](../superpowers/specs/2026-12-16-medal-trophy-tie-design.md), with [client evidence](client-autosync-medal-trophy-tie.md). School Core implementation commits are `d1c23e52`/`6c0b7af0`, frontend `5ecedfa6`, Operations `beb3d7a4`, gateway `37759930`, with shared authorization/contracts in `41c98ef8`. Dev deployment is not yet claimed; production remains held.
 
 ## Targeted entry points
 
@@ -50,4 +50,13 @@ Existing Scheduler/relay paths invoke production deadline evaluation and design 
 
 ## Verification and release
 
-Implementation checks and hosted release evidence are being recorded before completion. No prototype assertion, mocked browser response or local database test is evidence of a hosted provider delivery. Refresh this note from the reviewed release commit and current working-tree diff before relying on it.
+Observed local checks before publication:
+
+- School Core selected Maven regressions:196 passed; after the final mandatory-policy guard, `AwardsFormRulesTest,AwardsProductionIntegrationTest`:11 passed. Client workbook read-only evidence:2 checks passed; Trophy39rows/49pieces/eight variants, blank Medal template refusal, six Medal sample pictures, Tie456pieces with explicit missing-length errors.
+- Operations full Maven run:911 tests, three legacy overload mock failures. Those were fixed; final selected `ProductionExecutionIntegrationTest,ProductionExecutionTest,ProductionExecutionControllerTest,OrderWorkflowMachineControllerTest,OrderWorkflowAutomationMachineControllerTest,MachineCallerFilterTest`:56 passed, including16 real PostgreSQL cases. The full suite was not repeated locally after that targeted fix; exact-tree CI remains a release gate.
+- Gateway full selected Node suite:152 passed. Route/client contract tests:32 passed. Machine-route audit mutation selection:four passed. API inventory and generated clients are current.
+- Frontend production build passed; focused native/production Vitest25 passed and affected legacy158 passed. Playwright18 cases passed at390/1440px, including six new category/track cases and12 existing PDF/gallery cases; the six new cases passed again after final encoding changes. Browser responses are mocked, not hosted proof.
+- `python -m unittest scripts.tests.create_app_rt_role_migrated_test.CreateAppRtRoleMigratedInvariantTests`:20 passed on real migrated PostgreSQL, including grants/callback parity and rerun invariants. Six synthetic role checks and eight narrowing-list checks also passed. Required authorization, deployment, runtime/schema/package/contract/pool/build/test/security audits and guarded-class drift checks passed.
+- One independent whole-branch review reproduced a verified-reference bypass: Readymade/Cotton artwork could change after intake verification. `ProductionExecutionService.verifiedReference` now refuses both access and locked reservation until exact Operator Superadmin reopens intake. The reviewer confirmed the source/race fix; the corresponding real PostgreSQL regression passed in the final56-test selection at `beb3d7a4`.
+
+Remaining release checks: exact-tree hosted CI, dev rollout/migration/image binding and synthetic hosted workflows/PDFs. No prototype assertion, mocked browser response or local database test is evidence of a hosted provider delivery. Refresh this note from the reviewed release commit and current working-tree diff before relying on it.
