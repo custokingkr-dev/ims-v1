@@ -81,6 +81,16 @@ class AwardsProductionIntegrationTest {
             assertThrows(ResponseStatusException.class,()->forms.previewAwardsWorkbook("TROPHIES",null,2L,bytes.toByteArray(),"awards.xlsx"));
         }
     }
+    @Test void versionOneLegacyAwardInsertsRetainTheirUnmarkedRepresentation(){
+        for(String category:List.of("TROPHIES","TIES")) {
+            String id="LEGACY-"+category;
+            tx.executeWithoutResult(s->jdbc.sql("INSERT INTO catalog.catalog_orders(id,school_id,category,status,order_data,form_version,form_snapshot,placed_at,subtotal,gst,total_amount,created_at) VALUES(:id,1,:category,'PROCESSING','{}',1,NULL,clock_timestamp(),0,0,0,clock_timestamp())")
+                .param("id",id).param("category",category).update());
+            assertEquals(1,jdbc.sql("SELECT form_version FROM catalog.catalog_orders WHERE id=:id").param("id",id).query(Integer.class).single());
+            assertTrue(jdbc.sql("SELECT attributes->>'productionProfile' IS NULL FROM catalog.catalog_orders WHERE id=:id").param("id",id).query(Boolean.class).single());
+        }
+        assertTrue(peer.created.isEmpty());
+    }
     @Test void oldWritersCannotInsertOrPlaceMarkedFormsWithoutProductionFacts(){
         assertTrue(assertThrows(org.springframework.dao.DataAccessException.class,()->tx.executeWithoutResult(s->jdbc.sql("INSERT INTO catalog.catalog_orders(id,school_id,category,status,order_data,form_version,form_snapshot) VALUES('CK-OLD-WRITER',1,'TROPHIES','DRAFT','{}',2,'{}')").update())).getMessage().contains("form protocol changed"));
         String id=create("TROPHIES",row("orderSelections",Map.of(),"lines",List.of(trophy("Award","YES",1))));

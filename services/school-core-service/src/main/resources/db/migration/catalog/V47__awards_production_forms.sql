@@ -38,9 +38,11 @@ SELECT g.id,v.code,v.label,v.position FROM catalog.product_option_groups g CROSS
 WHERE g.category_code='MEDALS' AND g.code='RIBBON_TYPE';
 ALTER TABLE catalog.design_write_receipts ADD COLUMN line_key UUID;
 
--- Old service revisions must fail before creating a new draft without its profile. Existing drafts remain editable.
+-- Unaware structured writers must fail before creating a new form without its profile.
+-- Version 1 legacy commands and owner-only consolidation retain their existing representation.
 CREATE FUNCTION catalog.require_awards_form_awareness() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
-    IF EXISTS(SELECT 1 FROM catalog.product_categories c WHERE c.code=NEW.category AND c.production_profile='AWARDS_V1')
+    IF NEW.form_version=2
+        AND EXISTS(SELECT 1 FROM catalog.product_categories c WHERE c.code=NEW.category AND c.production_profile='AWARDS_V1')
         AND coalesce(NEW.form_snapshot #>> '{category,productionProfile}','') <> 'AWARDS_V1' THEN
         RAISE EXCEPTION 'Awards production form protocol changed; reload the current order service' USING ERRCODE='55000';
     END IF;

@@ -250,7 +250,11 @@ class ProductOrderWorkflowIntegrationTest {
     @Test
     void categoriesWithACodeButNoTemplateGetANumberAndKeepTheApprovalFlow() {
         for (String category : List.of("TROPHIES")) {
-            String id = placed(category);
+            // This represents the captured no-template form, not V47's newly enabled production form.
+            String id = draft(category);
+            ProductOrderFixtures.legacyTrophySnapshot(owner,id);
+            TenantContext.set(context(SCHOOL_ADMIN));
+            try { orders.placeOrder(id,SCHOOL_ADMIN.userId()); } finally { TenantContext.clear(); }
             assertThat(row(id).get("status")).as(category).isEqualTo("PROCESSING");
             assertThat(attribute(id, "trackerManaged")).as(category).isNull();
             assertThat(queued(id)).as(category + ": numbered in the placing transaction, so not queued for repair").isFalse();
@@ -410,6 +414,7 @@ class ProductOrderWorkflowIntegrationTest {
     void anOrderThePreviousRevisionPlacedIsNumberedMovedOntoItsWorkflowAndCreated() {
         String flier = draft("FLIERS");
         String tie = draft("TROPHIES");
+        ProductOrderFixtures.legacyTrophySnapshot(owner,tie);
         String notebook = draft("NOTEBOOKS");
         // The previous revision's placements, as its SQL wrote them (CatalogOrderFormService.transition at origin/dev).
         // Historical seed only: use the current protocol without weakening the live old-writer fence.
@@ -589,8 +594,11 @@ class ProductOrderWorkflowIntegrationTest {
 
         mvc.perform(as(get("/api/v1/catalog/orders/" + id + "/tracker-summary"), FLEX_OPERATOR)).andExpect(status().isNotFound());
         mvc.perform(as(get("/api/v1/catalog/orders/" + id + "/tracker-summary"), SCHOOL_ADMIN)).andExpect(status().isForbidden());
-        String ties = placed("TROPHIES");
-        mvc.perform(as(get("/api/v1/catalog/orders/" + ties + "/tracker-summary"), SUPERADMIN)).andExpect(status().isBadRequest())
+        String historicalTrophy = draft("TROPHIES");
+        ProductOrderFixtures.legacyTrophySnapshot(owner,historicalTrophy);
+        TenantContext.set(context(SCHOOL_ADMIN));
+        try { orders.placeOrder(historicalTrophy,SCHOOL_ADMIN.userId()); } finally { TenantContext.clear(); }
+        mvc.perform(as(get("/api/v1/catalog/orders/" + historicalTrophy + "/tracker-summary"), SUPERADMIN)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("order workflow")));
     }
 
