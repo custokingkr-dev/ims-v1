@@ -33,6 +33,25 @@ public final class AwardsOrderPolicy {
         if(!applies(definition))return;
         long total=lines.stream().mapToLong(l->((Number)l.get("bookCount")).longValue()).sum();
         if(total>Integer.MAX_VALUE)throw error("lines","Order quantity exceeds 2147483647");
+        String category=String.valueOf(map(definition.get("category")).get("code"));
+        for(var line:lines) {
+            var selections=map(line.get("optionSelections"));var attributes=map(line.get("attributes"));
+            String path="lines["+(((Number)line.get("lineNo")).intValue()-1)+"].selections.";
+            if(Set.of("TROPHIES","MEDALS").contains(category)) {
+                if(!(attributes.get("AWARD_TEXT") instanceof String text)||text.isBlank()||text.length()>2000)
+                    throw error(path+"AWARD_TEXT","Enter award / category wording up to 2000 characters");
+            }
+            if("TROPHIES".equals(category)) {
+                requireChoice(selections,"VARIANT",null,path);requireChoice(selections,"STICKER_ONLY",Set.of("YES","NO"),path);
+            } else if("TIES".equals(category)) {
+                requireChoice(selections,"TIE_TYPE",Set.of("CLOTH","SATIN","SATIN_WITH_LOGO","READYMADE"),path);requireChoice(selections,"LENGTH",null,path);
+            } else if("MEDALS".equals(category)) {
+                for(String color:List.of("GOLD","SILVER","BRONZE"))if(quantity(attributes.get(color+"_QTY"),path+color+"_QTY")>0)
+                    requireChoice(selections,color+"_STICKER_ONLY",Set.of("YES","NO"),path);
+                requireChoice(selections,"RIBBON_TYPE",Set.of("SATIN_HALF_INCH","SATIN_1_INCH","SATIN_2_INCH","MULTICOLOR_12_MM","MULTICOLOR_16_MM","MULTICOLOR_20_MM"),path);
+                requireChoice(selections,"HOOK_NEEDED",Set.of("YES","NO"),path);
+            }
+        }
         if(!"MEDALS".equals(map(definition.get("category")).get("code")))return;
         boolean school=false,hook=false;
         for(var line:lines) {
@@ -42,6 +61,13 @@ public final class AwardsOrderPolicy {
         }
         if(school&&!order.containsKey("RIBBON_SOURCE"))throw error("orderSelections.RIBBON_SOURCE","Select who supplies ribbons for school-provided medals");
         if(hook&&!order.containsKey("HOOK_SOURCE"))throw error("orderSelections.HOOK_SOURCE","Select who supplies hooks for school-provided medals");
+        if(school)requireChoice(order,"RIBBON_SOURCE",Set.of("SCHOOL","CUSTOKING"),"orderSelections.");
+        if(hook)requireChoice(order,"HOOK_SOURCE",Set.of("SCHOOL","CUSTOKING"),"orderSelections.");
         if(!school)order.remove("RIBBON_SOURCE");if(!hook)order.remove("HOOK_SOURCE");
+    }
+    private static void requireChoice(Map<String,Object> selections,String code,Set<String> allowed,String path) {
+        Object selected=map(selections.get(code)).get("code");
+        if(!(selected instanceof String value)||value.isBlank()||allowed!=null&&!allowed.contains(value))
+            throw error(path+code,"Select "+code.replace('_',' '));
     }
 }

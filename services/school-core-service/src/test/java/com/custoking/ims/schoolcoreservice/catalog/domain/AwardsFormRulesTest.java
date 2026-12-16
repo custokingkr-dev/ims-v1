@@ -53,4 +53,12 @@ class AwardsFormRulesTest {
         var old=row("category",row("code","TROPHIES","paged",false),"groups",List.of(choice("VARIANT",true,"LINE","T_9256_A")));
         assertDoesNotThrow(()->engine.normalise(old,Map.of(),List.of(row("selections",Map.of("VARIANT","T_9256_A"),"bookCount",1))));
     }
+    @Test void productionRequirementsRemainAuthoritativeWhenCatalogueRequiredFlagsAreRelaxed(){
+        var trophy=definition("TROPHIES");maps(trophy.get("groups")).forEach(g->g.put("required",false));
+        assertThrows(ProductFormValidationException.class,()->engine.normalise(trophy,Map.of(),List.of(row("selections",Map.of("VARIANT","T_9256_A"),"bookCount",1))));
+        var tie=definition("TIES");maps(tie.get("groups")).forEach(g->g.put("required",false));
+        assertThrows(ProductFormValidationException.class,()->engine.normalise(tie,Map.of(),List.of(row("selections",Map.of("TIE_TYPE","READYMADE"),"bookCount",1))));
+        var medal=definition("MEDALS");maps(medal.get("groups")).forEach(g->g.put("required",false));
+        assertThrows(ProductFormValidationException.class,()->engine.normalise(medal,Map.of(),List.of(row("selections",Map.of("GOLD_QTY",1,"SILVER_QTY",0,"BRONZE_QTY",0,"GOLD_STICKER_ONLY","NO")))));
+    }
 }
