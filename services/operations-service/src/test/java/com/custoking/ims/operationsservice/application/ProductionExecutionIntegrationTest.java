@@ -43,4 +43,37 @@ class ProductionExecutionIntegrationTest {
     @Test void dedicatedRuntimeCannotEditProfileHistoryOrOrderIdentity()throws Exception{var id=createProduction("TROPHIES");owner.sql("CREATE ROLE ims_operations_rt LOGIN PASSWORD 'test_rt' NOINHERIT NOCREATEROLE NOCREATEDB NOBYPASSRLS").update();try(var connection=java.sql.DriverManager.getConnection(PG.getJdbcUrl(),"owner","owner")){try(var statement=connection.createStatement();var input=new org.springframework.core.io.ClassPathResource("db/migration/workflow/afterMigrate__dedicated_runtime_acl.sql").getInputStream()){statement.execute(new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));}}try(var connection=java.sql.DriverManager.getConnection(PG.getJdbcUrl(),"ims_operations_rt","test_rt");var statement=connection.createStatement()){statement.execute("SET app.current_school_id='20'");statement.execute("SET app.production_execution='v1'");try(var rs=statement.executeQuery("SELECT count(*) FROM workflow.workflow_production_orders WHERE order_id='"+id+"'")){rs.next();assertEquals(1,rs.getInt(1));}assertThrows(java.sql.SQLException.class,()->statement.execute("UPDATE workflow.workflow_production_profiles SET document='{}'"));assertThrows(java.sql.SQLException.class,()->statement.execute("UPDATE workflow.workflow_production_orders SET school_id=99 WHERE order_id='"+id+"'"));}}
     @Test void authoritativeRequiredDateRemovalRestoresLongestPathEstimate(){var id="AW-"+UUID.randomUUID();var cmd=command(id,"TIES","READYMADE","CLOTH");var facts=new LinkedHashMap<>(cmd.productionFacts());facts.put("requiredByDate","2027-02-01");production.create(new OrderWorkflowService.CreateWorkflow(cmd.orderId(),cmd.schoolId(),cmd.customised(),cmd.orderedCount(),cmd.placedAt(),cmd.timeZone(),cmd.placedBy(),cmd.assigneeUserId(),cmd.schoolName(),cmd.definitionId(),cmd.categoryCode(),cmd.itemCode(),cmd.itemNoun(),cmd.orderNumber(),cmd.importedProgress(),cmd.designGeneration(),cmd.productionProfile(),facts));when(peer.whatsappContext(id)).thenReturn(new CatalogOrderGateway.WhatsappContext(id,20,"School",null,null,"Processing","TIES",id,"Tie",OP_A,"Asia/Kolkata",1L));var policy=production.automationPolicy(id,now,"ORDER_PLACED",20);assertEquals(PLACED.toInstant().plus(Duration.ofHours(198)).atZone(ZoneId.of("Asia/Kolkata")).toLocalDate().toString(),policy.completionDate());}
     @Test void verifiedReferenceTracksRequireExactOsaIntakeReopenBeforeReplacement(){for(String type:List.of("READYMADE","CLOTH")){var id=createProduction("TIES",type);var t=group(id).tracks.getFirst();advance(id,t.key);assertFalse(production.designAccess(id,OP_A,"OPERATIONS",t.revisionId,UUID.fromString(A)).allowed());assertFalse(production.reserveDesign(id,UUID.randomUUID(),OP_A,"OPERATIONS",t.revisionId,UUID.fromString(A)).allowed());var completed=group(id).tracks.getFirst().stages.getFirst();asSuper();assertThrows(org.springframework.web.server.ResponseStatusException.class,()->production.action(id,t.key,"ORDER_DETAILS",new Action("REOPEN",completed.version,UUID.randomUUID(),Map.of(),"Updated school reference")));asSetup();production.action(id,t.key,"ORDER_DETAILS",new Action("REOPEN",completed.version,UUID.randomUUID(),Map.of(),"Updated school reference"));assertTrue(production.designAccess(id,OP_A,"OPERATIONS",t.revisionId,UUID.fromString(A)).allowed());assertEquals("ACTIVE",group(id).tracks.getFirst().stages.getFirst().status);}}
+    @Test void migrationPreviewShowsProposedControlsWithoutChangingStoredExecution(){
+        var id=createProduction("TROPHIES");advance(id,"STANDARD");
+        var before=production.view(id);String savedBefore=ProductionExecution.canonical(group(id));
+        now=PLACED.plusHours(4).toInstant();
+        var profile=(Profile)((List<?>)production.templates(20L).get("profiles")).stream()
+                .filter(p->((Profile)p).key().equals("TROPHIES")).findFirst().orElseThrow();
+        var stages=new ArrayList<>(profile.stages());var planning=stages.get(1);
+        var fields=new ArrayList<>(planning.fields());
+        var addedField=new Field("previewRequiredEvidence","Production planning evidence","URL",true,List.of());fields.add(addedField);
+        var checks=new ArrayList<>(planning.checks());
+        var addedCheck=new Check("previewSupplyConfirmed","Supply confirmed for revised plan",true);checks.add(addedCheck);
+        stages.set(1,new StageDefinition(planning.key(),planning.title(),48,fields,checks,planning.approvalRole()));
+        var published=production.publish(profile.key(),new ProductionExecutionService.ProfileChange(profile.version(),UUID.randomUUID(),stages,20L));
+        var targets=Map.of("STANDARD",published.revisionId());var preview=production.migrationPreview(id,targets);
+        assertEquals(true,preview.get("eligible"));assertEquals(before.get("tracks"),preview.get("tracks"));
+        assertInstanceOf(List.class,preview.get("afterTracks"),"Preview must expose the full proposed safe track documents");
+        var current=(Map<String,Object>)((List<?>)preview.get("tracks")).getFirst();
+        var proposed=(Map<String,Object>)((List<?>)preview.get("afterTracks")).getFirst();
+        assertNotEquals(current.get("revisionId"),proposed.get("revisionId"));assertEquals(published.revisionId(),proposed.get("revisionId"));
+        assertEquals(current.get("lineKeys"),proposed.get("lineKeys"));assertEquals(current.get("orderedCount"),proposed.get("orderedCount"));
+        var currentStages=(List<Map<String,Object>>)current.get("stages");var proposedStages=(List<Map<String,Object>>)proposed.get("stages");
+        assertEquals(currentStages.getFirst(),proposedStages.getFirst(),"Completed stage documents must remain captured");
+        var currentPlanning=currentStages.get(1);var proposedPlanning=proposedStages.get(1);
+        assertEquals("ACTIVE",proposedPlanning.get("status"));assertEquals(24,currentPlanning.get("slaHours"));assertEquals(48,proposedPlanning.get("slaHours"));
+        assertEquals(currentPlanning.get("startedAt"),proposedPlanning.get("startedAt"));assertEquals(currentPlanning.get("dueAt"),proposedPlanning.get("dueAt"));
+        assertFalse(((List<?>)currentPlanning.get("fields")).contains(addedField));assertTrue(((List<?>)proposedPlanning.get("fields")).contains(addedField));
+        assertFalse(((List<?>)currentPlanning.get("checks")).contains(addedCheck));assertTrue(((List<?>)proposedPlanning.get("checks")).contains(addedCheck));
+        assertEquals("OPERATOR_SUPERADMIN",currentStages.get(4).get("approvalRole"));assertEquals(currentStages.get(4).get("approvalRole"),proposedStages.get(4).get("approvalRole"));
+        assertFalse(ProductionExecution.canonical(preview.get("afterTracks")).contains("approvalProof"));
+        assertEquals(savedBefore,ProductionExecution.canonical(group(id)),"Preview must not persist any simulated change");
+        var applied=production.migrationApply(id,new ProductionExecutionService.MigrationChange((long)before.get("version"),UUID.randomUUID(),preview.get("previewId").toString(),targets));
+        assertEquals(preview.get("afterTracks"),applied.get("tracks"),"Applied track documents must match the reviewed proposal");
+    }
 }
