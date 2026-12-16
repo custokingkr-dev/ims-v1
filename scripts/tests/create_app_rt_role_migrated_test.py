@@ -688,7 +688,8 @@ class CreateAppRtRoleMigratedInvariantTests(unittest.TestCase):
         # Sorted here: attname is a name (collation C), so the two queries order differently.
         self.assertEqual(sorted(declared.splitlines()), sorted(migrated.splitlines()))
         # Previous 142 + catalogue V46 (3+8), workflow V39 (6+11), notification V22 (2+7).
-        self.assertEqual(len(declared.splitlines()), 179)
+        # Workflow V40 adds only version, document and updated_at on production orders.
+        self.assertEqual(len(declared.splitlines()), 182)
 
     def test_rerun_leaves_every_migration_grant_and_only_takes_back_the_flyway_history_tables(self):
         database = self.clone()
