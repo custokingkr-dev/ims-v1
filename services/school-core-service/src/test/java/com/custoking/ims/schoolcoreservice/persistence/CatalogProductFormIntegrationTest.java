@@ -139,7 +139,7 @@ class CatalogProductFormIntegrationTest {
         // Which categories collect a note is asserted by the later decision's own test; here it is
         // enough that it is a deliberate subset rather than every category, which is what it was.
         for (var category : repository.categories(false)) {
-            boolean expected = java.util.Set.of("FLIERS", "BILLBOOKS", "TROPHIES").contains(String.valueOf(category.get("code")));
+            boolean expected = java.util.Set.of("FLIERS", "BILLBOOKS", "TROPHIES", "MEDALS").contains(String.valueOf(category.get("code")));
             assertEquals(expected, Boolean.TRUE.equals(category.get("notesEnabled")),
                     "notesEnabled for " + category.get("code"));
         }
@@ -260,14 +260,14 @@ class CatalogProductFormIntegrationTest {
         var withNotes = repository.categories(false).stream()
                 .filter(c -> Boolean.TRUE.equals(c.get("notesEnabled")))
                 .map(c -> String.valueOf(c.get("code"))).sorted().toList();
-        assertEquals(List.of("BILLBOOKS", "FLIERS", "TROPHIES"), withNotes);
+        assertEquals(List.of("BILLBOOKS", "FLIERS", "MEDALS", "TROPHIES"), withNotes);
     }
 
     @Test
     void seedContainsAllConfirmedOptionsAndThreeRules() {
         var definition = repository.form("NOTEBOOKS", false);
         // Trophies and the three client printing categories extend the original fourteen.
-        assertEquals(18, repository.categories(false).size());
+        assertEquals(19, repository.categories(false).size());
         assertTrue(Boolean.TRUE.equals(definition.get("enabled")));
         assertEquals(3, maps(definition.get("groups")).size());
         assertEquals(23, maps(definition.get("groups")).stream().mapToInt(g -> maps(g.get("options")).size()).sum());

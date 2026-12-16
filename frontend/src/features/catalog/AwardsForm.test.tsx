@@ -1,0 +1,42 @@
+import {cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react';
+import {afterEach,expect,it,vi} from 'vitest';
+import {ProductFormBuilder} from './ProductFormBuilder';
+import {trophyDefinition,tieDefinition} from './catalogTestFixtures';
+import type {FormDefinition,ProductGroup} from './types';
+import api from '../../services/api';
+vi.mock('../../services/api',()=>({default:{get:vi.fn(),post:vi.fn(),patch:vi.fn()}}));
+vi.mock('../../hooks/usePermissions',()=>({usePermissions:()=>({can:()=>true})}));
+afterEach(()=>{cleanup();vi.clearAllMocks();});
+function group(code:string,label:string,type='TEXT',values:string[]=[],scope:'LINE'|'ORDER'='LINE'):ProductGroup{return {id:10+code.length,categoryCode:'MEDALS',code,label,level:10,scope,required:true,active:true,selectionType:'SINGLE',inputType:type as ProductGroup['inputType'],render:type==='SELECT'?'SELECT':'FIELD',options:values.map((code,index)=>({id:index,groupId:10,code,label:code,specText:null,widthMm:null,heightMm:null,specStatus:'CONFIRMED',sortOrder:index,active:true}))};}
+const medal:FormDefinition={enabled:true,category:{...trophyDefinition.category,code:'MEDALS',label:'Medals',productionProfile:'AWARDS_V1'},dependencies:[],rules:[],groups:[group('AWARD_TEXT','Award text'),...['GOLD','SILVER','BRONZE'].flatMap(c=>[group(`${c}_QTY`,`${c} quantity`,'INTEGER'),group(`${c}_STICKER_ONLY`,`${c} sticker only`,'SELECT',['YES','NO'])]),group('RIBBON_TYPE','Ribbon type','SELECT',['SATIN_HALF_INCH']),group('HOOK_NEEDED','Hooks needed','SELECT',['YES','NO']),{...group('RIBBON_SOURCE','Ribbon source','SELECT',['SCHOOL','CUSTOKING'],'ORDER'),required:false},{...group('HOOK_SOURCE','Hook source','SELECT',['SCHOOL','CUSTOKING'],'ORDER'),required:false}]};
+it('creates separate Trophy awards for the same model with independent text, flags and stable Sub Item designs',()=>{
+ const definition={...trophyDefinition,category:{...trophyDefinition.category,productionProfile:'AWARDS_V1'},groups:[...trophyDefinition.groups,group('AWARD_TEXT','Award text'),group('STICKER_ONLY','Sticker only','SELECT',['YES','NO'])]};
+ render(<ProductFormBuilder definition={definition} preview/>);expect(screen.queryByText('Catalogue unit price')).not.toBeInTheDocument();expect(screen.queryByLabelText('Minimum starting price')).not.toBeInTheDocument();const card=within(screen.getByRole('article',{name:'Trophy WM001'}));
+ for(const [text,flag] of [['Winner','YES'],['Runner up','NO']]){fireEvent.change(screen.getByLabelText('Award text'),{target:{value:text}});fireEvent.change(screen.getByLabelText('Sticker only'),{target:{value:flag}});fireEvent.change(card.getByLabelText('Quantity for WM001'),{target:{value:'2'}});fireEvent.click(card.getByRole('button',{name:'Add WM001 size A to order'}));}
+ const order=within(screen.getByRole('region',{name:'Order'}));expect(order.getAllByRole('listitem')).toHaveLength(2);expect(screen.getByLabelText('Sub Item 1 Award text')).toHaveValue('Winner');expect(screen.getByLabelText('Sub Item 2 Award text')).toHaveValue('Runner up');expect(screen.getByLabelText('Sub Item 1 Sticker only')).toHaveValue('YES');expect(screen.getByLabelText('Sub Item 2 Sticker only')).toHaveValue('NO');expect(screen.getByLabelText('Sub Item 1 design')).toBeInTheDocument();expect(screen.getByLabelText('Sub Item 2 design')).toBeInTheDocument();expect(screen.queryByText('Estimated total')).not.toBeInTheDocument();
+});
+it('derives Medal counts and shows component source selectors only when needed',()=>{
+ render(<ProductFormBuilder definition={medal} preview/>);expect(screen.queryByLabelText('Count')).not.toBeInTheDocument();expect(screen.queryByLabelText('Ribbon source')).not.toBeInTheDocument();
+ for(const [label,value] of [['Award text','Champions'],['GOLD quantity','3'],['SILVER quantity','0'],['BRONZE quantity','2'],['GOLD sticker only','YES'],['BRONZE sticker only','NO'],['Ribbon type','SATIN_HALF_INCH'],['Hooks needed','YES']])fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ fireEvent.click(screen.getByRole('button',{name:'Add'}));expect(screen.getByLabelText('Ribbon source')).toBeInTheDocument();expect(screen.getByLabelText('Hook source')).toBeInTheDocument();const order=within(screen.getByRole('region',{name:'Order'}));expect(order.getByRole('spinbutton',{name:/Ordered count/})).toHaveValue(5);expect(order.getByRole('spinbutton',{name:/Ordered count/})).toBeDisabled();fireEvent.change(screen.getByLabelText('Sub Item 1 GOLD quantity'),{target:{value:'4'}});expect(order.getByRole('spinbutton',{name:/Ordered count/})).toHaveValue(6);
+});
+it('retains Tie type, supported length and original category text independently',()=>{
+ const definition={...tieDefinition,category:{...tieDefinition.category,productionProfile:'AWARDS_V1'},groups:[...tieDefinition.groups,group('CATEGORY_TEXT','Category description')]};render(<ProductFormBuilder definition={definition} preview/>);
+ fireEvent.click(screen.getByRole('button',{name:'Cloth Tie'}));fireEvent.change(screen.getByLabelText('Category description'),{target:{value:'Primary, original workbook description'}});fireEvent.change(screen.getByLabelText('Count for 10 inch'),{target:{value:'4'}});fireEvent.click(screen.getByRole('button',{name:'Add to order'}));expect(screen.getByLabelText('Sub Item 1 Category description')).toHaveValue('Primary, original workbook description');
+});
+it('retains multiple imported images and retries only the failed attachment before placing',async()=>{
+ const definition={...trophyDefinition,category:{...trophyDefinition.category,productionProfile:'AWARDS_V1'},groups:[...trophyDefinition.groups,group('AWARD_TEXT','Award text'),group('STICKER_ONLY','Sticker only','SELECT',['YES','NO'])]};
+ const imported={lineKey:'trophy-stable',sourceSheet:'Trophies',sourceRow:2,selections:{VARIANT:'T_WM001_A',AWARD_TEXT:'Winner',STICKER_ONLY:'YES'},bookCount:2,pageCount:1,errors:[]};let fail=true;
+ const detail={order:{id:'CK-IMPORT',schoolId:7,status:'DRAFT',subtotal:0,gst:0,totalAmount:0},formDefinition:definition,orderSelections:{},lines:[{id:1,lineNo:1,lineKey:imported.lineKey,optionSelections:{VARIANT:'T_WM001_A',STICKER_ONLY:'YES'},attributes:{AWARD_TEXT:'Winner'},bookCount:2,requestedBookCount:2,pageCount:1,requestedPageCount:1,unitPricePaise:null,lineTotalPaise:null}],assets:[],formVersion:1,pricingStatus:'PENDING',version:1,quantityRuleResults:[]};
+ vi.mocked(api.get).mockResolvedValue({data:detail});vi.mocked(api.patch).mockResolvedValue({data:detail});vi.mocked(api.post).mockImplementation(async(path,body)=>{
+  if(path==='/catalog/orders/workbook-preview')return {data:{fileName:'awards.xlsx',sha256:'hash',categoryCode:'TROPHIES',orderSelections:{},lines:[imported],errors:[],warnings:[],images:['one.png','two.png'].map(name=>({lineKey:imported.lineKey,name,contentType:'image/png',base64:'aW1hZ2U='}))}};
+  if(path==='/catalog/orders')return {data:{id:'CK-IMPORT',version:1}};
+  if(path.endsWith('/design')&&(body as FormData).get('file') instanceof File&&((body as FormData).get('file') as File).name==='two.png'&&fail){fail=false;throw {response:{status:422,data:{message:'Second image refused'}}};}
+  return {data:{}};
+ });
+ render(<ProductFormBuilder definition={definition} schoolId={7}/>);fireEvent.change(screen.getByLabelText('Import workbook'),{target:{files:[new File(['workbook'],'awards.xlsx')]}});fireEvent.click(await screen.findByRole('button',{name:'Confirm import'}));fireEvent.click(screen.getByRole('button',{name:'Place order'}));await screen.findByText('Second image refused');expect(vi.mocked(api.post).mock.calls.filter(([path])=>path.endsWith('/place'))).toHaveLength(0);fireEvent.click(screen.getByRole('button',{name:'Place order'}));await waitFor(()=>expect(vi.mocked(api.post).mock.calls.filter(([path])=>path.endsWith('/place'))).toHaveLength(1));const uploads=vi.mocked(api.post).mock.calls.filter(([path])=>path.endsWith('/design')).map(([,body])=>((body as FormData).get('file') as File).name);expect(uploads).toEqual(['one.png','two.png','two.png']);
+});
+
+it('does not preselect sticker, hook or component-source decisions on a new captured form',()=>{
+ const definition={...medal,groups:medal.groups.map(g=>g.inputType==='SELECT'?{...g,render:'SEGMENTED' as const}:g)};render(<ProductFormBuilder definition={definition} preview/>);expect(within(screen.getByRole('group',{name:'Hooks needed'})).getByRole('button',{name:'YES'})).toHaveAttribute('aria-pressed','false');
+});

@@ -113,6 +113,16 @@ public class CatalogOrderFormController {
                 .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(file.filename()).build().toString()).body(file.bytes());
     }
 
+    @PostMapping(value="/workbook-preview",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    public com.custoking.ims.schoolcoreservice.catalog.domain.AwardsWorkbookParser.Preview previewAwardsWorkbook(
+            @RequestHeader(value="X-Catalog-Service-Token",required=false)String token,
+            @RequestParam String category,@RequestParam MultipartFile file,@RequestParam(required=false)String orderId,
+            @RequestParam(required=false)Long schoolId)throws IOException {
+        requireToken(token,orderId==null?"order:create":"order:update");
+        if(file.getSize()>com.custoking.ims.schoolcoreservice.catalog.domain.AwardsWorkbookParser.MAX_BYTES)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"The workbook must be 10 MB or smaller");
+        return forms.previewAwardsWorkbook(category,orderId,schoolId,file.getBytes(),file.getOriginalFilename());
+    }
+
     @PostMapping(value = "/{id}/workbook-preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public NotebookOrderWorkbookParser.Preview previewNotebookWorkbook(
             @RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,

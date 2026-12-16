@@ -136,9 +136,10 @@ class LegacyOrderPlacementIntegrationTest {
         String legacy = legacyDraft("STATIONERY");
         tx(() -> orders.placeOrder(legacy, 7L));
         var data = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_A"), "bookCount", 1, "pageCount", 1)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_A", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 1, "pageCount", 1)));
         String structured = tx(() -> orders.createOrder(Map.of("schoolId", 1, "category", "TROPHIES", "orderData", data))).id();
         assertThat(tx(() -> orders.order(structured).orElseThrow()).formVersion()).isEqualTo(2);
+        jdbc.sql("UPDATE catalog.catalog_orders SET form_snapshot=jsonb_set(form_snapshot #- '{category,productionProfile}','{category,workflowDefinition}','null'::jsonb) WHERE id=:id").param("id",structured).update();
         tx(() -> orders.placeOrder(structured, 7L));
 
         for (String id : List.of(legacy, structured)) {

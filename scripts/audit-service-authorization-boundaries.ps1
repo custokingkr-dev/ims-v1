@@ -76,6 +76,8 @@ $iamOnlyControllerContracts["services/school-core-service/src/main/java/com/cust
 $iamOnlyControllerContracts["services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowMachineController.java"] = @(
     @{ MethodMappings = @('@PostMapping("/order-workflows")'); Route = "/api/v1/internal/order-workflows"; Service = "operations-service"
        CallerEnv = "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
+    @{ MethodMappings = @('@PostMapping("/order-workflows/production-orders")'); Route = "/api/v1/internal/order-workflows/production-orders"; Service = "operations-service"
+       GatewayRoute = "/api/v1/internal/order-workflows"; CallerEnv = "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
     @{ MethodMappings = @('@PostMapping("/order-workflows/{orderId}/design-file-access")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/design-file-access'; Service = "operations-service"
        GatewayRoute = "/api/v1/internal/order-workflows"; CallerEnv = "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false }
 )

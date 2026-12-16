@@ -43,7 +43,7 @@ export function LatestDesignBlock({ block }: { block: BlockSpec }) {
   </BlockCard>;
 }
 
-function UploadedDesign({ orderId, file, zone, onReplace }: { orderId: string; file: DesignFile; zone: string; onReplace?: () => void }) {
+export function UploadedDesign({ orderId, file, zone, onReplace }: { orderId: string; file: DesignFile; zone: string; onReplace?: () => void }) {
   const picture = useDesignPicture(orderId, file);
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState('');

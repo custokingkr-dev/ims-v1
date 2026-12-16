@@ -18,6 +18,8 @@ const http = vi.mocked(api);
 /** Answers each GET by its path; a path the case does not name answers `fallback`. */
 function answer(byPath: Record<string, unknown>, fallback: unknown = []) {
   http.get.mockImplementation(async (url: string) => {
+    if (url === '/workflows/production-orders') return { data: { items: [], total: 0 } } as never;
+    if (url.startsWith('/workflows/production-orders/')) throw refusal(404, 'Not found');
     if (url in byPath) {
       const value = byPath[url];
       if (value instanceof Error) throw value;

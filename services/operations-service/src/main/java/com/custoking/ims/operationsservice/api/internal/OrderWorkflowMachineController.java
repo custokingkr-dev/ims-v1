@@ -44,14 +44,17 @@ public class OrderWorkflowMachineController {
     public record CreateRequest(String orderId, Long schoolId, Boolean customised, Integer orderedCount, OffsetDateTime placedAt,
                                 String timeZone, Long placedBy, Long assigneeUserId, String schoolName, String definitionId,
                                 String categoryCode, String itemCode, String itemNoun, String orderNumber,
-                                List<ImportedStepRequest> importedProgress,Long designGeneration) { }
+                                List<ImportedStepRequest> importedProgress,Long designGeneration,String productionProfile,Map<String,Object> productionFacts) {
+        public CreateRequest(String orderId,Long schoolId,Boolean customised,Integer orderedCount,OffsetDateTime placedAt,String timeZone,Long placedBy,Long assigneeUserId,String schoolName,String definitionId,String categoryCode,String itemCode,String itemNoun,String orderNumber,List<ImportedStepRequest> importedProgress,Long designGeneration){this(orderId,schoolId,customised,orderedCount,placedAt,timeZone,placedBy,assigneeUserId,schoolName,definitionId,categoryCode,itemCode,itemNoun,orderNumber,importedProgress,designGeneration,null,null);}
+    }
 
     public record ImportedStepRequest(String stepCode, String sourceStageCode, Integer stepOrder, String status,
                                       OffsetDateTime completedAt, Long completedBy, String details, String note) { }
 
     public record CreateResponse(long instanceId, boolean created) { }
 
-    public record DesignFileAccessRequest(Long userId,String role,java.util.UUID expectedRevision){
+    public record DesignFileAccessRequest(Long userId,String role,java.util.UUID expectedRevision,java.util.UUID lineKey){
+        public DesignFileAccessRequest(Long userId,String role,java.util.UUID expectedRevision){this(userId,role,expectedRevision,null);}
         public DesignFileAccessRequest(Long userId,String role){this(userId,role,null);}
     }
 
@@ -60,6 +63,9 @@ public class OrderWorkflowMachineController {
     public ResponseEntity<CreateResponse> create(@RequestBody(required = false) CreateRequest request) {
         return created(request);
     }
+
+    @PostMapping("/order-workflows/production-orders")
+    public ResponseEntity<CreateResponse> createProduction(@RequestBody CreateRequest request){if(request==null||!"AWARDS_V1".equals(request.productionProfile()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"AWARDS_V1 productionProfile is required");return created(request);}
 
     /** Asked by school-core before it stores or deletes a design file of any workflow order. */
     @PostMapping("/order-workflows/{orderId}/design-file-access")
@@ -96,14 +102,14 @@ public class OrderWorkflowMachineController {
         OrderWorkflowService.Created created = workflows.create(new CreateWorkflow(request.orderId(), request.schoolId(),
                 request.customised(), request.orderedCount(), request.placedAt(), request.timeZone(), request.placedBy(),
                 request.assigneeUserId(), request.schoolName(), request.definitionId(), request.categoryCode(), request.itemCode(),
-                request.itemNoun(), request.orderNumber(), imported,request.designGeneration()));
+                request.itemNoun(), request.orderNumber(), imported,request.designGeneration(),request.productionProfile(),request.productionFacts()));
         return ResponseEntity.status(created.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(new CreateResponse(created.instanceId(), created.created()));
     }
 
     private DesignFileAccess access(String orderId, DesignFileAccessRequest request) {
         if (request == null || request.userId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId is required");
-        return request.expectedRevision()==null?workflows.designFileAccess(orderId,request.userId(),request.role())
-                :workflows.designFileAccess(orderId,request.userId(),request.role(),request.expectedRevision());
+        if(request.lineKey()!=null)return workflows.designFileAccess(orderId,request.userId(),request.role(),request.expectedRevision(),request.lineKey());
+        return request.expectedRevision()==null?workflows.designFileAccess(orderId,request.userId(),request.role()):workflows.designFileAccess(orderId,request.userId(),request.role(),request.expectedRevision());
     }
 }

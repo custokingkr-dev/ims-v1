@@ -24,7 +24,14 @@ public class WorkflowDesignWrites {
         tx=new TransactionTemplate(manager);tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         outside=new TransactionTemplate(manager);outside.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
     }
+    private ProductionExecutionService production;
+    @org.springframework.beans.factory.annotation.Autowired public void configureProduction(ProductionExecutionService production){this.production=production;}
+    public OrderWorkflowService.DesignFileAccess reserve(String order,UUID request,long user,String role,UUID revision,UUID line){
+        if(production!=null&&production.exists(order))return production.reserveDesign(order,request,user,role,revision,line);
+        return reserve(order,request,user,role,revision);
+    }
     public OrderWorkflowService.DesignFileAccess reserve(String order,UUID request,long user,String role,UUID revision){
+        if(production!=null&&production.exists(order))return production.reserveDesign(order,request,user,role,revision,null);
         if(user<=0 || role==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A positive userId and role are required");
         try{return tx.execute(x->{
             orders.applyBypassScope();
@@ -44,7 +51,12 @@ public class WorkflowDesignWrites {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Design request identity already belongs to another write");
         }
     }
+    public void finish(String order,UUID request,String state,long generation,UUID line){
+        if(production!=null&&production.exists(order)){production.finishDesign(order,request,state,generation,line);return;}
+        finish(order,request,state,generation);
+    }
     public void finish(String order,UUID request,String state,long generation){
+        if(production!=null&&production.exists(order)){production.finishDesign(order,request,state,generation,null);return;}
         if(!Set.of("COMMITTED","ABORTED").contains(state)||generation<0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A resolved state and nonnegative generation are required");
         tx.executeWithoutResult(x->{
             orders.applyBypassScope();var t=orders.findByOrder(order,true).orElseThrow(OrderWorkflowAccess::notFound);
@@ -76,6 +88,6 @@ public class WorkflowDesignWrites {
             try{var resolved=catalog.resolveDesignWrite(r.orderId(),r.requestId());finish(r.orderId(),r.requestId(),resolved.state(),resolved.generation());count++;}
             catch(RuntimeException unavailable){tx.executeWithoutResult(x->{orders.applyBypassScope();writes.retry(r);});}
         }
-        return count;
+        return count+(production==null?0:production.reconcileDesigns(limit));
     });}
 }

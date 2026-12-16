@@ -103,6 +103,28 @@ public class CatalogOrderFormService {
         this.exportReads.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
+    public com.custoking.ims.schoolcoreservice.catalog.domain.AwardsWorkbookParser.Preview previewAwardsWorkbook(String category,String orderId,Long requestedSchool,byte[] bytes,String fileName) {
+        TenantScope.requirePermissionIfAuthenticated(orderId==null?"order:create":"order:update");
+        var definition=write(()->{
+            scope();
+            String code=string(category).strip().toUpperCase(Locale.ROOT);
+            if(orderId!=null) {
+                var order=load(orderId,false);requireV2(order);requireStatus(order,"DRAFT");refuseItemOnlyOperator(order);
+                if(!code.equals(order.get("category")))throw bad("The workbook category must match the selected draft");
+                if(requestedSchool!=null&&number(order.get("school_id"))!=requestedSchool)throw bad("The workbook school must match the selected draft");
+                return map(order.get("form_snapshot"));
+            }
+            Long school=TenantContext.get().isOperations()?TenantScope.resolveOperationsWriteScope(requestedSchool):TenantScope.resolveSchoolId(requestedSchool);
+            if(school==null)throw bad("Select a school before previewing a workbook");
+            if(jdbc.sql("SELECT count(*) FROM tenant_school.schools WHERE id=:school").param("school",school).query(Long.class).single()!=1)throw bad("School not found");
+            requireModule(school);
+            if(!handlesCreation(code))throw bad("This category has no enabled product form");
+            return products.form(code,false);
+        });
+        try{return new com.custoking.ims.schoolcoreservice.catalog.domain.AwardsWorkbookParser(storage).parse(bytes,fileName,definition);}
+        catch(IllegalArgumentException invalid){throw bad(invalid.getMessage());}
+    }
+
     public boolean handlesCreation(String category) {
         // Driven by the category's own form_enabled flag. A hardcoded category name would drop any
         // newly configured category onto the legacy order path, which performs no form validation.
@@ -236,6 +258,10 @@ public class CatalogOrderFormService {
         }
         // Placing an order of a category with a template starts its workflow; an order placed before keeps the flow below.
         String definition = "PLACE".equals(action) ? workflowDefinition(string(order.get("category"))) : null;
+        // A Trophy draft captured before production activation keeps its captured legacy placement path.
+        var capturedCategory=map(map(order.get("form_snapshot")).get("category"));
+        if("PLACE".equals(action)&&"TROPHIES".equals(order.get("category"))&&!com.custoking.ims.schoolcoreservice.catalog.domain.AwardsOrderPolicy.applies(map(order.get("form_snapshot"))))
+            definition=capturedCategory.get("workflowDefinition")==null?null:string(capturedCategory.get("workflowDefinition"));
         boolean startsTracker = definition != null;
         String nextStatus;
         String design = string(order.get("design_status"));
@@ -283,8 +309,9 @@ public class CatalogOrderFormService {
             }
             default -> throw bad("Unsupported order transition");
         }
-        var placementAt = "PLACE".equals(action) && startsTracker
-                ? new CatalogWorkflowPlacementProtocol(jdbc).placementTime(definition,string(order.get("category")),custom) : null;
+        String protocolDefinition="PLACE".equals(action)?workflowDefinition(string(order.get("category"))):null;
+        var placementAt = protocolDefinition!=null
+                ? new CatalogWorkflowPlacementProtocol(jdbc).placementTime(protocolDefinition,string(order.get("category")),custom) : null;
         jdbc.sql("""
                 UPDATE catalog.catalog_orders SET status = :status, design_status = :design,
                     superadmin_approval_status = :approval, approved_design_asset_id = :asset,
@@ -486,6 +513,7 @@ public class CatalogOrderFormService {
             var order=load(id,false);
             if("DESIGN".equals(normalized)&&(trackerManaged(order)||lineKey!=null))requireLineDesignEditable(order);
             if("PRINT_REFERENCE".equals(normalized)||DesignDraftRules.KIND.equals(normalized))return null;
+            if(lineKey!=null&&com.custoking.ims.schoolcoreservice.catalog.domain.AwardsOrderPolicy.applies(map(order.get("form_snapshot"))))return null;
             return jdbc.sql("SELECT id FROM catalog.catalog_order_assets WHERE order_id=:id AND asset_kind=:kind AND line_key IS NOT DISTINCT FROM CAST(:line AS uuid) AND superseded_at IS NULL ORDER BY id DESC LIMIT 1")
                 .param("id",id).param("kind",normalized).param("line",lineKey).query(Long.class).optional().orElse(null);
         });
@@ -512,17 +540,24 @@ public class CatalogOrderFormService {
             var order=load(id,false);requireV2(order);
             return order;
         });
-        String fingerprint=Json.write(java.util.Arrays.asList(expectedVersion,targetId,lineKey,kind,reason,
+        final java.util.UUID associationKey=read(()->{
+            if(targetId==null)return lineKey;
+            var target=asset(id,targetId,true);
+            var savedKey=(java.util.UUID)target.get("line_key");
+            if(lineKey!=null&&!lineKey.equals(savedKey))throw bad("A replacement must retain the original Sub Item");
+            return savedKey;
+        });
+        String fingerprint=Json.write(java.util.Arrays.asList(expectedVersion,targetId,associationKey,kind,reason,
             retirement?null:requestChecksum(bytes),filename,revision,retirement,
             TenantContext.get().userId(),TenantContext.get().role()));
         boolean needsPeer=trackerManaged(initial)&&!"DRAFT".equals(initial.get("status"))&&!"PRE_DELIVERY_PHOTO".equals(kind);
         var receipt=write(()->{
             scope();
             jdbc.sql("""
-                INSERT INTO catalog.design_write_receipts(order_id,request_id,school_id,fingerprint,actor_id,actor_role,peer_required)
-                VALUES(:id,:request,:school,:fingerprint,:actor,:role,:peer) ON CONFLICT DO NOTHING
+                INSERT INTO catalog.design_write_receipts(order_id,request_id,school_id,fingerprint,actor_id,actor_role,peer_required,line_key)
+                VALUES(:id,:request,:school,:fingerprint,:actor,:role,:peer,:line) ON CONFLICT DO NOTHING
                 """).param("id",id).param("request",requestId).param("school",initial.get("school_id")).param("fingerprint",fingerprint)
-                .param("actor",TenantContext.get().userId()).param("role",TenantContext.get().role()).param("peer",needsPeer).update();
+                .param("actor",TenantContext.get().userId()).param("role",TenantContext.get().role()).param("peer",needsPeer).param("line",associationKey).update();
             var row=receipt(id,requestId,false);
             if(!fingerprint.equals(row.get("fingerprint")))throw conflict("This upload request was already used for a different operation");
             if("ABORTED".equals(row.get("state")))throw conflict("This design operation was aborted; reload and start a new request");
@@ -536,13 +571,13 @@ public class CatalogOrderFormService {
         String storedKey=null;
         boolean committed=false;
         try {
-            read(()->{scope();validateDesignMutation(initial,kind,lineKey,dedicated);return null;});
+            read(()->{scope();validateDesignMutation(initial,kind,associationKey,dedicated);return null;});
             var validated=retirement?null:storage.validate(bytes,filename,kind,read(()->maxUploadBytes(string(initial.get("category")),kind)));
             if(peer) {
                 int pending=write(()->{scope();return jdbc.sql("UPDATE catalog.design_write_receipts SET peer_attempted=true WHERE order_id=:id AND request_id=:request AND state='PENDING'")
                     .param("id",id).param("request",requestId).update();});
                 if(pending==0)throw conflict("This design request was resolved before reservation; reload and retry");
-                reserveDesign(id,requestId,revision);
+                reserveDesign(id,requestId,revision,associationKey);
             }
             // Private object I/O happens after short reads and before the owner commit, never under the order lock.
             if(!retirement)storedKey=storage.store(number(initial.get("school_id")),id,validated);
@@ -553,7 +588,7 @@ public class CatalogOrderFormService {
                     if("COMMITTED".equals(currentReceipt.get("state")))return assetHistory(id).stream().filter(a->number(a.get("id"))==number(currentReceipt.get("asset_id"))).findFirst().orElseThrow();
                     throw conflict("This design operation was aborted; reload and start a new request");
                 }
-                var order=load(id,true);validateDesignMutation(order,kind,lineKey,dedicated);
+                var order=load(id,true);validateDesignMutation(order,kind,associationKey,dedicated);
                 if(!peer&&trackerManaged(order)&&!"DRAFT".equals(order.get("status"))&&!"PRE_DELIVERY_PHOTO".equals(kind))
                     throw conflict("The order was placed while the file was uploading; reload and retry with its workflow authority");
                 if(expectedVersion!=null&&number(order.get("version"))!=expectedVersion)throw conflict("The order changed; reload before changing its design");
@@ -561,10 +596,10 @@ public class CatalogOrderFormService {
                 if(target!=null) {
                     if(target.get("superseded_at")!=null)throw conflict("This design has already been replaced or removed");
                     if(!kind.equals(target.get("asset_kind")))throw bad("A replacement must retain the original attachment kind");
-                    if(lineKey!=null&&!lineKey.equals(target.get("line_key")))throw bad("A replacement must retain the original Sub Item");
+                    if(associationKey!=null&&!associationKey.equals(target.get("line_key")))throw bad("A replacement must retain the original Sub Item");
                     if(target.get("line_key")!=null&&!trackerManaged(order))requireLineDesignEditable(order);
                 }
-                java.util.UUID association=target==null?lineKey:(java.util.UUID)target.get("line_key");
+                java.util.UUID association=target==null?associationKey:(java.util.UUID)target.get("line_key");
                 Map<String,Object> identical=null;
                 if(!retirement)for(var file:assets(id)) {
                     if(kind.equals(file.get("assetKind"))&&java.util.Objects.equals(association==null?null:association.toString(),file.get("lineKey"))
@@ -653,16 +688,19 @@ public class CatalogOrderFormService {
         else if(!dedicated||!trackerManaged(order))refuseItemOnlyOperator(order);
         if(lineKey!=null&&!trackerManaged(order))requireLineDesignEditable(order);
         if("PRE_DELIVERY_PHOTO".equals(kind)&&(trackerManaged(order)||isNotebook(order)&&"DRAFT".equals(order.get("status"))))throw bad("Orders on an order workflow record delivery in the workflow");
+        if(trackerManaged(order)&&"AWARDS_V1".equals(map(order.get("attributes")).get("productionProfile"))
+            &&!"DRAFT".equals(order.get("status"))&&!"PRE_DELIVERY_PHOTO".equals(kind)&&lineKey==null)
+            throw bad("Select the existing Sub Item for this production design");
         requireAssetEditable(order,kind);
         if(!"PRE_DELIVERY_PHOTO".equals(kind)&&!trackerManaged(order)&&!"DRAFT".equals(order.get("status"))&&("APPROVED".equals(order.get("design_status"))||order.get("approved_design_asset_id")!=null))
             throw conflict("Reopen the approved design before changing its artwork");
     }
 
-    private void reserveDesign(String id,java.util.UUID request,java.util.UUID revision) {
+    private void reserveDesign(String id,java.util.UUID request,java.util.UUID revision,java.util.UUID lineKey) {
         if(TransactionSynchronizationManager.isActualTransactionActive()||TransactionSynchronizationManager.isSynchronizationActive())throw new IllegalStateException("Design reservation requires no open transaction");
         if(tracker==null)throw new NoDesignReservation(HttpStatus.SERVICE_UNAVAILABLE,"The order workflow is not available");
         try {
-            var access=tracker.reserveDesignWrite(id,request,TenantContext.get().userId()==null?0:TenantContext.get().userId(),TenantContext.get().role(),revision);
+            var access=tracker.reserveDesignWrite(id,request,TenantContext.get().userId()==null?0:TenantContext.get().userId(),TenantContext.get().role(),revision,lineKey);
             if(!access.allowed())throw new NoDesignReservation(HttpStatus.FORBIDDEN,access.reason()==null?"Design files cannot be changed now":access.reason());
         } catch(TrackerGateway.RevisionRefusal refused){throw new NoDesignReservation(org.springframework.http.HttpStatusCode.valueOf(refused.status()),refused.getMessage());}
         catch(IllegalStateException unavailable){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"The order workflow is not available",unavailable);}
@@ -681,7 +719,7 @@ public class CatalogOrderFormService {
         NoDesignReservation(org.springframework.http.HttpStatusCode status,String message){super(status,message);}
     }
 
-    public record DesignWriteResolution(String state,long generation) { }
+    public record DesignWriteResolution(String state,long generation,java.util.UUID lineKey) { public DesignWriteResolution(String state,long generation){this(state,generation,null);} }
     /** Atomically prevents any still-pending commit, including a late reservation after a network timeout. */
     @Transactional public DesignWriteResolution resolveDesignWrite(String id,java.util.UUID request) {
         jdbc.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();
@@ -692,9 +730,9 @@ public class CatalogOrderFormService {
         if("PENDING".equals(row.get("state"))) {
             jdbc.sql("UPDATE catalog.design_write_receipts SET state='ABORTED',finished_at=clock_timestamp() WHERE order_id=:id AND request_id=:request")
                 .param("id",id).param("request",request).update();
-            return new DesignWriteResolution("ABORTED",number(row.get("generation")));
+            return new DesignWriteResolution("ABORTED",number(row.get("generation")),(java.util.UUID)row.get("line_key"));
         }
-        return new DesignWriteResolution(string(row.get("state")),number(row.get("generation")));
+        return new DesignWriteResolution(string(row.get("state")),number(row.get("generation")),(java.util.UUID)row.get("line_key"));
     }
     private void designReceiptScope(boolean machine) {
         if(machine)jdbc.sql("SELECT set_config('app.bypass_rls','on',true)").query(String.class).single();else scope();
@@ -705,7 +743,7 @@ public class CatalogOrderFormService {
         if(Boolean.TRUE.equals(row.get("peer_finished"))||!Boolean.TRUE.equals(row.get("peer_required"))||"PENDING".equals(row.get("state")))return;
         try {
             if(tracker==null)throw new IllegalStateException("Workflow peer is unavailable");
-            tracker.finishDesignWrite(id,request,string(row.get("state")),number(row.get("generation")));
+            tracker.finishDesignWrite(id,request,string(row.get("state")),number(row.get("generation")),(java.util.UUID)row.get("line_key"));
             write(()->{designReceiptScope(machine);jdbc.sql("UPDATE catalog.design_write_receipts SET peer_finished=true WHERE order_id=:id AND request_id=:request")
                 .param("id",id).param("request",request).update();return null;});
         } catch(IllegalStateException unavailable) {
@@ -837,10 +875,12 @@ public class CatalogOrderFormService {
             row.put("lineNo", line.get("lineNo"));
             row.put("lineKey", line.get("lineKey"));
             row.put("selections", line.get("optionSelections"));
+            if("AWARDS_V1".equals(map(order.get("attributes")).get("productionProfile")))row.put("attributes",line.get("attributes"));
             row.put("bookCount", line.get("bookCount"));
             row.put("pageCount", line.get("pageCount"));
             return row;
         }).toList());
+        if("AWARDS_V1".equals(map(order.get("attributes")).get("productionProfile"))) {summary.put("orderSelections",order.get("order_selections"));summary.put("productionProfile","AWARDS_V1");}
         summary.put("quantities", quantities(map(order.get("form_snapshot")), orderLines));
         summary.put("titleCards", isNotebook(order) ? titleCards(orderLines) : null);
         summary.put("billBookDetails", "BILLBOOKS".equals(category)
@@ -1006,16 +1046,20 @@ public class CatalogOrderFormService {
         }
         return jdbc.sql("""
                 SELECT id, content_type AS "contentType", original_filename AS "originalFilename", uploaded_at AS "uploadedAt",
-                    size_bytes AS "sizeBytes"
+                    size_bytes AS "sizeBytes", line_key, checksum_sha256, asset_kind
                 FROM catalog.catalog_order_assets
-                WHERE order_id = :id AND asset_kind = 'DESIGN_DRAFT' AND superseded_at IS NULL ORDER BY uploaded_at, id
-                """).param("id", id).query((rs, n) -> {
+                WHERE order_id = :id AND (asset_kind='DESIGN_DRAFT' OR (:production AND asset_kind IN ('DESIGN','PRINT_REFERENCE'))) AND superseded_at IS NULL ORDER BY uploaded_at, id
+                """).param("id", id).param("production","AWARDS_V1".equals(map(order.get("attributes")).get("productionProfile"))).query((rs, n) -> {
                     Map<String, Object> draft = new LinkedHashMap<>();
                     draft.put("id", rs.getLong("id"));
                     draft.put("contentType", rs.getString("contentType"));
                     draft.put("originalFilename", rs.getString("originalFilename"));
                     draft.put("uploadedAt", timestamp(rs.getObject("uploadedAt")));
                     draft.put("sizeBytes", rs.getLong("sizeBytes"));
+                    if("AWARDS_V1".equals(map(order.get("attributes")).get("productionProfile"))) {
+                        draft.put("lineKey",rs.getObject("line_key")==null?null:rs.getObject("line_key").toString());
+                        draft.put("checksumSha256",rs.getString("checksum_sha256"));draft.put("assetKind",rs.getString("asset_kind"));
+                    }
                     return draft;
                 }).list();
     }
@@ -1489,6 +1533,14 @@ public class CatalogOrderFormService {
                         'workflowDefinition', CAST(:definition AS text))
                 WHERE id = :id
                 """).param("id", id).param("notebook", notebook).param("definition", definition).update();
+        var saved=load(id,false);
+        var snapshot=map(saved.get("form_snapshot"));
+        if(com.custoking.ims.schoolcoreservice.catalog.domain.AwardsOrderPolicy.applies(snapshot)) {
+            var facts=new LinkedHashMap<String,Object>();facts.put("schemaVersion",1);facts.put("categoryCode",saved.get("category"));
+            facts.put("orderSelections",map(saved.get("order_selections")));facts.put("lines",lines(id));facts.put("requiredByDate",saved.get("required_by_date")==null?null:String.valueOf(saved.get("required_by_date")));facts.put("sourceVersion",saved.get("version"));
+            jdbc.sql("UPDATE catalog.catalog_orders SET attributes=attributes||jsonb_build_object('productionProfile','AWARDS_V1','productionFacts',CAST(:facts AS jsonb)) WHERE id=:id")
+                .param("id",id).param("facts",Json.write(facts)).update();
+        }
         if (trackers != null) trackers.enqueue(id, schoolId);
     }
     /** Runs {@code work} in a read-only transaction of its own, or in the caller's when no manager is configured. */

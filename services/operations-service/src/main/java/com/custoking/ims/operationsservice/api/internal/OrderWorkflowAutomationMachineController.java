@@ -13,20 +13,20 @@ import java.util.UUID;
 public class OrderWorkflowAutomationMachineController {
     private final WorkflowDesignWrites designs;private final OrderAutomationPolicy policy;private final WorkflowAutomationDeadlines deadlines;
     public OrderWorkflowAutomationMachineController(WorkflowDesignWrites designs,OrderAutomationPolicy policy,WorkflowAutomationDeadlines deadlines){this.designs=designs;this.policy=policy;this.deadlines=deadlines;}
-    public record ReserveRequest(Long userId,String role,UUID workflowRevision) { }
-    public record FinishRequest(String state,Long generation) { }
+    public record ReserveRequest(Long userId,String role,UUID workflowRevision,UUID lineKey) { public ReserveRequest(Long userId,String role,UUID workflowRevision){this(userId,role,workflowRevision,null);} }
+    public record FinishRequest(String state,Long generation,UUID lineKey) { public FinishRequest(String state,Long generation){this(state,generation,null);} }
     public record PolicyRequest(Instant occurredAt,String eventType,Long schoolId) { }
     public record RefreshRequest(Long sourceVersion,Instant changedAt) { }
     @PutMapping("/{orderId}/design-writes/{requestId}")
     public OrderWorkflowService.DesignFileAccess reserve(@PathVariable String orderId,@PathVariable UUID requestId,@RequestBody ReserveRequest request){
         if(request==null||request.userId()==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"userId is required");
-        return designs.reserve(orderId,requestId,request.userId(),request.role(),request.workflowRevision());
+        return request.lineKey()==null?designs.reserve(orderId,requestId,request.userId(),request.role(),request.workflowRevision()):designs.reserve(orderId,requestId,request.userId(),request.role(),request.workflowRevision(),request.lineKey());
     }
     @PostMapping("/{orderId}/design-writes/{requestId}/finish")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void finish(@PathVariable String orderId,@PathVariable UUID requestId,@RequestBody FinishRequest request){
         if(request==null||request.state()==null||request.generation()==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"state and generation are required");
-        designs.finish(orderId,requestId,request.state(),request.generation());
+        if(request.lineKey()==null)designs.finish(orderId,requestId,request.state(),request.generation());else designs.finish(orderId,requestId,request.state(),request.generation(),request.lineKey());
     }
     @PostMapping("/{orderId}/automation-policy")
     public OrderAutomationPolicy.Policy policy(@PathVariable String orderId,@RequestBody PolicyRequest request){

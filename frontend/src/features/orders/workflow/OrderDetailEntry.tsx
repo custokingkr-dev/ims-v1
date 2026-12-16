@@ -5,6 +5,8 @@ import { usePermissions } from '../../../hooks/usePermissions';
 import { isPlatformRole } from '../../../types/auth';
 import { ProductOrderDetail } from '../../catalog/ProductOrderDetail';
 import { isNotFound, workflowApi, workflowError } from './api';
+import { productionApi, type ProductionOrder } from '../production/api';
+import { ProductionWorkspace } from '../production/ProductionWorkspace';
 import { OrderWorkflowPage } from './OrderWorkflowPage';
 import type { WorkflowRuntime } from '../../../generated/orderWorkflowClient';
 import '../../catalog/product-form.css';
@@ -13,6 +15,7 @@ import './workflow.css';
 type EntryState =
   | { kind: 'loading' }
   | { kind: 'workflow'; runtime: WorkflowRuntime }
+  | { kind: 'production'; order: ProductionOrder }
   /** Placed as a workflow order, but creating its workflow is still being retried. */
   | { kind: 'pending' }
   | { kind: 'error'; message: string };
@@ -42,13 +45,19 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
   const [attempt, setAttempt] = useState(0);
   const [quoteOrderId, setQuoteOrderId] = useState<string | null>(null);
   const canViewTieQuote = isPlatformRole(user?.role) && can('catalog:quote')
-    && state.kind === 'workflow' && state.runtime.view.orderId === orderId && state.runtime.view.categoryCode === 'TIES';
+    && (state.kind === 'workflow' && state.runtime.view.orderId === orderId && state.runtime.view.categoryCode === 'TIES'
+      || state.kind === 'production' && state.order.orderId === orderId && state.order.categoryCode === 'TIES');
 
   useEffect(() => {
     if (!onWorkflow) return undefined;
     let active = true;
     setState({ kind: 'loading' });
-    workflowApi.runtime(orderId).then(
+    productionApi.get(orderId).then(
+      order => { if (active) setState({ kind: 'production', order }); },
+      async ownerError => {
+        if (!active) return;
+        if (!isNotFound(ownerError)) { setState(failure(ownerError)); return; }
+        await workflowApi.runtime(orderId).then(
       (runtime) => { if (active) setState({ kind: 'workflow', runtime }); },
       async (error: unknown) => {
         // Not found is expected only while the workflow is still being created after placement; anything else is a failure.
@@ -56,6 +65,7 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
           ? await workflowApi.summary(orderId).then((summary): EntryState => (summary.trackerPending ? { kind: 'pending' } : failure(error)), failure)
           : failure(error);
         if (active) setState(next);
+      });
       });
     return () => { active = false; };
   }, [orderId, onWorkflow, attempt]);
@@ -73,6 +83,11 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
     return <ProductOrderDetail orderId={orderId} onBack={onBack} onChanged={onChanged} onTrackerManaged={staff ? () => setFound(orderId) : undefined} />;
   }
   if (state.kind === 'loading') return <p className="ck-wf-muted" role="status">Loading order…</p>;
+  if (state.kind === 'production' && state.order.orderId !== orderId) return <p role="status">Loading order...</p>;
+  if (state.kind === 'production') {
+    if (canViewTieQuote && quoteOrderId === orderId) return <ProductOrderDetail orderId={orderId} onBack={onBack} onChanged={onChanged} onOpenWorkflow={() => setQuoteOrderId(null)} />;
+    return <ProductionWorkspace key={orderId} initial={state.order} onUpdated={order => setState({ kind: 'production', order })} onBack={onBack} onChanged={onChanged} backLabel={backLabel} onViewQuote={canViewTieQuote ? () => setQuoteOrderId(orderId) : undefined} />;
+  }
   if (state.kind === 'workflow') {
     if (canViewTieQuote && quoteOrderId === orderId) return <ProductOrderDetail orderId={orderId} onBack={onBack} onChanged={onChanged}
       onOpenWorkflow={() => setQuoteOrderId(null)} />;

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { productionApi } from '../production/api';
 import { OrderDetailEntry } from './OrderDetailEntry';
 import { OrderWorkflowPage } from './OrderWorkflowPage';
 import { clearWorkflowCaches, workflowApi } from './api';
@@ -45,6 +46,8 @@ vi.mock('./api', async (importOriginal) => {
   return {...actual,workflowApi:fake,workflowApiForRevision:vi.fn(()=>fake)};
 });
 
+vi.mock('../production/api', () => ({ productionApi: { get: vi.fn() } }));
+
 const MIB = 1024 * 1024;
 const api = vi.mocked(workflowApi);
 const category = (code: string, name: string, sortOrder: number): VendorCategoryView => ({ code, name, sortOrder, active: true, vendorCount: 1, updatedAt: null, updatedBy: null });
@@ -81,6 +84,7 @@ const stepper = () => screen.getByRole('navigation', { name: 'Workflow stages' }
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(productionApi.get).mockRejectedValue({ response: { status: 404 } });
   clearWorkflowCaches();
   auth.user = { role: 'OPERATIONS', userId: 42, fullName: 'Asha Operator' };
   api.template.mockImplementation(async (id) => TEMPLATES[id]);

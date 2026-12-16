@@ -5,9 +5,9 @@ import { availableTrophySizes, filterTrophies, trophyImage, trophyProducts, trop
 import './trophies.css';
 
 const money = (value: number) => value.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
-interface Props { options: ProductOption[]; disabled?: boolean; onAdd: (variant: string, quantity: number) => boolean }
+interface Props { options: ProductOption[]; disabled?: boolean; referenceOnly?: boolean; onAdd: (variant: string, quantity: number) => boolean }
 
-function TrophyCard({ product, sizes, disabled, onAdd }: Props & { product: TrophyProduct; sizes: string[] }) {
+function TrophyCard({ product, sizes, disabled, referenceOnly, onAdd }: Props & { product: TrophyProduct; sizes: string[] }) {
   const [chosenSize, setSize] = useState(sizes[0]);
   const size = sizes.includes(chosenSize) ? chosenSize : sizes[0];
   const [quantity, setQuantity] = useState('1');
@@ -23,12 +23,12 @@ function TrophyCard({ product, sizes, disabled, onAdd }: Props & { product: Trop
       <span className="ck-trophy-kind">{product.type === 'Economic Trophy' ? 'Economic' : 'Trophy'}</span>
     </div>
     <div className="ck-trophy-card-body">
-      <div className="ck-trophy-model"><h3>{product.model}</h3><span>{product.startingPrice > 0 ? `From ${money(product.startingPrice)}` : 'Quote required'}</span></div>
+      <div className="ck-trophy-model"><h3>{product.model}</h3><span>{referenceOnly ? 'School supplies trophy' : product.startingPrice > 0 ? `From ${money(product.startingPrice)}` : 'Quote required'}</span></div>
       <label className="field"><span>Size</span><select aria-label={`Size for ${product.model}`} value={size} disabled={disabled}
         onChange={(event) => { setSize(event.target.value); setAdded(false); }}>
-        {sizes.map((key) => <option key={key} value={key}>Size {key} · {product.sizes[key] > 0 ? money(product.sizes[key]) : 'Quote required'}</option>)}
+        {sizes.map((key) => <option key={key} value={key}>Size {key}{!referenceOnly && ` - ${product.sizes[key] > 0 ? money(product.sizes[key]) : 'Quote required'}`}</option>)}
       </select></label>
-      <div className="ck-trophy-price"><strong>{product.sizes[size] > 0 ? money(product.sizes[size]) : 'Quote required'}</strong><span>Catalogue unit price</span></div>
+      {!referenceOnly && <div className="ck-trophy-price"><strong>{product.sizes[size] > 0 ? money(product.sizes[size]) : 'Quote required'}</strong><span>Catalogue unit price</span></div>}
       <div className="ck-trophy-card-actions"><label className="field"><span>Quantity</span>
         <input aria-label={`Quantity for ${product.model}`} type="number" min="1" max="2147483647" step="1" value={quantity} disabled={disabled}
           onChange={(event) => { setQuantity(event.target.value); setAdded(false); }} />
@@ -40,11 +40,11 @@ function TrophyCard({ product, sizes, disabled, onAdd }: Props & { product: Trop
   </article>;
 }
 
-export function TrophyCatalogue({ options, disabled, onAdd }: Props) {
+export function TrophyCatalogue({ options, disabled, referenceOnly, onAdd }: Props) {
   const [filters, setFilters] = useState({ search: '', type: '', min: '', max: '', sort: 'ASC' });
   const [visible, setVisible] = useState(24);
   const products = useMemo(() => trophyProducts.filter((product) => availableTrophySizes(product, options).length > 0), [options]);
-  const filtered = useMemo(() => filterTrophies(products, filters), [products, filters]);
+  const filtered = useMemo(() => filterTrophies(products, referenceOnly ? {...filters,min:'',max:'',sort:'MODEL'} : filters), [products, filters, referenceOnly]);
   useEffect(() => setVisible(24), [filters]);
   const reset = () => setFilters({ search: '', type: '', min: '', max: '', sort: 'ASC' });
   const invalidRange = filters.min !== '' && filters.max !== '' && Number(filters.min) > Number(filters.max);
@@ -54,15 +54,15 @@ export function TrophyCatalogue({ options, disabled, onAdd }: Props) {
     <div className="ck-trophy-filters">
       <label className="field ck-trophy-search"><span>Search model</span><span><Search size={16} aria-hidden="true" /><input aria-label="Search trophy model" placeholder="e.g. WM001 or A-3" value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value })} /></span></label>
       <label className="field"><span>Type</span><select aria-label="Trophy type" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })}><option value="">All trophies</option><option>Trophy</option><option>Economic Trophy</option></select></label>
-      <label className="field"><span>Min starting price (₹)</span><input aria-label="Minimum starting price" type="number" min="0" value={filters.min} onChange={(e) => setFilters({ ...filters, min: e.target.value })} /></label>
+      {!referenceOnly && <><label className="field"><span>Min starting price (₹)</span><input aria-label="Minimum starting price" type="number" min="0" value={filters.min} onChange={(e) => setFilters({ ...filters, min: e.target.value })} /></label>
       <label className="field"><span>Max starting price (₹)</span><input aria-label="Maximum starting price" type="number" min="0" value={filters.max} onChange={(e) => setFilters({ ...filters, max: e.target.value })} /></label>
-      <label className="field"><span>Sort by</span><select aria-label="Sort trophies" value={filters.sort} onChange={(e) => setFilters({ ...filters, sort: e.target.value })}><option value="ASC">Starting price: low to high</option><option value="DESC">Starting price: high to low</option><option value="MODEL">Model number</option></select></label>
+      <label className="field"><span>Sort by</span><select aria-label="Sort trophies" value={filters.sort} onChange={(e) => setFilters({ ...filters, sort: e.target.value })}><option value="ASC">Starting price: low to high</option><option value="DESC">Starting price: high to low</option><option value="MODEL">Model number</option></select></label></>}
     </div>
     <div className="ck-trophy-results"><span role="status">{filtered.length} {filtered.length === 1 ? 'model' : 'models'}{filtered.length > visible ? ` · showing ${visible}` : ''}</span><button type="button" className="ck-btn ck-btn-ghost" onClick={reset}>Reset filters</button></div>
     {invalidRange && <p role="alert">Minimum starting price must not exceed the maximum.</p>}
     {!filtered.length && <div className="ck-trophy-empty"><Trophy size={32} aria-hidden="true" /><h3>No matching trophies</h3><p>Try another model, type or price range.</p></div>}
-    <div className="ck-trophy-grid">{filtered.slice(0, visible).map((product) => <TrophyCard key={product.model} product={product} sizes={availableTrophySizes(product, options)} options={options} disabled={disabled} onAdd={onAdd} />)}</div>
+    <div className="ck-trophy-grid">{filtered.slice(0, visible).map((product) => <TrophyCard key={product.model} product={product} sizes={availableTrophySizes(product, options)} options={options} disabled={disabled} referenceOnly={referenceOnly} onAdd={onAdd} />)}</div>
     {filtered.length > visible && <button type="button" className="ck-btn ck-btn-ghost ck-trophy-more" onClick={() => setVisible((count) => count + 24)}>Show more trophies</button>}
-    <p className="ck-product-muted">Prices are catalogue estimates. Final pricing, tax and availability are confirmed in the Custoking quote. Size letters are catalogue codes; physical dimensions are not supplied.</p>
+    <p className="ck-product-muted">{referenceOnly ? 'School-provided trophies are quoted for sticker printing and pasting. ' : 'Prices are catalogue estimates. '} Final pricing, tax and availability are confirmed in the Custoking quote. Size letters are catalogue codes; physical dimensions are not supplied.</p>
   </section>;
 }

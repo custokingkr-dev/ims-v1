@@ -2,6 +2,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+test('Superadmin can read and act on production orders while profile administration stays Operator Superadmin only', () => {
+  const { platformRoleAllowed: allowed } = require('./platform-role-policy');
+  for (const path of ['/api/v1/workflows/production-orders', '/api/v1/workflows/production-orders/CK-7']) {
+    assert.equal(allowed('SUPERADMIN', 'workflow', 'GET', path), true, path);
+    assert.equal(allowed('SUPERADMIN', 'workflow', 'DELETE', path), false, path);
+  }
+  assert.equal(allowed('SUPERADMIN', 'workflow', 'POST', '/api/v1/workflows/production-orders/CK-7/tracks/SATIN/stages/DESIGNING/actions'), true);
+  for (const path of ['/api/v1/workflows/production-templates', '/api/v1/workflows/production-templates/TIES_SATIN/publish',
+    '/api/v1/workflows/production-orders/CK-7/migration-preview', '/api/v1/workflows/production-orders/CK-7/migration-apply']) {
+    for (const method of ['GET', 'POST', 'PUT', 'DELETE']) assert.equal(allowed('SUPERADMIN', 'workflow', method, path), false, method + ' ' + path);
+  }
+  assert.equal(allowed('SUPERADMIN', 'workflow', 'POST', '/api/v1/workflows/production-orders/CK-7/tracks/SATIN/stages/DESIGNING/actions/extra'), false);
+  assert.equal(allowed('SUPERADMIN', 'catalog', 'GET', '/api/v1/workflows/production-orders/CK-7'), false);
+});
+
 test('Superadmin can read the pinned order runtime and revision history without workflow setup authority',()=>{
   const {platformRoleAllowed:allowed}=require('./platform-role-policy');
   for(const suffix of ['runtime','revision-history']) {
@@ -18,6 +33,7 @@ test('Superadmin can read the pinned order runtime and revision history without 
 test('Superadmin can export saved order details and upload a design to an existing line only',()=>{
   const {platformRoleAllowed:allowed}=require('./platform-role-policy');
   for(const prefix of ['catalog','supply']) {
+    assert.equal(allowed('SUPERADMIN','catalog','POST',`/api/v1/${prefix}/orders/CK-1/design-revisions`),true);
     assert.equal(allowed('SUPERADMIN','catalog','GET',`/api/v1/${prefix}/orders/CK-1/export`),true);
     assert.equal(allowed('SUPERADMIN','catalog','POST',`/api/v1/${prefix}/orders/CK-1/lines/11111111-1111-4111-8111-111111111111/design`),true);
     assert.equal(allowed('SUPERADMIN','catalog','POST',`/api/v1/${prefix}/orders/CK-1/export`),false);

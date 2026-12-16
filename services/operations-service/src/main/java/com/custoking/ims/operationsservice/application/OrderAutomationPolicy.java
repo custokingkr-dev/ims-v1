@@ -51,7 +51,10 @@ public class OrderAutomationPolicy {
     static LocalDate completion(Snapshot s,CatalogOrderGateway.WhatsappContext context){
         return context.requiredByDate()==null?WorkflowCompletionEstimate.date(s.tracker().placedAt().toInstant(),s.slas(),ZoneId.of(s.tracker().timeZone())):LocalDate.parse(context.requiredByDate());
     }
+    private ProductionExecutionService production;
+    @org.springframework.beans.factory.annotation.Autowired public void configureProduction(ProductionExecutionService production){this.production=production;}
     public Policy resolve(String order,Instant occurredAt,String eventType,long school){
+        if(production!=null&&production.exists(order))return production.automationPolicy(order,occurredAt,eventType,school);
         if(occurredAt==null||eventType==null||!TRIGGERS.contains(eventType)||school<=0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"occurredAt, eventType and schoolId are required");
         var workflow=findWorkflow(order);
         if(workflow.isEmpty())return withoutWorkflow(order,eventType,school);

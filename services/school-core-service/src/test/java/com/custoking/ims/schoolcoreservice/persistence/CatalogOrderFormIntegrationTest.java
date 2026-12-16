@@ -139,9 +139,10 @@ class CatalogOrderFormIntegrationTest {
     @Test
     void trophyOrderKeepsItsCategoryAndModelSizeThroughQuoteAndDelivery() {
         var data = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_B"), "bookCount", 3, "pageCount", 99)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 3, "pageCount", 99)));
         var created = tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", data,
                 "notes", "Annual sports awards")));
+        jdbc.sql("UPDATE catalog.catalog_orders SET form_snapshot=jsonb_set(form_snapshot #- '{category,productionProfile}','{category,workflowDefinition}','null'::jsonb) WHERE id=:id").param("id",created.id()).update();
         assertThat(created.category()).isEqualTo("TROPHIES");
         assertThat(created.formVersion()).isEqualTo(2);
         assertThat(created.totalAmount()).isZero();
@@ -161,11 +162,11 @@ class CatalogOrderFormIntegrationTest {
     @Test
     void trophiesRejectInventedVariantsAndClientPricesAndDoNotFallBackWhenDisabled() {
         var invalid = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_Z"), "bookCount", 1, "pageCount", 1)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_Z", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 1, "pageCount", 1)));
         assertThatThrownBy(() -> tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", invalid))))
                 .isInstanceOf(ProductFormValidationException.class);
         var valid = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_A"), "bookCount", 1, "pageCount", 1)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_A", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 1, "pageCount", 1)));
         assertThatThrownBy(() -> tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", valid, "totalAmount", 1))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("server-owned");
         jdbc.sql("UPDATE catalog.product_categories SET form_enabled = false WHERE code = 'TROPHIES'").update();
@@ -326,7 +327,7 @@ class CatalogOrderFormIntegrationTest {
         assertThat(upload(legacy.id(), "PRE_DELIVERY_PHOTO", 2)).containsEntry("assetKind", "PRE_DELIVERY_PHOTO");
 
         var trophyData = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_B"), "bookCount", 3, "pageCount", 99)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 3, "pageCount", 99)));
         var trophyDraft = tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", trophyData)));
         assertThat(upload(trophyDraft.id(), "PRE_DELIVERY_PHOTO", 3)).containsEntry("assetKind", "PRE_DELIVERY_PHOTO");
     }
@@ -445,7 +446,7 @@ class CatalogOrderFormIntegrationTest {
     void quoteCoverageAndVersionConflictsRollBackPricesAndTotals() {
         // Notebooks are no longer quoted, so the quote rules are exercised on a category that still is.
         var data = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_B"), "bookCount", 1, "pageCount", 1)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 1, "pageCount", 1)));
         var created = tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", data)));
         tx(() -> orders.placeOrder(created.id(), 7L));
         superadmin();
@@ -538,7 +539,7 @@ class CatalogOrderFormIntegrationTest {
             assertThat(actualForms.content(created.id(), ((Number) asset.get("id")).longValue()).bytes()).isEqualTo(output.toByteArray());
             assertThat(actualOrders.placeOrder(created.id(), 8L).status()).isEqualTo("ORDER_DETAILS");
             var trophyData = Map.of("orderSelections", Map.of(), "lines", List.of(
-                    Map.of("selections", Map.of("VARIANT", "T_A_3_B"), "bookCount", 10, "pageCount", 1)));
+                    Map.of("selections", Map.of("VARIANT", "T_A_3_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 10, "pageCount", 1)));
             var trophyOrder = actualOrders.createOrder(Map.of("schoolId", 1, "category", "TROPHIES", "orderData", trophyData));
             assertThat(trophyOrder.category()).isEqualTo("TROPHIES");
             assertThat(actualForms.detail(trophyOrder.id())).containsEntry("formVersion", 2);
@@ -798,7 +799,7 @@ class CatalogOrderFormIntegrationTest {
 
     private static CatalogReadRepository.CatalogOrderRow trophyOrder() {
         var data = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_A"), "bookCount", 1, "pageCount", 1)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_A", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 1, "pageCount", 1)));
         return tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", data)));
     }
 

@@ -20,6 +20,7 @@ import java.util.Map;
 @Component
 public class OperationsTrackerClient implements TrackerGateway {
     static final String CREATE_PATH = "/api/v1/internal/order-workflows";
+    static final String PRODUCTION_CREATE_PATH = CREATE_PATH + "/production-orders";
     static final String DESIGN_FILE_ACCESS_PATH = "/api/v1/internal/order-workflows/{order}/design-file-access";
     static final String DESIGN_WRITE_PATH = "/api/v1/internal/order-workflows/{order}/design-writes/{request}";
     private static final ParameterizedTypeReference<Map<String, Object>> BODY = new ParameterizedTypeReference<>() { };
@@ -43,7 +44,8 @@ public class OperationsTrackerClient implements TrackerGateway {
     public void create(NewTracker tracker) {
         requireConfigured();
         try {
-            http.client.post().uri(CREATE_PATH).contentType(MediaType.APPLICATION_JSON)
+            // An older peer must refuse before mutation; it must never reinterpret marked facts as a legacy tracker.
+            http.client.post().uri("AWARDS_V1".equals(tracker.productionProfile()) ? PRODUCTION_CREATE_PATH : CREATE_PATH).contentType(MediaType.APPLICATION_JSON)
                     .headers(http::authorize).body(body(tracker)).retrieve().toBodilessEntity();
         } catch (RestClientResponseException answered) {
             // Kept as the queued order's last error: a 403 points at the caller allow-list or invoker grant, a 5xx at the engine.
@@ -71,6 +73,8 @@ public class OperationsTrackerClient implements TrackerGateway {
         body.put("itemNoun", tracker.itemNoun());
         body.put("orderNumber", tracker.orderNumber());
         body.put("designGeneration", tracker.designGeneration());
+        body.put("productionProfile", tracker.productionProfile());
+        body.put("productionFacts", tracker.productionFacts());
         List<Map<String, Object>> imported = tracker.importedProgress().stream().map(step -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("stepCode", step.stepCode());
@@ -98,9 +102,13 @@ public class OperationsTrackerClient implements TrackerGateway {
         return imageAccess(orderId,userId,role,null);
     }
     @Override public ImageAccess imageAccess(String orderId,long userId,String role,java.util.UUID revision){
+        return imageAccess(orderId,userId,role,revision,null);
+    }
+    @Override public ImageAccess imageAccess(String orderId,long userId,String role,java.util.UUID revision,java.util.UUID lineKey){
         requireConfigured();
         Map<String,Object> question=new LinkedHashMap<>();question.put("userId",userId);question.put("role",role==null?"":role);
         if(revision!=null)question.put("expectedRevision",revision);
+        if(lineKey!=null)question.put("lineKey",lineKey);
         try {
             Map<String, Object> answer = http.client.post().uri(DESIGN_FILE_ACCESS_PATH, orderId).contentType(MediaType.APPLICATION_JSON)
                     .headers(http::authorize).body(question).retrieve().body(BODY);
@@ -120,8 +128,12 @@ public class OperationsTrackerClient implements TrackerGateway {
     }
 
     @Override public ImageAccess reserveDesignWrite(String orderId,java.util.UUID requestId,long userId,String role,java.util.UUID revision) {
+        return reserveDesignWrite(orderId,requestId,userId,role,revision,null);
+    }
+    @Override public ImageAccess reserveDesignWrite(String orderId,java.util.UUID requestId,long userId,String role,java.util.UUID revision,java.util.UUID lineKey) {
         requireConfigured();
         var body=new LinkedHashMap<String,Object>();body.put("userId",userId);body.put("role",role);body.put("workflowRevision",revision);
+        if(lineKey!=null)body.put("lineKey",lineKey);
         try {
             var answer=http.client.put().uri(DESIGN_WRITE_PATH,orderId,requestId).contentType(MediaType.APPLICATION_JSON)
                 .headers(http::authorize).body(body).retrieve().body(BODY);
@@ -132,9 +144,13 @@ public class OperationsTrackerClient implements TrackerGateway {
         } catch(RestClientException failure){throw new IllegalStateException("order workflow design reservation is unavailable",failure);}
     }
     @Override public void finishDesignWrite(String orderId,java.util.UUID requestId,String state,long generation) {
+        finishDesignWrite(orderId,requestId,state,generation,null);
+    }
+    @Override public void finishDesignWrite(String orderId,java.util.UUID requestId,String state,long generation,java.util.UUID lineKey) {
         requireConfigured();
+        var body=new LinkedHashMap<String,Object>();body.put("state",state);body.put("generation",generation);if(lineKey!=null)body.put("lineKey",lineKey);
         try {http.client.post().uri(DESIGN_WRITE_PATH+"/finish",orderId,requestId).contentType(MediaType.APPLICATION_JSON)
-            .headers(http::authorize).body(Map.of("state",state,"generation",generation)).retrieve().toBodilessEntity();}
+            .headers(http::authorize).body(body).retrieve().toBodilessEntity();}
         catch(RestClientException failure){throw new IllegalStateException("order workflow design receipt is pending",failure);}
     }
     @Override public void refreshAutomation(String orderId) {

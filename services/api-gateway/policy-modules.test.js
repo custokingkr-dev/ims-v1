@@ -110,6 +110,20 @@ test('workbook preview has a bounded upload allowance above the default gateway 
   await assert.rejects(call(11 * 1024 * 1024 + 1), transport.isPayloadTooLargeError);
 });
 
+test('award workbook preview admits the same bounded body before and during proxying', () => {
+  const transport = createProxyTransport({ upstreams: {}, tokenHeaders: {}, serviceTokens: {}, CLOUD_RUN_AUTH: 'never',
+    MAX_BODY_BYTES: 8 * 1024 * 1024, PROXY_TIMEOUT_MS: 1000, EXPORT_TIMEOUT_MS: 3000, AUTH_TIMEOUT_MS: 2000,
+    activeSpanContext: () => null, formatTraceparent: () => '', sendJson: () => {} });
+  for (const url of ['/api/v1/catalog/orders/workbook-preview?category=TROPHIES', '/api/v1/catalog/orders/CK-7/workbook-preview']) {
+    const request = { method: 'POST', url, headers: { 'content-type': 'multipart/form-data; boundary=fixture',
+      'content-length': String(10 * 1024 * 1024 + 1024) } };
+    assert.equal(transport.bodyTooLarge(request), false, url);
+    assert.equal(transport.bodyTooLarge({ ...request, headers: { ...request.headers, 'content-length': String(11 * 1024 * 1024 + 1) } }), true);
+  }
+  assert.equal(transport.bodyTooLarge({ method: 'POST', url: '/api/v1/catalog/orders', headers: {
+    'content-type': 'application/json', 'content-length': String(9 * 1024 * 1024) } }), true);
+});
+
 test('design revisions and Sub Item uploads use the bounded design multipart allowance', async () => {
   const received = [];
   const transport = createProxyTransport({ upstreams: { schoolCore: new URL('https://school-core.example') },

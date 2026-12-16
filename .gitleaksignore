@@ -51,3 +51,14 @@ f2bf2c8a649b20617b74e3aff981390a14a9be5d:services/platform-service/src/test/java
 f2bf2c8a649b20617b74e3aff981390a14a9be5d:services/platform-service/src/test/java/com/custoking/ims/platformservice/infrastructure/whatsapp/MetaWhatsappReportsTest.java:generic-api-key:12
 94453f004f7842948f9c26811bae9c3477d4e0ff:services/platform-service/src/test/java/com/custoking/ims/platformservice/persistence/OperationalWhatsappRepositoryIntegrationTest.java:generic-api-key:196
 ad31be006f689a5c3ba7b5bf058ffb215bad4e38:services/platform-service/src/test/java/com/custoking/ims/platformservice/infrastructure/whatsapp/MetaWhatsappClientTest.java:generic-api-key:26
+
+# Verified synthetic Sub Item identity false positives. These six lineKey values
+# are UUIDs produced by the migrated local Catalogue fixture, not credentials.
+# Retain the actual serialized peer fixture and suppress only observed exact
+# commit/file/rule/lines; no rule, path or future finding is excluded.
+beb3d7a429d405b09f028beb45abd9b8c1f04d36:services/operations-service/src/test/resources/production/canonical-school-core-trackers.json:generic-api-key:23
+beb3d7a429d405b09f028beb45abd9b8c1f04d36:services/operations-service/src/test/resources/production/canonical-school-core-trackers.json:generic-api-key:53
+beb3d7a429d405b09f028beb45abd9b8c1f04d36:services/operations-service/src/test/resources/production/canonical-school-core-trackers.json:generic-api-key:109
+beb3d7a429d405b09f028beb45abd9b8c1f04d36:services/operations-service/src/test/resources/production/canonical-school-core-trackers.json:generic-api-key:197
+beb3d7a429d405b09f028beb45abd9b8c1f04d36:services/operations-service/src/test/resources/production/canonical-school-core-trackers.json:generic-api-key:227
+beb3d7a429d405b09f028beb45abd9b8c1f04d36:services/operations-service/src/test/resources/production/canonical-school-core-trackers.json:generic-api-key:255

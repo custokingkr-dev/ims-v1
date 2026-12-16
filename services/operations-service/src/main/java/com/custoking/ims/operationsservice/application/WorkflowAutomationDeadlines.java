@@ -19,10 +19,13 @@ public class WorkflowAutomationDeadlines {
         tx=new TransactionTemplate(manager);tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         outside=new TransactionTemplate(manager);outside.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
     }
-    public void refresh(String order){tx.executeWithoutResult(x->{orders.applyBypassScope();queue.refresh(order);});}
+    private ProductionExecutionService production;
+    @org.springframework.beans.factory.annotation.Autowired public void configureProduction(ProductionExecutionService production){this.production=production;}
+    public void refresh(String order){if(production!=null&&production.exists(order)){production.refreshAutomation(order,null,null);return;}tx.executeWithoutResult(x->{orders.applyBypassScope();queue.refresh(order);});}
     public void refresh(String order,long sourceVersion,Instant changedAt){
         if(sourceVersion<0||changedAt==null||changedAt.isAfter(clock.instant().plusSeconds(60)))
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"A nonnegative sourceVersion and original changedAt are required");
+        if(production!=null&&production.exists(order)){production.refreshAutomation(order,sourceVersion,changedAt);return;}
         tx.executeWithoutResult(x->{
             orders.applyBypassScope();queue.refresh(order,sourceVersion,changedAt);
             // Do not acknowledge a durable source hint before placement has installed its candidate.
@@ -35,7 +38,7 @@ public class WorkflowAutomationDeadlines {
             var next=tx.execute(x->{orders.applyBypassScope();return queue.claim();});if(next==null||next.isEmpty())break;var claim=next.get();
             try{resolve(claim);count++;}catch(RuntimeException unavailable){tx.executeWithoutResult(x->{orders.applyBypassScope();queue.retry(claim);});}
         }
-        return count;
+        return count+(production==null?0:production.drainAutomation(limit));
     });}
     private void resolve(WorkflowAutomationDeadlineRepository.Claim claim){
         var snapshot=policy.load(claim.order());CatalogOrderGateway.WhatsappContext context;

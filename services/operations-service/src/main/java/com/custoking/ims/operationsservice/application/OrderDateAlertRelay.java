@@ -23,6 +23,8 @@ public class OrderDateAlertRelay {
         step=new TransactionTemplate(manager);step.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         outside=new TransactionTemplate(manager);outside.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
     }
+    private ProductionExecutionService production;
+    @org.springframework.beans.factory.annotation.Autowired public void configureProduction(ProductionExecutionService production){this.production=production;}
     public int drain(int limit) {
         Integer result=outside.execute(ignored->{
             if(slaChanges!=null)slaChanges.resolve(limit);
@@ -37,7 +39,7 @@ public class OrderDateAlertRelay {
                 step.executeWithoutResult(status->{workflows.applyBypassScope();alerts.finish(claim.get(),committed);});
                 if(accepted) delivered++;
             }
-            return delivered;
+            return delivered+(production==null?0:production.drainDateAlerts(limit));
         });
         return result==null?0:result;
     }

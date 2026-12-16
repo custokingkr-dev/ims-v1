@@ -37,7 +37,9 @@ class PrintOrderDetailsMigrationTest {
             jdbc.sql("INSERT INTO catalog.order_workflow_creation_queue(order_id,school_id,attempts,last_error) VALUES('managed',1,3,'existing retry')").update();
             jdbc.sql("INSERT INTO catalog.order_workflow_creation_queue(order_id,school_id,attempts,last_error) VALUES('prequeued',1,4,'keep retry state')").update();
             String before = unchangedRows(jdbc);
-            migrate(pg, "catalog", null);
+            // Exercise V42 and all pre-production migrations before seeding another historical form.
+            // V47 intentionally refuses a new structured form that omits its production profile.
+            migrate(pg, "catalog", "46");
             assertThat(jdbc.sql("SELECT COALESCE(workflow_definition,'') FROM catalog.product_categories WHERE code='TIES'").query(String.class).single())
                     .isEqualTo("GENERAL_ITEM_ORDER_WORKFLOW");
             assertThat(jdbc.sql("SELECT attributes->>'workflowDefinition' FROM catalog.catalog_orders WHERE id='open'").query(String.class).single())
@@ -71,6 +73,9 @@ class PrintOrderDetailsMigrationTest {
             assertThat(jdbc.sql("SELECT attributes->>'workflowDefinition' FROM catalog.catalog_orders WHERE id='configured-category'").query(String.class).single())
                     .isEqualTo("FLIER_ORDER_WORKFLOW");
             assertThat(unchangedRows(jdbc)).isEqualTo(before);
+            String historicalOrders = allRows(jdbc);
+            migrate(pg, "catalog", null);
+            assertThat(allRows(jdbc)).as("production activation preserves all captured orders and retry state").isEqualTo(historicalOrders);
         }
     }
 

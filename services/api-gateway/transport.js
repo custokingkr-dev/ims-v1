@@ -8,6 +8,18 @@ const { platformRoleAllowed } = require('./platform-role-policy');
 const { META_REPORT_MAX_BYTES, META_VERIFY_HEADER, isCanonicalMetaReport } = require('./provider-report-policy');
 const NOTEBOOK_WORKBOOK_MAX_BODY_BYTES = 11 * 1024 * 1024;
 
+function isWorkbookUpload(req, pathname) {
+  return req.method === 'POST'
+    && /^\/api\/v1\/(?:catalog|supply)\/orders\/(?:[^/]+\/)?workbook-preview$/.test(pathname)
+    && String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
+}
+
+function isDesignUpload(req, pathname) {
+  return req.method === 'POST'
+    && /^\/api\/v1\/(?:supply|catalog)\/orders\/[^/]+\/(?:assets|design-revisions|lines\/[^/]+\/design)$/.test(pathname)
+    && String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
+}
+
 function boundedMilliseconds(value, fallback) {
   const number = Number(value);
   return Number.isSafeInteger(number) && number >= 100 && number <= 600_000 ? number : fallback;
@@ -56,12 +68,8 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
     const target = buildUpstreamTarget(upstream, resolverPath, meta ? (query.size ? '?' + query.toString() : '') : parsed.search);
     const report = parsed.pathname === '/api/v1/notifications/provider-reports/msg91/email';
     const reportLimit = meta && req.method === 'POST' ? META_REPORT_MAX_BYTES : report ? 32768 : null;
-    const designDraftUpload = req.method === 'POST'
-      && /^\/api\/v1\/(?:supply|catalog)\/orders\/[^/]+\/(?:assets|design-revisions|lines\/[^/]+\/design)$/.test(parsed.pathname)
-      && String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
-    const notebookWorkbookUpload = req.method === 'POST'
-      && /^\/api\/v1\/catalog\/orders\/[^/]+\/workbook-preview$/.test(parsed.pathname)
-      && String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
+    const designDraftUpload = isDesignUpload(req, parsed.pathname);
+    const notebookWorkbookUpload = isWorkbookUpload(req, parsed.pathname);
     if (reportLimit !== null && Number(req.headers['content-length']) > reportLimit) {
       return sendJson(res, 413, { error: 'Provider report is too large' });
     }
@@ -271,7 +279,9 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
 
   function bodyTooLarge(req) {
     const rawPath = String(req.url || '').split('?')[0];
-    const limit = req.method === 'POST' && isCanonicalMetaReport(rawPath, req.method, rawPath) ? META_REPORT_MAX_BYTES : MAX_BODY_BYTES;
+    const limit = req.method === 'POST' && isCanonicalMetaReport(rawPath, req.method, rawPath) ? META_REPORT_MAX_BYTES
+      : isWorkbookUpload(req, rawPath) ? NOTEBOOK_WORKBOOK_MAX_BODY_BYTES
+      : isDesignUpload(req, rawPath) ? 27 * 1024 * 1024 : MAX_BODY_BYTES;
     if (!limit || limit <= 0) return false;
     const length = Number(req.headers['content-length']);
     return Number.isFinite(length) && length > limit;
