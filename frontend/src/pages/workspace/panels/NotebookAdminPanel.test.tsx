@@ -82,7 +82,7 @@ describe('Workflow set-up shell (section 4.7)', () => {
   it('is titled for every item and opens on the vendor directory', async () => {
     render(<NotebookAdminPanel />);
     expect(screen.getByRole('heading', { name: 'Workflow set-up' })).toBeInTheDocument();
-    expect(screen.getAllByRole('tab').map((item) => item.textContent)).toEqual(['Vendors', 'Designers', 'Configure workflows', 'Time slots', 'Groups', 'Operators']);
+    expect(screen.getAllByRole('tab').map((item) => item.textContent)).toEqual(['Vendors', 'Designers', 'Configure workflows', 'Medal, Trophy & Tie', 'Time slots', 'Groups', 'Operators']);
     expect(screen.getByRole('tabpanel', { name: 'Vendors' })).toHaveTextContent('vendor directory');
     await waitFor(() => expect(setupApi.schools).toHaveBeenCalled());
   });
