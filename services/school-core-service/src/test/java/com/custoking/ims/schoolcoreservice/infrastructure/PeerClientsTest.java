@@ -50,6 +50,16 @@ class PeerClientsTest {
             assertEquals(code,assertThrows(TrackerGateway.RevisionRefusal.class,()->refused.imageAccess("CK-1",8,"OPERATIONS",revision)).status());
         }
     }
+    @Test void productionWritesAndCreationCarryExactMemberFacts()throws Exception {
+        var request=java.util.UUID.randomUUID();var revision=java.util.UUID.randomUUID();var line=java.util.UUID.randomUUID();
+        var client=new OperationsTrackerClient(serve(200,"{\"allowed\":true}"),"never",1000,2000);
+        assertTrue(client.reserveDesignWrite("CK-A",request,8,"OPERATIONS",revision,line).allowed());
+        assertTrue(seen.getFirst().body().contains("\"lineKey\":\""+line+"\""));
+        client.finishDesignWrite("CK-A",request,"COMMITTED",4,line);assertTrue(seen.get(1).body().contains(line.toString()));
+        var old=tracker();var facts=new java.util.LinkedHashMap<String,Object>();facts.put("schemaVersion",1);facts.put("requiredByDate",null);facts.put("lines",List.of(Map.of("lineKey",line.toString())));
+        var production=new TrackerGateway.NewTracker(old.orderId(),old.schoolId(),true,2,old.placedAt(),old.timeZone(),7L,null,"Awards school","GENERAL_ITEM_ORDER_WORKFLOW","TROPHIES","TRP","trophy","TRP-1",List.of(),0,"AWARDS_V1",facts).assignedTo(9L);
+        client.create(production);assertEquals("POST /api/v1/internal/order-workflows/production-orders",seen.get(2).method()+" "+seen.get(2).uri());assertTrue(seen.get(2).body().contains("\"productionProfile\":\"AWARDS_V1\""));assertTrue(seen.get(2).body().contains("\"requiredByDate\":null"));assertTrue(seen.get(2).body().contains(line.toString()));
+    }
     private static final String METADATA_PATH = "/computeMetadata/v1/instance/service-accounts/default/identity";
 
     private record Seen(String method, String uri, Map<String, List<String>> headers, String body) {

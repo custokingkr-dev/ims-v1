@@ -26,7 +26,7 @@ import static com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRule
 public class ProductCatalogRepository {
     private record Entity(String table, String key, Map<String, String> columns) {}
     private static final Map<String, Entity> ENTITIES = Map.of(
-            "categories", new Entity("product_categories", "code", columns("code", "label", "emoji", "description", "orderType", "formEnabled", "paged", "notesEnabled", "sortOrder", "active", "orderCode", "itemNoun", "workflowDefinition")),
+            "categories", new Entity("product_categories", "code", columns("code", "label", "emoji", "description", "orderType", "formEnabled", "paged", "notesEnabled", "sortOrder", "active", "orderCode", "itemNoun", "workflowDefinition", "productionProfile")),
             "groups", new Entity("product_option_groups", "id", columns("categoryCode", "code", "label", "level", "selectionType", "inputType", "unit", "render", "required", "scope", "active")),
             "options", new Entity("product_options", "id", columns("groupId", "code", "label", "specText", "widthMm", "heightMm", "specStatus", "sortOrder", "active")),
             "rules", new Entity("product_form_rules", "id", columns("categoryCode", "ruleType", "targetField", "matchOptions", "params", "priority", "message", "active")));

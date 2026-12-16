@@ -101,6 +101,7 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
      * now with fresh retries: someone asked for the tracker.
      */
     public void enqueue(String orderId, long schoolId) {
+        jdbc.sql("SET LOCAL app.awards_queue_protocol='v1'").update();
         jdbc.sql("""
                 INSERT INTO %s (order_id, school_id) VALUES (:order, :school)
                 ON CONFLICT (order_id) DO UPDATE SET next_attempt_at = now(), attempts = 0, dead_lettered_at = NULL
@@ -199,6 +200,7 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
      */
     private Optional<Claim> claim(String orderId, List<String> claimed) {
         Optional<Claim> result = step.execute(status -> {
+            jdbc.sql("SET LOCAL app.awards_queue_protocol='v1'").update();
             jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
             Optional<Due> due;
             try {
@@ -267,7 +269,7 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
         // order placed before templates were recorded runs the notebook one. A wholesale notebook skips the design
         // steps; every other item takes them, so customised is true for it. A noun taken from a long label is cut to fit.
         TrackerGateway.NewTracker facts = jdbc.sql("""
-                SELECT co.placed_at, co.placed_by, co.category, co.order_number,co.design_generation, s.time_zone, s.name,
+                SELECT co.placed_at, co.placed_by, co.category, co.order_number,co.design_generation,co.attributes::text AS production_attributes, s.time_zone, s.name,
                     COALESCE(co.attributes ->> 'workflowDefinition', pc.workflow_definition,
                         CASE WHEN co.category = 'NOTEBOOKS' THEN 'NOTEBOOK_ORDER_TRACKER' END) AS definition_id,
                     pc.order_code AS item_code,
@@ -285,10 +287,16 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
                 rs.getBoolean("customised"), rs.getInt("ordered"), rs.getObject("placed_at", OffsetDateTime.class),
                 rs.getString("time_zone"), rs.getObject("placed_by", Long.class), null, rs.getString("name"),
                 rs.getString("definition_id"), rs.getString("category"), rs.getString("item_code"), rs.getString("item_noun"),
-                rs.getString("order_number"), List.of(),rs.getLong("design_generation"))).optional().orElse(null);
+                rs.getString("order_number"), List.of(),rs.getLong("design_generation"), productionProfile(rs.getString("production_attributes")), productionFacts(rs.getString("production_attributes")))).optional().orElse(null);
         if (facts != null) facts = withImportedProgress(facts);
         return new Claim(order, school, attempts, facts, null);
     }
+
+    private static java.util.Map<String,Object> productionAttributes(String json) {
+        return com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRuleEngine.map(new tools.jackson.databind.ObjectMapper().readValue(json,java.util.Map.class));
+    }
+    private static String productionProfile(String json) {return (String)productionAttributes(json).get("productionProfile");}
+    private static java.util.Map<String,Object> productionFacts(String json) {return com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRuleEngine.map(productionAttributes(json).get("productionFacts"));}
 
     /** Deletes the row, in the caller's transaction scoped to the order's school: nothing is left for it to create. */
     private Claim drop(String order, long school, int attempts, Drop why) {
@@ -318,6 +326,7 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
                     FROM catalog.product_categories pc
                     WHERE co.id = :order AND co.school_id = :school AND pc.code = co.category
                       AND pc.workflow_definition IS NOT NULL AND co.category <> 'NOTEBOOKS' AND co.form_version = 2
+                      AND (pc.production_profile IS NULL OR co.form_snapshot #>> '{category,workflowDefinition}' IS NOT NULL)
                       AND co.status NOT IN (:notOpen) AND NOT co.attributes @> '{"trackerManaged": true}'::jsonb
                     """).param("order", order).param("school", school).param("notOpen", NOT_OPEN_STATUSES).update() > 0;
             if (changed) {
@@ -340,7 +349,7 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
      * claim's transaction, scoped to the order's school; the V36 tables stay readable.
      */
     private TrackerGateway.NewTracker withImportedProgress(TrackerGateway.NewTracker facts) {
-        if ("NOTEBOOKS".equals(facts.categoryCode())) return facts;
+        if ("NOTEBOOKS".equals(facts.categoryCode()) || facts.productionProfile()!=null) return facts;
         List<TrackerGateway.ImportedStep> steps = jdbc.sql("""
                 SELECT stage_code, stage_order, status, completed_at, updated_by, data ->> 'details' AS details, stage_note
                 FROM catalog.product_order_workflow_steps

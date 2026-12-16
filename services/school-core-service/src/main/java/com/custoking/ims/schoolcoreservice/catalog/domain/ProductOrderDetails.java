@@ -11,7 +11,7 @@ public record ProductOrderDetails(String designFileLink, List<ProductLine> lines
 
     private enum Source { TEXT, NUMBER, CHOICE }
     private record Field(String code, String label, String unit, Source source) { }
-    private static final Map<String, List<Field>> FIELDS = Map.of(
+    private static final Map<String, List<Field>> FIELDS = new java.util.LinkedHashMap<>(Map.of(
             "FLIERS", List.of(new Field("SIZE", "Size", null, Source.TEXT),
                     new Field("GSM", "Paper GSM", "gsm", Source.NUMBER)),
             "FLEX", List.of(new Field("FLEX_TYPE", "Type of flex", null, Source.CHOICE),
@@ -20,7 +20,7 @@ public record ProductOrderDetails(String designFileLink, List<ProductLine> lines
             "BELTS", List.of(new Field("BELT_TYPE", "Belt type", null, Source.CHOICE),
                     new Field("BUCKLE_TYPE", "Buckle type", null, Source.CHOICE),
                     new Field("LENGTH", "Length", null, Source.CHOICE)),
-            "TIES", List.of(new Field("TIE_TYPE", "Tie type", null, Source.CHOICE),
+            "TIES", List.of(new Field("CATEGORY_TEXT", "Category / class wording", null, Source.TEXT),new Field("TIE_TYPE", "Tie type", null, Source.CHOICE),
                     new Field("LENGTH", "Length", null, Source.CHOICE)),
             "FLUTE_BOARDS", List.of(new Field("HEIGHT_FT", "Height", "ft", Source.NUMBER),
                     new Field("WIDTH_FT", "Width", "ft", Source.NUMBER)),
@@ -40,10 +40,23 @@ public record ProductOrderDetails(String designFileLink, List<ProductLine> lines
                     new Field("OUTER_PAPER_THICKNESS", "Outer paper thickness", null, Source.TEXT)),
             "STANDEES", List.of(new Field("STANDEE_TYPE", "Standee type", null, Source.TEXT),
                     new Field("HEIGHT_FT", "Height", "ft", Source.NUMBER), new Field("WIDTH_FT", "Width", "ft", Source.NUMBER),
-                    new Field("FLEX_TYPE", "Flex type", null, Source.TEXT)));
+                    new Field("FLEX_TYPE", "Flex type", null, Source.TEXT))));
+
+    static {
+        FIELDS.put("TROPHIES",List.of(new Field("VARIANT","Trophy model and size",null,Source.CHOICE),new Field("AWARD_TEXT","Award wording",null,Source.TEXT),new Field("STICKER_ONLY","Only stickers needed",null,Source.CHOICE)));
+        var medals=new java.util.ArrayList<Field>();medals.add(new Field("AWARD_TEXT","Award wording",null,Source.TEXT));
+        for(String color:List.of("GOLD","SILVER","BRONZE")) {
+            medals.add(new Field(color+"_QTY",color+" quantity",null,Source.NUMBER));
+            medals.add(new Field(color+"_STICKER_ONLY",color+": only stickers needed",null,Source.CHOICE));
+        }
+        medals.add(new Field("RIBBON_TYPE","Ribbon type",null,Source.CHOICE));medals.add(new Field("HOOK_NEEDED","Ribbon hook needed",null,Source.CHOICE));
+        medals.add(new Field("RIBBON_SOURCE","Ribbons supplied by (school-provided medals)",null,Source.CHOICE));medals.add(new Field("HOOK_SOURCE","Hooks supplied by (school-provided medals)",null,Source.CHOICE));
+        FIELDS.put("MEDALS",List.copyOf(medals));
+    }
 
     public static ProductOrderDetails from(String category, Map<String, Object> orderSelections,
                                            List<Map<String, Object>> orderLines) {
+        if("TROPHIES".equals(category)&&orderLines.stream().noneMatch(l->map(l.get("attributes")).containsKey("AWARD_TEXT")))return null;
         List<Field> fields = FIELDS.get(category);
         if (fields == null) return null;
         String designFileLink = switch (category) {
@@ -54,10 +67,10 @@ public record ProductOrderDetails(String designFileLink, List<ProductLine> lines
             Map<?, ?> selections = map(line.get("optionSelections"));
             Map<?, ?> attributes = map(line.get("attributes"));
             return new ProductLine(((Number) line.get("lineNo")).intValue(), ((Number) line.get("bookCount")).intValue(),
-                    fields.stream().map(field -> new ProductField(field.code(), field.label(), switch (field.source()) {
+                    fields.stream().filter(field->!"CATEGORY_TEXT".equals(field.code())||attributes.containsKey("CATEGORY_TEXT")).map(field -> new ProductField(field.code(), field.label(), switch (field.source()) {
                         case TEXT -> text(attributes.get(field.code()));
                         case NUMBER -> number(attributes.get(field.code()));
-                        case CHOICE -> choice(selections.get(field.code()));
+                        case CHOICE -> choice(field.code().endsWith("_SOURCE")?orderSelections.get(field.code()):selections.get(field.code()));
                     }, field.unit())).toList());
         }).toList());
     }

@@ -19,6 +19,7 @@ public class ProductFormRuleEngine {
 
     public NormalisationResult normalise(Map<String, Object> definition, Map<String, Object> orderSelections,
                                          List<Map<String, Object>> rawLines) {
+        rawLines = AwardsOrderPolicy.prepare(definition, rawLines);
         var groups = maps(definition.get("groups"));
         var order = selections(groups, orderSelections, "ORDER", "orderSelections");
         order.putAll(typedValues(groups, orderSelections, "ORDER", "orderSelections"));
@@ -120,6 +121,7 @@ public class ProductFormRuleEngine {
                     "message", message(rule, "All sizes combined must total exactly " + target + " books")));
             if (!valid) violations.put("quantityTotal", "All sizes combined must total exactly " + target + " books; current total is " + actual);
         }
+        AwardsOrderPolicy.validate(definition, order, normalized);
         return new NormalisationResult(order, normalized, aggregates, violations);
     }
 
@@ -288,11 +290,12 @@ public class ProductFormRuleEngine {
                     if (code.endsWith("_LINK") || code.endsWith("_URL")) {
                         values.put(code, externalLink(text, path + "." + code));
                     } else {
-                        if (text.length() > 120) throw error(path + "." + code, group.get("label") + " is too long");
+                        if (text.length() > (Set.of("AWARD_TEXT", "CATEGORY_TEXT").contains(code) ? 2000 : 120)) throw error(path + "." + code, group.get("label") + " is too long");
                         values.put(code, text);
                     }
                 }
-                case "INTEGER" -> values.put(code, wholeNumber(text, path + "." + code));
+                case "INTEGER" -> values.put(code, AwardsOrderPolicy.quantityField(code)
+                        ? AwardsOrderPolicy.quantity(text, path + "." + code) : wholeNumber(text, path + "." + code));
                 case "DECIMAL" -> {
                     java.math.BigDecimal number;
                     try {

@@ -17,9 +17,16 @@ public interface TrackerGateway {
     record NewTracker(String orderId, long schoolId, boolean customised, int orderedCount, OffsetDateTime placedAt,
                       String timeZone, Long placedBy, Long assigneeUserId, String schoolName, String definitionId,
                       String categoryCode, String itemCode, String itemNoun, String orderNumber,
-                      List<ImportedStep> importedProgress,long designGeneration) {
+                      List<ImportedStep> importedProgress,long designGeneration, String productionProfile, java.util.Map<String,Object> productionFacts) {
         public NewTracker {
+            productionFacts = productionFacts == null ? java.util.Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(productionFacts));
             importedProgress = importedProgress == null ? List.of() : List.copyOf(importedProgress);
+        }
+        public NewTracker(String orderId,long schoolId,boolean customised,int orderedCount,OffsetDateTime placedAt,
+                String timeZone,Long placedBy,Long assigneeUserId,String schoolName,String definitionId,
+                String categoryCode,String itemCode,String itemNoun,String orderNumber,List<ImportedStep> importedProgress,long designGeneration) {
+            this(orderId,schoolId,customised,orderedCount,placedAt,timeZone,placedBy,assigneeUserId,schoolName,definitionId,
+                categoryCode,itemCode,itemNoun,orderNumber,importedProgress,designGeneration,null,java.util.Map.of());
         }
         public NewTracker(String orderId,long schoolId,boolean customised,int orderedCount,OffsetDateTime placedAt,
                 String timeZone,Long placedBy,Long assigneeUserId,String schoolName,String definitionId,
@@ -43,7 +50,7 @@ public interface TrackerGateway {
         /** The same workflow with this operator as its assignee. */
         public NewTracker assignedTo(Long assignee) {
             return new NewTracker(orderId, schoolId, customised, orderedCount, placedAt, timeZone, placedBy, assignee, schoolName,
-                    definitionId, categoryCode, itemCode, itemNoun, orderNumber, importedProgress,designGeneration);
+                    definitionId, categoryCode, itemCode, itemNoun, orderNumber, importedProgress,designGeneration,productionProfile,productionFacts);
         }
     }
 
@@ -68,6 +75,9 @@ public interface TrackerGateway {
     default ImageAccess reserveDesignWrite(String orderId,java.util.UUID requestId,long userId,String role,java.util.UUID revision) {
         throw new IllegalStateException("Design write protocol is unavailable");
     }
+    default ImageAccess imageAccess(String orderId,long userId,String role,java.util.UUID revision,java.util.UUID lineKey){return imageAccess(orderId,userId,role,revision);}
+    default ImageAccess reserveDesignWrite(String orderId,java.util.UUID requestId,long userId,String role,java.util.UUID revision,java.util.UUID lineKey){return reserveDesignWrite(orderId,requestId,userId,role,revision);}
+    default void finishDesignWrite(String orderId,java.util.UUID requestId,String state,long generation,java.util.UUID lineKey){finishDesignWrite(orderId,requestId,state,generation);}
     default void finishDesignWrite(String orderId,java.util.UUID requestId,String state,long generation) {
         throw new IllegalStateException("Design write protocol is unavailable");
     }

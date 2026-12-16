@@ -208,6 +208,7 @@ class CatalogDesignRevisionIntegrationTest {
         for(int index=0;index<6;index++) {
             String draft=create(false);write(()->{forms.updateDraft(draft,Map.of("version",version(draft),"orderData",data(false,keys(draft)),"requiredByDate","2026-12-20"));return null;});
             String legacy=write(()->forms.create(Map.of("category","TROPHIES","orderData",ProductOrderFixtures.orderData("TROPHIES"))));
+            ProductOrderFixtures.legacyTrophySnapshot(jdbc,legacy);
             write(()->{forms.transition(legacy,"PLACE",7L);return null;});
         }
         assertThat(jdbc.sql("SELECT count(*) FROM catalog.catalog_orders WHERE automation_refresh_pending").query(Long.class).single()).isZero();

@@ -14,6 +14,9 @@ final class ProductOrderFixtures {
     /** The categories whose lines carry typed values (a measurement, a free-text size, a GSM) that are stored apart from selections. */
     static final List<String> TYPED = List.of("FLEX", "FLIERS", "BROCHURES", "FLUTE_BOARDS", "STANDEES", "BILLBOOKS");
 
+    static void legacyTrophySnapshot(org.springframework.jdbc.core.simple.JdbcClient jdbc,String id) {
+        jdbc.sql("UPDATE catalog.catalog_orders SET form_snapshot=jsonb_set(form_snapshot #- '{category,productionProfile}','{category,workflowDefinition}','null'::jsonb) WHERE id=:id").param("id",id).update();
+    }
     private ProductOrderFixtures() { }
 
     static Map<String, Object> orderData(String category) {
@@ -36,7 +39,7 @@ final class ProductOrderFixtures {
             case "STANDEES" -> form(Map.of(), line(3, "STANDEE_TYPE", "Roll-up", "HEIGHT_FT", "6", "WIDTH_FT", "2.5",
                     "FLEX_TYPE", "Star flex"));
             case "TIES" -> form(Map.of(), line(40, "TIE_TYPE", "SATIN", "LENGTH", "LEN_12"));
-            case "TROPHIES" -> form(Map.of(), line(3, "VARIANT", "T_WM001_B"));
+            case "TROPHIES" -> form(Map.of(), line(3, "VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"));
             case "NOTEBOOKS" -> Map.of("orderSelections", Map.of("CUSTOMIZATION", "NON_CUSTOMIZED"), "lines", List.of(
                     Map.of("selections", Map.of("SIZE", "LONG", "RULING", "SINGLE_RULE"), "bookCount", 25, "pageCount", 198)));
             default -> throw new IllegalArgumentException("No order form fixture for " + category);

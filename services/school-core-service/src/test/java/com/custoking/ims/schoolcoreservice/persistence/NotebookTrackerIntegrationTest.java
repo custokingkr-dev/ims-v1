@@ -776,8 +776,9 @@ class NotebookTrackerIntegrationTest {
     @Test
     void otherCategoriesPlaceAsBeforeAndNeverTouchTheTracker() {
         var data = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_B"), "bookCount", 3, "pageCount", 99)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 3, "pageCount", 99)));
         var trophy = tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", data)));
+        ProductOrderFixtures.legacyTrophySnapshot(jdbc,trophy.id());
         assertThat(trophy.pricingStatus()).isEqualTo("PENDING_PRICING");
         assertThat(place(trophy.id()).status()).isEqualTo("PROCESSING");
         assertThat(TRACKER.created).isEmpty();
@@ -997,9 +998,10 @@ class NotebookTrackerIntegrationTest {
         assertThat(listed.getFirst()).containsKeys("contentType", "originalFilename", "uploadedAt");
 
         var data = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_B"), "bookCount", 3, "pageCount", 99)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 3, "pageCount", 99)));
         school(1);
         var trophy = tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", data)));
+        ProductOrderFixtures.legacyTrophySnapshot(jdbc,trophy.id());
         TenantContext.clear();
         assertThatThrownBy(() -> tx(() -> forms.draftImagesForTracker(trophy.id()))).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> tx(() -> forms.draftImagesForTracker("CK-NO-SUCH"))).isInstanceOf(ResponseStatusException.class);
@@ -1038,9 +1040,10 @@ class NotebookTrackerIntegrationTest {
             assertThatThrownBy(() -> tx(() -> { forms.applyTrackerStatus(placed, bad, 1L); return null; }), bad).isInstanceOf(ResponseStatusException.class);
         }
         var data = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_B"), "bookCount", 3, "pageCount", 99)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 3, "pageCount", 99)));
         school(1);
         var trophy = tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", data)));
+        ProductOrderFixtures.legacyTrophySnapshot(jdbc,trophy.id());
         place(trophy.id());
         TenantContext.clear();
         assertThatThrownBy(() -> tx(() -> { forms.applyTrackerStatus(trophy.id(), "PRINTING_PRESS", 1L); return null; })).isInstanceOf(ResponseStatusException.class);
@@ -1106,7 +1109,7 @@ class NotebookTrackerIntegrationTest {
         // Placed, so it is on the tracker: an item-only operator finds nothing off it (H1), which is not what this checks.
         place(notebookAtTwo);
         var trophyData = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_B"), "bookCount", 3, "pageCount", 99)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 3, "pageCount", 99)));
         school(1);
         var trophyAtOne = tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", trophyData))).id();
         TenantContext.clear();
@@ -1190,7 +1193,7 @@ class NotebookTrackerIntegrationTest {
     void itemOnlyOperatorCannotListSchoolOrders() {
         var notebook = placedNotebook(true);
         var trophyData = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_B"), "bookCount", 3, "pageCount", 99)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 3, "pageCount", 99)));
         school(1);
         var trophy = tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", trophyData))).id();
         TenantContext.clear();
@@ -1223,9 +1226,10 @@ class NotebookTrackerIntegrationTest {
     void anOperatorScopedToNotebooksReadsNotebookOrdersAtThatSchoolButNothingElse() {
         var notebook = placedNotebook(true);
         var data = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_B"), "bookCount", 3, "pageCount", 99)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 3, "pageCount", 99)));
         school(1);
         var trophy = tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", data)));
+        ProductOrderFixtures.legacyTrophySnapshot(jdbc,trophy.id());
 
         operator(9L, Set.of(), Set.of("1:NOTEBOOKS"));
         assertThat(tx(() -> forms.detail(notebook))).containsEntry("formVersion", 2);
@@ -1451,7 +1455,7 @@ class NotebookTrackerIntegrationTest {
     @Test
     void itemOnlyOperatorGetsNotFoundForOtherCategories() {
         var trophyData = Map.of("orderSelections", Map.of(), "lines", List.of(
-                Map.of("selections", Map.of("VARIANT", "T_WM001_B"), "bookCount", 3, "pageCount", 99)));
+                Map.of("selections", Map.of("VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 3, "pageCount", 99)));
         school(1);
         var draft = tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", trophyData))).id();
         var placed = tx(() -> orders.createOrder(Map.of("category", "TROPHIES", "orderData", trophyData))).id();
