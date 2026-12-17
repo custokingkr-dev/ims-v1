@@ -219,6 +219,32 @@ class TenantSchoolControllerTest {
     }
 
     @Test
+    void schoolDirectoryKeepsInactiveRowsWithoutActiveOnlyDriveLookup() {
+        TenantContext.set(new TenantContext(1L, "osa@school.test", "OPERATOR_SUPERADMIN", null, null,
+                java.util.Set.of(), java.util.Set.of("school:read")));
+        when(structure.schoolStats()).thenReturn(List.of(
+                new SuperadminSchoolStatsRow(4L, UUID.fromString("11111111-1111-4111-8111-111111111111"),
+                        "Active School", "ACT", "Delhi", true, "", 0L, 0L, 4, 4, "Asia/Kolkata", "Jun 2026"),
+                new SuperadminSchoolStatsRow(5L, UUID.fromString("22222222-2222-4222-8222-222222222222"),
+                        "Inactive School", "OLD", "Delhi", false, "", 0L, 0L, 4, 4, "Asia/Kolkata", "Jun 2026")));
+        var folder = new DriveFolderProvisioningService.ProvisioningResult(4L,
+                "11111111-1111-4111-8111-111111111111", "Active School", "ACT", "ay_2026_27", "2026-27",
+                "READY", "intake-folder", "Student Photo Intake", "https://drive.google.com/drive/folders/intake-folder", null);
+        when(photoFolders.statusForSchool(4L)).thenReturn(folder);
+        // This dependency deliberately refuses inactive schools, as its real repository does.
+        when(photoFolders.statusForSchool(5L)).thenThrow(new IllegalArgumentException("Active school not found"));
+
+        @SuppressWarnings("unchecked")
+        var response = (List<Map<String, Object>>) controller.superadminSchools("tenant-token");
+
+        assertThat(response).hasSize(2);
+        assertThat(response.get(0)).containsEntry("id", 4L).containsEntry("photoImportFolder", folder);
+        assertThat(response.get(1)).containsEntry("id", 5L).containsEntry("name", "Inactive School")
+                .containsEntry("active", false).doesNotContainKey("photoImportFolder");
+        verify(photoFolders, never()).statusForSchool(5L);
+    }
+
+    @Test
     void schoolAdminFallsBackWhenNoAdminStatsExist() {
         TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         when(structure.schoolStats()).thenReturn(List.of());

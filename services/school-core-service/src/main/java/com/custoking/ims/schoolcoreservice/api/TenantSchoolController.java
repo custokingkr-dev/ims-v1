@@ -387,7 +387,10 @@ public class TenantSchoolController {
             school.put("currencyCode", row.currencyCode());
             school.put("phoneRegion", row.phoneRegion());
             school.put("erpSince", row.erpSince());
-            school.put("photoImportFolder", photoFolders.statusForSchool(row.id()));
+            // The directory includes inactive schools; Drive setup requires an active school.
+            if (Boolean.TRUE.equals(row.active())) {
+                school.put("photoImportFolder", photoFolders.statusForSchool(row.id()));
+            }
             return school;
         }).toList();
     }

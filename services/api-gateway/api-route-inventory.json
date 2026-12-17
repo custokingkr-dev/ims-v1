@@ -7079,7 +7079,7 @@
       "path": "/api/v1/zones",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 395
+      "line": 398
     },
     {
       "service": "school-core-service",
@@ -7088,7 +7088,7 @@
       "path": "/api/v1/zones",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 403
+      "line": 406
     },
     {
       "service": "school-core-service",
@@ -7097,7 +7097,7 @@
       "path": "/api/v1/zones/{id}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 413
+      "line": 416
     },
     {
       "service": "school-core-service",
@@ -7106,7 +7106,7 @@
       "path": "/api/v1/zones/{id}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 424
+      "line": 427
     },
     {
       "service": "school-core-service",
@@ -7115,7 +7115,7 @@
       "path": "/api/v1/zones/{id}/admins",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 476
+      "line": 479
     },
     {
       "service": "school-core-service",
@@ -7124,7 +7124,7 @@
       "path": "/api/v1/zones/{id}/admins",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 487
+      "line": 490
     },
     {
       "service": "school-core-service",
@@ -7133,7 +7133,7 @@
       "path": "/api/v1/zones/{id}/admins/retire",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 501
+      "line": 504
     },
     {
       "service": "school-core-service",
@@ -7142,7 +7142,7 @@
       "path": "/api/v1/zones/{id}/schools",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 464
+      "line": 467
     },
     {
       "service": "school-core-service",
@@ -7151,7 +7151,7 @@
       "path": "/api/v1/zones/{id}/schools/{schoolId}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 450
+      "line": 453
     },
     {
       "service": "school-core-service",
@@ -7160,7 +7160,7 @@
       "path": "/api/v1/zones/{id}/schools/{schoolId}",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/TenantSchoolController.java",
-      "line": 435
+      "line": 438
     }
   ]
 }
