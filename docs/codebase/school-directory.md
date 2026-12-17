@@ -2,7 +2,7 @@
 
 [Feature index](INDEX.md) · [School Core](school-core.md) · [Frontend](frontend.md)
 
-Reviewed from dev `1a114103d084a278074e27cabfa19d353b7e99a9` on 17 December 2026, with the controller/test correction described below. Unrelated primary workspace editor settings and local audit documentation are excluded.
+Reviewed from dev `1a114103d084a278074e27cabfa19d353b7e99a9` through correction `18d3903fcc269442df8e434a233f5ee81571acfc`, released at `b6f648eec1bf1c5e1d05b03eca0e06ed022a1767` on 17 December 2026. Unrelated primary workspace editor settings and local audit documentation are excluded.
 
 ## Read flow and consumers
 
@@ -22,4 +22,10 @@ The correction checks the row's existing `active` flag before this active-only e
 - Regression `TenantSchoolControllerTest.schoolDirectoryKeepsInactiveRowsWithoutActiveOnlyDriveLookup` first failed with the same exception. It supplies a mixed active/inactive directory and asserts both remain visible, with active Drive status retained and no inactive lookup.
 - `./mvnw.cmd -o -pl services/school-core-service '-Dtest=TenantSchoolControllerTest,TenantSchoolTenantScopingTest,DriveFolderProvisioningServiceTest' test --no-transfer-progress`: **34 passed**, zero failures/errors/skips after the correction.
 
-Release and hosted UI verification are pending. Production remains held. Repeat verification should read the exact deployed revision, call the directory as both platform roles and inspect school options in New order request and Workflow set-up with an Operator Superadmin session. Preserve real school records; an inactive existing entry is sufficient to reproduce the old failure without changing data.
+- [PR467](https://github.com/custokingkr-dev/ims-v1/pull/467) merged after [CI50033190165](https://github.com/custokingkr-dev/ims-v1/actions/runs/50033190165) passed, including **1,379 School Core tests**, zero failures/errors/skips. Gateway, privacy, static, secret and Java analysis gates passed. The generated route inventory was refreshed for changed source line locations; route semantics remain unchanged.
+- [CD50034392488](https://github.com/custokingkr-dev/ims-v1/actions/runs/50034392488) succeeded using the exact CI proof. Scans, signatures, approvals, unchanged schema histories, ready revisions and health were bound to the release. [Detailed release evidence](deployment-evidence.md#shared-school-directory-in-dev).
+- Hosted readback: both platform roles receive200 and all **nine schools (seven active, two inactive)** retain their IDs. Active Drive status remains present; inactive rows omit it. No school was reactivated or edited.
+- `node artifacts/school-list-dev/verify-hosted.mjs school-list-20261217-e6q5`: **18 checks passed** against the actual public dev portal, with no mocked responses, at1440px and390px. Each width verified nine schools in Medal/Trophy/Tie order pickers, operator assignment/creation pickers, Groups, Time slots, production timings and the school directory table. This is school-list acceptance, not order placement or a write rehearsal. Initial browser attempts used an overly strict label selector; retained DOM evidence showed the list present, and the corrected selector passed without an application change.
+- All five temporary accounts227–231 were disabled and their sessions revoked. The browser sent no business writes. All seven dev services were ready at100%; all eight production image/revision/traffic tuples remained unchanged.
+
+Repeat verification should read the exact deployed revision, call the directory as both platform roles and inspect school options in New order request and Workflow set-up with an Operator Superadmin session. Preserve real school records; an inactive existing entry is sufficient to reproduce the old failure without changing data. No remaining gap was observed in this school-list scope. Production remains held.
