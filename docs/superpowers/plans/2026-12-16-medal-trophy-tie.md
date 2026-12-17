@@ -104,8 +104,8 @@ School Core summary/PDF exposes all newly saved fields without dropping assets. 
 
 **Files:** gateway policies/routes, OpenAPI/generated route/client artifacts, deployment/privacy/grant registries, source guide, evidence and execution ledger.
 
-- [ ] Reconcile all produced contracts, private caller allowlists, storage/approval peer rules and SQL grants; confirm old/new reads/paths both work.
-- [ ] Run targeted integration first, then the required CI selection once. Use build snapshots outside the primary VS Code target folders. Perform one whole-branch review and fix material findings.
-- [ ] Publish feature PR to dev, verify CI, merge under existing dev authorization and observe selective CD. Do not promote production.
-- [ ] Verify live revisions/migrations and owned synthetic Medal/Trophy/mixed Tie workflows, PDF designs/counts and dry-run event deduplication; clean only owned fixtures and record production unchanged.
-- [ ] Update the codebase index/notes and return verified results plus precise remaining limitations.
+- [x] Reconcile all produced contracts, private caller allowlists, storage/approval peer rules and SQL grants; confirm old/new reads/paths both work.
+- [x] Run targeted integration first, then the required CI selection once. Use build snapshots outside the primary VS Code target folders. Perform one whole-branch review and fix material findings.
+- [x] Publish feature PR to dev, verify CI, merge under existing dev authorization and observe selective CD. Do not promote production.
+- [x] Verify live revisions/migrations and owned synthetic Medal/Trophy/mixed Tie workflows, PDF designs/counts and dry-run event deduplication; clean only owned fixtures and record production unchanged.
+- [x] Update the codebase index/notes and return verified results plus precise remaining limitations.

@@ -1,6 +1,6 @@
 # Medal, Trophy and Tie workflows in the portal
 
-Status: **APPROVED FOR IMPLEMENTATION AND DEV DEPLOYMENT.** Following the confirmed supply decisions, the user instructed: ?complete the implementation, testing and deployment as soon as possible skip the optional and unnecessary steps.? Production remains held. Execute the approved design without another approval/checkpoint round.
+Status: **IMPLEMENTED, TESTED AND RELEASED TO DEV**, source `671a19a03aef7bc73624bf712c687e1dae2911b9`. [Current trace and verification](../../codebase/awards-production.md) and [release evidence](../../codebase/deployment-evidence.md#medal-trophy-and-tie-production-in-dev) supersede the preparation status below. The user's instruction approved implementation/testing/dev deployment after the supply decisions and waived extra optional checkpoints. Production remains held.
 
 Baseline: `0606cea0f7d0055df9bc4a293af698057170415b`, branch `dev`. Preserve unrelated `.vscode/settings.json`, the uncommitted audit/index paragraph and `docs/audits/`. The local client review and its index entry are independent documentation work, not application changes.
 

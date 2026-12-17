@@ -575,3 +575,32 @@ The fresh hosted frontend displayed company-bot instructions, disabled verificat
 Remaining external setup is explicit: the company bot does not exist yet. Create it through BotFather, securely bind a pinned managed secret, verify actual personal/group enrollment, then perform designated live acceptance. Real Telegram acceptance/delivery, a real outage-lateness scenario and provider-side Stop/removal are not hosted observations; local protocol/owner tests cover these code paths, including the approved 15-minute cutoff. No live provider outcome is claimed.
 
 Private evidence is retained under `artifacts/telegram-operations/`: CI/release archives and binding checks, serving/IAM inventories, command logs, owner reports, hosted journals, signed-authority execution proof and screenshots. `preservation-manifest.json` records copied hashes; `workspace-completion.json` records final primary sync and preserved settings. The owned worktree is retained with ignored scratch/evidence; unrelated worktrees remain untouched.
+
+
+## Medal, Trophy and Tie production in dev
+
+Verified on17 December2026 (IST). Production remains held. [Execution trace](awards-production.md) and [structured source/image/acceptance binding](../security-remediation/acceptance-awards-production-dev.md) contain the targeted source entries and observed scope.
+
+Core release **`09ebb328df7862356497c5fd640615e45c266134`** ([PR464](https://github.com/custokingkr-dev/ims-v1/pull/464)) was validated by [CI49928413303](https://github.com/custokingkr-dev/ims-v1/actions/runs/49928413303) against head `009e6f30104c06ea80b8abb0be465a2707de2736`, base `0606cea0f7d0055df9bc4a293af698057170415b` and tree `afe907cb712937571b0e2d36121cbac67bbcceef`. Evidence artifact17058883624 has digest `sha256:43f9b1fea94e9e1411334b855f478d503111c06fb2d5cd96fda0e2168eaf96e9`. All required checks passed, including School Core1378 cases; prior legacy-fence/fixture failures were fixed rather than waived. Six synthetic Sub Item UUID scan findings were verified and suppressed only by their exact historical fingerprints.
+
+[CD49930092849](https://github.com/custokingkr-dev/ims-v1/actions/runs/49930092849) reused that exact-tree CI proof, scanned/signed/approved seven immutable images and applied catalog47/workflow40 (one new migration each). Other schema versions remained identity17, tenant_school31, student39, attendance11, fee11, firefighting14, reporting37, notification22, audit3 and billing10. Release artifact17061347700 has digest `sha256:19231ac2a8fa378dd892b48f2e0bb335108d970f8675701c30db38282344eff7`.
+
+Final source **`671a19a03aef7bc73624bf712c687e1dae2911b9`** ([PR465](https://github.com/custokingkr-dev/ims-v1/pull/465)) completes current/proposed migration controls. [CI49932072675](https://github.com/custokingkr-dev/ims-v1/actions/runs/49932072675) binds head `170df9d8a9c4e88c89d92e553ddc7b044ecded6b`, base `09ebb328df7862356497c5fd640615e45c266134` and tree `f4744d4a3d9c58976da60e1b1f49f330021c0b7b`; artifact17062185273 has digest `sha256:f80a6a870cd16f7e1544ab439a0ca9279f7b627b2ffce32fccb33136a57ae55d`. [CD49934321574](https://github.com/custokingkr-dev/ims-v1/actions/runs/49934321574) reused that proof and updated only frontend/Operations, with zero new migrations. Release artifact17062792057 has digest `sha256:1af15cdcf41e0a4847774ed930681dd186bece131335c734eefc675a9e983506`. Both release bindings verify exact image digests, scan gates, signing identity, approval source IDs, ready revisions and100% traffic.
+
+| Dev service | Final ready revision |
+| --- | --- |
+| API gateway | `custoking-api-gateway-dev-00075-98c` |
+| Billing | `custoking-billing-service-dev-00048-qvx` |
+| Frontend | `custoking-frontend-dev-00095-xch` |
+| Identity | `custoking-identity-service-dev-00054-74q` |
+| Operations | `custoking-operations-service-dev-00063-rhg` |
+| Platform | `custoking-platform-service-dev-00065-b7c` |
+| School Core | `custoking-school-core-service-dev-00113-kxq` |
+
+Authenticated hosted acceptance used only owned synthetic records at Local Demo School1. Trophy `CK-1114` completed9/9 stages, Medal `CK-1115` completed9/9, and Tie `CK-1116` completed independent5/5,7/7,7/7 tracks under one commercial order. Required dates remained15 January2027; the Tie order without a required date used the latest198-hour path, yielding25 December2026. A foreign-category Operations read returned404; exact stage replay returned200 without another transition and changed payload returned409. An incorrect hook quantity returned400; the correct per-order count2 was explicitly reconciled and all remaining paths completed.
+
+Distinct image fixtures verified four retained Trophy assets, three current images, replacement lineage and the original download hash. Three final hosted PDFs contain the saved award/type/quantity/source/length fields with3/1/3 embedded image draws and3/1/3 authenticated original-file links. Identical first-run PNG bytes had correctly deduplicated; that fixture mistake was corrected rather than treated as an application failure. A typed profile preview and protected-stage-removal400 left effective profiles unchanged.
+
+The final deployed preview API returned complete `afterTracks` documents for all three owned orders, blocked completed-order migration and retained versions/data. Changed-control migration preview/apply equality and immutability were verified with real local PostgreSQL; hosted migration checks were read-only. Desktop/mobile browser checks use mocked responses. No physical production, native Excel recalculation, live messaging or provider delivery is claimed.
+
+Owned orders `CK-1113`–`CK-1116` are closed; their synthetic assets/history remain for audit. Temporary accounts221–226 are disabled and sessions logged out. Telegram settings/destinations remained unchanged, no live rule was enabled and no real school order/vendor record was changed. All seven dev services are ready at100%; all eight production image/revision/traffic tuples are unchanged across both release baselines. The pre-existing editor configuration and local audit/index work remain excluded from publication.
