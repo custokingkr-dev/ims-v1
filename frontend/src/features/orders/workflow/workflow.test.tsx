@@ -123,6 +123,17 @@ describe('the notebook workflow page', () => {
     expect(api.runtime).toHaveBeenCalledWith(view.orderId);expect(api.template).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['standard notebooks', () => nb({ active: 1, customised: false })], ['customised notebooks', () => nb({ active: 1 })],
+    ['fliers', () => fe({ active: 1 })], ['bill books', () => bb({ active: 1 })],
+  ])('offers one Export PDF action on Order Details for %s', async (_name, view) => {
+    renderPage(view());
+    await heading('Step 1: Order Details');
+    const action = await screen.findByRole('button', { name: 'Export PDF' });
+    await waitFor(() => expect(action).toBeEnabled());
+    expect(screen.getAllByRole('button', { name: 'Export PDF' })).toHaveLength(1);
+  });
+
   it('shows the order number, school, quantities, progress and every stage of the template', async () => {
     renderPage(nb({ active: 5 }));
     expect(await heading('Step 5: Production Planning')).toBeInTheDocument();

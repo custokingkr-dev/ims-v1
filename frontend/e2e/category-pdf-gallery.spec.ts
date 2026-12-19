@@ -10,11 +10,13 @@ const cases = [
   { category:'CUSTOM_PRINTS', definition:'GENERAL_ITEM_ORDER_WORKFLOW', customised:true },
   { category:'NOTEBOOKS', definition:'NOTEBOOK_ORDER_TRACKER', customised:true },
   { category:'NOTEBOOKS', definition:'NOTEBOOK_ORDER_TRACKER', customised:false },
+  { category:'NOTEBOOKS', definition:'NOTEBOOK_ORDER_TRACKER', customised:true, stage:5 },
+  { category:'NOTEBOOKS', definition:'NOTEBOOK_ORDER_TRACKER', customised:false, stage:5 },
 ];
 const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGMUy/ZkgAEmOAsvBwAoRQDSBP8+8gAAAABJRU5ErkJggg==','base64');
 
 for(const item of cases)for(const width of [1440,390]) {
-  test(`${item.category} ${item.customised?'customised':'standard'} has a read-only gallery and PDF-only export at ${width}px`,async({page})=>{
+  test(`${item.category} ${item.customised?'customised':'standard'} stage ${item.stage??1} has a read-only gallery and PDF-only export at ${width}px`,async({page})=>{
     await page.setViewportSize({width,height:1000});
     await signInAs(page,{role:'OPERATOR_SUPERADMIN',permissions:['workspace:access','order:read','order:update','notebook-tracker:read'],modules:['ORDERS','SUPPLY_OS']});
     const template=normaliseTemplate(JSON.parse(readFileSync(new URL(`../../services/operations-service/src/main/resources/workflow-templates/${item.definition}.json`,import.meta.url),'utf8')));
@@ -23,7 +25,7 @@ for(const item of cases)for(const width of [1440,390]) {
       ?makeSummary({category:'CUSTOM_PRINTS',itemCode:'CP',itemLabel:'Custom prints',titleCards:null}):makeProductSummary(item.category);
     summary.orderId=id;
     if(item.category==='CUSTOM_PRINTS'&&summary.quantities)summary.quantities.lines=summary.quantities.lines.map(line=>({...line,label:`Sub Item ${line.lineNo}`}));
-    const view=makeView(template,{orderId:id,orderNumber:summary.orderNumber,categoryCode:item.category,itemCode:summary.itemCode,itemNoun:'item',customised:item.customised,active:item.category==='NOTEBOOKS'?5:1});
+    const view=makeView(template,{orderId:id,orderNumber:summary.orderNumber,categoryCode:item.category,itemCode:summary.itemCode,itemNoun:'item',customised:item.customised,active:item.stage??1});
     const assets=[401,402].map((id,index)=>({id,assetKind:index?'PRINT_REFERENCE':'DESIGN',originalFilename:`placement-design-${index+1}.png`,contentType:'image/png',sizeBytes:image.length,uploadedAt:`2026-12-14T12:0${index}:00Z`,supersededAt:null}));
     const values:Record<string,unknown>={
       '/workflows/item-orders/templates':[template],[`/workflows/item-orders/${id}/runtime`]:makeRuntime(template,view),
