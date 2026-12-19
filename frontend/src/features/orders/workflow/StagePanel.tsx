@@ -6,6 +6,7 @@ import { formatStamp } from '../shared/slaFormat';
 import { NOTE_MAX_WORDS, REASON_MAX_CHARS, REASON_MAX_WORDS, WORD_LIMITED_MAX_CHARS, wordLimit } from '../shared/words';
 import { ActivityTab } from './ActivityTab';
 import { Block } from './blocks/Block';
+import { OrderExportBlock } from './blocks/QuantityBlocks';
 import { LegacyDetailsBlock } from './blocks/SignOffBlocks';
 import { StageContext, useStage, type StageContextValue } from './blocks/shared';
 import { ChecklistTab } from './ChecklistTab';
@@ -166,6 +167,7 @@ function WorkArea({ stage, previous, next, overdue, dirty }: {
   const unmet = stage.view.unmet;
   const canComplete = active && stage.view.can.canComplete && unmet.length === 0;
   const hasLegacyBlock = stage.spec.blocks.some((block) => block.type === 'LEGACY_DETAILS');
+  const needsExport = stage.spec.code === 'ORDER_DETAILS' && !stage.spec.blocks.some((block) => block.type === 'ITEM_QUANTITIES');
   const reasonId = useId();
   const complete = async () => {
     const saved = await context.flush();
@@ -193,6 +195,7 @@ function WorkArea({ stage, previous, next, overdue, dirty }: {
         )}
         {active && unmet.length === 0 && <p className="ck-wf-ok"><Check size={14} aria-hidden="true" /> Everything this stage needs is in place.</p>}
       </section>
+      {needsExport && <OrderExportBlock />}
       {stage.spec.blocks.map((block, index) => <Block key={`${block.type}-${index}`} block={block} />)}
       {!hasLegacyBlock && legacyEntries(stage).length > 0 && (
         <LegacyDetailsBlock block={{ type: 'LEGACY_DETAILS', title: null, fields: null, checklist: null, save: null, categories: null, suggestedByItem: null }} />

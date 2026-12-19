@@ -74,6 +74,16 @@ export function SavedTitleCardsBlock({ block }: { block: BlockSpec }) {
   );
 }
 
+/** The order's PDF on an Order Details stage whose template has no quantities block (notebooks show theirs in Production Planning). */
+export function OrderExportBlock() {
+  return (
+    <BlockCard title="Order details" badge={<Badge>Saved order form</Badge>}>
+      <SummaryStatus />
+      <OrderDetailsActions />
+    </BlockCard>
+  );
+}
+
 /** "<Item> quantities, from the school's order form" (D25): each placed line's quantity, with the total. */
 export function ItemQuantitiesBlock({ block }: { block: BlockSpec }) {
   const { summary, view } = useWorkflow();
