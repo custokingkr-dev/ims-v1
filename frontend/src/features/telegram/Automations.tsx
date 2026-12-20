@@ -29,6 +29,14 @@ export function Automations({ settings, destinations }: { settings: TelegramSett
   </section>;
 }
 
+/** Why Live is greyed out and what to do about it, or undefined when it can be chosen. */
+function liveHint(saved: boolean, settings: TelegramSettings): string | undefined {
+  if (!settings.liveAdmission) return 'Live sending is switched off for this site, so automations can only use Dry run.';
+  const steps = [!saved && 'save this automation first',
+    !settings.verified ? 'verify the bot and set Delivery mode to Live in Bot setup' : settings.mode !== 'LIVE' && 'set Delivery mode to Live in Bot setup'].filter(Boolean);
+  return steps.length ? `To choose Live: ${steps.join(', then ')}.` : undefined;
+}
+
 function AutomationEditor({ rule, settings, destinations, onClose, onSaved }: { rule: Automation | null; settings: TelegramSettings; destinations: TelegramDestination[]; onClose: () => void; onSaved: (rule: Automation) => void }) {
   const [draft, setDraft] = useState<AutomationChange>(() => rule ? editable(rule) : initial());
   const [categories, setCategories] = useState(rule?.categoryCodes.join(', ') ?? '');const [schools, setSchools] = useState(rule?.schoolIds.join(', ') ?? '');
@@ -54,7 +62,7 @@ function AutomationEditor({ rule, settings, destinations, onClose, onSaved }: { 
     try {const result = await automations.preview(body, order.trim());if (active.current) setPreview(result);}catch (e) {if (active.current) setError(workflowError(e, 'Preview unavailable. Check the rule and order, then retry.'));}finally {if (active.current) setBusy(false);}
   };
   const toggle = <T,>(values: T[], value: T) => values.includes(value) ? values.filter(v => v !== value) : [...values, value];
-  const canLive = !!rule && settings.mode === 'LIVE' && settings.verified && settings.liveAdmission;
+  const liveBlocked = liveHint(!!rule, settings);
   return <section className="ck-tg-card" aria-label={rule ? 'Edit automation' : 'Create automation'}><div className="ck-tg-history-head"><div><span className="ck-tg-kicker">{rule ? `VERSION ${rule.version} → ${rule.version + 1}` : 'DISABLED · DRY RUN'}</span><h3>{rule ? 'Edit automation' : 'Create automation'}</h3></div><button type="button" className="ck-btn ck-btn-ghost" onClick={onClose}>Close editor</button></div>
     {error && <p role="alert" className="ck-tg-error">{error}</p>}
     <form className="ck-tg-form" onSubmit={e => {e.preventDefault();void save();}}><fieldset className="ck-tg-rule-fields" disabled={busy || locked}>
@@ -65,7 +73,7 @@ function AutomationEditor({ rule, settings, destinations, onClose, onSaved }: { 
       <fieldset className="ck-tg-grants"><legend>Current order roles</legend>{roles.map(([key, label]) => <label className="ck-tg-check" key={key}><input type="checkbox" checked={draft.recipientRoles.includes(key)} onChange={() => change('recipientRoles', toggle(draft.recipientRoles, key))} />{label}</label>)}</fieldset>
       <fieldset className="ck-tg-grants"><legend>Fixed enrolled destinations</legend>{destinations.filter(d => d.active || draft.destinationIds.includes(d.id)).map(d => <label className="ck-tg-check" key={d.id}><input type="checkbox" checked={draft.destinationIds.includes(d.id)} onChange={() => change('destinationIds', toggle(draft.destinationIds, d.id))} />{d.label}{!d.active ? ' · Inactive' : ''}</label>)}{!destinations.some(d => d.active) && <p className="ck-tg-muted">No active enrolled destinations.</p>}</fieldset>
       <Field label="Automation message" hint={`Fields: {order_number}, {order_link}, {school_name}, {item_label}, {category_code}, {completion_date}, {time_zone}, {occurred_at}${draft.trigger === 'OPERATIONS_IMAGE_UPLOADED' ? ', {sub_item}, {upload_number}, {filename}' : ''}. Plain text; maximum rendered length 4096.`}><textarea required maxLength={4096} value={draft.template} onChange={e => change('template', e.target.value)} /></Field>
-      <div className="ck-tg-rule-grid"><Field label="Send after (minutes)"><input type="number" min={0} max={129600} required value={draft.delayMinutes} onChange={e => change('delayMinutes', Number(e.target.value))} /></Field><Field label="Automation mode"><select value={draft.mode} onChange={e => change('mode', e.target.value as 'DRY_RUN' | 'LIVE')}><option value="DRY_RUN">Dry run</option><option value="LIVE" disabled={!canLive}>Live</option></select></Field></div>
+      <div className="ck-tg-rule-grid"><Field label="Send after (minutes)"><input type="number" min={0} max={129600} required value={draft.delayMinutes} onChange={e => change('delayMinutes', Number(e.target.value))} /></Field><Field label="Automation mode" hint={liveBlocked}><select value={draft.mode} onChange={e => change('mode', e.target.value as 'DRY_RUN' | 'LIVE')}><option value="DRY_RUN">Dry run</option><option value="LIVE" disabled={!!liveBlocked}>Live</option></select></Field></div>
       <label className="ck-tg-check"><input type="checkbox" disabled={!rule} checked={draft.enabled} onChange={e => change('enabled', e.target.checked)} />Enable for future occurrences</label>
       {!rule && <p className="ck-tg-muted">Save disabled first. Review the published rule before enabling it.</p>}
       {draft.mode === 'LIVE' && draft.enabled && <label className="ck-tg-check"><input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />I reviewed the recipients, template and Live mode for this version.</label>}

@@ -14,7 +14,10 @@ class PlatformRolePolicyTest {
             String base="/api/v1/"+prefix+"/orders/CK-1";
             assertThat(PlatformRolePolicy.allows("GET",base+"/export")).isTrue();
             assertThat(PlatformRolePolicy.allows("POST",base+"/lines/11111111-1111-4111-8111-111111111111/design")).isTrue();
+            assertThat(PlatformRolePolicy.allows("POST",base+"/design-revisions")).isTrue();
             assertThat(PlatformRolePolicy.allows("POST",base+"/export")).isFalse();
+            assertThat(PlatformRolePolicy.allows("DELETE",base+"/design-revisions")).isFalse();
+            assertThat(PlatformRolePolicy.allows("POST",base+"/design-revisions/1")).isFalse();
             assertThat(PlatformRolePolicy.allows("DELETE",base+"/lines/11111111-1111-4111-8111-111111111111/design")).isFalse();
         }
     }
@@ -39,6 +42,8 @@ class PlatformRolePolicyTest {
         for (String[] action : new String[][]{{"GET", "/api/v1/catalog/orders/page"},
                 {"GET", "/api/v1/supply/orders/CK-3/tracker-summary"},
                 {"POST", "/api/v1/catalog/orders/CK-3/superadmin-approve"},
+                {"POST", "/api/v1/catalog/orders/CK-3/assets"},
+                {"POST", "/api/v1/catalog/orders/CK-3/design-revisions"},
                 {"PUT", "/api/v1/supply/orders/CK-3/quote"},
                 {"PATCH", "/api/v1/sa/orders/CK-7/status"}}) {
             var request = new MockHttpServletRequest(action[0], action[1]);

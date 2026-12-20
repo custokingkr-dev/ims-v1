@@ -22,6 +22,21 @@ it('creates disabled DRY_RUN with ordinal4 and an absolute portal origin without
   fireEvent.click(screen.getByRole('button', { name: 'Save disabled automation' }));await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
   const [path, body] = vi.mocked(api.post).mock.calls[0];expect(path).toBe('/notifications/telegram/automations');expect(body).toMatchObject({ name: 'Fourth image', enabled: false, mode: 'DRY_RUN', nthUpload: 4, uploadScope: 'SUB_ITEM', includeAdmins: false, recipientRoles: ['OPERATOR'], portalOrigin: window.location.origin });expect((body as AutomationChange).requestId).toMatch(/^[0-9a-f-]{36}$/);expect(api.put).not.toHaveBeenCalled();
 });
+it.each([
+  ['a new rule', false, { mode: 'LIVE' }, 'To choose Live: save this automation first.'],
+  ['a new rule while delivery is Dry run', false, { mode: 'DRY_RUN' }, 'To choose Live: save this automation first, then set Delivery mode to Live in Bot setup.'],
+  ['a saved rule while delivery is Dry run', true, { mode: 'DRY_RUN' }, 'To choose Live: set Delivery mode to Live in Bot setup.'],
+  ['a saved rule without a verified bot', true, { mode: 'DISABLED', verified: false }, 'To choose Live: verify the bot and set Delivery mode to Live in Bot setup.'],
+  ['a site that does not admit Live', true, { mode: 'DRY_RUN', liveAdmission: false }, 'Live sending is switched off for this site, so automations can only use Dry run.'],
+  ['a saved rule once Live is available', true, { mode: 'LIVE' }, null],
+] as const)('says why Live cannot be chosen for %s', async (_case, saved, change, hint) => {
+  vi.mocked(api.get).mockResolvedValue({ data: [{ ...rule, enabled: false, mode: 'DRY_RUN' }] });
+  render(<Automations settings={{ ...settings, liveAdmission: true, ...change }} destinations={[destination]} />);
+  fireEvent.click(await screen.findByRole('button', { name: saved ? 'Edit Fourth image' : 'Create automation' }));
+  const live = screen.getByRole('option', { name: 'Live' });
+  if (hint) {expect(live).toBeDisabled();expect(screen.getByText(hint)).toBeInTheDocument();}
+  else {expect(live).toBeEnabled();expect(screen.queryByText(/To choose Live|Live sending is switched off/)).toBeNull();}
+});
 it('previews current eligible recipients and plain text through the preview endpoint only', async () => {
   vi.mocked(api.post).mockResolvedValue({ data: { text: 'School: FLX-1 upload4. https://ims.example.test/dashboard?panel=nb-work&order=ORDER-1', recipients: [{ key: 'OPERATOR:77', label: 'Assigned Operator', eligible: true, reason: null }, { key: 'SCHOOL', label: 'School', eligible: false, reason: 'NOT_ENROLLED_AT_OCCURRENCE' }], dueAt: '2026-12-15T06:00:00Z', trackingBoundary: 'Historical files are not counted. Preview never sends.' } });await create();
   fireEvent.change(screen.getByLabelText('Preview order ID'), { target: { value: 'ORDER-1' } });fireEvent.click(screen.getByRole('button', { name: 'Preview recipients and message' }));

@@ -23,7 +23,7 @@ public final class PlatformRolePolicy {
         if ("PATCH".equals(method) && path.matches("/api/v1/(catalog|supply)/orders/[^/]+(?:/status)?")) return true;
         if ("PATCH".equals(method) && path.matches("/api/v1/sa/orders/[^/]+/status")) return true;
         if ("PUT".equals(method) && path.matches("/api/v1/(catalog|supply)/orders/[^/]+/(quote|production-workflow/stages/[^/]+)")) return true;
-        if ("POST".equals(method) && path.matches("/api/v1/(catalog|supply)/orders/[^/]+/(place|deliver|design-approved|superadmin-approve|superadmin-reject|vendor-paid|tracker/ensure|workbook-preview|assets|production-workflow/stages/[^/]+/complete)")) return true;
+        if ("POST".equals(method) && path.matches("/api/v1/(catalog|supply)/orders/[^/]+/(place|deliver|design-approved|superadmin-approve|superadmin-reject|vendor-paid|tracker/ensure|workbook-preview|assets|design-revisions|production-workflow/stages/[^/]+/complete)")) return true;
         return "DELETE".equals(method) && path.matches("/api/v1/(catalog|supply)/orders/[^/]+/assets/[^/]+");
     }
 }
