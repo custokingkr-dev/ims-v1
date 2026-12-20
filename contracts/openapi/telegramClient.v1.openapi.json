@@ -1207,6 +1207,21 @@
               "null"
             ]
           },
+          "uploadScope": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ORDER",
+                  "SUB_ITEM"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How an image rule counts uploads: across the order, or for each Sub Item. Null or missing means ORDER."
+          },
           "includeAdmins": {
             "type": "boolean"
           },
@@ -1307,6 +1322,21 @@
               "integer",
               "null"
             ]
+          },
+          "uploadScope": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ORDER",
+                  "SUB_ITEM"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How an image rule counts uploads: across the order, or for each Sub Item. Null or missing means ORDER."
           },
           "includeAdmins": {
             "type": "boolean"

@@ -131,6 +131,30 @@ class CatalogDesignRevisionIntegrationTest {
         assertThat(jdbc.sql("SELECT (payload->>'uploadNumber')::int FROM catalog.order_automation_occurrences WHERE order_id=:id ORDER BY (payload->>'uploadNumber')::int")
             .param("id",id).query(Integer.class).list()).containsExactly(1,2,3,4);
         assertThat(history(id)).hasSize(4);assertThat(current(id).getFirst()).containsEntry("id",fourth.get("id"));
+        assertThat(ordinals(id)).as("order:sub item:sub item with admins").containsExactly("1:1:1","2:2:2","3:3:3","4:4:4");
+    }
+
+    @Test void eachSubItemHasItsOwnOrdinalAndSharedArtworkHasNone() {
+        String id=create(false);ops(1);var one=keys(id).get(0);var two=keys(id).get(1);
+        add(id,one,1);add(id,two,2);add(id,null,3);var removed=add(id,one,4);add(id,two,5);
+        forms.removeAsset(id,num(removed.get("id")));
+        add(id,one,6);add(id,one,7);
+        assertThat(ordinals(id)).containsExactly("1:1:1","2:1:1","3:-:-","4:2:2","5:2:2","6:3:3","7:4:4");
+        assertThat(jdbc.sql("SELECT payload->>'subItem' FROM catalog.order_automation_occurrences WHERE order_id=:id AND payload->>'subItemUploadNumber'='4'")
+            .param("id",id).query(String.class).list()).containsExactly("Sub Item 1");
+        assertThat(jdbc.sql("SELECT count(*) FROM catalog.order_automation_occurrences WHERE order_id=:id AND payload->>'uploadNumber'='3' AND jsonb_exists(payload,'subItemUploadNumber')")
+            .param("id",id).query(Long.class).single()).as("shared artwork omits the field").isZero();
+    }
+
+    @Test void subItemOrdinalsSurviveDraftLineReplacementAndIgnoreSchoolAndAdministratorImages() {
+        String id=create(false);var keys=keys(id);var one=keys.get(0);
+        add(id,one,1);ops(1);add(id,one,2);
+        TenantContext.set(new TenantContext(9L,"osa@test.invalid","OPERATOR_SUPERADMIN",null,null,Set.of(),Set.of("order:update","order:read")));
+        add(id,one,3);
+        // Saving the draft deletes and reinserts its lines; the Sub Item key and its images stay.
+        school(1);write(()->{forms.updateDraft(id,Map.of("version",version(id),"orderData",data(false,List.of(keys.get(1),one))));return null;});
+        ops(1);add(id,one,4);
+        assertThat(ordinals(id)).containsExactly("1:1:1","1:1:2","2:2:3");
     }
 
     @Test void concurrentFourthRasterReplacementHasOneWinnerAndOneOccurrence() throws Exception {
@@ -144,6 +168,7 @@ class CatalogDesignRevisionIntegrationTest {
             start.countDown();assertThat(List.of(jobs.get(0).get(10,TimeUnit.SECONDS),jobs.get(1).get(10,TimeUnit.SECONDS))).containsExactlyInAnyOrder(true,false);
         }finally{pool.shutdownNow();}
         assertThat(jdbc.sql("SELECT count(*) FROM catalog.order_automation_occurrences WHERE order_id=:id AND payload->>'uploadNumber'='4'").param("id",id).query(Long.class).single()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT count(*) FROM catalog.order_automation_occurrences WHERE order_id=:id AND payload->>'subItemUploadNumber'='4'").param("id",id).query(Long.class).single()).isEqualTo(1);
         assertThat(jdbc.sql("SELECT operations_image_uploads FROM catalog.catalog_orders WHERE id=:id").param("id",id).query(Long.class).single()).isEqualTo(4);
     }
 
@@ -277,6 +302,11 @@ class CatalogDesignRevisionIntegrationTest {
     static long version(String id){return read(()->num(forms.detail(id).get("version")));}
     Map<String,Object> add(String id,UUID line,int color){return forms.reviseDesign(id,UUID.randomUUID(),version(id),null,line,"DESIGN","Additional design",png(color),"design.png",null);}
     Map<String,Object> replace(String id,UUID request,long expected,Map<String,Object> target,int color,String reason){return forms.reviseDesign(id,request,expected,num(target.get("id")),null,"DESIGN",reason,png(color),"design.png",null);}
+    /** "order:sub item:sub item with admins" for each upload, oldest first; "-" where the event omits the number. */
+    static List<String> ordinals(String id){return jdbc.sql("""
+        SELECT concat_ws(':',payload->>'uploadNumber',coalesce(payload->>'subItemUploadNumber','-'),coalesce(payload->>'subItemUploadNumberWithAdmins','-'))
+        FROM catalog.order_automation_occurrences WHERE order_id=:id AND event_type='OPERATIONS_IMAGE_UPLOADED' ORDER BY (payload->>'uploadNumberWithAdmins')::int
+        """).param("id",id).query(String.class).list();}
     static List<Map<String,Object>> current(String id){return read(()->forms.assets(id));}
     static List<Map<String,Object>> history(String id){return read(()->forms.assetHistory(id));}
     static long num(Object number){return ((Number)number).longValue();}

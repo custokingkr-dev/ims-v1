@@ -1,5 +1,6 @@
 import api from '../../../services/api';
 import { NOT_UNDERSTOOD, WORKFLOW_UNAVAILABLE, httpStatus, parseList, workflowError } from '../shared/errors';
+import { readRevisionOrder, saveDesignRevision } from './designRevisionApi';
 import { createOrderWorkflowClient, type WorkflowRuntime } from '../../../generated/orderWorkflowClient';
 import { createVendorDirectoryClient } from '../../../generated/vendorDirectoryClient';
 import { createCatalogClient } from '../../../generated/catalogClient';
@@ -180,7 +181,13 @@ function createWorkflowApi(workflowRevision?: string) { return {
   /** Order artwork, print references and internal design drafts; history is retained for the gallery to exclude removals. */
   uploadedDesignFiles: async (orderId: string): Promise<DesignFile[]> => parseList<DesignFile>(await catalog.listOrderAssets({ id: orderId }))
     .filter((asset) => ['DESIGN', 'PRINT_REFERENCE', 'DESIGN_DRAFT'].includes(asset.assetKind)),
-  uploadDesignFile: async (orderId: string, file: File) => { await catalog.uploadOrderAsset({ id: orderId, workflowRevision }, { assetKind: 'DESIGN_DRAFT', file }); },
+  /** Shared artwork without a line key. A Sub Item's file states the order version, read again each time since every upload raises it. */
+  uploadDesignFile: async (orderId: string, file: File, lineKey?: string) => {
+    if (!lineKey) { await catalog.uploadOrderAsset({ id: orderId, workflowRevision }, { assetKind: 'DESIGN_DRAFT', file }); return; }
+    const { version } = await readRevisionOrder(orderId, 'DESIGN_DRAFT');
+    await saveDesignRevision(orderId, { requestId: crypto.randomUUID(), expectedVersion: version, lineKey, assetKind: 'DESIGN_DRAFT',
+      reason: 'Added in Designing Activity', file }, workflowRevision);
+  },
   deleteDesignFile: (orderId: string, assetId: number) => catalog.deleteOrderAsset({ id: orderId, assetId, workflowRevision }),
   designFileBlob: (orderId: string, assetId: number) => catalog.getOrderAssetContent({ id: orderId, assetId }),
   categories: async (): Promise<ProductCategory[]> => parseList<ProductCategory>(await catalog.listProductCategories()),

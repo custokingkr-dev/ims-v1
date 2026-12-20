@@ -616,8 +616,8 @@ public class CatalogOrderFormService {
                 if(retirement)assetId=targetId;
                 else {
                     if(DesignDraftRules.KIND.equals(kind)) {
-                        var totals=jdbc.sql("SELECT count(*) AS files,coalesce(sum(size_bytes),0) AS bytes FROM catalog.catalog_order_assets WHERE order_id=:id AND asset_kind='DESIGN_DRAFT' AND superseded_at IS NULL")
-                            .param("id",id).query().singleRow();
+                        var totals=jdbc.sql("SELECT count(*) FILTER (WHERE line_key IS NOT DISTINCT FROM CAST(:line AS uuid)) AS files,coalesce(sum(size_bytes),0) AS bytes FROM catalog.catalog_order_assets WHERE order_id=:id AND asset_kind='DESIGN_DRAFT' AND superseded_at IS NULL")
+                            .param("id",id).param("line",association).query().singleRow();
                         String refusal=DesignDraftRules.refusal(((Number)totals.get("files")).intValue(),number(totals.get("bytes")),bytes.length);
                         if(refusal!=null)throw conflict(refusal);
                     }
@@ -641,7 +641,7 @@ public class CatalogOrderFormService {
                 long generation=jdbc.sql("UPDATE catalog.catalog_orders SET design_generation=design_generation+1 WHERE id=:id RETURNING design_generation").param("id",id).query(Long.class).single();
                 if(!retirement&&Set.of("image/png","image/jpeg","image/webp").contains(validated.contentType())&&Set.of("DESIGN","DESIGN_DRAFT","PRINT_REFERENCE").contains(kind)) {
                     String subItem=jdbc.sql("SELECT sub_item_at_upload FROM catalog.catalog_order_assets WHERE id=:asset").param("asset",assetId).query(String.class).optional().orElse(null);
-                    new CatalogAutomationOccurrences(jdbc,outbox).image(id,assetId,TenantContext.get().role(),validated.filename(),subItem);
+                    new CatalogAutomationOccurrences(jdbc,outbox).image(id,assetId,TenantContext.get().role(),validated.filename(),subItem,association);
                 }
                 commitReceipt(id,requestId,assetId,generation);emit(id);
                 return assetHistory(id).stream().filter(a->number(a.get("id"))==assetId).findFirst().orElseThrow();

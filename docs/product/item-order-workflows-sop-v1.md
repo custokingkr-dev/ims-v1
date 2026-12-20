@@ -27,7 +27,7 @@ Tags used below: **[SOP]** from the client SOP · **[Proto]** from the prototype
 | Order ID | `<ItemCode>-<SchoolCode>-<YY-MM-DD>-<4DigitNo>`, with item codes NB/FE/FX/CF/FB/BBK/RC/BCH | `CK-<seq>` from one global sequence, minted when the draft is created | No item code, school code, date or running number. No school "initials_location" code |
 | Screens | Single-order page: summary KPIs, 12-step (or 9-step) stepper, stage list, stage panel with 4 tabs, right-hand widgets [Proto] | A tracker page with padlocked step chips and a fields-only work area. Product orders show a free-text stage list at the bottom of the order | Missing: KPIs, stepper, tabs, per-stage cards, live SLA timer, design preview, school feedback, upcoming actions |
 | Step content | Per-step cards and checklists. NB steps 5, 7, 8, 9 and 10 are mandatory checklists; bulk printing is blocked until QC checks pass and a reviewer signs off | NB has partial content. Step 1 has nothing, step 6 is marked "TBD", step 9 has no checklist, step 11 has no links. Only steps 7, 11 and 12 are gated. Steps 8–10 checklists are optional | Missing fields, wording and gates |
-| Design files | At most 4 files, 25 MB in total; .pdf, .cdr, .png, .jpeg | No count limit; 25 MB **per file**; .cdr rejected; webp accepted. Notebooks only | Limits, formats, and all items |
+| Design files | At most 4 files per Sub Item (per order until 2026-12-20), 25 MB in total; .pdf, .cdr, .png, .jpeg | No count limit; 25 MB **per file**; .cdr rejected; webp accepted. Notebooks only | Limits, formats, and all items |
 | Vendors | 18 categories; vendors with contacts and their own WhatsApp group; selected per order and filtered per step | 4 categories × 3 placeholder vendors, hard-coded in 5 places (Java, TypeScript, DB CHECK, OpenAPI, generated client). No contact details. Selection is superadmin-only | A real directory, its management screen, and who may select |
 | Calls | Entity contacted, outcome, notes of at most 100 words [SOP §2] | Nothing | All of it |
 | Logging | "Calls, changes, and approvals must be logged standardly"; an Activity history tab [Proto] | `workflow_actions` records step moves and approvals but nothing reads it. Edits, vendor, designer and link changes are not logged | A read API and complete logging |
@@ -254,11 +254,13 @@ Superadmin sets the code, noun and template for any new category in Catalog mana
 ### 2.4 Files, messages, limits
 
 **D26. Design files (C1).**
-- **Limits.** Every workflow item gets them: at most **4 current files per order, 25 MB in total** across them.
+- **Limits.** Every workflow item gets them: at most **4 current files per Sub Item, and 4 shared by the whole order, with 25 MB in total** across all the order's files.
+- **Changed on 2026-12-20.** The limit was 4 files per order (D45, Q1). The product owner moved it to each Sub Item, so every Sub Item can reach the 4th image that a Telegram rule announces. The 25 MB order total did not change.
+- **Sub Item.** Each upload says which Sub Item it is for, or that it is shared order artwork.
 - **Formats.** **.pdf, .cdr, .png, .jpeg/.jpg.** WEBP is no longer accepted for new uploads; existing WEBP files stay.
 - **When.** Uploading or deleting is allowed while Designing Activity is active, or after Head Approval requested changes.
 - **Enforcement.** school-core checks under a row lock on the order, so two concurrent uploads cannot overshoot either limit.
-- **Existing orders.** An order already over a limit keeps its files, but new uploads are refused until it is back under.
+- **Existing orders.** Files uploaded before the change stay shared. A Sub Item or order already over a limit keeps its files, but new uploads are refused until it is back under.
 - **Retired.** The unsent "4 drafts" email intent, which had no sender.
 - **Storage.** Unchanged: `DESIGN_DRAFT` assets in the private bucket.
 
@@ -483,7 +485,7 @@ Card names are the prototype's. "Gate" lists what `Complete` requires. Every sta
 **Step 2, Designing Activity.** "Coordinate school feedback, designer work, drafts and revisions."
 - **Cards.**
   - "School Group Chat".
-  - "Upload Design Files" (D26), with drop zone "Select files to upload" and the caption "Up to 4 files · 25 MB in total · PDF, CDR, PNG, JPEG". The caption is ours; the prototype's "25 MB per file" is replaced.
+  - "Upload Design Files" (D26), with drop zone "Select files to upload" and the caption "Up to 4 files per Sub Item · 25 MB in total · PDF, CDR, PNG, JPEG". The caption is ours; the prototype's "25 MB per file" is replaced.
 - **Gate.** At least one design file.
 
 **Step 3, CDR Conversion.** "Convert the approved design into production-ready CDR artwork."
@@ -618,7 +620,7 @@ Card names are the prototype's. "Gate" lists what `Complete` requires. Every sta
 
 | D | C | Topic | Decision (default) | Applied in |
 | --- | --- | --- | --- | --- |
-| D45 | C1 | Upload limit | 4 files, 25 MB **in total**, .pdf/.cdr/.png/.jpeg (SOP over the prototype) | D26 |
+| D45 | C1 | Upload limit | 4 files, 25 MB **in total**, .pdf/.cdr/.png/.jpeg (SOP over the prototype). Since 2026-12-20 the 4 files are per Sub Item | D26 |
 | D46 | C2 | NB intro text | The SOP's shorter text. It stays editable before copying | D28 |
 | D47 | C3 | Invoice status lists | Not initiated / Initiated / Sent / Paid for every item. "Pending / Raised / Paid" is dropped | §2.7 |
 | D48 | C4 | Name of 9-step Step 8 | "Final Approval". SOP spellings "Pre-Print Quality Check" and "Production Follow-up" | §2.7 |
@@ -1015,7 +1017,7 @@ interface CallbackSource { List<OpenCallback> openCallbacks(long instanceId); }
 | `ORDER_PDF_LINK` | "School order PDF link" | URL input; "Save PDF link" |
 | `INTRO_MESSAGE` | "School Group Chat & Introduction Message" | School chip and order number; "Your name"; resizable "Message template" with `{Name}` substituted as you type; "Copy message" (clipboard, falling back to select-all); "Open <School> Group Chat ↗"; helper text; the [Ours] intro checkbox |
 | `SCHOOL_GROUP` | "School Group Chat" | Chip; "Open <School> Group Chat ↗"; "Opens the WhatsApp group mapped to this order's school in a new tab." If no link is saved: an inline "Save group link" field for the assignee and superadmin (superadmin's text also points at set-up). If the item has its own group: a note saying so, and "Change item's group" (new link, or "Remove item's group") for the same people |
-| `DESIGN_FILES` | "Upload Design Files" | Dashed drop zone: "Select files to upload" / "Up to 4 files · 25 MB in total · PDF, CDR, PNG, JPEG". "Choose files" (multiple); "Upload selected files"; "Refresh file list". A usage meter "2 of 4 files · 18.4 of 25 MB". The file list shows name, size, uploader and time, with Preview/Download and Remove. Limits are checked in the browser before upload, and server errors are shown verbatim |
+| `DESIGN_FILES` | "Upload Design Files" | Dashed drop zone: "Select files to upload" / "Up to 4 files per Sub Item · 25 MB in total · PDF, CDR, PNG, JPEG". "Choose files" (multiple); "Upload selected files"; "Refresh file list". A usage meter "2 files · 18.4 of 25 MB". The file list shows name, size, uploader and time, with Preview/Download and Remove. Limits are checked in the browser before upload, and server errors are shown verbatim |
 | `FIELDS` | e.g. CDR details, QC evidence, documents, dispatch | Template labels and placeholders (verbatim [Proto]); a card-level save button using the template's label; word counters on `WORDS` fields; URL fields show an "Open ↗" link once saved |
 | `CDR_FOR_APPROVAL` | "Design version for approval" / "CDR file submitted for approval" | The Step 3 link, with when and by whom it was saved; or the amber missing-link warning |
 | `HEAD_APPROVAL` | Approval comments + "✓ Approve design" / "Request changes" | Superadmin only. "Request changes" confirms "This reopens Designing Activity". Operators see "Only a superadmin approves the design", and the decision record once one exists |
@@ -1350,7 +1352,7 @@ Each question is already decided with the default shown, so building does not wa
 
 | Q | Question | Our default |
 | --- | --- | --- |
-| Q1 (C1) | Is the 25 MB limit per file or in total across the 4 files? | 25 MB in total, at most 4 files |
+| Q1 (C1) | Is the 25 MB limit per file or in total across the 4 files? | 25 MB in total, at most 4 files (per Sub Item since 2026-12-20; see D26) |
 | Q2 (C2) | Which NB intro text: the prototype's longer one or the SOP's shorter one? | The SOP's; operators can edit before copying |
 | Q3 (C3) | Invoice status: "Pending / Raised / Paid" or "Not initiated / Initiated / Sent / Paid"? | Not initiated / Initiated / Sent / Paid, for every item |
 | Q4 (C4) | Step 8 for 9-step items: "Final Approval" or "Final Verification"? | Final Approval |

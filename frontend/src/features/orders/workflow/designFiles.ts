@@ -4,14 +4,33 @@ import { formatBytes } from './model';
 import type { DesignFile } from './types';
 
 /**
- * Design file limits (D26): at most 4 current files per order, 25 MB in total across them, in PDF, CDR, PNG or JPEG. The
- * server checks again under a lock on the order and its refusal is shown word for word; these checks only stop an upload
- * the server would refuse before any bytes are sent.
+ * Design file limits (D26, changed on 2026-12-20): at most 4 current files per Sub Item and 4 shared by the order, 25 MB in
+ * total across them all, in PDF, CDR, PNG or JPEG. The server checks again under a lock on the order and its refusal is shown
+ * word for word; these checks only stop an upload the server would refuse before any bytes are sent.
  */
 export const MAX_DESIGN_FILES = 4;
 export const MAX_DESIGN_TOTAL_BYTES = 25 * 1024 * 1024;
 export const DESIGN_FILE_ACCEPT = '.pdf,.cdr,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg';
-export const DESIGN_FILE_CAPTION = 'Up to 4 files · 25 MB in total · PDF, CDR, PNG, JPEG';
+export const DESIGN_FILE_CAPTION = 'Up to 4 files per Sub Item · 25 MB in total · PDF, CDR, PNG, JPEG';
+
+/** The "Design for" choice for a file that belongs to the whole order; any other choice is a Sub Item's line key. */
+export const SHARED_ARTWORK = 'SHARED';
+export const SHARED_ARTWORK_LABEL = 'Shared order artwork';
+
+/** The choice a new design starts with: the only Sub Item, or shared when there is none; otherwise the user has to say. */
+export function defaultDesignTarget(lines: readonly { lineKey: string }[]): string {
+  return lines.length === 1 ? lines[0].lineKey : lines.length ? '' : SHARED_ARTWORK;
+}
+
+/** What a stored file belongs to: "Sub Item 2" or "Shared order artwork". */
+export function designFor(file: Pick<DesignFile, 'lineNo' | 'subItemAtUpload'>): string {
+  return file.lineNo ? `Sub Item ${file.lineNo}` : file.subItemAtUpload || SHARED_ARTWORK_LABEL;
+}
+
+/** The current files that share a "Design for" choice, and so its limit of 4. */
+export function filesFor<T extends Pick<DesignFile, 'lineKey'>>(current: readonly T[], target: string): T[] {
+  return current.filter((file) => (file.lineKey || SHARED_ARTWORK) === target);
+}
 
 const EXTENSIONS = ['pdf', 'cdr', 'png', 'jpg', 'jpeg'];
 /** Pictures shown as previews: the upload types, and WEBP, which is no longer accepted but whose earlier files stay (D26). */
@@ -72,22 +91,24 @@ function megabytes(bytes: number): string {
   return (bytes / MIB).toFixed(1).replace(/\.0$/, '');
 }
 
-/** "2 of 4 files · 18.4 of 25 MB". */
+/** "2 files · 18.4 of 25 MB": the limit on files is per Sub Item, the one on size is for the order. */
 export function designUsage(current: Pick<DesignFile, 'sizeBytes'>[]): DesignUsage {
   const bytes = current.reduce((total, file) => total + (file.sizeBytes || 0), 0);
-  return { count: current.length, bytes, label: `${current.length} of ${MAX_DESIGN_FILES} files · ${megabytes(bytes)} of 25 MB` };
+  return { count: current.length, bytes, label: `${current.length} ${current.length === 1 ? 'file' : 'files'} · ${megabytes(bytes)} of 25 MB` };
 }
 
 /** Every reason the chosen files cannot be uploaded alongside the current ones; empty when they can. */
-export function uploadProblems(chosen: Pick<File, 'name' | 'size'>[], current: Pick<DesignFile, 'sizeBytes'>[]): string[] {
+export function uploadProblems(chosen: Pick<File, 'name' | 'size'>[], current: Pick<DesignFile, 'sizeBytes' | 'lineKey'>[],
+  target?: { key: string; label: string }): string[] {
   const problems: string[] = [];
   const wrongType = chosen.filter((file) => !EXTENSIONS.includes(extensionOf(file.name)));
   if (wrongType.length) problems.push(`${wrongType.map((file) => file.name).join(', ')}: only PDF, CDR, PNG and JPEG files can be uploaded.`);
-  if (current.length + chosen.length > MAX_DESIGN_FILES) {
-    const room = Math.max(0, MAX_DESIGN_FILES - current.length);
+  const held = target ? filesFor(current, target.key).length : 0;
+  if (target && held + chosen.length > MAX_DESIGN_FILES) {
+    const room = Math.max(0, MAX_DESIGN_FILES - held);
     problems.push(room === 0
-      ? `This order already has ${MAX_DESIGN_FILES} design files. Remove one before uploading another.`
-      : `An order can hold ${MAX_DESIGN_FILES} design files; there is room for ${room} more.`);
+      ? `${target.label} already has ${MAX_DESIGN_FILES} design files. Remove one before uploading another.`
+      : `${target.label} can hold ${MAX_DESIGN_FILES} design files; there is room for ${room} more.`);
   }
   const usage = designUsage(current);
   const adding = chosen.reduce((total, file) => total + file.size, 0);

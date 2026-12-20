@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal } from '../../../components/Modal';
 import { formatStamp } from '../shared/slaFormat';
 import { httpStatus, workflowError } from '../shared/errors';
-import { designFileName, openDesignFile } from './designFiles';
+import { SHARED_ARTWORK, SHARED_ARTWORK_LABEL, defaultDesignTarget, designFileName, openDesignFile } from './designFiles';
 import { readRevisionOrder, saveDesignRevision, type DesignRevisionWrite, type RevisionOrder } from './designRevisionApi';
 import type { DesignFile } from './types';
 
@@ -35,15 +35,17 @@ export function DesignRevisionDialog({ orderId, file, draft, workflowRevision, a
   const kind = file?.assetKind || (draft ? 'DESIGN_DRAFT' : 'DESIGN');
   const [snapshot, setSnapshot] = useState<RevisionOrder | null>(null);
   const [error, setError] = useState(''); const [reason, setReason] = useState(''); const [chosen, setChosen] = useState<File>();
-  const [lineKey, setLineKey] = useState(file?.lineKey || allowedLineKeys?.[0] || ''); const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState(file?.lineKey || allowedLineKeys?.[0] || (file ? SHARED_ARTWORK : ''));
+  const lineKey = target === SHARED_ARTWORK ? '' : target; const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false); const [conflicted, setConflicted] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const pending = useRef<DesignRevisionWrite | null>(null); const locked = useRef(false); const active = useRef(true);
-  useEffect(() => { active.current = true; void readRevisionOrder(orderId, kind).then(value => { if (active.current) setSnapshot(value); }, e => { if (active.current) setError(workflowError(e, 'The current order could not be loaded.')); }); return () => { active.current = false; }; }, [orderId, kind]);
+  useEffect(() => { active.current = true; void readRevisionOrder(orderId, kind).then(value => { if (active.current) { setSnapshot(value); setTarget(chosenTarget => chosenTarget || defaultDesignTarget(value.lines)); } }, e => { if (active.current) setError(workflowError(e, 'The current order could not be loaded.')); }); return () => { active.current = false; }; }, [orderId, kind]);
   const submit = async () => {
     if (locked.current || conflicted || confirmed || !snapshot) return;
     if (!pending.current) {
       if (allowedLineKeys && (!lineKey || !allowedLineKeys.includes(lineKey))) { setError('Choose a Sub Item belonging to this production track.'); return; }
+      if (!target) { setError('Choose the Sub Item this design belongs to, or shared order artwork.'); return; }
       if (!chosen || !reason.trim()) { setError('Choose a file and enter a reason for this design change.'); return; }
       if (reason.trim().length > 500) { setError('Keep the change reason within 500 characters.'); return; }
       if (!chosen.size || chosen.size > snapshot.maxBytes) { setError(`Choose a non-empty file up to ${Math.round(snapshot.maxBytes / 1024 / 1024)} MB. The category rules also apply.`); return; }
@@ -73,7 +75,7 @@ export function DesignRevisionDialog({ orderId, file, draft, workflowRevision, a
     {error && <p role="alert" className="ck-wf-error">{error}</p>}
     {snapshot && <div className="ck-wf-design-editor">
       <p className="ck-wf-muted">The previous file stays in design history. Approved designs can change only after Operator Superadmin reopens their stage.</p>
-      <label className="field"><span>Design for</span><select aria-label="Design for" value={lineKey} disabled={frozen || !!file} onChange={event => setLineKey(event.target.value)}>{!allowedLineKeys && <option value="">Shared order artwork</option>}{snapshot.lines.filter(line => !allowedLineKeys || allowedLineKeys.includes(line.lineKey)).map(line => <option key={line.lineKey} value={line.lineKey}>Sub Item {line.lineNo}</option>)}</select></label>
+      <label className="field"><span>Design for</span><select aria-label="Design for" value={target} disabled={frozen || !!file} onChange={event => setTarget(event.target.value)}>{!target && <option value="">Choose a Sub Item or shared artwork</option>}{snapshot.lines.filter(line => !allowedLineKeys || allowedLineKeys.includes(line.lineKey)).map(line => <option key={line.lineKey} value={line.lineKey}>Sub Item {line.lineNo}</option>)}{!allowedLineKeys && <option value={SHARED_ARTWORK}>{SHARED_ARTWORK_LABEL}</option>}</select></label>
       <label className="field"><span>{file ? 'Choose replacement file' : 'Choose design file'}</span><input type="file" aria-label={file ? 'Choose replacement file' : 'Choose design file'} disabled={frozen} accept={snapshot.accept} onChange={event => setChosen(event.target.files?.[0])} /></label>
       <p className="ck-wf-muted">Up to {Math.round(snapshot.maxBytes / 1024 / 1024)} MB. Category file rules apply.</p>
       <label className="field"><span>Reason for design change</span><textarea aria-label="Reason for design change" value={reason} disabled={frozen} maxLength={500} onChange={event => setReason(event.target.value)} /></label>

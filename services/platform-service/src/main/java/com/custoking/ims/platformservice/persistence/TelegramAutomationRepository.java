@@ -143,7 +143,8 @@ public class TelegramAutomationRepository {
         transaction();if(order==null||!order.matches("[A-Za-z0-9_-]{1,255}"))throw bad("Choose an order to preview current recipients");
         return jdbc.sql("SELECT id,school_id,category,order_number,required_by_date FROM reporting.fact_catalog_order WHERE id=:id").param("id",order)
             .query((r,n)->new Event(UUID.randomUUID(),rule.trigger(),order,r.getLong("school_id"),r.getString("category"),r.getString("order_number"),null,null,now(),null,"OPERATIONS",0,
-                rule.nthUpload()==null?null:rule.nthUpload().longValue(),rule.nthUpload()==null?null:rule.nthUpload().longValue(),"1","example-design.png",r.getString("required_by_date"),null)).optional()
+                rule.nthUpload()==null?null:rule.nthUpload().longValue(),rule.nthUpload()==null?null:rule.nthUpload().longValue(),"Sub Item 1","example-design.png",r.getString("required_by_date"),null,
+                rule.nthUpload()==null?null:rule.nthUpload().longValue(),rule.nthUpload()==null?null:rule.nthUpload().longValue())).optional()
             .orElseThrow(()->new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,PREVIEW_NOT_READY));
     }
     /** Lock order matches all writers: settings -> rule head -> message. Same transaction as SUBMITTING. */

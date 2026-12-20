@@ -46,6 +46,8 @@ vi.mock('./api', async (importOriginal) => {
   return {...actual,workflowApi:fake,workflowApiForRevision:vi.fn(()=>fake)};
 });
 
+const readRevisionOrder = vi.hoisted(() => vi.fn());
+vi.mock('./designRevisionApi', async (importOriginal) => ({ ...await importOriginal<typeof import('./designRevisionApi')>(), readRevisionOrder }));
 vi.mock('../production/api', () => ({ productionApi: { get: vi.fn() } }));
 
 const MIB = 1024 * 1024;
@@ -92,6 +94,7 @@ beforeEach(() => {
   api.runtime.mockImplementation(async id=>{const view=await api.view(id);return makeRuntime(TEMPLATES[view.definitionId],view);});
   api.summary.mockResolvedValue(makeSummary());
   api.designFiles.mockResolvedValue([]);
+  readRevisionOrder.mockResolvedValue({ orderId: 'CK-1015', version: 5, lines: [{ lineKey: 'line-1', lineNo: 1 }, { lineKey: 'line-2', lineNo: 2 }], accept: '', maxBytes: 25 * MIB });
   api.calls.mockResolvedValue([]);
   vi.mocked(callsApi.list).mockResolvedValue([]);
   api.activity.mockResolvedValue({ entries: [], nextBefore: null });
@@ -727,16 +730,60 @@ describe('order details and the introduction message', () => {
 describe('design files', () => {
   const choose = (files: File[]) => fireEvent.change(screen.getByLabelText('Choose design files'), { target: { files } });
   const sized = (name: string, size: number) => { const value = new File(['x'], name); Object.defineProperty(value, 'size', { value: size }); return value; };
+  /** Waits for the order's Sub Items, then picks what the files are for. */
+  const designFor = async (value: string) => {
+    await screen.findByRole('option', { name: /^Sub Item 2/ });
+    fireEvent.change(screen.getByLabelText('Design for'), { target: { value } });
+  };
 
-  it('refuses a fifth file before uploading anything', async () => {
-    api.designFiles.mockResolvedValue([file(1, 'v1.pdf'), file(2, 'v2.png'), file(3, 'v3.png'), file(4, 'v4.png')]);
+  it('refuses a fifth file for a Sub Item before uploading anything, while another Sub Item still has room', async () => {
+    const one = { lineKey: 'line-1', lineNo: 1 };
+    api.designFiles.mockResolvedValue([file(1, 'v1.pdf', MIB, one), file(2, 'v2.png', MIB, one), file(3, 'v3.png', MIB, one), file(4, 'v4.png', MIB, one)]);
     renderPage(nb({ active: 2 }));
     await heading('Step 2: Designing Activity');
-    expect(await screen.findByText('4 of 4 files · 4 of 25 MB')).toBeInTheDocument();
+    expect(await screen.findByText('4 files · 4 of 25 MB')).toBeInTheDocument();
+    await designFor('line-1');
+    expect(screen.getByRole('option', { name: 'Sub Item 1 · 4 of 4 files' })).toBeInTheDocument();
     choose([sized('v5.png', MIB)]);
-    expect(screen.getByRole('alert')).toHaveTextContent('This order already has 4 design files. Remove one before uploading another.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Sub Item 1 already has 4 design files. Remove one before uploading another.');
     expect(screen.getByRole('button', { name: 'Upload selected files' })).toBeDisabled();
+    await designFor('line-2');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload selected files' })).toBeEnabled();
     expect(api.uploadDesignFile).not.toHaveBeenCalled();
+  });
+
+  it('asks which Sub Item the files are for, and files each one under it or as shared artwork', async () => {
+    api.uploadDesignFile.mockResolvedValue(undefined);
+    api.view.mockResolvedValue(nb({ active: 2 }));
+    renderPage(nb({ active: 2 }));
+    await heading('Step 2: Designing Activity');
+    await screen.findByRole('option', { name: 'Sub Item 1 · 0 of 4 files' });
+    choose([sized('cover.png', MIB)]);
+    expect(screen.getByLabelText('Design for')).toHaveValue('');
+    expect(screen.getByText('Choose which Sub Item these files are for before uploading.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload selected files' })).toBeDisabled();
+    await designFor('line-2');
+    fireEvent.click(screen.getByRole('button', { name: 'Upload selected files' }));
+    await waitFor(() => expect(api.uploadDesignFile).toHaveBeenLastCalledWith('CK-1015', expect.objectContaining({ name: 'cover.png' }), 'line-2'));
+    expect(await screen.findByText('Design file uploaded')).toBeInTheDocument();
+    await designFor('SHARED');
+    choose([sized('logo.png', MIB)]);
+    fireEvent.click(screen.getByRole('button', { name: 'Upload selected files' }));
+    await waitFor(() => expect(api.uploadDesignFile).toHaveBeenLastCalledWith('CK-1015', expect.objectContaining({ name: 'logo.png' }), undefined));
+  });
+
+  it("does not upload until the order's Sub Items are known, and retries reading them", async () => {
+    readRevisionOrder.mockRejectedValueOnce({ response: { status: 502 } });
+    readRevisionOrder.mockResolvedValue({ orderId: 'CK-1015', version: 5, lines: [{ lineKey: 'line-1', lineNo: 1 }], accept: '', maxBytes: 25 * MIB });
+    renderPage(nb({ active: 2 }));
+    await heading('Step 2: Designing Activity');
+    const retry = await screen.findByRole('button', { name: 'Retry Sub Items' });
+    choose([sized('cover.png', MIB)]);
+    expect(screen.getByRole('button', { name: 'Upload selected files' })).toBeDisabled();
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByLabelText('Design for')).toHaveValue('line-1'));
+    expect(screen.getByRole('button', { name: 'Upload selected files' })).toBeEnabled();
   });
 
   it('refuses files that would take the order over 25 MB in total, and WEBP files', async () => {
@@ -762,12 +809,13 @@ describe('design files', () => {
     const complete = screen.getByRole('button', { name: /Complete stage & continue/ });
     expect(complete).toBeDisabled();
     expect(complete).toHaveAccessibleDescription('Still needed: Upload at least one design file');
+    await designFor('line-1');
     choose([sized('logo.png', MIB), sized('cover.CDR', MIB)]);
     fireEvent.click(screen.getByRole('button', { name: 'Upload selected files' }));
     await waitFor(() => expect(api.uploadDesignFile).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('alert')).toHaveTextContent('cover.CDR: Design files can total 25 MB per order.');
     expect(await screen.findByText('Design file uploaded')).toBeInTheDocument();
-    const listed = await screen.findByRole('list', { name: 'Design files, 1 of 4' });
+    const listed = await screen.findByRole('list', { name: 'Design files, 1' });
     expect(within(listed).getByRole('button', { name: 'Preview logo.png' })).toBeInTheDocument();
     expect(within(listed).getByRole('button', { name: 'Remove logo.png' })).toBeInTheDocument();
     expect(api.view).toHaveBeenCalledWith('CK-1015');
@@ -776,12 +824,12 @@ describe('design files', () => {
   });
 
   it("names each file's uploader, which school-core gives as a user id", async () => {
-    api.designFiles.mockResolvedValue([file(1, 'v1.pdf'), file(2, 'v2.png', MIB, { uploadedBy: 77 })]);
+    api.designFiles.mockResolvedValue([file(1, 'v1.pdf'), file(2, 'v2.png', MIB, { uploadedBy: 77, lineKey: 'line-2', lineNo: 2 })]);
     renderPage(nb({ active: 2 }));
     await heading('Step 2: Designing Activity');
-    const listed = await screen.findByRole('list', { name: 'Design files, 2 of 4' });
-    expect(within(listed).getByText(/^1 MB · Asha Operator · /)).toBeInTheDocument();
-    expect(within(listed).getByText(/^1 MB · User 77 · /)).toBeInTheDocument();
+    const listed = await screen.findByRole('list', { name: 'Design files, 2' });
+    expect(within(listed).getByText(/^Shared order artwork · 1 MB · Asha Operator · /)).toBeInTheDocument();
+    expect(within(listed).getByText(/^Sub Item 2 · 1 MB · User 77 · /)).toBeInTheDocument();
     expect(within(listed).queryByText(/ · 42 · /)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Activity history' }));
     const revisions = await screen.findByRole('region', { name: 'Design revision history' });
