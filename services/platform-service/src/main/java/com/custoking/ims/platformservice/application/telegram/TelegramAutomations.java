@@ -30,12 +30,12 @@ public class TelegramAutomations {
     public Preview preview(PreviewRequest request){return store.outside(()->{
         manager();if(request==null)throw TelegramRepository.bad("Rule and order required");var c=TelegramAutomationRules.validate(request.rule());var now=Instant.now();var rule=TelegramAutomationRules.rule(UUID.randomUUID(),0,now,now,c);
         var sample=store.db(()->rules.previewEvent(request.orderId(),rule));var current=policy.resolve(sample);
-        var event=new Event(sample.eventId(),sample.eventType(),sample.orderId(),sample.schoolId(),sample.categoryCode(),sample.orderNumber(),sample.schoolName(),sample.itemLabel(),sample.occurredAt(),sample.actorId(),sample.actorRole(),sample.sourceVersion(),sample.uploadNumber(),sample.uploadNumberWithAdmins(),sample.subItem(),sample.filename(),current.completionDate(),current.timeZone());
+        var event=new Event(sample.eventId(),sample.eventType(),sample.orderId(),sample.schoolId(),sample.categoryCode(),sample.orderNumber(),sample.schoolName(),sample.itemLabel(),sample.occurredAt(),sample.actorId(),sample.actorRole(),sample.sourceVersion(),sample.uploadNumber(),sample.uploadNumberWithAdmins(),sample.subItem(),sample.filename(),current.completionDate(),current.timeZone(),sample.subItemUploadNumber(),sample.subItemUploadNumberWithAdmins());
         String text=TelegramAutomationRules.render(rule,event,current);
         var targets=store.db(()->rules.targets(rule,event,current,ledger.settings().botId()));boolean eligible=TelegramAutomationRules.eligible(event,current);
         boolean filter=(rule.categoryCodes().isEmpty()||rule.categoryCodes().contains(event.categoryCode()))&&(rule.schoolIds().isEmpty()||rule.schoolIds().contains(event.schoolId()));
         var recipients=targets.preview().stream().map(t->!filter?new Target(t.key(),t.label(),false,"RULE_FILTER_EXCLUDES_ORDER"):eligible?t:new Target(t.key(),t.label(),false,"ORDER_NO_LONGER_ELIGIBLE")).toList();
-        return new Preview(text,recipients,event.occurredAt().plusSeconds(rule.delayMinutes()*60L),"Image ordinals count trusted successful Operations raster uploads recorded after this feature begins tracking. Historical files are not counted. Preview uses a sample upload and never sends.");
+        return new Preview(text,recipients,event.occurredAt().plusSeconds(rule.delayMinutes()*60L),"Image ordinals count trusted successful Operations raster uploads recorded after this feature begins tracking, per order or per Sub Item as the rule chooses. Historical files are not counted, and shared artwork is not counted for a Sub Item. Preview uses a sample upload and never sends.");
     });}
     public String capture(Event event){TelegramAutomationRules.validate(event);return store.db(()->rules.capture(event));}
     public int prepareBatch(){return store.outside(()->{

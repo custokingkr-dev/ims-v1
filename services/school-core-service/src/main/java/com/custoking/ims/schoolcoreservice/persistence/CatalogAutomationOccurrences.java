@@ -19,7 +19,7 @@ final class CatalogAutomationOccurrences {
         capture(orderId,eventType,eventType,Map.of());
     }
 
-    void image(String orderId,long assetId,String role,String filename,String subItem) {
+    void image(String orderId,long assetId,String role,String filename,String subItem,UUID lineKey) {
         role=role==null?null:role.toUpperCase(java.util.Locale.ROOT);
         if (!"OPERATIONS".equals(role) && !"OPERATOR_SUPERADMIN".equals(role)) return;
         var counts=jdbc.sql("""
@@ -32,6 +32,17 @@ final class CatalogAutomationOccurrences {
         extra.put("uploadNumber",counts.get("operations_image_uploads"));
         extra.put("uploadNumberWithAdmins",counts.get("operations_admin_image_uploads"));
         extra.put("filename",filename); extra.put("subItem",subItem);
+        if(lineKey!=null) {
+            // Retained originals are the ledger: draft edits reinsert line rows, so a counter there would be lost. The order row is locked.
+            var line=jdbc.sql("""
+                SELECT count(*) FILTER (WHERE upper(uploaded_role)='OPERATIONS') AS operations,count(*) AS with_admins
+                FROM catalog.catalog_order_assets WHERE order_id=:id AND line_key=:line
+                    AND asset_kind IN ('DESIGN','DESIGN_DRAFT','PRINT_REFERENCE') AND content_type IN ('image/png','image/jpeg','image/webp')
+                    AND upper(uploaded_role) IN ('OPERATIONS','OPERATOR_SUPERADMIN')
+                """).param("id",orderId).param("line",lineKey).query().singleRow();
+            extra.put("subItemUploadNumber",line.get("operations"));
+            extra.put("subItemUploadNumberWithAdmins",line.get("with_admins"));
+        }
         capture(orderId,"OPERATIONS_IMAGE_UPLOADED","UPLOAD:"+assetId,extra);
     }
 

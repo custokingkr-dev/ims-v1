@@ -1,5 +1,6 @@
 package com.custoking.ims.platformservice.application.telegram;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -8,15 +9,19 @@ import java.util.UUID;
 public final class TelegramAutomation {
     public static final String PREVIEW_NOT_READY = "ORDER_PREVIEW_NOT_READY";
     private TelegramAutomation() { }
-    public record Change(UUID requestId,Long expectedVersion,String name,String trigger,Integer nthUpload,Boolean includeAdmins,
+    /** {@code uploadScope} is ORDER or SUB_ITEM for image rules. Versions published before it existed read as null, which is ORDER. */
+    public record Change(UUID requestId,Long expectedVersion,String name,String trigger,Integer nthUpload,String uploadScope,Boolean includeAdmins,
                          List<String> categoryCodes,List<Long> schoolIds,List<UUID> destinationIds,List<String> recipientRoles,
                          String portalOrigin,String template,Integer delayMinutes,Boolean enabled,String mode) { }
-    public record Rule(UUID id,String name,String trigger,Integer nthUpload,boolean includeAdmins,List<String> categoryCodes,
+    public record Rule(UUID id,String name,String trigger,Integer nthUpload,String uploadScope,boolean includeAdmins,List<String> categoryCodes,
                        List<Long> schoolIds,List<UUID> destinationIds,List<String> recipientRoles,String portalOrigin,String template,int delayMinutes,
                        boolean enabled,String mode,long version,Instant createdAt,Instant updatedAt) { }
+    /** The Sub Item numbers are absent for shared artwork and older events; omitting nulls keeps an event's captured fingerprint. */
     public record Event(UUID eventId,String eventType,String orderId,long schoolId,String categoryCode,String orderNumber,
                         String schoolName,String itemLabel,Instant occurredAt,Long actorId,String actorRole,long sourceVersion,
-                        Long uploadNumber,Long uploadNumberWithAdmins,String subItem,String filename,String completionDate,String timeZone) { }
+                        Long uploadNumber,Long uploadNumberWithAdmins,String subItem,String filename,String completionDate,String timeZone,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) Long subItemUploadNumber,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) Long subItemUploadNumberWithAdmins) { }
     public record Recipient(String key,String role,Long userId,boolean identityEligible) { }
     public record Policy(String orderId,long schoolId,String categoryCode,String orderNumber,String schoolName,String itemLabel,
                          String status,String completionDate,String timeZone,List<Recipient> recipients) { }

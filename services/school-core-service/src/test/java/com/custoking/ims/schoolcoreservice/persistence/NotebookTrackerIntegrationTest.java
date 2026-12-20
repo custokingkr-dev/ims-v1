@@ -54,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -807,6 +808,55 @@ class NotebookTrackerIntegrationTest {
         assertThat(currentDrafts(order)).isEqualTo(4);
         assertThat(TRACKER.accessChecks).allMatch(check -> check.startsWith(order + ":8:OPERATIONS"));
         assertThat(intents(order)).as("the unsent four-drafts email intent is retired").isEmpty();
+    }
+
+    /** D45 as changed on 2026-12-20: the 4 files are per Sub Item, shared artwork is a group of its own, and 25 MB stays the order's total. */
+    @Test
+    void eachSubItemTakesFourDesignFilesWithinTheOrdersTotalSize() {
+        var order = placedNotebook(true);
+        operator(8L, Set.of(1L), Set.of());
+        var lines = jdbc.sql("SELECT line_key FROM catalog.catalog_order_lines WHERE order_id = :id ORDER BY line_no")
+                .param("id", order).query(UUID.class).list();
+        List<Long> first = new ArrayList<>();
+        for (int color = 1; color <= 4; color++) first.add(id(draft(order, color, lines.get(0))));
+        assertThatThrownBy(() -> draft(order, 5, lines.get(0))).isInstanceOfSatisfying(ResponseStatusException.class, ex -> {
+            assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(ex.getReason()).contains("at most 4 design files");
+        });
+        for (int color = 1; color <= 4; color++) draft(order, color, lines.get(1));
+        for (int color = 1; color <= 4; color++) draft(order, color);
+        assertThatThrownBy(() -> draft(order, 5)).as("a fifth shared file").isInstanceOf(ResponseStatusException.class);
+        assertThat(currentDrafts(order)).isEqualTo(12);
+
+        assertThat(replace(order, first.get(0), 6).get("lineKey")).as("a replacement needs no free place").isEqualTo(lines.get(0).toString());
+        forms.removeAsset(order, first.get(1));
+        draft(order, 7, lines.get(0));
+        assertThat(currentDrafts(order)).isEqualTo(12);
+
+        forms.removeAsset(order, first.get(2));
+        assertThatThrownBy(() -> corelDraw(order, 25 * 1024 * 1024, 8, lines.get(0))).as("the size counts every group")
+                .isInstanceOfSatisfying(ResponseStatusException.class, ex -> assertThat(ex.getReason()).contains("25 MB per order"));
+        assertThat(currentDrafts(order)).isEqualTo(11);
+    }
+
+    /** The stage's uploader reads the order's Sub Items, then files each design under one: an operator given only the item can do both. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void anItemOnlyOperatorFilesADesignUnderItsSubItem() {
+        var order = placedNotebook(true);
+        operator(9L, Set.of(), Set.of("1:NOTEBOOKS"));
+        var detail = tx(() -> forms.detail(order));
+        var line = UUID.fromString((String) ((List<Map<String, Object>>) detail.get("lines")).get(1).get("lineKey"));
+        var design = forms.reviseDesign(order, UUID.randomUUID(), number(detail.get("version")), null, line, "DESIGN_DRAFT",
+                "Added in Designing Activity", picture(1), "draft.png", null);
+        assertThat(design).containsEntry("lineKey", line.toString()).containsEntry("subItemAtUpload", "Sub Item 2");
+        assertThat(jdbc.sql("SELECT payload->>'subItemUploadNumber' FROM catalog.order_automation_occurrences WHERE order_id = :id AND event_type = 'OPERATIONS_IMAGE_UPLOADED'")
+                .param("id", order).query(String.class).list()).containsExactly("1");
+    }
+
+    private Map<String, Object> replace(String order, long asset, int color) {
+        long version = jdbc.sql("SELECT version FROM catalog.catalog_orders WHERE id = :id").param("id", order).query(Long.class).single();
+        return forms.reviseDesign(order, UUID.randomUUID(), version, asset, null, "DESIGN_DRAFT", "Corrected", picture(color), "draft.png", null);
     }
 
     /**
@@ -1618,23 +1668,27 @@ class NotebookTrackerIntegrationTest {
     }
 
     private Map<String, Object> draft(String id, int color) { return upload(id, "DESIGN_DRAFT", color); }
+    private Map<String, Object> draft(String id, int color, UUID line) { return forms.upload(id, "DESIGN_DRAFT", picture(color), "draft.png", null, line); }
 
     /** A CorelDRAW X3 design file of exactly {@code size} bytes; {@code mark} makes each one a different file. */
-    private Map<String, Object> corelDraw(String id, int size, int mark) {
+    private Map<String, Object> corelDraw(String id, int size, int mark) { return corelDraw(id, size, mark, null); }
+    private Map<String, Object> corelDraw(String id, int size, int mark, UUID line) {
         byte[] bytes = new byte[size];
         System.arraycopy("RIFF".getBytes(java.nio.charset.StandardCharsets.US_ASCII), 0, bytes, 0, 4);
         System.arraycopy("CDRDvrsn".getBytes(java.nio.charset.StandardCharsets.US_ASCII), 0, bytes, 8, 8);
         bytes[size - 1] = (byte) mark;
-        return forms.upload(id, "DESIGN_DRAFT", bytes, "artwork-" + mark + ".cdr");
+        return forms.upload(id, "DESIGN_DRAFT", bytes, "artwork-" + mark + ".cdr", null, line);
     }
 
-    private Map<String, Object> upload(String id, String kind, int color) {
+    private Map<String, Object> upload(String id, String kind, int color) { return forms.upload(id, kind, picture(color), "draft.png"); }
+
+    private static byte[] picture(int color) {
         try {
             BufferedImage image = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
             image.setRGB(0, 0, color);
             var output = new ByteArrayOutputStream();
             ImageIO.write(image, "png", output);
-            return forms.upload(id, kind, output.toByteArray(), "draft.png");
+            return output.toByteArray();
         } catch (java.io.IOException ex) { throw new AssertionError(ex); }
     }
 

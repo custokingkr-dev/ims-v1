@@ -31,9 +31,11 @@ class TelegramAutomationRepositoryIntegrationTest {
     void configured(String mode){db(()->ledger.verifyBot(123456,"CustokingOpsBot",FP,0,99));db(()->ledger.changeMode(mode,100,1,99,FP));}
     UUID destination(String binding,Long subject,String chat){UUID id=UUID.randomUUID();owner.sql("INSERT INTO notification.telegram_destinations(id,chat_id,bot_id,kind,binding_type,subject_id,label,chat_title,school_id,active,created_by,created_at,updated_at) VALUES(:id,:chat,123456,:kind,:binding,:subject,'Test target','Test target',:school,true,99,:now,:now)")
         .param("id",id).param("chat",Long.parseLong(chat)).param("kind","GROUP".equals(binding)?"GROUP":"PERSON").param("binding",binding).param("subject",subject,java.sql.Types.BIGINT).param("school","SCHOOL".equals(binding)?subject:null,java.sql.Types.BIGINT).param("now",clock.instant().atOffset(ZoneOffset.UTC)).update();return id;}
-    Change change(UUID key,Long version,boolean enabled,String mode,List<UUID> destinations,List<String> roles){return new Change(key,version,"Fourth image","OPERATIONS_IMAGE_UPLOADED",4,false,List.of("FLEX"),List.of(1L),destinations,roles,"https://ims.example.test","{school_name}: {order_number} upload {upload_number}. {order_link}",0,enabled,mode);}
+    Change change(UUID key,Long version,boolean enabled,String mode,List<UUID> destinations,List<String> roles){return change(key,version,enabled,mode,destinations,roles,"ORDER");}
+    Change change(UUID key,Long version,boolean enabled,String mode,List<UUID> destinations,List<String> roles,String scope){return new Change(key,version,"Fourth image","OPERATIONS_IMAGE_UPLOADED",4,scope,false,List.of("FLEX"),List.of(1L),destinations,roles,"https://ims.example.test","{school_name}: {order_number} upload {upload_number}. {order_link}",0,enabled,mode);}
     Rule enabled(String mode,List<UUID> destinations,List<String> roles){var c=change(UUID.randomUUID(),null,false,"DRY_RUN",destinations,roles);var created=db(()->rules.save(99,null,c,null));clock.advance(1);return db(()->rules.save(99,created.id(),change(null,1L,true,mode,destinations,roles),"LIVE".equals(mode)?2L:null));}
-    Event event(String order,String type,long version,long ordinal){return new Event(UUID.randomUUID(),type,order,1,"FLEX","FLX-1","School","Flex",clock.instant(),77L,"OPERATIONS",version,ordinal,ordinal,"2","design.png",null,"Asia/Kolkata");}
+    Event event(String order,String type,long version,long ordinal){return new Event(UUID.randomUUID(),type,order,1,"FLEX","FLX-1","School","Flex",clock.instant(),77L,"OPERATIONS",version,ordinal,ordinal,"2","design.png",null,"Asia/Kolkata",null,null);}
+    Event subItem(long version,long order,String name,Long ordinal){return new Event(UUID.randomUUID(),"OPERATIONS_IMAGE_UPLOADED","ORDER-1",1,"FLEX","FLX-1","School","Flex",clock.instant(),77L,"OPERATIONS",version,order,order,name,"design.png",null,"Asia/Kolkata",ordinal,ordinal);}
     Policy policy(){return new Policy("ORDER-1",1,"FLEX","FLX-1","School","Flex","PLACED",null,"Asia/Kolkata",List.of(new Recipient("SCHOOL","SCHOOL",null,true),new Recipient("OPERATOR:77","OPERATOR",77L,true)));}
     Work captured(Rule rule){clock.advance(1);var e=event("ORDER-1","OPERATIONS_IMAGE_UPLOADED",4,4);assertEquals("RECORDED",db(()->rules.capture(e)));return db(rules::claim).orElseThrow();}
     @Test void stableCreateImmutablePublishedVersionsAndStaleEdits(){
@@ -46,6 +48,16 @@ class TelegramAutomationRepositoryIntegrationTest {
         configured("DRY_RUN");var r=enabled("DRY_RUN",List.of(destination("GROUP",null,"-1001")),List.of());var old=event("ORDER-1","OPERATIONS_IMAGE_UPLOADED",3,4);db(()->rules.capture(old));assertTrue(db(rules::claim).isEmpty());clock.advance(1);
         var fourth=event("ORDER-1","OPERATIONS_IMAGE_UPLOADED",4,4);assertEquals("RECORDED",db(()->rules.capture(fourth)));assertEquals("DUPLICATE",db(()->rules.capture(fourth)));assertEquals("SOURCE_REPLAY",db(()->rules.capture(event("ORDER-1","OPERATIONS_IMAGE_UPLOADED",4,4))));db(()->rules.capture(event("ORDER-1","OPERATIONS_IMAGE_UPLOADED",5,5)));
         assertEquals(1,db(()->rules.history(r.id())).occurrences().size());
+    }
+    @Test void everySubItemReachingItsFourthImageCreatesOneMessageForTheGroup(){
+        configured("DRY_RUN");UUID group=destination("GROUP",null,"-1001");var created=db(()->rules.save(99,null,change(UUID.randomUUID(),null,false,"DRY_RUN",List.of(group),List.of(),"SUB_ITEM"),null));clock.advance(1);
+        var r=db(()->rules.save(99,created.id(),change(null,1L,true,"DRY_RUN",List.of(group),List.of(),"SUB_ITEM"),null));assertEquals("SUB_ITEM",db(rules::rules).getFirst().uploadScope());clock.advance(1);
+        db(()->rules.capture(subItem(4,4,"Sub Item 1",3L)));db(()->rules.capture(subItem(5,5,null,null)));assertTrue(db(rules::claim).isEmpty());
+        var first=subItem(6,6,"Sub Item 1",4L);db(()->rules.capture(first));assertEquals("DUPLICATE",db(()->rules.capture(first)));
+        db(()->rules.capture(subItem(7,7,"Sub Item 1",5L)));db(()->rules.capture(subItem(8,8,"Sub Item 2",4L)));
+        var occurrences=db(()->rules.history(r.id())).occurrences();assertEquals(2,occurrences.size());
+        for(int i=0;i<2;i++){var w=db(rules::claim).orElseThrow();assertEquals(4L,w.event().subItemUploadNumber());assertEquals(1,db(()->rules.prepare(w,policy(),true)));}
+        assertEquals(2,owner.sql("SELECT count(*) FROM notification.telegram_messages WHERE chat_id=-1001").query(Integer.class).single());assertTrue(db(rules::claim).isEmpty());
     }
     @Test void fixedAndDynamicPathsFreezeAndDeduplicateOnePhysicalChat(){
         configured("LIVE");UUID staff=destination("STAFF",77L,"1001"),contact=destination("CONTACT",null,"1001");var r=enabled("LIVE",List.of(contact),List.of("OPERATOR"));var w=captured(r);assertEquals(1,db(()->rules.prepare(w,policy(),true)));var claim=db(ledger::claim).orElseThrow();assertEquals(1,db(()->rules.history(r.id())).occurrences().getFirst().messages().size());
@@ -88,5 +100,6 @@ class TelegramAutomationRepositoryIntegrationTest {
         assertEquals(409,failure.getStatusCode().value());assertEquals("ORDER_PREVIEW_NOT_READY",failure.getReason());
         owner.sql("INSERT INTO reporting.fact_catalog_order VALUES('READY-PREVIEW-ORDER',1,'FLEX','FX-READY','2026-12-31') ON CONFLICT DO NOTHING").update();
         assertEquals("FX-READY",db(()->rules.previewEvent("READY-PREVIEW-ORDER",rule)).orderNumber());
+        var sample=db(()->rules.previewEvent("READY-PREVIEW-ORDER",rule));assertEquals("Sub Item 1",sample.subItem());assertEquals(4L,sample.subItemUploadNumber());assertEquals(4L,sample.subItemUploadNumberWithAdmins());
     }
 }

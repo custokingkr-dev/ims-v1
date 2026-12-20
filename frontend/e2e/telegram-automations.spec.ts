@@ -30,6 +30,7 @@ for (const width of [1440, 390]) test(`OSA configures and previews a disabled fo
   await page.getByRole('button', { name: 'Create automation', exact: true }).click();
   await page.getByLabel('Automation name', { exact: true }).fill('Fourth image notification');
   await expect(page.getByLabel('Upload number', { exact: true })).toHaveValue('4');
+  await expect(page.getByLabel('Count images', { exact: true })).toHaveValue('SUB_ITEM');
   await expect(page.getByLabel('Automation mode', { exact: true })).toHaveValue('DRY_RUN');
   await expect(page.getByLabel('Trigger', { exact: true }).getByRole('option')).toHaveCount(4);
   await page.getByLabel('Preview order ID', { exact: true }).fill('CK-1');
@@ -38,7 +39,7 @@ for (const width of [1440, 390]) test(`OSA configures and previews a disabled fo
   expect(state.writes).toHaveLength(0); expect(state.previews).toHaveLength(1);
   await page.getByRole('button', { name: 'Save disabled automation', exact: true }).click();
   await expect(page.getByText('Fourth image notification', { exact: true })).toBeVisible();
-  expect(state.writes).toHaveLength(1); expect(state.writes[0]).toMatchObject({ nthUpload: 4, enabled: false, mode: 'DRY_RUN', recipientRoles: ['OPERATOR'] });
+  expect(state.writes).toHaveLength(1); expect(state.writes[0]).toMatchObject({ nthUpload: 4, uploadScope: 'SUB_ITEM', enabled: false, mode: 'DRY_RUN', recipientRoles: ['OPERATOR'] });
   await page.getByRole('button', { name: 'History for Fourth image notification', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Automation history', exact: true })).toContainText('Version 1');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

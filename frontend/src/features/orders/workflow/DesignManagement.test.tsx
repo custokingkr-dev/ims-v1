@@ -31,6 +31,30 @@ describe('versioned design management', () => {
     expect(calls.save).toHaveBeenCalledWith('CK-1', expect.objectContaining({ expectedVersion: 23, replacesAssetId: 10, lineKey: first.lineKey, assetKind: 'DESIGN', reason: 'Correct school emblem', file: image, requestId: expect.any(String) }), undefined);
     await waitFor(() => expect(saved).toHaveBeenCalled());
   });
+  it('makes the user choose the Sub Item or shared artwork of a new design when there are several', async () => {
+    calls.read.mockResolvedValue({ orderId: 'CK-1', version: 23, lines: [{ lineKey: 'one', lineNo: 1 }, { lineKey: 'two', lineNo: 2 }], accept: 'image/png', maxBytes: 5 * 1024 * 1024 });
+    render(<DesignRevisionDialog orderId="CK-1" draft onClose={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText('Reason for design change'), { target: { value: 'New cover' } });
+    fireEvent.change(screen.getByLabelText('Choose design file'), { target: { files: [new File(['new'], 'cover.png', { type: 'image/png' })] } });
+    expect(screen.getByLabelText('Design for')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Upload design' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose the Sub Item this design belongs to, or shared order artwork.');
+    expect(calls.save).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Design for'), { target: { value: 'two' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload design' }));
+    await waitFor(() => expect(calls.save).toHaveBeenCalledWith('CK-1', expect.objectContaining({ lineKey: 'two', assetKind: 'DESIGN_DRAFT' }), undefined));
+  });
+  it('starts on the only Sub Item, and sends no Sub Item for shared artwork or its replacement', async () => {
+    const page = render(<DesignRevisionDialog orderId="CK-1" draft={false} onClose={vi.fn()} onSaved={vi.fn()} />);
+    const select = await screen.findByLabelText('Design for'); expect(select).toHaveValue(first.lineKey);
+    fireEvent.change(select, { target: { value: 'SHARED' } });
+    fireEvent.change(screen.getByLabelText('Reason for design change'), { target: { value: 'School logo' } });
+    fireEvent.change(screen.getByLabelText('Choose design file'), { target: { files: [new File(['new'], 'logo.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload design' }));
+    await waitFor(() => expect(calls.save).toHaveBeenCalledTimes(1)); expect(calls.save.mock.calls[0][1]).not.toHaveProperty('lineKey');
+    page.unmount(); render(<DesignRevisionDialog orderId="CK-1" file={{ ...first, lineKey: null, lineNo: null }} draft={false} onClose={vi.fn()} onSaved={vi.fn()} />);
+    expect(await screen.findByLabelText('Design for')).toHaveValue('SHARED'); expect(screen.getByLabelText('Design for')).toBeDisabled();
+  });
   it('does not silently retry an uncertain upload and retries only the same locked payload explicitly', async () => {
     calls.save.mockRejectedValueOnce(new Error('Network unavailable')).mockResolvedValueOnce({ ...first, id: 12 });
     render(<DesignRevisionDialog orderId="CK-1" file={first} draft={false} onClose={vi.fn()} onSaved={vi.fn()} />);

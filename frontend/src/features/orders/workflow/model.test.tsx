@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import api from '../../../services/api';
 import { clearWorkflowCaches, gateFailures, isConflict, parseView, workflowApi, workflowError, WORKFLOW_UNAVAILABLE } from './api';
 import { fieldError } from './blocks/FieldsBlock';
-import { designFileName, designUsage, isCdr, uploadProblems } from './designFiles';
+import { SHARED_ARTWORK, defaultDesignTarget, designFileName, designFor, designUsage, isCdr, uploadProblems } from './designFiles';
 import {
   checklistProgress, estimatedCompletion, fieldValueForSave, formatBytes, formatDay, initials, legacyEntries, pluralise, stagesOf,
 } from './model';
@@ -103,16 +103,32 @@ describe('screen rules', () => {
 
 describe('design file checks', () => {
   it('measures usage and finds every problem with the chosen files at once', () => {
-    expect(designUsage([{ sizeBytes: 10 * MIB }, { sizeBytes: 8.4 * MIB }]).label).toBe('2 of 4 files · 18.4 of 25 MB');
-    expect(designUsage([{ sizeBytes: 100 }]).label).toBe('1 of 4 files · <0.1 of 25 MB');
+    expect(designUsage([{ sizeBytes: 10 * MIB }, { sizeBytes: 8.4 * MIB }]).label).toBe('2 files · 18.4 of 25 MB');
+    expect(designUsage([{ sizeBytes: 100 }]).label).toBe('1 file · <0.1 of 25 MB');
     expect(uploadProblems([{ name: 'a.png', size: MIB }], [])).toEqual([]);
-    expect(uploadProblems([{ name: 'a.webp', size: MIB }, { name: 'b.png', size: 30 * MIB }], [{ sizeBytes: 1 }, { sizeBytes: 1 }, { sizeBytes: 1 }])).toEqual([
+    expect(uploadProblems([{ name: 'a.webp', size: MIB }, { name: 'b.png', size: 30 * MIB }], [{ sizeBytes: 1 }, { sizeBytes: 1 }, { sizeBytes: 1 }],
+      { key: SHARED_ARTWORK, label: 'Shared order artwork' })).toEqual([
       'a.webp: only PDF, CDR, PNG and JPEG files can be uploaded.',
-      'An order can hold 4 design files; there is room for 1 more.',
+      'Shared order artwork can hold 4 design files; there is room for 1 more.',
       'Design files can total 25 MB per order; these would make 31 MB.',
     ]);
     expect(isCdr({ contentType: 'application/vnd.corel-draw', originalFilename: 'x' })).toBe(true);
     expect(isCdr({ contentType: 'application/octet-stream', originalFilename: 'cover.CDR' })).toBe(true);
+  });
+
+  it('limits files per Sub Item and size across the order', () => {
+    const two = [1, 2, 3, 4].map(() => ({ sizeBytes: 5 * MIB, lineKey: 'two' }));
+    const one = { key: 'one', label: 'Sub Item 1' };
+    expect(uploadProblems([{ name: 'a.png', size: MIB }], two, one)).toEqual([]);
+    expect(uploadProblems([{ name: 'a.png', size: 6 * MIB }], two, one)).toEqual(['Design files can total 25 MB per order; these would make 26 MB.']);
+    expect(uploadProblems([{ name: 'a.png', size: MIB }], two, { key: 'two', label: 'Sub Item 2' })).toEqual(['Sub Item 2 already has 4 design files. Remove one before uploading another.']);
+  });
+
+  it('starts a new design on the only Sub Item, and otherwise leaves the choice to the user', () => {
+    expect(defaultDesignTarget([{ lineKey: 'one' }])).toBe('one');
+    expect(defaultDesignTarget([{ lineKey: 'one' }, { lineKey: 'two' }])).toBe('');
+    expect(defaultDesignTarget([])).toBe(SHARED_ARTWORK);
+    expect([designFor({ lineNo: 2 }), designFor({ lineNo: null, subItemAtUpload: 'Sub Item 3' }), designFor({})]).toEqual(['Sub Item 2', 'Sub Item 3', 'Shared order artwork']);
   });
 
   it('names a CorelDRAW file with its extension, as school-core now stores it, when an older file lacks one', () => {

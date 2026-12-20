@@ -10,7 +10,7 @@ Operator Superadmin needs a Telegram Automations/Scheduler screen for order scen
 
 The user explicitly decided:
 
-- The fourth image means the fourth successful Operations image upload on the order, including replacements, rather than four current images. Retries of the same upload count once.
+- The fourth image means the fourth successful Operations image upload on the order, including replacements, rather than four current images. Retries of the same upload count once. **Superseded on 2026-12-20:** a rule can now count for each Sub Item, which is the default for new rules; see the [plan](../plans/2026-12-20-telegram-sub-item-image-count.md). Rules that count across the order, including every earlier rule, still follow this definition.
 - Replacing an already-approved design requires Operator Superadmin to reopen the design stage first. A replacement cannot inherit the previous file's approval.
 - Existing requirements remain: PDF-only exports; embedded PNG/JPEG/WebP plus original links; PDF/CDR links; Sub Item labels; Estimated Completion uses the order's required date first, otherwise original placement plus total applicable workflow SLA. Telegram setup belongs to Operator Superadmin. Automatic delivery may be at most 15 minutes late.
 

@@ -3,9 +3,10 @@ package com.custoking.ims.schoolcoreservice.catalog.domain;
 import java.util.Set;
 
 /**
- * Design files of an order workflow (design D26, D27): at most {@link #MAX_FILES} current files per order and
- * {@link #MAX_TOTAL_BYTES} across them, each a PDF, CorelDRAW, PNG or JPEG file. WEBP is no longer taken for new uploads;
- * files already stored stay. An order already over a limit keeps its files, but takes no new one until it is back under.
+ * Design files of an order workflow (design D26, D27): at most {@link #MAX_FILES} current files per Sub Item, as many again
+ * shared by the whole order, and {@link #MAX_TOTAL_BYTES} across all the order's files, each a PDF, CorelDRAW, PNG or JPEG
+ * file. WEBP is no longer taken for new uploads; files already stored stay. A Sub Item or order already over a limit keeps
+ * its files, but takes no new one until it is back under.
  * school-core checks these under a row lock on the order, so two concurrent uploads cannot overshoot either limit.
  */
 public final class DesignDraftRules {
@@ -17,11 +18,11 @@ public final class DesignDraftRules {
     private DesignDraftRules() { }
 
     /**
-     * Why one more file of {@code addedBytes} cannot be added to an order holding {@code currentCount} current files of
-     * {@code currentBytes} in total, or null when it can.
+     * Why one more file of {@code addedBytes} cannot be added, or null when it can. {@code currentCount} is the current files
+     * of the same Sub Item, or the shared ones; {@code currentBytes} is the size of all the order's current files.
      */
     public static String refusal(int currentCount, long currentBytes, long addedBytes) {
-        if (currentCount >= MAX_FILES) return "An order takes at most " + MAX_FILES + " design files. Remove one before uploading another";
+        if (currentCount >= MAX_FILES) return "Each Sub Item, and shared order artwork, takes at most " + MAX_FILES + " design files. Remove one before uploading another";
         if (currentBytes + addedBytes > MAX_TOTAL_BYTES) {
             return "Design files may total at most 25 MB per order. Remove a file or upload a smaller one";
         }

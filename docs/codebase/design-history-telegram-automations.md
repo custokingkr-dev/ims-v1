@@ -4,6 +4,8 @@
 
 Reviewed from dev `c9e3cb65e87887f65795408aeaa3b8031ca3442a` through feature head `31e287f0e68f302bc308d8728cf00ae12a628fdf` on 15 December 2026. [PR459](https://github.com/custokingkr-dev/ims-v1/pull/459) merged as `2cc272653416a2aa95f2529aaca17e12f5ef88a5`; the tested/merged tree is `a5ad3d1ff6575c840d97e6ef8beae4584682a5ab`. [Exact-head CI49414917390](https://github.com/custokingkr-dev/ims-v1/actions/runs/49414917390) passed. [Dev CD49416666927](https://github.com/custokingkr-dev/ims-v1/actions/runs/49416666927) succeeded; seven signed/approved images, twelve schema receipts and ready serving revisions are independently bound in the [release evidence](deployment-evidence.md#design-history-and-telegram-automation-rules-in-dev). Hosted acceptance passed: owned CK-1106 retained six revisions/two current designs and originals; placement/fourth-image/completion each reached one DRY_RUN message with zero attempts. [Evidence, cleanup and explicit limits](deployment-evidence.md#design-history-and-telegram-automation-rules-in-dev). The editor setting, local audit-index link and saved audit are excluded. This note supersedes the preceding PDF guide's read-only workflow gallery description; placement uploads and PDF-only export remain.
 
+**Per-Sub-Item image rules** are implemented on branch `feat/telegram-sub-item-image-count` from dev `a2213e01`, and are not merged or deployed. See [Count images for each Sub Item](#count-images-for-each-sub-item) and the [plan and checks](../superpowers/plans/2026-12-20-telegram-sub-item-image-count.md).
+
 ## Entry points for targeted reads
 
 | Feature | Primary source |
@@ -44,6 +46,17 @@ Operations computes the same required-date-first, otherwise placement-plus-full-
 Platform `OrderAutomationProjector` admits explicit typed owner occurrences through the existing reporting inbox; reporting upserts are not treated as lifecycle proof. `TelegramAutomations` claims bounded rule work, resolves current owner policy outside SQL, freezes logical recipients at first successful resolution, anchors enrollment eligibility to the occurrence, deduplicates physical chats and queues one message per occurrence/rule-version/chat. Reservation rechecks current rule/manager authority, owner eligibility, activation and exact chat binding. Existing manual and date-change alert ledgers remain independent.
 
 The existing global daily/rate caps, bounded known-error retries, 15-minute lateness pause and UNKNOWN-without-resend apply. The cancellation boundary is atomic SUBMITTING reservation; in-flight work cannot be recalled. Sent to Telegram records provider acceptance, not delivered/read evidence. New rules match future tracked occurrences; creating a rule does not replay old uploads/placements or upgrade old dry runs to live.
+
+## Count images for each Sub Item
+
+An image rule's `uploadScope` is `ORDER` or `SUB_ITEM`. `TelegramAutomationRules.ordinal` picks the number that both `matches` and `{upload_number}` use. Rule versions published before the field existed read as null, which means `ORDER`. The API default is `ORDER`; the portal form starts new image rules on "For each Sub Item".
+
+- **Source.** `CatalogAutomationOccurrences.image` adds `subItemUploadNumber` and `subItemUploadNumberWithAdmins`, counted from retained `catalog_order_assets` rows under the order lock. Replaced and removed images still count. A counter on `catalog_order_lines` would be lost, because draft edits reinsert those rows.
+- **Shared artwork.** It has no `line_key`, so its event omits both numbers and never matches a `SUB_ITEM` rule. It still counts for order-wide rules.
+- **Fingerprints.** The two `Event` fields are omitted when null, so an event captured earlier keeps its fingerprint on redelivery.
+- **Uploader.** Designing Activity (`DesignFilesBlock`) and Add design (`DesignRevisionDialog`) ask what a file is for, and preselect only a lone Sub Item. `workflowApi.uploadDesignFile` sends a Sub Item's file to `/design-revisions`, re-reading the order version before each one. Shared files still use `/assets`.
+- **Limits.** `DesignDraftRules` allows 4 current files per Sub Item and 4 shared, within 25 MB for the order.
+- **Order still a draft.** `OrderAutomationPolicy` suppresses an image event while its order is a draft, so a 4th image uploaded before placement sends nothing later.
 
 ## Storage, checks and current release boundary
 

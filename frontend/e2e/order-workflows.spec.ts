@@ -268,3 +268,53 @@ test('main workflow shows latest active upload and no retired school PDF or side
   await page.setViewportSize({width:375,height:900});
   await expect(page.locator('.ck-wf-main').getByText('latest-art.pdf',{exact:true})).toBeVisible();
 });
+
+/** 2026-12-20: the limit of 4 files, and the Telegram image rules, count each Sub Item separately, so an upload says which one it is for. */
+for (const width of [1280, 375]) test(`Designing Activity files designs under a Sub Item at ${width}px`, async ({ page }) => {
+  const ONE = '11111111-1111-4111-8111-111111111111', TWO = '22222222-2222-4222-8222-222222222222';
+  const line = (lineNo: number, lineKey: string) => ({ id: lineNo, lineNo, lineKey, bookCount: 400, pageCount: 198, optionSelections: {} });
+  const files: Record<string, unknown>[] = []; const uploads: string[] = []; let version = 7;
+  await open(page, '?panel=nb-work');
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request(); const path = new URL(request.url()).pathname.replace('/api/v1', '');
+    if (path === '/workflows/item-orders/CK-1015/runtime') return json(route, makeRuntime(NB, makeView(NB, { active: 2, superadmin: true })));
+    if (path === '/catalog/orders/CK-1015/assets' && request.method() === 'GET') return json(route, files);
+    if (path === '/supply/orders/CK-1015/form') return json(route, { order: { id: 'CK-1015', status: 'DESIGNING_ACTIVITY' }, version, pricingStatus: 'PENDING_PRICING', orderSelections: {}, assets: [],
+      lines: [line(1, ONE), line(2, TWO)], formDefinition: { enabled: true, groups: [], rules: [], dependencies: [],
+        category: { code: 'NOTEBOOKS', label: 'Notebooks', description: '', emoji: '', orderType: 'Recurring', active: true, formEnabled: true, sortOrder: 1 } } });
+    if (path === '/catalog/orders/CK-1015/design-revisions') {
+      const body = request.postDataBuffer()?.toString('latin1') ?? '';
+      const field = (name: string) => new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`).exec(body)?.[1];
+      uploads.push(`${field('lineKey')}:${field('expectedVersion')}:${field('assetKind')}`); version += 1;
+      const asset = { id: files.length + 1, assetKind: 'DESIGN_DRAFT', contentType: 'application/pdf', sizeBytes: 1024, originalFilename: /filename="([^"]+)"/.exec(body)?.[1],
+        uploadedAt: `2026-12-20T0${files.length + 1}:00:00Z`, uploadedBy: 42, supersededAt: null, lineKey: field('lineKey'), lineNo: field('lineKey') === ONE ? 1 : 2 };
+      files.push(asset); return json(route, asset);
+    }
+    return route.fallback();
+  });
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto('/dashboard?panel=nb-work&order=CK-1015');
+  await expect(page.getByRole('heading', { name: 'Step 2: Designing Activity', exact: true })).toBeVisible();
+  const design = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 fixture') });
+  const select = page.getByLabel('Design for', { exact: true }); const upload = page.getByRole('button', { name: 'Upload selected files', exact: true });
+  await expect(select.getByRole('option')).toHaveText(['Choose a Sub Item or shared artwork', 'Sub Item 1 · 0 of 4 files', 'Sub Item 2 · 0 of 4 files', 'Shared order artwork · 0 of 4 files']);
+  await page.getByLabel('Choose design files').setInputFiles(['front', 'back', 'title', 'index'].map((name) => design(`${name}.pdf`)));
+  await expect(upload).toBeDisabled();
+  await select.selectOption(ONE);
+  await upload.click();
+  await expect(page.getByText('4 design files uploaded', { exact: true })).toBeVisible();
+  expect(uploads).toEqual([7, 8, 9, 10].map((expected) => `${ONE}:${expected}:DESIGN_DRAFT`));
+  await expect(page.getByRole('list', { name: 'Design files, 4', exact: true }).getByText(/^Sub Item 1 · 1 KB/)).toHaveCount(4);
+  await page.getByLabel('Choose design files').setInputFiles([design('fifth.pdf')]);
+  await expect(page.getByRole('alert')).toHaveText('Sub Item 1 already has 4 design files. Remove one before uploading another.');
+  await expect(upload).toBeDisabled();
+  await select.selectOption(TWO);
+  await upload.click();
+  await expect(page.getByText('Design file uploaded', { exact: true })).toBeVisible();
+  expect(uploads.at(-1)).toBe(`${TWO}:11:DESIGN_DRAFT`);
+  for (const part of [select, page.locator('.ck-wf-dropzone'), page.getByRole('list', { name: 'Design files, 5', exact: true })]) {
+    const box = await part.boundingBox(); expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+  }
+  expect((await new AxeBuilder({ page }).include('.ck-wf-main').analyze()).violations).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath(`sub-item-designs-${width}.png`), fullPage: true });
+});
