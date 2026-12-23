@@ -139,4 +139,17 @@ class SecurityTargetRendererTest(unittest.TestCase):
         result,text=self.render("prod",tamper=lambda t:self.change(t,"school-core-service","student_erasure_journal_enabled",'"true"'))
         self.assertNotEqual(0,result.returncode);self.assertIsNone(text);self.assertIn("dedicated dev",result.stderr)
 
+    def test_cloud_deploy_targets_fit_the_release_parameter_limit(self):
+        # Cloud Deploy refuses `releases create` once a target has more than 50 deploy parameters, although
+        # `deploy apply` accepts the target. platform-service-prod reached 51 and stopped the 2026-12-24 prod
+        # release after six services had rolled out. Dev targets are never released through Cloud Deploy.
+        for environment in ("prod","stage"):
+            text=(ROOT/f"deploy/clouddeploy/targets-{environment}.yaml").read_text()
+            for block in re.split(r"(?m)^---\s*$",text):
+                name=re.search(r"(?m)^  name: (\S+)\s*$",block)
+                section=re.search(r"(?ms)^deployParameters:\s*\n(.*?)(?=^\S)",block)
+                if not name or not section: continue
+                count=len(re.findall(r"(?m)^  [A-Za-z0-9_]+:",section.group(1)))
+                self.assertLessEqual(count,50,f"{name.group(1)} has {count} deploy parameters; Cloud Deploy allows 50")
+
 if __name__=="__main__": unittest.main()
