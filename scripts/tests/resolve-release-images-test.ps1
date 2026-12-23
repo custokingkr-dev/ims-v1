@@ -110,7 +110,9 @@ exit $ExitCode
   foreach($point in $timeline) { $active+=$point.delta; $peak=[Math]::Max($peak,$active) }
   Assert ($peak -gt 1 -and $peak -le 3) "Expected bounded parallel command execution; observed $peak."
   $script:checks++
-  foreach ($scenario in @('reuse','race-same','single-manifest','moving-source-tag','stderr-warnings','stderr-single-manifest','stderr-race-same')) {
+  # 'success' now reports absent production tags with gcloud 573's real "Image not found." text;
+  # 'legacy-not-found' keeps the older NOT_FOUND status text accepted.
+  foreach ($scenario in @('reuse','race-same','single-manifest','moving-source-tag','stderr-warnings','stderr-single-manifest','stderr-race-same','legacy-not-found','stderr-legacy-not-found')) {
     $directory=Run-Scenario $scenario
     if ($scenario -eq 'reuse') { Assert (@(Read-Events $directory | Where-Object { $_.arguments[2] -eq 'create' }).Count -eq 0) 'Existing identical promotion must not be rewritten.' }
   }
