@@ -1173,6 +1173,78 @@ The services are released by a manual `CD / Deploy branch environment` run on `m
 which includes all seven services. A push-triggered release would include only the services changed in that push.
 Telegram has no production bot secret yet, so it stays off in production.
 
+**The release on 2026-12-24 (IST), and the decisions taken during it.** The owner delegated the decisions overnight and
+asked for them to be recorded. Times are IST.
+
+1. *First release, run 51431276143 for `8a024ff8` (02:10).* It stopped before deploying anything. The image
+   resolution step looks up each `dev-approved-src-*` tag in the production registry before copying it, and treats
+   only a `NOT_FOUND` reply as "absent". Google Cloud SDK 573 answers that 404 with only `Image not found.`, so all seven
+   promotions were refused. Fixed in #478, which accepts that exact message. Permission and transport errors still
+   refuse.
+2. *Dev deploy for #478 (02:32).* Blocked by the Trivy gate: CVE-2026-118028 (Critical, Tomcat RewriteValve) in
+   `tomcat-embed-core` 11.0.25 in all five Java images. Nothing configures a RewriteValve, but the gate rejects every
+   Critical. Decision: raise the `tomcat.version` pin to 11.0.30 (#479) rather than exempt the CVE. Dev rebuilt,
+   scanned, deployed and approved the five images; #480 promoted `dev` to `main` (`a8a992e8`).
+3. *Second release, push run 51445248148 (approved 03:17).* The copy and the Trivy gate passed, and `api-gateway`
+   reached stable at 03:26. The identity migration then failed: `github-release-prod` was refused `run.jobs.create`.
+   Production had never been given the migration-job setup. There was no `ims-db-migration-prod` service account and
+   no migration roles, and Terraform grants the prod release identity only `roles/run.viewer`, while
+   `infra/terraform/cicd/migration_jobs.tf` assumed it could already create and run jobs (true only on dev). This
+   left the mixed state described in [the rollback runbook](rollback.md): the new gateway in front of the September
+   identity service, which turns step-up demands into 401 for payments, exports, roles and every SUPERADMIN change.
+   There was almost no traffic at that hour.
+4. *Decision: fix forward instead of rolling the gateway back,* because the owner asked for the release to be finished
+   before 06:00. The gateway rollback (`rollback.yml`, `service=api-gateway`, `environment=prod`) stayed the fallback.
+   Its target is release `rel-prod-d095c653d30e-1`. That release records the index digest `sha256:12017999…`, and
+   revision `muizqz00` runs its linux/amd64 image `sha256:315b4478…`, the same pattern as tonight (`6220ab26…` runs
+   as `eee440dc…`).
+5. *Decision: a second on-demand backup before any migration,* `1798063718620`, SUCCESSFUL 03:40.
+6. *Decision: create the production migration setup by hand, matching `migration_jobs.tf` names exactly,* so it can
+   be imported later:
+   - service account `ims-db-migration-prod`, with no project roles, as on dev;
+   - `roles/secretmanager.secretAccessor` on `db-password-prod`, and `roles/artifactregistry.reader` on the `custoking`
+     repository, for that account;
+   - `roles/iam.serviceAccountUser` on that account for `github-release-prod`;
+   - custom roles `imsMigrationJobCleanup` (`run.jobs.delete`) and `imsMigrationJobEvidenceReader`
+     (`logging.logEntries.list`), bound to `github-release-prod`.
+7. *Decision: a job-only role instead of `roles/run.developer`.* `run.developer` would let the release identity
+   change Cloud Run services directly, bypassing Cloud Deploy. The new custom role `imsMigrationJobRunner` allows
+   only creating, updating, reading and running jobs and reading executions, tasks and operations. It is bound to
+   `github-release-prod` and is now in `migration_jobs.tf` (prod only).
+8. *The failed job was re-run (attempt 2) and its `prod` gate approved by Claude Code,* as the owner instructed.
+   All seven owner migrations succeeded:
+   - identity to V17 (9 executed);
+   - school-core: tenant_school V31, student V39, attendance V11, fee V11, catalog V47 (23 executed);
+   - operations: workflow V40 (35 executed), firefighting V14;
+   - billing V10;
+   - platform: reporting V37, notification V22, audit V3.
+
+   Six services rolled out to stable. Platform's Cloud Deploy release was then refused: "deploy parameters count is
+   51, exceeds maximum count 50". `deploy apply` accepts such a target, and dev never meets the limit because it
+   deploys straight to Cloud Run.
+9. *Decision: drop three parameters from the platform target only.* `gateway_min_instances`,
+   `gateway_max_instances` and `frontend_max_instances` scale other services. Neither the platform manifest nor any
+   script reads them from the platform target. `db_host` and `db_name` also look unused in the manifest, but the
+   migration runner reads them, so they stay. The live target was exported, those three lines removed, and it was
+   re-applied with 48 parameters (the export's unquoted `OFF` was quoted, so it stays the string `OFF`).
+   `targets-prod.yaml` carries the same change, and `security_target_renderer_test.py` now fails any prod or stage
+   target over 50. Because the file changed, the first `main` release that includes it stops at
+   `configuration-reconciliation-required`. Run `Ops / Reconcile deployment configuration`, which re-applies the same
+   48, then release from a later commit.
+10. *Attempt 3 was re-run and approved by Claude Code, as in 8.*
+
+To bring Terraform in line, import into the prod state before the next prod apply of `infra/terraform/cicd`:
+
+```powershell
+terraform import -var-file=custoking-prod.tfvars 'google_service_account.db_migration["prod"]' projects/custoking-prod/serviceAccounts/ims-db-migration-prod@custoking-prod.iam.gserviceaccount.com
+terraform import -var-file=custoking-prod.tfvars google_project_iam_custom_role.migration_job_cleanup projects/custoking-prod/roles/imsMigrationJobCleanup
+terraform import -var-file=custoking-prod.tfvars google_project_iam_custom_role.migration_job_evidence_reader projects/custoking-prod/roles/imsMigrationJobEvidenceReader
+terraform import -var-file=custoking-prod.tfvars 'google_project_iam_custom_role.migration_job_runner[0]' projects/custoking-prod/roles/imsMigrationJobRunner
+```
+
+The six IAM member bindings can be imported the same way, or left for `apply` to adopt, because adding an existing
+member binding is a no-op. Run `terraform plan` first and expect no other changes.
+
 **Before the promotion**
 
 - **Release prerequisites, outside this runbook.** On 2026-11-13 prod had not had its runtime database role cutover.
