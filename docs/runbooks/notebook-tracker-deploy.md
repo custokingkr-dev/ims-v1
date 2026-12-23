@@ -1152,6 +1152,27 @@ catalog V41 is now the consolidation fix):
 Production is on hold (owner decision, 2026-11-12). When it resumes, the promotion carries this whole feature in one
 release. Follow [the release operator runbook](release-operator.md) and do the following.
 
+**Status on 2026-12-24 (IST).** The owner resumed the production release. The prerequisites below are done:
+
+- On-demand Cloud SQL backup `1798053723394` of `custoking-db-prod` (SUCCESSFUL).
+- Five runtime roles and their `*-runtime-db-password-prod` secrets, created with the reviewed `runtime-role-cutover.sql`
+  by a production copy of `scripts/security/prepare-dev-runtime-roles.ps1` in which only the names changed. Each secret
+  is readable only by its own service account. A read-only check per role showed that it signs in, has no superuser or
+  bypass-RLS, reads the same tables as `app_rt` in its own schemas, and reads nothing outside them.
+- `configure-runtime-service-accounts.ps1 -Environment prod -Apply -AllowProduction -RuntimeDatabaseRolesPrepared`,
+  with an empty preflight. The script expects `custoking-student-photos-prod`, but the production bucket is
+  `custoking-prod-student-photos`, so that one name was corrected for the run. The three invoker bindings above are in
+  place.
+- The order form flag is `"true"` in `targets-prod.yaml` (#472), keeping production's current behaviour.
+- Promotion #473 merged to `main`. Its release ran nothing: `detect` failed on an argument list too long for its
+  1,300 changed files. `Ops / Reconcile deployment configuration` then applied the prod targets (run 51429743159).
+  Read back afterwards, all seven carry production values, with no dev values or placeholders.
+- All seven `dev-approved-src-*` images exist for `dev` at `0fdbc794`.
+
+The services are released by a manual `CD / Deploy branch environment` run on `main` with an explicit `commit_sha`,
+which includes all seven services. A push-triggered release would include only the services changed in that push.
+Telegram has no production bot secret yet, so it stays off in production.
+
 **Before the promotion**
 
 - **Release prerequisites, outside this runbook.** On 2026-11-13 prod had not had its runtime database role cutover.
