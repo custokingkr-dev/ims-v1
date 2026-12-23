@@ -23,7 +23,11 @@ function Read-ImageDigest([string]$Reference, [string]$Project, [switch]$AllowMi
     "--project=$Project",'--format=value(image_summary.digest)')
   if ($result.ExitCode -ne 0) {
     # Permission, quota and transport errors are never evidence that a tag is absent.
-    if ($AllowMissing -and ($result.ErrorText + "`n" + $result.Text) -match '\bNOT_FOUND\b') { return $null }
+    # Google Cloud SDK 573 reports the registry's HTTP 404 (status NOT_FOUND) only as
+    # "(gcloud.artifacts.docker.images.describe) Image not found." without the status, so
+    # matching NOT_FOUND alone refused every first promotion of a digest into production.
+    $missingPattern = '\bNOT_FOUND\b|\(gcloud\.artifacts\.docker\.images\.describe\) Image not found\.'
+    if ($AllowMissing -and ($result.ErrorText + "`n" + $result.Text) -match $missingPattern) { return $null }
     throw "Could not resolve image $Reference (exit $($result.ExitCode)); refusing promotion."
   }
   if ($result.Text -cnotmatch '^sha256:[0-9a-f]{64}$') { throw "Invalid registry digest for $Reference." }

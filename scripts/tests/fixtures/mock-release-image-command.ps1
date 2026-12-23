@@ -51,7 +51,7 @@ try {
       if ($CommandArguments -notcontains '--project=custoking-dev') { throw 'Wrong source project.' }
       if ($reference -cnotmatch ':(dev-approved-)?src-[0-9a-f]{64}$') { throw 'Source resolution must use source tag.' }
       Start-Sleep -Milliseconds 100
-      if ($scenario -eq 'missing-source') { $global:LASTEXITCODE=1; return Write-CommandError 'NOT_FOUND' }
+      if ($scenario -eq 'missing-source') { $global:LASTEXITCODE=1; return Write-CommandError 'ERROR: (gcloud.artifacts.docker.images.describe) Image not found.' }
       if ($scenario -eq 'digest-only') { Write-Error -Message $digest -ErrorAction Continue; return }
       if ($scenario -eq 'malformed-source') { return 'not-a-digest' }
       if ($scenario -eq 'moving-source-tag') {
@@ -71,7 +71,10 @@ try {
     if ($scenario -eq 'target-denied') { $global:LASTEXITCODE=1; return Write-CommandError 'PERMISSION_DENIED' }
     if ($scenario -eq 'malformed-target') { return 'not-a-digest' }
     if (Test-Path $created) { return Get-Content -LiteralPath $created -Raw }
-    $global:LASTEXITCODE=1; return Write-CommandError 'NOT_FOUND'
+    $global:LASTEXITCODE=1
+    if ($scenario -eq 'legacy-not-found') { return Write-CommandError 'NOT_FOUND' }
+    # Exactly what Google Cloud SDK 573 prints when the registry answers HTTP 404 for the tag.
+    return Write-CommandError 'ERROR: (gcloud.artifacts.docker.images.describe) Image not found.'
   }
   if ($Program -eq 'docker') {
     if ($joined -like 'buildx imagetools create *') {
