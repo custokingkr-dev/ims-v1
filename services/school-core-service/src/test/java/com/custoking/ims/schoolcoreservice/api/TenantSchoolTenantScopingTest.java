@@ -59,7 +59,7 @@ class TenantSchoolTenantScopingTest {
 
         mvc.perform(get("/api/v1/schools")
                         .header("X-Tenant-School-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV))
                 .andExpect(status().isOk());
         verify(schools).findAllByOrderByNameAsc();
     }
@@ -96,7 +96,7 @@ class TenantSchoolTenantScopingTest {
 
         mvc.perform(get("/api/v1/sections?schoolId=99")
                         .header("X-Tenant-School-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV))
                 .andExpect(status().isOk());
         verify(structure).sections(eq(99L), any(), any());
     }
@@ -155,7 +155,7 @@ class TenantSchoolTenantScopingTest {
 
         mvc.perform(get("/api/v1/academic-years")
                         .header("X-Tenant-School-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV))
                 .andExpect(status().isOk());
         verify(structure).academicYears(isNull(Long.class), isNull(Boolean.class));
     }

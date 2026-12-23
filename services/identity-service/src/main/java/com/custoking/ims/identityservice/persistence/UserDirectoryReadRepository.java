@@ -62,6 +62,7 @@ public class UserDirectoryReadRepository {
 
     @Transactional
     public UserDirectoryRow updateProfile(Long userId, String fullName, String email, Long actorId, String actorEmail) {
+        requireOperationalAccountTarget(userId);
         UserDirectoryRow before = user(userId);
         if (before == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
@@ -106,6 +107,7 @@ public class UserDirectoryReadRepository {
         if (password == null || password.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "password is required");
         }
+        requireOperationalAccountTarget(userId);
         requireUser(userId);
         jdbc.sql("""
                         UPDATE identity.app_users
@@ -121,6 +123,7 @@ public class UserDirectoryReadRepository {
 
     @Transactional
     public void disableUser(Long userId, Long actorId, String actorEmail) {
+        requireOperationalAccountTarget(userId);
         requireUser(userId);
         int updated = jdbc.sql("""
                         UPDATE identity.app_users
@@ -139,6 +142,7 @@ public class UserDirectoryReadRepository {
 
     @Transactional
     public void enableUser(Long userId, Long actorId, String actorEmail) {
+        requireOperationalAccountTarget(userId);
         requireUser(userId);
         int updated = jdbc.sql("""
                         UPDATE identity.app_users
@@ -150,6 +154,16 @@ public class UserDirectoryReadRepository {
                 .update();
         if (updated > 0) {
             logAudit("USER_ENABLED", actorId, actorEmail, userId, null, null);
+        }
+    }
+
+    private void requireOperationalAccountTarget(Long userId) {
+        if (com.custoking.ims.identityservice.security.TenantContext.get().isOperatorSuperAdmin()) {
+            // Share the row lock used by primary-role changes so a concurrent role change cannot bypass the guard.
+            String role = jdbc.sql("SELECT role FROM identity.app_users WHERE id=:id FOR UPDATE")
+                    .param("id", userId).query(String.class).optional()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            com.custoking.ims.identityservice.security.TenantScope.requireOperationalAccountTarget(role);
         }
     }
 

@@ -1,0 +1,190 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Operational WhatsApp setup and estimated spending",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "x-ims-service": "platform-service",
+  "x-ims-controller": "OperationalWhatsappSettingsController",
+  "x-ims-audience": "browser",
+  "x-ims-client-name": "OperationalWhatsappSettingsClient",
+  "x-ims-client-file": "operationalWhatsappSettingsClient.ts",
+  "x-ims-client-base-path": "/api/v1",
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/notifications/order-date-alerts/settings": {
+      "get": {
+        "operationId": "getOperationalWhatsappSettings",
+        "responses": {
+          "200": {
+            "description": "Operator Superadmin settings and estimated usage, without secrets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalWhatsappSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateOperationalWhatsappSettings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationalWhatsappSettingsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operator Superadmin settings and estimated usage, without secrets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalWhatsappSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "OperationalWhatsappSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "dailyAttemptLimit",
+          "monthlyBudgetInr",
+          "version",
+          "liveSince",
+          "estimatedUnitFeeInr",
+          "readiness",
+          "attemptsToday",
+          "estimatedReservedThisMonthInr",
+          "liveAdmission",
+          "lastProviderFailure"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DISABLED",
+              "DRY_RUN",
+              "LIVE"
+            ]
+          },
+          "dailyAttemptLimit": {
+            "type": "integer"
+          },
+          "monthlyBudgetInr": {
+            "type": "number"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "liveSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "estimatedUnitFeeInr": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "readiness": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attemptsToday": {
+            "type": "integer"
+          },
+          "estimatedReservedThisMonthInr": {
+            "type": "number"
+          },
+          "liveAdmission": {
+            "type": "boolean"
+          },
+          "lastProviderFailure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/whatsapp/OperationalWhatsappAdministration.java",
+          "name": "SettingsView",
+          "requireAll": true
+        }
+      },
+      "OperationalWhatsappSettingsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "dailyAttemptLimit",
+          "monthlyBudgetInr",
+          "expectedVersion"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DISABLED",
+              "DRY_RUN",
+              "LIVE"
+            ]
+          },
+          "dailyAttemptLimit": {
+            "type": "integer"
+          },
+          "monthlyBudgetInr": {
+            "type": "number"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/whatsapp/OperationalWhatsappAdministration.java",
+          "name": "SettingsChange",
+          "requireAll": true
+        }
+      }
+    }
+  },
+  "x-ims-gateway-service": "notification"
+}

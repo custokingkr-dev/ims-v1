@@ -50,7 +50,6 @@ export function StudentExportPanel() {
       .then(response => {
         if (!active) return;
         setContext(response.data);
-        if (response.data.schools.length === 1) setSchoolId(response.data.schools[0].id);
       })
       .catch(error => active && setNotice({ tone: 'bad', text: errorMessage(error) }))
       .finally(() => active && setLoading(false));
@@ -130,7 +129,7 @@ export function StudentExportPanel() {
         <div className="ck-form-body" style={{ display: 'grid', gap: 18 }}>
           {loading ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <LoaderCircle className="spin" size={18} /> Loading assigned schools…
+              <LoaderCircle className="spin" size={18} /> Loading enabled schools…
             </div>
           ) : context?.schools?.length ? (
             <>
@@ -205,7 +204,7 @@ export function StudentExportPanel() {
               ) : null}
             </>
           ) : (
-            <div>No active schools are available for export. Operators should ask a Superadmin to check their school assignments.</div>
+            <div>No enabled schools are available for export. An Operator Superadmin can check school availability and export access.</div>
           )}
           {notice ? (
             <div role="status" style={{ color: notice.tone === 'ok' ? 'var(--ck-color-primary)' : 'var(--ck-color-danger)' }}>{notice.text}</div>

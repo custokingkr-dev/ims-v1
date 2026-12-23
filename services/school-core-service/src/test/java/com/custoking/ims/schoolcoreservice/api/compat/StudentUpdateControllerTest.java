@@ -119,7 +119,7 @@ class StudentUpdateControllerTest {
         mvc.perform(put("/api/v1/workspace/students/7")
                         .header("X-Student-Service-Token", "tok")
                         .header("X-Authenticated-User-Id", "1")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN").header("X-Authenticated-Permissions", com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.CSV)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"schoolId\":99,\"fullName\":\"Asha\",\"admissionNumber\":\"ADM-1\"}"))
                 .andExpect(status().isOk());

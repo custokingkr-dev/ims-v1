@@ -49,11 +49,12 @@ class WorkflowTenantScopingTest {
     }
 
     @Test
-    void superadmin_canTargetAnySchool() throws Exception {
+    void operatorSuperadmin_canTargetAnySchool() throws Exception {
         when(repo.instances(eq(99L), any(), any(), anyInt())).thenReturn(List.of());
         mvc.perform(get("/api/v1/workflows/instances?schoolId=99")
                         .header("X-Workflow-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "firefighting:read,firefighting:create,firefighting:update,firefighting:approve,firefighting:fulfill,workflow:read,workflow:act,order:fulfill"))
                 .andExpect(status().isOk());
         verify(repo).instances(eq(99L), any(), any(), anyInt());
     }

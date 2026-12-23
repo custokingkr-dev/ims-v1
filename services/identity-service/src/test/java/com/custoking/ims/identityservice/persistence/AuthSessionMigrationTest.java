@@ -96,8 +96,9 @@ class AuthSessionMigrationTest {
         assertTrue(roleHasPermission("TEACHER", "timetable:read"));
         assertTrue(roleHasPermission("OPERATIONS", "student:create"));
         assertTrue(permissionExists("student:export"));
-        assertTrue(roleHasPermission("OPERATIONS", "student:export"));
-        assertTrue(roleHasPermission("SUPERADMIN", "student:export"));
+        assertFalse(roleHasPermission("OPERATIONS", "student:export"));
+        assertFalse(roleHasPermission("SUPERADMIN", "student:export"));
+        assertTrue(roleHasPermission("OPERATOR_SUPERADMIN", "student:export"));
         assertFalse(roleHasPermission("VIEWER", "student:export"));
         assertFalse(roleHasPermission("VIEWER", "staff:manage"));
     }

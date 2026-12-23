@@ -19,6 +19,8 @@ Repository-name-only and workflow-file-only trust are intentionally not modeled.
 
 The live project already has some of these resources from the retired pipeline. Import existing resources before applying, otherwise Terraform will try to create duplicates.
 
+`telegram_setup.tf` declares one empty `telegram-bot-<env>` secret per owned environment and grants only version add/access to that environment's Platform runtime on that exact secret. It provisions no bot token or version. Use the canonical numeric `telegram_managed_secret_resources` output for Platform's `TELEGRAM_MANAGED_SECRET`; the application rejects project-ID resources because provider responses use project numbers. After this one-time provisioning, Operator Superadmin connects/rotates/disconnects the company bot and explicitly selects delivery mode in the portal. The application defaults DISABLED; normal deployment admission is true and the separate false emergency override blocks LIVE. See the [Telegram runbook](../../../docs/runbooks/telegram-operations.md). Source declaration does not establish that these resources have been applied.
+
 `recovery_validation_bucket` is intentionally required in every project tfvars file. Use the exact
 project-scoped `<project_id>-db-snapshots` bucket; the module has no legacy cross-project default.
 The split-project values are `custoking-dev-db-snapshots` and `custoking-prod-db-snapshots`.
@@ -245,4 +247,8 @@ expires after about an hour**; a stale one surfaces as a 401 reading state, whic
 but is not. Re-run `init -reconfigure` with a fresh token.
 
 A destination project sets `enable_dev_identities = true` because there is no shared `github-actions-sa`
-to fall back on, and `billing_export_dataset = ""` until its billing account is accessible.
+to fall back on. Both projects' Cloud Billing exports land in `custoking-prod.billing_export`, so the dev
+root grants the cost-control identity `roles/bigquery.dataViewer` on that dataset across projects
+(`billing_export_dataset = "billing_export"` and `billing_export_project = "custoking-prod"` in
+`custoking-dev.tfvars`). The prod root keeps `billing_export_dataset = ""`: the grant is only created when
+`"dev"` is in `environments`.

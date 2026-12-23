@@ -38,7 +38,8 @@ class NotificationBroadcastCapabilitiesTest {
     void superadminCanPrepareAndApproveButDispatchRemainsBlocked() throws Exception {
         mvc.perform(get("/api/v1/notifications/broadcasts/capabilities")
                         .header("X-Notification-Service-Token", "test-token")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.canCreateDraft").value(true))
                 .andExpect(jsonPath("$.canApprove").value(true))
@@ -57,6 +58,18 @@ class NotificationBroadcastCapabilitiesTest {
                 .andExpect(jsonPath("$.canCreateDraft").value(false))
                 .andExpect(jsonPath("$.canApprove").value(false))
                 .andExpect(jsonPath("$.canSend").value(false));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void readOnlyOperationalAdministratorCannotManageBroadcasts() throws Exception {
+        mvc.perform(get("/api/v1/notifications/broadcasts/capabilities")
+                        .header("X-Notification-Service-Token", "test-token")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "notification:read"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canCreateDraft").value(false))
+                .andExpect(jsonPath("$.canApprove").value(false));
         verifyNoInteractions(repository);
     }
 

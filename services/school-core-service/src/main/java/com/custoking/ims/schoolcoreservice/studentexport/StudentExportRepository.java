@@ -33,7 +33,7 @@ public class StudentExportRepository {
     public List<SchoolOption> allowedSchools() {
         bypassRls();
         TenantContext context = TenantContext.get();
-        Set<Long> allowed = context.isSuperAdmin() ? Set.of() : context.operatorSchools();
+        Set<Long> allowed = context.isOperatorSuperAdmin() ? Set.of() : context.operatorSchools();
         List<SchoolOption> schools = jdbc.sql("""
                 SELECT school.id,
                        school.name,
@@ -57,7 +57,7 @@ public class StudentExportRepository {
                         rs.getLong("student_count"),
                         rs.getLong("photo_count")))
                 .list();
-        if (context.isSuperAdmin()) {
+        if (context.isOperatorSuperAdmin()) {
             return schools;
         }
         return schools.stream().filter(school -> allowed.contains(school.id())).toList();

@@ -33,7 +33,7 @@ class AttendanceValidationTest {
     @BeforeEach
     void setUp() {
         // Superadmin context so TenantScope.resolveSchoolId(null) returns null without throwing
-        TenantContext.set(new TenantContext(1L, "superadmin@test.com", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "superadmin@test.com", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         attendance = mock(AttendanceReadRepository.class);
         AttendanceReadController controller = new AttendanceReadController(attendance, VALID_TOKEN);
         mvc = MockMvcBuilders.standaloneSetup(controller)

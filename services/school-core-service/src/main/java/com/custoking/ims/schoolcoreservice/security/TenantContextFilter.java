@@ -28,8 +28,16 @@ public class TenantContextFilter extends OncePerRequestFilter {
                 parseLong(request.getHeader("X-Authenticated-School-Id")),
                 parseLong(request.getHeader("X-Authenticated-Zone-Id")),
                 parseLongSet(request.getHeader("X-Authenticated-Operator-Schools")),
-                parseStringSet(request.getHeader("X-Authenticated-Permissions"))));
+                parseStringSet(request.getHeader("X-Authenticated-Permissions")),
+                parseStringSet(request.getHeader("X-Authenticated-Operator-Scopes"))));
         try {
+            String path;
+            try { path = org.springframework.web.util.UriUtils.decode(request.getRequestURI(), java.nio.charset.StandardCharsets.UTF_8); }
+            catch (IllegalArgumentException malformed) { response.sendError(400); return; }
+            if (TenantContext.get().isSuperAdmin() && !PlatformRolePolicy.allows(request.getMethod(), path)) {
+                response.sendError(403, "Superadmin is restricted to order approvals, orders and order workflows");
+                return;
+            }
             filterChain.doFilter(request, response);
         } finally {
             TenantContext.clear();

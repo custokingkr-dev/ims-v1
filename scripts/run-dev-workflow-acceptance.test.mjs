@@ -7,6 +7,15 @@ import { inflateSync } from 'node:zlib';
 import { Api, Journal, parseArgs, plan, execute, SYNTHETIC_PNG, feePublicationSnapshot, proveFeePublication } from './run-dev-workflow-acceptance.mjs';
 
 const options = directory => ({ project: 'custoking-dev', runId: 'product-20260926-a1', apply: true, directory });
+test('operational drills require explicitly separate operator credentials', async () => {
+  const { readDevOperatorCredentials } = await import('./run-dev-workflow-acceptance.mjs');
+  for (const environment of [{}, { IMS_DEV_OPERATOR_SUPERADMIN_EMAIL: 'operator@example.invalid' },
+    { IMS_DEV_OPERATOR_SUPERADMIN_PASSWORD: 'example-only' }]) {
+    assert.throws(() => readDevOperatorCredentials(environment), /EXPLICIT_OPERATOR_SUPERADMIN_CREDENTIALS_REQUIRED/);
+  }
+  assert.deepEqual(readDevOperatorCredentials({ IMS_DEV_OPERATOR_SUPERADMIN_EMAIL: ' Operator@example.invalid ',
+    IMS_DEV_OPERATOR_SUPERADMIN_PASSWORD: 'example-only' }), { email: 'operator@example.invalid', password: 'example-only' });
+});
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), 'ims-dev-acceptance-test-'));
   t.after(() => {
@@ -130,11 +139,12 @@ function fakeServer({ lostAdminCreate = false, wrongAdminScope = false, foreignF
     const u = new URL(url), path = u.pathname.replace('/api/v1', ''); calls.push({ path, method: init.method });
     if (path === '/auth/login') {
       const body = JSON.parse(init.body); const school = body.email.endsWith('@synthetic.invalid');
-      return response({ role: school ? 'ADMIN' : 'SUPERADMIN', branchId: school ? wrongAdminScope ? 2 : 1 : null,
+      return response({ role: school ? 'ADMIN' : 'OPERATOR_SUPERADMIN', branchId: school ? wrongAdminScope ? 2 : 1 : null,
         userId: school ? 42 : 10, accessToken: 'TOKEN-MUST-NOT-APPEAR',
         permissions: studentReadback ? ['student:create', 'student:read', 'attendance:manage', 'fee_structure:manage', 'fee:assign', 'fee:collect', 'firefighting:create', 'firefighting:update', 'plan:manage'] : [] });
     }
     if (path === '/auth/logout') return response(null, 204);
+    if (path === '/catalog/orders/page' && u.searchParams.get('size') === '1') return response({}, 401);
     if (path === '/schools/1') return response({ id: 1, active: true, name: 'Local Demo School', academicYearStartMonth: 4 });
     if (path === '/academic-years') return response([{ id: year }]);
     if (path === '/schools/1/modules/active') return response(['STUDENTS', 'ATTENDANCE', 'FEES', 'FIREFIGHTING', 'ORDERS'].map(code => ({ code })));
@@ -222,4 +232,36 @@ test('synthetic PNG has valid chunk checksums and a decodable one-pixel scanline
     o += size + 12;
   }
   assert.equal(pixels.length, 3);
+});
+
+test('logout supplies the dev browser origin required for cookie session revocation', async t => {
+  const { journal } = fixture(t);
+  journal.requestCount = 0;
+  journal.deadline = Date.now() + 10000;
+  journal.fetchImpl = async (url, request) => {
+    if (url.includes('/catalog/orders/page')) {
+      assert.equal(request.headers.Authorization, 'Bearer previously-issued');
+      assert.equal(request.headers.Cookie, undefined);
+      return new Response(null, { status: 401 });
+    }
+    assert.equal(request.headers.Origin, 'https://custoking-frontend-dev-hd4wfwk7mq-em.a.run.app');
+    assert.equal(request.headers.Cookie, 'refresh=synthetic');
+    return new Response(null, { status: 204 });
+  };
+  const client = new Api(journal, 'TEST');
+  client.loggedIn = true;
+  client.token = 'previously-issued';
+  client.cookies = 'refresh=synthetic';
+  assert.equal(await client.logout(), true);
+  assert.equal(client.loggedIn, false);
+  assert.equal(client.cookies, '');
+});
+
+test('logout fails when a 204 leaves the previously issued bearer usable', async t => {
+  const { journal } = fixture(t);
+  Object.assign(journal, { deadline: Date.now() + 10000, requestCount: 0,
+    fetchImpl: async url => new Response(null, { status: url.endsWith('/auth/logout') ? 204 : 200 }) });
+  const client = new Api(journal, 'TEST');
+  client.loggedIn = true; client.token = 'issued-but-not-revoked';
+  await assert.rejects(client.logout(), /LOGOUT_BEARER_STILL_VALID_OR_UNCONFIRMED/);
 });

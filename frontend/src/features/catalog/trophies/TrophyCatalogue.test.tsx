@@ -72,7 +72,7 @@ describe('Trophy catalogue', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/catalog/orders', {
       category: 'TROPHIES', status: 'DRAFT', schoolId: 7, requiredByDate: null, notes: '',
-      orderData: { orderSelections: {}, lines: [{ selections: { VARIANT: 'T_WM001_B' }, bookCount: 6, pageCount: 1 }] },
+      orderData: { orderSelections: {}, lines: [{ lineKey: expect.any(String), selections: { VARIANT: 'T_WM001_B' }, bookCount: 6, pageCount: 1 }] },
     }));
     expect(await screen.findByText('Draft CK-55 saved.')).toBeInTheDocument();
   });

@@ -42,7 +42,7 @@ class ReportingValidationTest {
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new ValidationExceptionHandler())
                 .build();
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "workflow:act", "notification:read", "notification:send")));
     }
 
     @AfterEach
@@ -303,7 +303,7 @@ class ReportingValidationTest {
     @SuppressWarnings("unchecked")
     void acceptAction_validBody_callsRepo() throws Exception {
         // actor comes from the authenticated principal (TenantContext userId=1L), not the request body's actorId.
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "workflow:act", "notification:read", "notification:send")));
         UUID id = UUID.fromString("11111111-1111-1111-1111-111111111111");
         when(commands.acceptAction(eq(id), eq(1L), eq(4L), eq(true)))
                 .thenReturn(Map.of("id", id.toString(), "status", "ACCEPTED"));
@@ -318,7 +318,7 @@ class ReportingValidationTest {
     @Test
     @SuppressWarnings("unchecked")
     void acceptAction_nullBody_works() throws Exception {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "workflow:act", "notification:read", "notification:send")));
         UUID id = UUID.fromString("22222222-2222-2222-2222-222222222222");
         when(commands.acceptAction(eq(id), eq(1L), eq(null), eq(true)))
                 .thenReturn(Map.of("id", id.toString(), "status", "ACCEPTED"));

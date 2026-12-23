@@ -1,5 +1,16 @@
 # Alerting remediation plan
 
+> **Superseded trial facts (2026-11-17).** Billing account `014C0A-C6B9AF-5FABC0` expired on 2026-11-16
+> as described below. Production was down 00:19-02:36 IST on 2026-11-17, until both projects were
+> relinked to a second free-trial account, which expires on 2027-02-14. Everything below that names
+> `014C0A`, the 2026-11-16 date, the credit figures, the budgets on that account, its export table or
+> its budgets endpoint describes the closed first account. It is kept as the 2026-09-11 record. Later on
+> 2026-11-17 the three budgets were re-created on the current account (Terraform deleted them from
+> `014C0A`), that account's billing export was enabled, and the cost-job image pin and spend policies
+> were applied, so the 2026-11-17 note in section 7 (re-create the budgets) is done. Items 3 and 4 in
+> section 5 (merge to `main`, upgrade) are still open. For current facts and procedures see
+> `docs/GCP-COST-GUARDRAILS-RUNBOOK.md`, *Free-trial expiry*, *If billing lapses again* and *Budget Setup*.
+
 Measured 2026-09-11 against `custoking-prod` (182609177023) and `custoking-dev` (1087017280590),
 billing account `014C0A-C6B9AF-5FABC0`. Every number below was queried, not estimated; where something
 could not be measured it says so. Companion changes in the same PR: `deploy/gcp/observability/budget.tf`,
@@ -158,6 +169,20 @@ because the uptime policies keep receiving `check_passed = 0`. What never fires 
 The three new spend policies in this PR set the field explicitly in both directions; every policy
 written from now on should, and the rule belongs in a Terraform `check` block or a review checklist.
 
+**Update 2026-11-12:** ACTIVE alone did not make `billing-export-stale` a dead-man switch. On
+2026-11-03 upstream removed python3 from the floating `google/cloud-sdk:slim` image, and every cost and
+liveness job started failing. `billing-export-stale` opened, then closed itself about two days later
+while the exporter was still failing: with missing data set to ACTIVE, an incident still closes after
+`auto_close` plus 24 hours. After that, nothing reported the outage. The fix:
+- The three script jobs now run a digest-pinned image.
+- The liveness job no longer ends in `|| true`, which had made every failed run report success.
+- `billing-export-stale` now has `auto_close` set to 7 days.
+- `daily-spend-jump` now counts missing data as firing.
+
+`tests/script_jobs_and_spend_alerts.tftest.hcl` covers all four changes. The product-liveness row above
+still needs its `condition_absent` policy: a failed execution now shows as failed, but no policy alerts
+on it.
+
 ### 4.2 Latching -- one incident swallows every later one
 
 `auto_close` is now on every policy (30 min for log-metric policies, 60 min for the rest), which
@@ -214,6 +239,15 @@ Recommendation, in the order to do it (all Console-created; paste the channel na
 
 Ranked by (rupees or risk removed) / (minutes to do). Items 1-3 are this week.
 
+> **2026-11-17:** items 3 and 4 now concern the second trial account (see the runbook's *Free-trial
+> expiry*). **Do not do item 9 as written.** It names the closed first account's table.
+> `BILLING_EXPORT_TABLE` must never name one account's table: repository variables are not masked, so
+> the name would print that account's ID in public run logs. Since 2026-11-17 the egress report accepts a
+> trailing `*`: set the variable to `custoking-prod.billing_export.gcp_billing_export_resource_v1_*`. The
+> identity's dataViewer grant on that dataset comes from the dev cicd root (`billing_export_project =
+> "custoking-prod"` in `infra/terraform/cicd/custoking-dev.tfvars`). The job works only after dev is
+> promoted to main: scheduled runs use main's copy, and the identity trusts only main's workflow.
+
 | # | Action | Effort | Value | How |
 | --- | --- | --- | --- | --- |
 | 1 | **Apply this PR to prod** (budget credit fix, runway budget, 3 spend-anomaly policies) | 30 min | restores the only spend signals; makes the credit-exhaustion path visible | section 7 |
@@ -267,6 +301,11 @@ furniture and stop alerting on them.
 ---
 
 ## 7. Apply order for this PR (human, after merge)
+
+> **2026-11-17:** this is the 2026-09-11 apply order, kept as history. The budgets it created sat on the
+> closed first account. Later that day the targeted apply in the runbook's *Budget Setup* replaced them
+> on the account the projects bill to now, which deleted them from the closed account. For any future
+> re-aim, use that targeted apply, not this order.
 
 ```powershell
 # prod root -- budgets need the Cloud Billing quota project or they 403 naming a random project number

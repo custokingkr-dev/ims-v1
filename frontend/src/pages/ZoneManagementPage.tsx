@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, Link } from 'react-router-dom';
 import api from '../services/api';
 import { usePermissions } from '../hooks/usePermissions';
+import { useAuth } from '../contexts/AuthContext';
 
 type ZoneRow = {
   id: number;
@@ -17,7 +18,11 @@ const defaultZoneForm = { name: '', code: '', city: '', state: '', description: 
 const defaultAdminForm = { fullName: '', email: '', temporaryPassword: '' };
 
 export default function ZoneManagementPage() {
+  const { user } = useAuth();
   const { can } = usePermissions();
+  const canRead = user?.role === 'OPERATOR_SUPERADMIN' && can('zone:read');
+  const canManage = canRead && can('zone:manage');
+  const canAssign = canRead && can('zone:assign_school') && can('user:create');
   const [zones, setZones] = useState<ZoneRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -30,6 +35,7 @@ export default function ZoneManagementPage() {
   const [saving, setSaving] = useState(false);
 
   function load() {
+    if (!canRead) return;
     setLoading(true);
     api.get('/zones').then(r => {
       setZones(r.data);
@@ -40,12 +46,13 @@ export default function ZoneManagementPage() {
     });
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { if (canRead) load(); }, [canRead]);
 
-  if (!can('platform:admin')) return <Navigate to="/dashboard" replace />;
+  if (!canRead) return <Navigate to="/dashboard" replace />;
 
   async function createZone(e: React.FormEvent) {
     e.preventDefault();
+    if (!canManage) return;
     setError('');
     setSaving(true);
     try {
@@ -64,7 +71,7 @@ export default function ZoneManagementPage() {
 
   async function createAdmin(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedZoneId) return;
+    if (!canAssign || !selectedZoneId) return;
     setError('');
     setSaving(true);
     try {
@@ -85,13 +92,13 @@ export default function ZoneManagementPage() {
     <div style={{ padding: '2rem', maxWidth: 960, margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <div>
-          <Link to="/schools" style={{ fontSize: 13, color: 'var(--ck-text-secondary)', textDecoration: 'none' }}>&larr; Schools</Link>
+          <Link to={can('school:read') ? '/schools' : '/dashboard'} style={{ fontSize: 13, color: 'var(--ck-text-secondary)', textDecoration: 'none' }}>&larr; {can('school:read') ? 'Schools' : 'Workspace'}</Link>
           <h1 style={{ margin: '0.25rem 0 0', fontSize: '1.4rem', fontWeight: 700 }}>Zone management</h1>
         </div>
-        <button onClick={() => setShowZoneModal(true)}
+        {canManage && <button onClick={() => setShowZoneModal(true)}
           style={{ background: 'var(--ck-color-ink)', color: 'var(--ck-text-inverse)', border: 'none', borderRadius: 8, padding: '0.5rem 1rem', cursor: 'pointer', fontWeight: 600 }}>
           + New zone
-        </button>
+        </button>}
       </div>
 
       {error && <div style={{ background: 'var(--ck-color-danger-soft)', color: 'var(--ck-color-danger)', padding: '0.75rem 1rem', borderRadius: 8, marginBottom: '1rem' }}>{error}</div>}
@@ -119,10 +126,10 @@ export default function ZoneManagementPage() {
                 <td style={{ padding: '0.75rem' }}>{z.schoolCount}</td>
                 <td style={{ padding: '0.75rem', color: z.adminEmail ? 'var(--ck-text-primary)' : 'var(--ck-text-muted)' }}>{z.adminEmail || 'Not set'}</td>
                 <td style={{ padding: '0.75rem' }}>
-                  <button onClick={() => { setSelectedZoneId(z.id); setShowAdminModal(true); }}
+                  {canAssign && <button onClick={() => { setSelectedZoneId(z.id); setShowAdminModal(true); }}
                     style={{ fontSize: 12, background: 'var(--ck-bg-app)', border: 'none', borderRadius: 6, padding: '0.3rem 0.6rem', cursor: 'pointer' }}>
                     Set admin
-                  </button>
+                  </button>}
                 </td>
               </tr>
             ))}
@@ -131,7 +138,7 @@ export default function ZoneManagementPage() {
         </div>
       )}
 
-      {showZoneModal && (
+      {showZoneModal && canManage && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
           <form onSubmit={createZone} style={{ background: 'var(--ck-bg-surface)', borderRadius: 12, padding: '2rem', width: 420, display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>Create zone</h2>
@@ -152,7 +159,7 @@ export default function ZoneManagementPage() {
         </div>
       )}
 
-      {showAdminModal && (
+      {showAdminModal && canAssign && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
           <form onSubmit={createAdmin} style={{ background: 'var(--ck-bg-surface)', borderRadius: 12, padding: '2rem', width: 420, display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>Set zone admin</h2>

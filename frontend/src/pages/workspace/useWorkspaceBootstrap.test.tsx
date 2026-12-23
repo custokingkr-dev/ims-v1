@@ -20,6 +20,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('workspace bootstrap ownership', () => {
+  it.each(['SUPERADMIN', 'OPERATOR_SUPERADMIN'] as const)('keeps %s bootstrap and refresh local without a school or generic report request', async role => {
+    const { result } = renderHook(() => useWorkspaceBootstrap({ ...options,
+      user: { ...options.user!, role, branchId: null }, isPlatformAdmin: true,
+    }));
+    await waitFor(() => expect(result.current.workspace).not.toBeNull());
+    await act(() => result.current.refresh());
+    expect(result.current.workspaceError).toBe('');
+    expect(reportingClient.getWorkspace).not.toHaveBeenCalled();
+    expect(api.get).not.toHaveBeenCalled();
+  });
   it('loads the assigned school snapshot and entitlements as one successful bootstrap', async () => {
     const { result } = renderHook(() => useWorkspaceBootstrap(options));
     await waitFor(() => expect(result.current.workspace).toBe(snapshot));

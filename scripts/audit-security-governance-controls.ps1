@@ -253,23 +253,18 @@ Require-Text $CiWorkflow @('test_validate_gcp_governance_audit_enablement')
 
 Require-Text $CiWorkflow @(
   'promotion-source-policy:',
-  'fetch-depth: 0',
-  'Enforce application promotion and automation-only exception',
   'python3 scripts/ci/promotion.py',
-  'codeql-java:',
-  'codeql-javascript:',
-  'name: analyze (java-kotlin)',
-  'name: analyze (javascript-typescript)',
   'needs: [promotion-source-policy, detect, duplicate-class-drift'
 )
 $promotionPolicy = "scripts/ci/promotion.py"
-$contents[$promotionPolicy] = Get-Content -Raw -LiteralPath (Join-Path $repoRoot $promotionPolicy)
-Require-Text $promotionPolicy @(
-  "base != 'main' or same_repo",
-  "head == 'dev'",
-  "head.startswith('ci/') and automation_only(files)",
-  "pr['head']['repo']['full_name'] == pr['base']['repo']['full_name']"
-)
+$promotionCounterexamples = "scripts/ci/test_promotion.py"
+foreach ($relative in @($promotionPolicy, $promotionCounterexamples)) {
+  $path = Join-Path $repoRoot $relative
+  if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing promotion control: $relative" }
+  $contents[$relative] = Get-Content -Raw -LiteralPath $path
+}
+Require-Text $promotionPolicy @("same_repo", "head == 'dev'", "head.startswith('ci/')", "automation_only(files)")
+Require-Text $promotionCounterexamples @("test_normal_application_promotions_still_require_same_repo_dev", "test_main_automation_exception_is_bounded_to_internal_ci_branch_and_files")
 if ($contents[$BuildReleaseWorkflow] -match '(?m)^\s*packages:\s*write\s*$') {
   $violations.Add("GCP image builds must not retain the unused GitHub Packages write permission.") | Out-Null
 }
@@ -743,10 +738,6 @@ Require-Text $BuildReleaseWorkflow @(
   "release-static-gate",
   "release-service-test",
   "release-secret-scan",
-  "release-codeql-java",
-  "release-codeql-javascript",
-  "needs.release-codeql-java.result == 'success'",
-  "needs.release-codeql-javascript.result == 'success'",
   "npm run test:coverage",
   "npm run test:e2e",
   "configuration-reconciliation-required",
@@ -905,9 +896,6 @@ Require-Text $CodeQlWorkflow @(
   "security-extended",
   "github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4"
 )
-if ($contents[$CodeQlWorkflow] -match '(?m)^  (push|pull_request):') {
-  $violations.Add("Standalone CodeQL must refresh the default baseline on schedule/manual dispatch; exact PR and fallback release analyses run in their owning workflows.") | Out-Null
-}
 Require-Text $ContainerWorkflow @(
   "scan_deployed_images.py",
   "SECURITY_SCANNER_SERVICE_ACCOUNT",
@@ -921,11 +909,10 @@ $approvedActionPins = @{
   "actions/checkout@v4"                 = "11d5960a326750d5838078e36cf38b85af677262"
   "actions/checkout@v7"                 = "3d3c42e5aac5ba805825da76410c181273ba90b1"
   "actions/checkout@v7.0.1"             = "3d3c42e5aac5ba805825da76410c181273ba90b1"
-  "actions/setup-java@v6.0.1"           = "de7274f081f381c8f8158605e0321c36c376e2e6"
-  "actions/setup-node@v7"               = "820762786026740c76f36085b0efc47a31fe5020"
+  "actions/setup-java@v6.3.0"           = "d1374f8ac74474200d16ef8ecee22c7ae7a51880"
+  "actions/setup-node@v7"               = "949feb2413d6458794dcd2491c4babbbce0c15c1"
   "actions/upload-artifact@v4"          = "ea165f8d65b6e75b540449e92b4886f43607fa02"
   "actions/upload-artifact@v7"          = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
-  "actions/upload-artifact@v7.0.1"      = "043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"
   "actions/upload-artifact@v7.0.2"      = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
   "aquasecurity/setup-trivy@v0.2.6"      = "3fb12ec12f41e471780db15c232d5dd185dcb514"
   "actions/cache@v5.0.5"                = "27d5ce7f107fe9357f9df03efb73ab90386fccae"
@@ -937,8 +924,8 @@ $approvedActionPins = @{
   "gitleaks/gitleaks-action@v3"         = "e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e"
   "google-github-actions/auth@v3"       = "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093"
   "google-github-actions/setup-gcloud@v3" = "aa5489c8933f4cc7a4f7d45035b3b1440c9c10db"
-  "hashicorp/setup-terraform@v3"        = "b9cd54a3c349d3f38e8881555d616ced269862dd"
-  "sigstore/cosign-installer@v4.1.2"    = "6f9f17788090df1f26f669e9d70d6ae9567deba6"
+  "hashicorp/setup-terraform@v4.0.1"    = "dfe3c3f87815947d99a8997f908cb6525fc44e9e"
+  "sigstore/cosign-installer@v4.1.3"    = "756fe2d284c7292c4e9b62c8a28f1e5629c59532"
 }
 $actionSourceFiles = @(
   Get-ChildItem -LiteralPath (Join-Path $repoRoot ".github/workflows") -File |

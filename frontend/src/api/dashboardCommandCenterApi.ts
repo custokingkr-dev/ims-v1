@@ -4,11 +4,7 @@ import { studentClient } from '../services/studentApi';
 import type {
   DashboardCommandCenterResponse,
   FeeDefaulterListResponse,
-  SendFeeRemindersRequest,
-  SendFeeRemindersResult,
   ClassPhotographyPaymentStatusResponse,
-  SendEventPaymentRemindersRequest,
-  SendEventPaymentRemindersResult,
   IdCardReviewStatusResponse,
   FullNameVerificationStatusResponse,
   StudentVerificationStatusResponse,
@@ -20,8 +16,6 @@ import type {
   VerifyFullNameRequest,
   LowAttendanceSectionsResponse,
   LowAttendanceStudentItem,
-  SendMeetingInvitesRequest,
-  SendMeetingInvitesResult,
   VendorDuesListResponse,
   MarkVendorPaidRequest,
   ReorderSignalsResponse,
@@ -73,11 +67,6 @@ export async function fetchFeeDefaulters(params: {
   return reportingClient.getFeeDefaulters(params);
 }
 
-export async function sendFeeReminders(request: SendFeeRemindersRequest): Promise<SendFeeRemindersResult> {
-  const res = await api.post<SendFeeRemindersResult>('/fees/reminders/fee', request);
-  return res.data;
-}
-
 export async function fetchClassPhotographyPaymentStatus(params: {
   classId?: string;
   sectionId?: string;
@@ -88,17 +77,6 @@ export async function fetchClassPhotographyPaymentStatus(params: {
   const res = await api.get<ClassPhotographyPaymentStatusResponse>(
     '/reporting/class-photography/payment-status',
     { params }
-  );
-  return res.data;
-}
-
-export async function sendPhotographyPaymentReminders(
-  eventId: string,
-  request: SendEventPaymentRemindersRequest
-): Promise<SendEventPaymentRemindersResult> {
-  const res = await api.post<SendEventPaymentRemindersResult>(
-    `/dashboard/events/${eventId}/payment-reminders`,
-    request
   );
   return res.data;
 }
@@ -189,16 +167,6 @@ export async function fetchLowAttendanceSections(date?: string): Promise<LowAtte
 
 export async function fetchLowAttendanceStudents(sectionId: string): Promise<LowAttendanceStudentItem[]> {
   return reportingClient.getLowAttendanceStudents({ sectionId });
-}
-
-export async function sendMeetingInvites(
-  request: SendMeetingInvitesRequest
-): Promise<SendMeetingInvitesResult> {
-  const res = await api.post<SendMeetingInvitesResult>(
-    '/dashboard/attendance/meeting-invites',
-    request
-  );
-  return res.data;
 }
 
 // ── Vendor Payment Dues ───────────────────────────────────────────────────────

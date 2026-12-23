@@ -65,6 +65,21 @@ spec:
               value: ""
             - name: NOTIFICATION_DELIVERY_CALLER_SERVICE_ACCOUNTS
               value: ims-school-core-dev@custoking-dev.iam.gserviceaccount.com # from-param: ${notification_delivery_caller_service_accounts}
+            - name: ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS
+              value: ims-operations-dev@custoking-dev.iam.gserviceaccount.com # from-param: ims-operations-${env}@${project_id}.iam.gserviceaccount.com
+            # Direct Meta is independently off; missing credentials do not prevent startup.
+            - name: META_WHATSAPP_LIVE_ADMISSION
+              value: "false"
+            - name: TELEGRAM_LIVE_ADMISSION
+              value: "true" # Emergency kill switch only; DB mode defaults DISABLED and OSA activates explicitly.
+            - name: TELEGRAM_MANAGED_SECRET
+              value: "" # from-param: ${telegram_managed_secret}
+            - name: META_WHATSAPP_TEMPLATE_APPROVED
+              value: "false"
+            - name: META_WHATSAPP_GRAPH_VERSION
+              value: v26.0
+            - name: META_WHATSAPP_ESTIMATED_UNIT_FEE_INR
+              value: "0.1150"
             - name: SPRING_PROFILES_ACTIVE
               value: prod
             - name: SPRING_DATASOURCE_URL
@@ -114,6 +129,10 @@ spec:
               value: https://custoking-school-core-service-dev-l7mhms5c2a-em.a.run.app # from-param: ${school_core_url}
             - name: OPERATIONS_URL
               value: https://custoking-operations-service-dev-l7mhms5c2a-em.a.run.app # from-param: ${operations_url}
+            - name: IDENTITY_URL
+              value: https://custoking-identity-service-dev-l7mhms5c2a-em.a.run.app # from-param: ${identity_url}
+            - name: IDENTITY_CLOUD_RUN_AUTH
+              value: auto
             - name: GCP_PROJECT
               value: custoking # from-param: ${project_id}
             - name: GOOGLE_CLOUD_PROJECT

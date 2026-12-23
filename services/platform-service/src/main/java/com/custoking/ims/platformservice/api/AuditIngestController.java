@@ -99,6 +99,7 @@ public class AuditIngestController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         requireToken(token, "audit:read");
+        if (TenantContext.get().isOperatorSuperAdmin()) TenantScope.requirePermissionIfAuthenticated("audit:read");
         schoolId = TenantScope.resolveSchoolId(schoolId);
         int safePage = Math.max(page, 0);
         int safeSize = Math.max(1, Math.min(size, 200));

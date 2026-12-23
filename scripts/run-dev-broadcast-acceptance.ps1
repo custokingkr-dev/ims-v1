@@ -61,11 +61,17 @@ function Api([string]$Method,[string]$Path,$Body=$null) {
   if($Path -eq '/auth/login'){$state.loginAttempted=$true}
   $state.events+=,$event; Save-Journal
   $args=@{Method=$Method;Uri="$base$Path";WebSession=$session;Headers=$headers;TimeoutSec=([Math]::Min(30,(Remaining-Seconds)-$(if($logout){0}else{10})));MaximumRedirection=0;UseBasicParsing=$true}
+  if($logout){$args.Headers=$headers.Clone();$args.Headers.Origin='https://custoking-frontend-dev-hd4wfwk7mq-em.a.run.app'}
   if ($null -ne $Body) {$args.Body=ConvertTo-Json -InputObject $Body -Depth 8 -Compress;$args.ContentType='application/json'}
   try {$response=Invoke-WebRequest @args;$event.status=[int]$response.StatusCode;Save-Journal; if($response.Content){return($response.Content|ConvertFrom-Json)}}
   catch {$code=0;if($_.Exception.Response){$code=[int]$_.Exception.Response.StatusCode};$event.status=$code;Save-Journal;throw "Acceptance stopped at $Method $Path (HTTP $code). No response body or credential is reported."}
 }
 function Secret([string]$Name) {return (Read-Gcloud @('secrets','versions','access','latest',"--secret=$Name",'--project=custoking-dev')).Trim()}
+function Read-OperatorCredentials {
+  $email=$env:IMS_DEV_OPERATOR_SUPERADMIN_EMAIL;$password=$env:IMS_DEV_OPERATOR_SUPERADMIN_PASSWORD
+  Assert (-not [string]::IsNullOrWhiteSpace($email) -and -not [string]::IsNullOrEmpty($password)) 'EXPLICIT_OPERATOR_SUPERADMIN_CREDENTIALS_REQUIRED'
+  return @{email=$email.Trim().ToLowerInvariant();password=$password}
+}
 function Assert([bool]$Condition,[string]$Message){if(-not $Condition){throw $Message}}
 function Assert-DevServiceUrl([string]$Url,[ValidateSet('platform','school-core')][string]$Service){
   # Cloud Run exposes both hash-based *.a.run.app and project-number regional URLs.
@@ -259,11 +265,10 @@ try {
     if($PolicyInvokerServiceAccount){$identityArgs+=@("--impersonate-service-account=$PolicyInvokerServiceAccount","--audiences=$schoolUrl",'--include-email')}
     $policyHeaders.Authorization='Bearer '+(Read-Gcloud $identityArgs).Trim();$policyHeaders['X-Broadcast-Policy-Token']=Secret 'broadcast-policy-token-dev'
   }
-  $seed=Secret 'seed-superadmin-sql';$emails=@([regex]::Matches($seed,'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}')|ForEach-Object {$_.Value.ToLowerInvariant()}|Sort-Object -Unique);$seed=$null
-  Assert ($emails.Count -eq 1) 'Bootstrap account ambiguous'
-  $password=Secret 'superadmin-password-dev';$login=Api POST '/auth/login' @{email=$emails[0];password=$password};$password=$null;$emails=$null
+  $credentials=Read-OperatorCredentials
+  try {$login=Api POST '/auth/login' $credentials} finally {$credentials=$null}
   $authenticated=$true
-  Assert ($login.role -eq 'SUPERADMIN' -and $login.accessToken) 'Unexpected bootstrap actor'
+  Assert ($login.role -eq 'OPERATOR_SUPERADMIN' -and $login.accessToken) 'Unexpected operational actor'
   $headers.Authorization="Bearer $($login.accessToken)";$login=$null
   $cap=Api GET '/notifications/broadcasts/capabilities';Assert ($cap.mode -ceq 'DRY_RUN' -and $cap.canQueue -eq $true -and $cap.canSend -eq $false -and $cap.canApprove -eq $true -and $cap.canPreview -eq $true) 'Capabilities do not allow dry-run-only queuing'
   $student=Api GET "/students/$StudentId/workspace";Assert ($student.id -eq $StudentId -and $student.schoolId -eq 1 -and $student.admissionNumber -ceq "QA-$RunId" -and $student.fullName -ceq "Synthetic Student $RunId" -and $student.sectionName -ceq "QA-$($RunId.ToUpperInvariant())") 'Student is not owned by this acceptance run';$student=$null

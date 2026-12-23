@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { validateContract, operations } = require('../../scripts/generate-openapi-typescript-client');
 const { routes, isInternalUpstreamPath } = require('./routing');
+const { createAuthentication } = require('./authentication');
 
 const {
   inventory,
@@ -73,6 +74,41 @@ test('diagnostic alias reports its rewritten public successor', () => {
     template: '/reporting-api/v1/{remainder}',
     successor: '/api/v1/dashboard',
   });
+});
+
+test('tenant and audit diagnostic successors resolve to the same authenticated operations', () => {
+  const { requiresUserAuth } = createAuthentication({});
+  for (const [service, method, suffix] of [
+    ['tenant', 'GET', 'sections'],
+    ['tenant', 'GET', 'superadmin/schools/stats'],
+    ['audit', 'GET', 'audit/events'],
+    ['audit', 'POST', 'audit/events'],
+  ]) {
+    const alias = `/${service}-api/v1/${suffix}`;
+    const successor = `/api/v1/${suffix}`;
+    assert.equal(classifyCompatibilityRequest(alias, method).successor, successor);
+    assert.equal(classifyCompatibilityRequest(successor, method), null);
+    for (const pathname of [alias, successor]) {
+      const match = routes.find((candidate) => candidate.matches(pathname, method));
+      assert.equal(match?.service, service, `${method} ${pathname}`);
+      assert.equal(match.rewrite(pathname), successor);
+      assert.equal(requiresUserAuth(pathname), true);
+    }
+  }
+});
+
+test('tenant and audit successor routes accept only the registered paths and methods', () => {
+  for (const [method, pathname] of [
+    ['POST', '/api/v1/sections'],
+    ['POST', '/api/v1/superadmin/schools/stats'],
+    ['PUT', '/api/v1/audit/events'],
+    ['GET', '/api/v1/sections/summary'],
+    ['GET', '/api/v1/superadmin/schools/stats/summary'],
+    ['GET', '/api/v1/audit/events/summary'],
+  ]) {
+    assert.equal(routes.some((candidate) => candidate.matches(pathname, method)), false,
+      `${method} ${pathname}`);
+  }
 });
 
 test('deprecation headers include a successor only where one is known', () => {

@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -24,7 +26,7 @@ class ReportingEventInboxProcessorRetryTest {
         var event = row("retry-event-1");
         when(projector.handledEventTypes()).thenReturn(Set.of("student.upserted.v1"));
         when(projector.feedWorthy()).thenReturn(false);
-        when(inbox.findReceivedForProjection(50)).thenReturn(List.of(event));
+        when(inbox.findReceivedForProjection(eq(50), anySet())).thenReturn(List.of(event));
         doThrow(new IllegalStateException("transient projection failure")).when(projector).project(event);
 
         int processed = new ReportingEventInboxProcessor(inbox, commands, List.of(projector), 50)
@@ -42,7 +44,7 @@ class ReportingEventInboxProcessorRetryTest {
         var event = row("retry-event-2");
         when(projector.handledEventTypes()).thenReturn(Set.of("student.upserted.v1"));
         when(projector.feedWorthy()).thenReturn(false);
-        when(inbox.findReceivedForProjection(50)).thenReturn(List.of(event));
+        when(inbox.findReceivedForProjection(eq(50), anySet())).thenReturn(List.of(event));
 
         int processed = new ReportingEventInboxProcessor(inbox, commands, List.of(projector), 50)
                 .processBatch();

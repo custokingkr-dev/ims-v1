@@ -1,0 +1,1605 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Telegram operations messaging",
+    "version": "1.0.0",
+    "description": "Official company bot, text only. Operator Superadmin configures a write-only token; permitted Operators send. No credential is returned. Default disabled; explicit activation and verified enrollment are independent requirements."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "x-ims-service": "platform-service",
+  "x-ims-gateway-service": "notification",
+  "x-ims-controller": "TelegramController",
+  "x-ims-audience": "browser",
+  "x-ims-client-name": "TelegramClient",
+  "x-ims-client-file": "telegramClient.ts",
+  "x-ims-client-base-path": "/api/v1",
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/notifications/telegram/settings": {
+      "get": {
+        "operationId": "getTelegramSettings",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateTelegramSettings",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramSettings"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramModeChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/telegram/verify": {
+      "post": {
+        "operationId": "verifyTelegramBot",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramSettings"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramVersion"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/telegram/sync": {
+      "post": {
+        "operationId": "syncTelegramRegistrations",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramSyncResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/telegram/destinations": {
+      "get": {
+        "operationId": "listTelegramDestinations",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TelegramDestination"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/telegram/destinations/{id}": {
+      "put": {
+        "operationId": "updateTelegramDestination",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramDestination"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramDestinationChange"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications/telegram/invitations": {
+      "post": {
+        "operationId": "createTelegramInvitation",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramInvitation"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramLinkSpec"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/telegram/messages": {
+      "get": {
+        "operationId": "listTelegramMessages",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TelegramMessage"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createTelegramMessage",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramMessage"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramMessageCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/telegram/messages/{id}": {
+      "get": {
+        "operationId": "getTelegramMessage",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramMessage"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateTelegramMessage",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramMessage"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramMessageEdit"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications/telegram/messages/{id}/cancel": {
+      "post": {
+        "operationId": "cancelTelegramMessage",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram view; acceptance is not delivery or reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramMessage"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramVersion"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications/telegram/bot": {
+      "put": {
+        "operationId": "connectTelegramBot",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram settings; credential never returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramSettings"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramBotChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/telegram/bot/disconnect": {
+      "post": {
+        "operationId": "disconnectTelegramBot",
+        "responses": {
+          "200": {
+            "description": "Current authorized Telegram settings; credential never returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramSettings"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramVersion"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/telegram/automations": {
+      "get": {
+        "operationId": "listTelegramAutomations",
+        "x-ims-controller": "TelegramAutomationController",
+        "summary": "Operator Superadmin Telegram automation configuration/history",
+        "responses": {
+          "200": {
+            "description": "Current authorized rule view; preview never sends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TelegramAutomationRule"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTelegramAutomation",
+        "x-ims-controller": "TelegramAutomationController",
+        "summary": "Operator Superadmin Telegram automation configuration/history",
+        "responses": {
+          "200": {
+            "description": "Current authorized rule view; preview never sends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramAutomationRule"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramAutomationChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/telegram/automations/{id}": {
+      "put": {
+        "operationId": "updateTelegramAutomation",
+        "x-ims-controller": "TelegramAutomationController",
+        "summary": "Operator Superadmin Telegram automation configuration/history",
+        "responses": {
+          "200": {
+            "description": "Current authorized rule view; preview never sends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramAutomationRule"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramAutomationChange"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications/telegram/automations/preview": {
+      "post": {
+        "operationId": "previewTelegramAutomation",
+        "x-ims-controller": "TelegramAutomationController",
+        "summary": "Operator Superadmin Telegram automation configuration/history",
+        "responses": {
+          "200": {
+            "description": "Current authorized rule view; preview never sends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramAutomationPreview"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The reporting order snapshot is not available yet; check the order ID and retry shortly. Preview performs no write.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Suggested delay in seconds before a user retries preview."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "ORDER_PREVIEW_NOT_READY"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramAutomationPreviewRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/telegram/automations/{id}/history": {
+      "get": {
+        "operationId": "getTelegramAutomationHistory",
+        "x-ims-controller": "TelegramAutomationController",
+        "summary": "Operator Superadmin Telegram automation configuration/history",
+        "responses": {
+          "200": {
+            "description": "Current authorized rule view; preview never sends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramAutomationHistory"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "TelegramSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "dailyLimit",
+          "version",
+          "username",
+          "configured",
+          "verified",
+          "liveAdmission",
+          "readiness",
+          "lastFailure",
+          "setupAvailable"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DISABLED",
+              "DRY_RUN",
+              "LIVE"
+            ]
+          },
+          "dailyLimit": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "liveAdmission": {
+            "type": "boolean"
+          },
+          "readiness": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lastFailure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "setupAvailable": {
+            "type": "boolean"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java",
+          "name": "SettingsView",
+          "requireAll": true
+        }
+      },
+      "TelegramModeChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "dailyLimit",
+          "expectedVersion"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DISABLED",
+              "DRY_RUN",
+              "LIVE"
+            ]
+          },
+          "dailyLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "expectedVersion": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java",
+          "name": "ModeChange",
+          "requireAll": true
+        }
+      },
+      "TelegramVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java",
+          "name": "Version",
+          "requireAll": true
+        }
+      },
+      "TelegramDestination": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "bindingType",
+          "subjectId",
+          "label",
+          "chatTitle",
+          "schoolId",
+          "vendorId",
+          "active",
+          "version",
+          "grantedUserIds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "GROUP",
+              "PERSON"
+            ]
+          },
+          "bindingType": {
+            "type": "string",
+            "enum": [
+              "GROUP",
+              "STAFF",
+              "SCHOOL",
+              "CONTACT"
+            ]
+          },
+          "subjectId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "chatTitle": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "vendorId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "grantedUserIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java",
+          "name": "DestinationView",
+          "requireAll": true
+        }
+      },
+      "TelegramDestinationChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "schoolId",
+          "vendorId",
+          "active",
+          "grantedUserIds",
+          "expectedVersion"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "vendorId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "grantedUserIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "expectedVersion": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java",
+          "name": "DestinationChange",
+          "requireAll": true
+        }
+      },
+      "TelegramLinkSpec": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "bindingType",
+          "subjectId",
+          "subjectRole",
+          "label",
+          "schoolId",
+          "vendorId"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "GROUP",
+              "PERSON"
+            ]
+          },
+          "bindingType": {
+            "type": "string",
+            "enum": [
+              "GROUP",
+              "STAFF",
+              "SCHOOL",
+              "CONTACT"
+            ]
+          },
+          "subjectId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "subjectRole": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "vendorId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/Telegram.java",
+          "name": "LinkSpec",
+          "requireAll": true
+        }
+      },
+      "TelegramInvitation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "expiresAt",
+          "kind",
+          "label"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "GROUP",
+              "PERSON"
+            ]
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java",
+          "name": "Invitation",
+          "requireAll": true
+        }
+      },
+      "TelegramMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "sequence",
+          "actorId",
+          "destinationId",
+          "text",
+          "dueAt",
+          "state",
+          "mode",
+          "eventId",
+          "orderId",
+          "version",
+          "attempts",
+          "reason",
+          "telegramMessageId",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sequence": {
+            "type": "integer"
+          },
+          "actorId": {
+            "type": "integer"
+          },
+          "destinationId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "dueAt": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SCHEDULED",
+              "QUEUED",
+              "CLAIMED",
+              "SUBMITTING",
+              "SENT",
+              "DRY_RUN",
+              "PAUSED",
+              "REJECTED",
+              "UNKNOWN",
+              "CANCELLED",
+              "SUPPRESSED"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DISABLED",
+              "DRY_RUN",
+              "LIVE"
+            ]
+          },
+          "eventId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "telegramMessageId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java",
+          "name": "MessageView",
+          "requireAll": true
+        }
+      },
+      "TelegramMessageCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "destinationId",
+          "text",
+          "dueAt",
+          "draft",
+          "expectedVersion"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "destinationId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "dueAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java",
+          "name": "MessageChange",
+          "requireAll": true
+        }
+      },
+      "TelegramMessageEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "destinationId",
+          "text",
+          "dueAt",
+          "draft",
+          "expectedVersion"
+        ],
+        "properties": {
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destinationId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "dueAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "type": "integer"
+          }
+        },
+        "x-ims-java-record": {
+          "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java",
+          "name": "MessageChange",
+          "requireAll": true
+        }
+      },
+      "TelegramSyncResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "processed"
+        ],
+        "properties": {
+          "processed": {
+            "type": "integer"
+          }
+        }
+      },
+      "TelegramBotChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "token",
+          "expectedVersion"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "writeOnly": true,
+            "minLength": 26,
+            "maxLength": 277
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "TelegramAutomationChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "trigger",
+          "includeAdmins",
+          "categoryCodes",
+          "schoolIds",
+          "destinationIds",
+          "recipientRoles",
+          "portalOrigin",
+          "template",
+          "delayMinutes",
+          "enabled",
+          "mode"
+        ],
+        "properties": {
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Required on create; stable across uncertain create retries."
+          },
+          "expectedVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Required on edit; the currently reviewed rule version."
+          },
+          "name": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "OPERATIONS_IMAGE_UPLOADED",
+              "ESTIMATED_COMPLETION_OVERDUE",
+              "ORDER_PLACED",
+              "ORDER_COMPLETED"
+            ]
+          },
+          "nthUpload": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "uploadScope": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ORDER",
+                  "SUB_ITEM"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How an image rule counts uploads: across the order, or for each Sub Item. Null or missing means ORDER."
+          },
+          "includeAdmins": {
+            "type": "boolean"
+          },
+          "categoryCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "schoolIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "destinationIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "recipientRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SCHOOL",
+                "OPERATOR",
+                "OPERATOR_SUPERADMIN"
+              ]
+            }
+          },
+          "portalOrigin": {
+            "type": "string",
+            "description": "HTTPS portal origin, with localhost HTTP permitted for local development. No path/query/fragment/credentials."
+          },
+          "template": {
+            "type": "string"
+          },
+          "delayMinutes": {
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DRY_RUN",
+              "LIVE"
+            ]
+          }
+        }
+      },
+      "TelegramAutomationRule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "trigger",
+          "nthUpload",
+          "includeAdmins",
+          "categoryCodes",
+          "schoolIds",
+          "destinationIds",
+          "recipientRoles",
+          "portalOrigin",
+          "template",
+          "delayMinutes",
+          "enabled",
+          "mode",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "OPERATIONS_IMAGE_UPLOADED",
+              "ESTIMATED_COMPLETION_OVERDUE",
+              "ORDER_PLACED",
+              "ORDER_COMPLETED"
+            ]
+          },
+          "nthUpload": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "uploadScope": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ORDER",
+                  "SUB_ITEM"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How an image rule counts uploads: across the order, or for each Sub Item. Null or missing means ORDER."
+          },
+          "includeAdmins": {
+            "type": "boolean"
+          },
+          "categoryCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "schoolIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "destinationIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "recipientRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SCHOOL",
+                "OPERATOR",
+                "OPERATOR_SUPERADMIN"
+              ]
+            }
+          },
+          "portalOrigin": {
+            "type": "string",
+            "description": "HTTPS portal origin, with localhost HTTP permitted for local development. No path/query/fragment/credentials."
+          },
+          "template": {
+            "type": "string"
+          },
+          "delayMinutes": {
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DRY_RUN",
+              "LIVE"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "TelegramAutomationTarget": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "label",
+          "eligible",
+          "reason"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TelegramAutomationPreviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule",
+          "orderId"
+        ],
+        "properties": {
+          "rule": {
+            "$ref": "#/components/schemas/TelegramAutomationChange"
+          },
+          "orderId": {
+            "type": "string"
+          }
+        }
+      },
+      "TelegramAutomationPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "recipients",
+          "dueAt",
+          "trackingBoundary"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TelegramAutomationTarget"
+            }
+          },
+          "dueAt": {
+            "type": "string"
+          },
+          "trackingBoundary": {
+            "type": "string"
+          }
+        }
+      },
+      "TelegramAutomationDelivery": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "destinationId",
+          "text",
+          "state",
+          "reason",
+          "attempts",
+          "recipientKeys"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destinationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "recipientKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Recorded logical recipients frozen for this physical chat."
+          }
+        }
+      },
+      "TelegramAutomationOccurrence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "eventId",
+          "orderId",
+          "trigger",
+          "ruleVersion",
+          "dueAt",
+          "state",
+          "reason",
+          "messages"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "OPERATIONS_IMAGE_UPLOADED",
+              "ESTIMATED_COMPLETION_OVERDUE",
+              "ORDER_PLACED",
+              "ORDER_COMPLETED"
+            ]
+          },
+          "ruleVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueAt": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TelegramAutomationDelivery"
+            }
+          }
+        }
+      },
+      "TelegramAutomationHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "versions",
+          "occurrences"
+        ],
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TelegramAutomationRule"
+            }
+          },
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TelegramAutomationOccurrence"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -2,7 +2,23 @@
 
 const { once } = require('node:events');
 const { context: otelContext } = require('@opentelemetry/api');
+const { approvalRequest, commitApproval } = require('./approval-dispatch');
 const { applyDeprecationHeaders } = require('./api-contract');
+const { platformRoleAllowed } = require('./platform-role-policy');
+const { META_REPORT_MAX_BYTES, META_VERIFY_HEADER, isCanonicalMetaReport } = require('./provider-report-policy');
+const NOTEBOOK_WORKBOOK_MAX_BODY_BYTES = 11 * 1024 * 1024;
+
+function isWorkbookUpload(req, pathname) {
+  return req.method === 'POST'
+    && /^\/api\/v1\/(?:catalog|supply)\/orders\/(?:[^/]+\/)?workbook-preview$/.test(pathname)
+    && String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
+}
+
+function isDesignUpload(req, pathname) {
+  return req.method === 'POST'
+    && /^\/api\/v1\/(?:supply|catalog)\/orders\/[^/]+\/(?:assets|design-revisions|lines\/[^/]+\/design)$/.test(pathname)
+    && String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
+}
 
 function boundedMilliseconds(value, fallback) {
   const number = Number(value);
@@ -32,39 +48,52 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
 
   async function proxy(req, res, matched, parsed, requestId, principal, compatibility = null) {
     const upstream = upstreams[matched.service];
-    const target = buildUpstreamTarget(upstream, matched.rewrite(parsed.pathname), parsed.search);
+    const pathname = matched.rewrite(parsed.pathname);
+    const approval = approvalRequest(req.method, matched.service, pathname);
+    if (approval?.invalid) return sendJson(res, 400, { message: 'Invalid approval identifier or action' });
+    if (!platformRoleAllowed(principal?.role, matched.service, req.method, pathname, parsed.search)) {
+      return sendJson(res, 403, { message: 'Superadmin is restricted to order approvals, orders and order workflows' });
+    }
+    // An older Platform cannot resolve a stage-bound decision. Never send it the legacy mutation path.
+    const resolverPath = approval?.source === 'firefighting' ? pathname + '/resolve-stage' : pathname;
+    const meta = isCanonicalMetaReport(parsed.pathname, req.method, String(req.url || '').split('?')[0]);
+    const query = new URLSearchParams(parsed.search);
+    let verificationToken;
+    if (meta && query.has('hub.verify_token')) {
+      const values = query.getAll('hub.verify_token');
+      if (req.method === 'GET' && (values.length !== 1 || !/^[\x21-\x7E]{1,256}$/.test(values[0]))) return sendJson(res, 400, { message: 'Invalid verification request' });
+      if (req.method === 'GET') verificationToken = values[0];
+      query.delete('hub.verify_token');
+    }
+    const target = buildUpstreamTarget(upstream, resolverPath, meta ? (query.size ? '?' + query.toString() : '') : parsed.search);
     const report = parsed.pathname === '/api/v1/notifications/provider-reports/msg91/email';
-    if (report && Number(req.headers['content-length']) > 32768) {
+    const reportLimit = meta && req.method === 'POST' ? META_REPORT_MAX_BYTES : report ? 32768 : null;
+    const designDraftUpload = isDesignUpload(req, parsed.pathname);
+    const notebookWorkbookUpload = isWorkbookUpload(req, parsed.pathname);
+    if (reportLimit !== null && Number(req.headers['content-length']) > reportLimit) {
       return sendJson(res, 413, { error: 'Provider report is too large' });
     }
     await proxyToUrl(req, res, target, requestId, matched.service, principal, {
       compatibility,
-      ...(report ? { maxBodyBytes: 32768 } : {}),
+      approval,
+      ...(reportLimit !== null ? { maxBodyBytes: reportLimit } : {}),
+      ...(meta && req.method === 'POST' ? { bufferBody: true } : {}),
+      ...(verificationToken ? { verificationToken } : {}),
+      ...(designDraftUpload ? { maxBodyBytes: 27 * 1024 * 1024 } : {}),
+      ...(notebookWorkbookUpload ? { maxBodyBytes: NOTEBOOK_WORKBOOK_MAX_BODY_BYTES } : {}),
     });
   }
 
   async function proxyToUrl(req, res, target, requestId, service, principal, opts = {}) {
     const lifecycle = proxyLifecycle(req, res, opts.timeoutMs ?? proxyDeadline(req.url));
     try {
-    const headers = outboundHeaders(req, requestId);
-    if (service) {
-      headers[tokenHeaders[service]] = serviceTokens[service];
+    const original = opts.approval;
+    if (original && !['SUPERADMIN', 'OPERATOR_SUPERADMIN'].includes(String(principal?.role || '').toUpperCase())) {
+      return sendJson(res, 403, { message: 'Superadmin required' });
     }
-    if (principal) {
-      headers['x-authenticated-user-id'] = stringOrEmpty(principal.userId);
-      headers['x-authenticated-session-id'] = stringOrEmpty(principal.sessionId);
-      headers['x-authenticated-step-up-expires-at'] = stringOrEmpty(principal.stepUpExpiresAt);
-      headers['x-authenticated-email'] = stringOrEmpty(principal.email);
-      headers['x-authenticated-role'] = stringOrEmpty(principal.role);
-      headers['x-authenticated-school-id'] = stringOrEmpty(principal.branchId);
-      headers['x-authenticated-zone-id'] = stringOrEmpty(principal.zoneId);
-      headers['x-authenticated-permissions'] =
-        Array.isArray(principal.permissions) ? principal.permissions.join(',') : '';
-      headers['x-authenticated-operator-schools'] =
-        Array.isArray(principal.operatorSchools) ? principal.operatorSchools.join(',') : '';
-    }
-    await addCloudRunAuthorization(headers, target, Boolean(principal));
-
+    const headers = await serviceHeaders(outboundHeaders(req, requestId), target, service, principal);
+    if (opts.verificationToken) headers[META_VERIFY_HEADER] = opts.verificationToken;
+    if (original) headers['x-authenticated-approval-dispatch'] = 'v1';
     const init = {
       method: req.method,
       headers,
@@ -73,11 +102,25 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
     };
     if (!['GET', 'HEAD'].includes(req.method)) {
       const maxBodyBytes = opts.maxBodyBytes !== undefined ? opts.maxBodyBytes : MAX_BODY_BYTES;
-      init.body = boundedRequestBody(req, maxBodyBytes);
+      if (opts.bufferBody) {
+        const chunks = [];
+        for await (const chunk of boundedRequestBody(req, maxBodyBytes)) chunks.push(Buffer.from(chunk));
+        init.body = Buffer.concat(chunks);
+      } else init.body = boundedRequestBody(req, maxBodyBytes);
       init.duplex = 'half';
     }
 
-    const response = await fetchFn(target, init);
+    let response = await fetchFn(target, init);
+    if (original && response.status === 202) {
+      response = await commitApproval(original, response, async (owner, path, body) => {
+        const ownerTarget = buildUpstreamTarget(upstreams[owner], path);
+        const ownerHeaders = { 'x-request-id': requestId, 'content-type': 'application/json' };
+        if (headers.traceparent) ownerHeaders.traceparent = headers.traceparent;
+        await serviceHeaders(ownerHeaders, ownerTarget, owner, principal);
+        return fetchFn(ownerTarget, { method: 'POST', headers: ownerHeaders, redirect: 'manual',
+          signal: init.signal, body: body ? JSON.stringify(body) : undefined });
+      });
+    }
     res.statusCode = response.status;
     response.headers.forEach((value, key) => {
       if (!isResponseHopHeader(key)) {
@@ -99,6 +142,28 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
       lifecycle.abort();
       lifecycle.dispose();
     }
+  }
+
+  async function serviceHeaders(headers, target, service, principal) {
+    if (service) {
+      headers[tokenHeaders[service]] = serviceTokens[service];
+    }
+    if (principal) {
+      headers['x-authenticated-user-id'] = stringOrEmpty(principal.userId);
+      headers['x-authenticated-session-id'] = stringOrEmpty(principal.sessionId);
+      headers['x-authenticated-email'] = stringOrEmpty(principal.email);
+      headers['x-authenticated-role'] = stringOrEmpty(principal.role);
+      headers['x-authenticated-school-id'] = stringOrEmpty(principal.branchId);
+      headers['x-authenticated-zone-id'] = stringOrEmpty(principal.zoneId);
+      headers['x-authenticated-permissions'] =
+        Array.isArray(principal.permissions) ? principal.permissions.join(',') : '';
+      headers['x-authenticated-operator-schools'] =
+        Array.isArray(principal.operatorSchools) ? principal.operatorSchools.join(',') : '';
+      headers['x-authenticated-operator-scopes'] =
+        Array.isArray(principal.operatorScopes) ? principal.operatorScopes.join(',') : '';
+    }
+    await addCloudRunAuthorization(headers, target, Boolean(principal));
+    return headers;
   }
 
   function proxyDeadline(pathname = '') {
@@ -144,9 +209,11 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
     return headers;
   }
 
+  // Every x-authenticated-* name is gateway-only, including retired ones the gateway no longer sets, such as
+  // x-authenticated-step-up-expires-at, so a client can never supply one that a downstream might trust.
   function isClientSpoofableHeader(name) {
     const n = name.toLowerCase();
-    return n.startsWith('x-authenticated-') || n.endsWith('-service-token') || n === 'x-ims-principal-carrier-token';
+    return n.startsWith('x-authenticated-') || n.endsWith('-service-token') || n === 'x-ims-principal-carrier-token' || n === META_VERIFY_HEADER;
   }
 
   async function addCloudRunAuthorization(headers, target, principalCarrier = false) {
@@ -211,14 +278,19 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
   }
 
   function bodyTooLarge(req) {
-    if (!MAX_BODY_BYTES || MAX_BODY_BYTES <= 0) return false;
+    const rawPath = String(req.url || '').split('?')[0];
+    const limit = req.method === 'POST' && isCanonicalMetaReport(rawPath, req.method, rawPath) ? META_REPORT_MAX_BYTES
+      : isWorkbookUpload(req, rawPath) ? NOTEBOOK_WORKBOOK_MAX_BODY_BYTES
+      : isDesignUpload(req, rawPath) ? 27 * 1024 * 1024 : MAX_BODY_BYTES;
+    if (!limit || limit <= 0) return false;
     const length = Number(req.headers['content-length']);
-    return Number.isFinite(length) && length > MAX_BODY_BYTES;
+    return Number.isFinite(length) && length > limit;
   }
 
   async function* boundedRequestBody(req, maxBytes = MAX_BODY_BYTES) {
     let received = 0;
-    for await (const chunk of req) {
+    // Keep the incoming socket usable for the 413 response when the iterator exits early.
+    for await (const chunk of req.iterator({ destroyOnReturn: false })) {
       if (maxBytes && maxBytes > 0) {
         received += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk);
         if (received > maxBytes) throw new PayloadTooLargeError();

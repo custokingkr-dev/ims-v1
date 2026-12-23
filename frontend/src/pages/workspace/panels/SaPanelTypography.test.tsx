@@ -9,6 +9,9 @@ import { SaOrderApprovalsPanel } from './SaOrderApprovalsPanel';
 
 vi.mock('../../../services/api');
 vi.mock('../../../api/dashboardCommandCenterApi');
+vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: {
+  role: 'OPERATOR_SUPERADMIN', permissions: ['order:read', 'order:create', 'order:update', 'order:approve', 'invoice:read', 'invoice:create', 'invoice:update', 'report:read'],
+} }) }));
 
 const APPROVALS_PROPS = {
   loading: false, notice: null, savingId: '', rejectModalOrderId: null, rejectReason: '',

@@ -30,8 +30,8 @@ class BillingInvoiceControllerTest {
     void setSuperAdminContext() {
         // All endpoints in BillingInvoiceController are superadmin-only (/sa/ paths).
         // Pre-existing tests exercise the token-check and service delegation; they need a
-        // SUPERADMIN TenantContext so the gate passes before reaching those assertions.
-        TenantContext.set(new TenantContext(1L, "sa@custoking.com", "SUPERADMIN", null, null));
+        // OPERATOR_SUPERADMIN TenantContext so the gate passes before reaching those assertions.
+        TenantContext.set(new TenantContext(1L, "sa@custoking.com", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("invoice:read", "invoice:create", "payment:read", "payment:create")));
     }
 
     @AfterEach

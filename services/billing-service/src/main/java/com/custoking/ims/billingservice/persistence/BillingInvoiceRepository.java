@@ -381,7 +381,7 @@ public class BillingInvoiceRepository {
     }
 
     public PaymentRow createBillingPayment(com.custoking.ims.billingservice.api.dto.CreateBillingPaymentRequest request) {
-        com.custoking.ims.billingservice.security.TenantScope.requireSuperAdmin();
+        com.custoking.ims.billingservice.security.TenantScope.requireOperatorSuperAdmin("payment:create");
         var actor = com.custoking.ims.billingservice.security.TenantContext.get();
         if (actor.userId() == null) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Authenticated payment actor required");
         if (request.invoiceId() == null || request.invoiceId() <= 0 || request.amount() == null || request.amount() <= 0

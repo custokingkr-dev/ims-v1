@@ -12,7 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 class BillingPaymentValidationTest {
     BillingInvoiceService service; MockMvc mvc;
-    @BeforeEach void setup(){service=mock(BillingInvoiceService.class);mvc=MockMvcBuilders.standaloneSetup(new BillingPublicCompatibilityController(service,"token")).setControllerAdvice(new ValidationExceptionHandler()).build();TenantContext.set(new TenantContext(1L,"sa@x","SUPERADMIN",null,null));}
+    @BeforeEach void setup(){service=mock(BillingInvoiceService.class);mvc=MockMvcBuilders.standaloneSetup(new BillingPublicCompatibilityController(service,"token")).setControllerAdvice(new ValidationExceptionHandler()).build();TenantContext.set(new TenantContext(1L,"sa@x","OPERATOR_SUPERADMIN",null,null, java.util.Set.of("invoice:read", "invoice:create", "payment:read", "payment:create")));}
     @AfterEach void clear(){TenantContext.clear();}
     @Test void invalidAndMissingAmountsKeysModesRejectedBeforeBusinessMutation() throws Exception {
         for(String json:java.util.List.of(

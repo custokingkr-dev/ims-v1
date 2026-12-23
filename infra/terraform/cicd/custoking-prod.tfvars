@@ -21,9 +21,11 @@ scan_evidence_bucket            = "custoking-prod-scan-evidence"
 # the security owner reviews the clone/delete and conditioned bucket-policy permissions.
 recovery_validation_bucket = "custoking-prod-db-snapshots"
 
-# No Cloud Billing export exists in this project yet. The source export lives in custoking and dies with
-# it, so a replacement has to be configured before that project is deleted; until then this grant has
-# nothing to point at.
+# The Cloud Billing export lives in this project's `billing_export` dataset: the first account's since
+# 2026-08-25, and the account the projects have billed to since 2026-11-16 exports there too (enabled
+# 2026-11-17). The egress report's read grant on it is made by the DEV root (custoking-dev.tfvars), where
+# the cost-control identity lives; this root never creates it (the resource requires "dev" in
+# environments), so it stays empty here.
 billing_export_dataset = ""
 
 runtime_service_account_emails = {

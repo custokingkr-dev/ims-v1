@@ -15,7 +15,7 @@ public final class TenantScope {
      */
     public static Long resolveSchoolId(Long requested) {
         TenantContext ctx = TenantContext.get();
-        if (ctx.isSuperAdmin()) {
+        if (ctx.isSuperAdmin() || ctx.isOperatorSuperAdmin()) {
             return requested;
         }
         Long authed = ctx.schoolId();
@@ -34,9 +34,26 @@ public final class TenantScope {
         }
     }
 
+    public static void requireOperatorSuperAdmin() {
+        if (!TenantContext.get().isOperatorSuperAdmin()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "operator superadmin required");
+        }
+    }
+
+    public static void requireOperationalAccountTarget(String targetRole) {
+        if (TenantContext.get().isOperatorSuperAdmin() && "SUPERADMIN".equalsIgnoreCase(targetRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Operator Superadmin cannot modify a Superadmin account");
+        }
+    }
+
+    public static void requireOperationalRoleTarget(String role) {
+        if (TenantContext.get().isOperatorSuperAdmin() && PrimaryRolePolicy.isPlatformRole(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "platform roles cannot be changed through operational role administration");
+        }
+    }
+
     public static void requirePermission(String code) {
         TenantContext ctx = TenantContext.get();
-        if (ctx.isSuperAdmin()) return;
         if (!ctx.hasPermission(code)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "permission required: " + code);
         }
@@ -44,7 +61,6 @@ public final class TenantScope {
 
     public static void requireAnyPermission(String... codes) {
         TenantContext ctx = TenantContext.get();
-        if (ctx.isSuperAdmin()) return;
         for (String code : codes) {
             if (ctx.hasPermission(code)) return;
         }
@@ -56,7 +72,6 @@ public final class TenantScope {
         if (!ctx.isAuthenticated()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "authenticated user required");
         }
-        if (ctx.isSuperAdmin()) return;
         requirePermission(code);
     }
 
@@ -65,7 +80,6 @@ public final class TenantScope {
         if (!ctx.isAuthenticated()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "authenticated user required");
         }
-        if (ctx.isSuperAdmin()) return;
         requireAnyPermission(codes);
     }
 }

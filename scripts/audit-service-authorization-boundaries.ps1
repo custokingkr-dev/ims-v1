@@ -64,9 +64,43 @@ $iamOnlyControllerContracts["services/identity-service/src/main/java/com/custoki
     CallerEnv = "PASSWORD_RESET_DRAIN_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false
 }
 $iamOnlyControllerContracts["services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/IdentityDirectoryController.java"] = @{
-    MethodMappings = @('@GetMapping("/schools/{id}")','@GetMapping("/zones/{id}")'); Route = "/api/v1/internal/identity-directory"; Service = "school-core-service"
-    CallerEnv = "IDENTITY_DIRECTORY_CALLER_SERVICE_ACCOUNTS"; DirectoryPeer = $true; Scheduler = $false
+    MethodMappings = @('@GetMapping("/schools/{id}")','@GetMapping("/zones/{id}")'); Route = '/api/v1/internal/identity-directory/(schools|zones)/[0-9]+'; Service = "school-core-service"
+    GatewayRoute = "/api/v1/internal/identity-directory"; CallerEnv = "IDENTITY_DIRECTORY_CALLER_SERVICE_ACCOUNTS"; DirectoryPeer = $true; Scheduler = $false
 }
+
+# Order workflow peer calls (notebook tracker spec 3.1; item order workflows design 3.5): exact routes, each its own
+# contract with its caller allow-list. (The notebook-tracker paths, one-release aliases of these, are retired.)
+# A controller that serves several routes lists one contract per route; together they must account for every mapping.
+# Route is the exact text MachineCallerFilter registers (path.equals for a literal, path.matches for a regex). A regex
+# can never appear verbatim in a gateway file, so a regex Route also names the literal GatewayRoute prefix to keep out.
+$iamOnlyControllerContracts["services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowMachineController.java"] = @(
+    @{ MethodMappings = @('@PostMapping("/order-workflows")'); Route = "/api/v1/internal/order-workflows"; Service = "operations-service"
+       CallerEnv = "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
+    @{ MethodMappings = @('@PostMapping("/order-workflows/production-orders")'); Route = "/api/v1/internal/order-workflows/production-orders"; Service = "operations-service"
+       GatewayRoute = "/api/v1/internal/order-workflows"; CallerEnv = "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
+    @{ MethodMappings = @('@PostMapping("/order-workflows/{orderId}/design-file-access")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/design-file-access'; Service = "operations-service"
+       GatewayRoute = "/api/v1/internal/order-workflows"; CallerEnv = "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false }
+)
+$iamOnlyControllerContracts["services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogTrackerMachineController.java"] = @(
+    @{ MethodMappings = @('@GetMapping("/workflow-capability/{categoryCode}")'); Route = '/api/v1/internal/catalog-orders/workflow-capability/[A-Z][A-Z0-9_]{1,59}'; Service = "school-core-service"
+       GatewayRoute = "/api/v1/internal/catalog-orders"; CallerEnv = "CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
+    @{ MethodMappings = @('@GetMapping("/{orderId}/whatsapp-context")'); Route = '/api/v1/internal/catalog-orders/[A-Za-z0-9_-]{1,255}/whatsapp-context'; Service = "school-core-service"
+       GatewayRoute = "/api/v1/internal/catalog-orders"; CallerEnv = "CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
+    @{ MethodMappings = @('@GetMapping("/{orderId}/draft-images")'); Route = '/api/v1/internal/catalog-orders/[A-Za-z0-9_-]{1,255}/draft-images'; Service = "school-core-service"
+       GatewayRoute = "/api/v1/internal/catalog-orders"; CallerEnv = "CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
+    @{ MethodMappings = @('@PutMapping("/{orderId}/tracker-status")'); Route = '/api/v1/internal/catalog-orders/[A-Za-z0-9_-]{1,255}/tracker-status'; Service = "school-core-service"
+       GatewayRoute = "/api/v1/internal/catalog-orders"; CallerEnv = "CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false }
+)
+$iamOnlyControllerContracts["services/identity-service/src/main/java/com/custoking/ims/identityservice/api/internal/OperatorDirectoryController.java"] = @(
+    @{ MethodMappings = @('@GetMapping("/resolve")'); Route = "/api/v1/internal/operator-directory/resolve"; Service = "identity-service"
+       CallerEnv = "OPERATOR_DIRECTORY_RESOLVE_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
+    @{ MethodMappings = @('@GetMapping("/eligible")'); Route = "/api/v1/internal/operator-directory/eligible"; Service = "identity-service"
+       CallerEnv = "OPERATOR_DIRECTORY_ELIGIBILITY_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
+    # Staff names for the tracker's assignees and note authors: called by operations-service only, like eligible, so it
+    # shares eligible's allow-list.
+    @{ MethodMappings = @('@PostMapping("/names")'); Route = "/api/v1/internal/operator-directory/names"; Service = "identity-service"
+       CallerEnv = "OPERATOR_DIRECTORY_ELIGIBILITY_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false }
+)
 
 # A small number of controllers intentionally centralize a compound authorization contract
 # in a private helper instead of repeating it in every mapped method. Keep these contracts
@@ -74,16 +108,88 @@ $iamOnlyControllerContracts["services/school-core-service/src/main/java/com/cust
 # route-level scope audit. Every mapped method must invoke the helper, and the helper must
 # continue to fail closed on the service token, actor role, and dedicated permission.
 $centralizedScopedGuardContracts = @{
+    "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramController.java" = @{
+        MappedMethodCount = 14; Invocation = 'authorize(token);'
+        RequiredSources = @('services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java')
+        RequiredPatterns = @('serviceToken\.isBlank\(\) \|\| token==null \|\| !MessageDigest\.isEqual',
+            'TelegramService\.authorize\("telegram:read",false\);',
+            'Set\.of\("OPERATIONS","OPERATOR_SUPERADMIN"\)\.contains',
+            'manager&&!context\.isOperatorSuperAdmin\(\)', 'TenantScope\.requirePermission\(permission\)',
+            'authorize\("telegram:manage",true\)', 'authorize\("telegram:send",false\)')
+    }
+    "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/TelegramAutomationController.java" = @{
+        MappedMethodCount = 5; Invocation = 'authorize(token);'
+        RequiredSources = @('services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramAutomations.java', 'services/platform-service/src/main/java/com/custoking/ims/platformservice/application/telegram/TelegramService.java')
+        RequiredPatterns = @('serviceToken\.isBlank\(\)\s*\|\|\s*token==null\s*\|\|\s*!MessageDigest\.isEqual',
+            'TelegramService\.authorize\("telegram:manage",true\)', 'manager&&!context\.isOperatorSuperAdmin\(\)', 'identity\.allowed\(actor\.userId\(\),actor\.role\(\),"telegram:manage"\)')
+    }
+    "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/StaffWhatsappContactController.java" = @{
+        MappedMethodCount = 5; Invocation = 'require(token);'
+        RequiredSources = @('services/identity-service/src/main/java/com/custoking/ims/identityservice/application/StaffWhatsappContacts.java')
+        RequiredPatterns = @('serviceToken\.isBlank\(\) \|\| token==null \|\| !MessageDigest\.isEqual',
+            'Contact own\(\)\s*\{\s*TenantContext actor=requireStaff\(\);',
+            'updateOwn\(Change change\) \{ return update\(requireStaff\(\)\.userId\(\),change,false\);',
+            'requireManager\("user:read"\)', 'requireManager\("user:update"\)', 'requireManager\("notification:read"\)',
+            '!actor\.isOperatorSuperAdmin\(\) \|\| !actor\.hasPermission\(permission\)',
+            '"OPERATIONS"\.equalsIgnoreCase\(role\) \|\| "OPERATOR_SUPERADMIN"\.equalsIgnoreCase\(role\)')
+    }
+    "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/OperationalWhatsappSettingsController.java" = @{
+        MappedMethodCount = 2; Invocation = 'requireToken(supplied);'
+        RequiredSources = @('services/platform-service/src/main/java/com/custoking/ims/platformservice/application/whatsapp/OperationalWhatsappAdministration.java')
+        RequiredPatterns = @('token\.isBlank\(\) \|\| supplied==null \|\| !MessageDigest\.isEqual',
+            'SettingsView settings\(\) \{authorize\("notification:read"\);',
+            'SettingsView update\(SettingsChange change\)\s*\{\s*authorize\("notification:send"\);',
+            'TenantScope\.requireOperatorSuperAdmin\(\);TenantScope\.requirePermission\(permission\);')
+    }
+    "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/MetaWhatsappReportController.java" = @{
+        MappedMethodCount = 2; Invocation = 'requireGateway(token);'
+        RequiredSources = @('services/platform-service/src/main/java/com/custoking/ims/platformservice/infrastructure/whatsapp/MetaWhatsappConfiguration.java')
+        RequiredPatterns = @('serviceToken\.isBlank\(\) \|\| token==null \|\| !MessageDigest\.isEqual',
+            'configuration\.challenge\(mode,forwardedVerifyToken==null\?verifyToken:forwardedVerifyToken,challenge\)',
+            'if\(!configuration\.verifySignature\(signature,bytes\)\) throw new ResponseStatusException\(HttpStatus.UNAUTHORIZED',
+            'requireGateway\(token\);\s*if\(!configuration\.receiptSecretReady\(\)\)',
+            'Mac\.getInstance\("HmacSHA256"\)', 'MessageDigest\.isEqual')
+    }
     "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/StudentExportController.java" = @{
         MappedMethodCount = 3
         Invocation = 'authorize(token);'
         RequiredPatterns = @(
             'private\s+void\s+authorize\s*\(\s*String\s+token\s*\)',
             '!StringUtils\.hasText\(studentToken\)\s*\|\|\s*!studentToken\.equals\(token\)',
-            'TenantScope\.requireOperationsOrSuperAdmin\(\);',
+            'TenantScope\.requireOperatorSuperAdmin\(\);',
             'TenantScope\.requirePermission\("student:export"\);'
         )
     }
+}
+
+$iamOnlyControllerContracts['services/identity-service/src/main/java/com/custoking/ims/identityservice/api/internal/StaffWhatsappRecipientController.java'] = @{
+    MethodMappings = @('@PostMapping("/whatsapp-recipients")'); Route = '/api/v1/internal/operator-directory/whatsapp-recipients'; Service = 'identity-service'
+    CallerEnv = 'OPERATOR_DIRECTORY_ELIGIBILITY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+}
+$iamOnlyControllerContracts['services/identity-service/src/main/java/com/custoking/ims/identityservice/api/internal/TelegramAuthorityController.java'] = @{
+    MethodMappings = @('@PostMapping("/telegram-authority")'); Route = '/api/v1/internal/operator-directory/telegram-authority'; Service = 'identity-service'
+    CallerEnv = 'TELEGRAM_AUTHORITY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+}
+$iamOnlyControllerContracts['services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderDateAlertPolicyController.java'] = @{
+    MethodMappings = @('@GetMapping("/{orderId}/date-alerts/{eventId}/policy")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/date-alerts/[0-9a-fA-F-]{36}/policy'; Service = 'operations-service'
+    GatewayRoute = '/api/v1/internal/order-workflows'; CallerEnv = 'ORDER_DATE_ALERT_POLICY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+}
+$iamOnlyControllerContracts['services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowAutomationMachineController.java'] = @(
+    @{ MethodMappings = @('@PutMapping("/{orderId}/design-writes/{requestId}")', '@PostMapping("/{orderId}/design-writes/{requestId}/finish")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/design-writes/[0-9a-fA-F-]{36}(?:/finish)?'; GatewayRoute = '/api/v1/internal/order-workflows'; Service = 'operations-service'; CallerEnv = 'NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+       RegistryLine = 'if(path.matches("/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/design-writes/[0-9a-fA-F-]{36}(?:/finish)?") || path.matches("/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/automation-refresh")) return "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS";' },
+    @{ MethodMappings = @('@PostMapping("/{orderId}/automation-policy")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/automation-policy'; GatewayRoute = '/api/v1/internal/order-workflows'; Service = 'operations-service'; CallerEnv = 'ORDER_DATE_ALERT_POLICY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false },
+    @{ MethodMappings = @('@PostMapping("/{orderId}/automation-refresh")'); Route = '/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/automation-refresh'; GatewayRoute = '/api/v1/internal/order-workflows'; Service = 'operations-service'; CallerEnv = 'NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+       RegistryLine = 'if(path.matches("/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/design-writes/[0-9a-fA-F-]{36}(?:/finish)?") || path.matches("/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/automation-refresh")) return "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS";' }
+)
+$iamOnlyControllerContracts['services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogDesignWriteMachineController.java'] = @{
+    MethodMappings = @('@PostMapping("/{orderId}/design-writes/{requestId}/resolve")'); Route = '/api/v1/internal/catalog/orders/[A-Za-z0-9_-]{1,255}/design-writes/[0-9a-fA-F-]{36}/resolve'; GatewayRoute = '/api/v1/internal/catalog/orders'; Service = 'school-core-service'; CallerEnv = 'CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+}
+
+$iamOnlyControllerContracts['services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java'] = @{
+    MethodMappings = @('@PostMapping', '@PostMapping("/status")', '@PostMapping("/telegram-status")', '@GetMapping("/{eventId}")', '@PostMapping("/{eventId}/retry")')
+    Route = '/api/v1/internal/notifications/order-date-alerts'; GatewayRoute = '/api/v1/internal/notifications/order-date-alerts'; Service = 'platform-service'
+    CallerEnv = 'ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+    RegistryLine = 'if(path.equals("/api/v1/internal/notifications/order-date-alerts") || path.equals("/api/v1/internal/notifications/order-date-alerts/status") || path.equals("/api/v1/internal/notifications/order-date-alerts/telegram-status") || path.matches("/api/v1/internal/notifications/order-date-alerts/[0-9a-fA-F-]{36}(?:/retry)?")) return "ORDER_DATE_ALERT_DELIVERY_CALLER_SERVICE_ACCOUNTS";'
 }
 
 $serviceContracts = @(
@@ -124,41 +230,56 @@ foreach ($file in $controllerFiles) {
 
     $iamOnlyContract = $iamOnlyControllerContracts[$normalizedRelative]
     if ($null -ne $iamOnlyContract) {
+        # One contract, or one per route; every route contract is checked on its own below.
+        $routeContracts = @($iamOnlyContract)
         $mappedMethodCount = [regex]::Matches($source, "@(GetMapping|PostMapping|PutMapping|PatchMapping|DeleteMapping)").Count
-        $expectedMappings = @($iamOnlyContract.MethodMappings)
-        if ($null -ne $iamOnlyContract.MethodMapping) { $expectedMappings = @([string]$iamOnlyContract.MethodMapping) }
+        $expectedMappings = @($routeContracts | ForEach-Object {
+            if ($null -ne $_.MethodMapping) { [string]$_.MethodMapping } else { $_.MethodMappings }
+        })
         if ($mappedMethodCount -ne $expectedMappings.Count -or @($expectedMappings | Where-Object { -not $source.Contains($_) }).Count -gt 0) {
             $violations.Add("IAM-only controller mapping drifted from its single approved method: $relative")
         }
         if (-not $source.Contains("Cloud Run IAM")) {
             $violations.Add("IAM-only controller does not declare its transport authentication boundary: $relative")
         }
-        if ($gateway.Contains([string]$iamOnlyContract.Route)) {
-            $violations.Add("IAM-only controller route is exposed through the API gateway: $($iamOnlyContract.Route)")
-        }
-        if ($iamOnlyContract.Scheduler -ne $false -and (-not $asyncScheduler.Contains([string]$iamOnlyContract.Route) -or
-            -not $asyncScheduler.Contains('roles/run.invoker') -or
-            -not $asyncScheduler.Contains('--oidc-service-account-email='))) {
-            $violations.Add("IAM-only controller lacks OIDC Scheduler/run.invoker wiring: $relative")
-        }
-        $callerEnv = [string]$iamOnlyContract.CallerEnv
-        if ([string]::IsNullOrEmpty($callerEnv)) {
-            $callerEnv = if ($iamOnlyContract.Service -eq "platform-service") { "ASYNC_DRAIN_CALLER_SERVICE_ACCOUNTS" } else { "OUTBOX_RELAY_CALLER_SERVICE_ACCOUNTS" }
-        }
         $securityRoot = Join-Path (Split-Path (Split-Path $file.FullName -Parent) -Parent) "../security"
         $filterPath = Join-Path $securityRoot "MachineCallerFilter.java"
         $filter = Read-RequiredFile $filterPath
-        foreach ($required in @('@Component','extends OncePerRequestFilter','GOOGLE.verify(token)','https://accounts.google.com','email_verified','SERVICE_OIDC_AUDIENCES','getHeader("Authorization")','verifier.apply','allowedServiceAccountPlaceholder')) {
-            if ($required -eq 'allowedServiceAccountPlaceholder') { $required = $callerEnv }
-            if (-not $filter.Contains($required)) { $violations.Add("Machine caller proof missing in ${relative}: $required") }
-        }
-        if (-not $filter.Contains([string]$iamOnlyContract.Route)) { $violations.Add("Machine route lacks exact signed caller filter: $relative") }
-        $manifest = Read-RequiredFile (Join-Path $CloudRunDirectory "$($iamOnlyContract.Service).yaml")
-        if (-not $manifest.Contains($callerEnv) -or -not $manifest.Contains("SERVICE_OIDC_AUDIENCES")) { $violations.Add("Machine route lacks exact caller/audience deployment configuration: $relative") }
-        if ($iamOnlyContract.DirectoryPeer) {
-            $peer=Read-RequiredFile "services/identity-service/src/main/java/com/custoking/ims/identityservice/infrastructure/TenantSchoolClient.java"
-            foreach ($required in @('/api/v1/internal/identity-directory/schools/','/api/v1/internal/identity-directory/zones/','headers.setBearerAuth(identityToken)')) {
-                if (-not $peer.Contains($required)) { $violations.Add("Directory route lacks signed identity peer proof: $required") }
+        foreach ($routeContract in $routeContracts) {
+            $route = [string]$routeContract.Route
+            $regexRoute = $route -match '[\[\](){}*+?|\\^$]'
+            $gatewayRoute = if ($null -ne $routeContract.GatewayRoute) { [string]$routeContract.GatewayRoute } else { $route }
+            if ($gatewayRoute -match '[\[\](){}*+?|\\^$]') {
+                $violations.Add("IAM-only route contract needs a literal GatewayRoute for its regex Route: $route")
+            }
+            if ($gateway.Contains($gatewayRoute)) {
+                $violations.Add("IAM-only controller route is exposed through the API gateway: $gatewayRoute")
+            }
+            if ($routeContract.Scheduler -ne $false -and (-not $asyncScheduler.Contains([string]$routeContract.Route) -or
+                -not $asyncScheduler.Contains('roles/run.invoker') -or
+                -not $asyncScheduler.Contains('--oidc-service-account-email='))) {
+                $violations.Add("IAM-only controller lacks OIDC Scheduler/run.invoker wiring: $relative")
+            }
+            $callerEnv = [string]$routeContract.CallerEnv
+            if ([string]::IsNullOrEmpty($callerEnv)) {
+                $callerEnv = if ($routeContract.Service -eq "platform-service") { "ASYNC_DRAIN_CALLER_SERVICE_ACCOUNTS" } else { "OUTBOX_RELAY_CALLER_SERVICE_ACCOUNTS" }
+            }
+            foreach ($required in @('@Component','extends OncePerRequestFilter','GOOGLE.verify(token)','https://accounts.google.com','email_verified','SERVICE_OIDC_AUDIENCES','getHeader("Authorization")','verifier.apply','allowedServiceAccountPlaceholder')) {
+                if ($required -eq 'allowedServiceAccountPlaceholder') { $required = $callerEnv }
+                if (-not $filter.Contains($required)) { $violations.Add("Machine caller proof missing in ${relative}: $required") }
+            }
+            # The registry line itself, so a route cannot borrow another route's line or caller list.
+            $matcher = if ($regexRoute) { "matches" } else { "equals" }
+            $registryLine = "path.$matcher(`"$route`")) return `"$callerEnv`";"
+            if ($routeContract.RegistryLine) { $registryLine = $routeContract.RegistryLine }
+            if (-not $filter.Contains($registryLine)) { $violations.Add("Machine route lacks exact signed caller filter: $relative ($route -> $callerEnv)") }
+            $manifest = Read-RequiredFile (Join-Path $CloudRunDirectory "$($routeContract.Service).yaml")
+            if (-not $manifest.Contains($callerEnv) -or -not $manifest.Contains("SERVICE_OIDC_AUDIENCES")) { $violations.Add("Machine route lacks exact caller/audience deployment configuration: $relative") }
+            if ($routeContract.DirectoryPeer) {
+                $peer=Read-RequiredFile "services/identity-service/src/main/java/com/custoking/ims/identityservice/infrastructure/TenantSchoolClient.java"
+                foreach ($required in @('/api/v1/internal/identity-directory/schools/','/api/v1/internal/identity-directory/zones/','headers.setBearerAuth(identityToken)')) {
+                    if (-not $peer.Contains($required)) { $violations.Add("Directory route lacks signed identity peer proof: $required") }
+                }
             }
         }
         continue
@@ -176,8 +297,10 @@ foreach ($file in $controllerFiles) {
             $mappedMethodCount -eq [int]$centralizedGuardContract.MappedMethodCount -and
             $guardInvocationCount -eq $mappedMethodCount
 
+        $guardSource = $source
+        foreach ($requiredSource in $centralizedGuardContract.RequiredSources) { $guardSource += "`n" + (Read-RequiredFile $requiredSource) }
         foreach ($requiredPattern in $centralizedGuardContract.RequiredPatterns) {
-            if ($source -notmatch $requiredPattern) {
+            if ($guardSource -notmatch $requiredPattern) {
                 $hasApprovedCentralizedScopedGuard = $false
                 $violations.Add("Centralized scoped authorization guard drifted in ${relative}: missing pattern $requiredPattern")
             }

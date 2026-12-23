@@ -70,7 +70,7 @@ for (const width of [1280, 390]) {
     await expect(page.getByText('Draft CK-2001 saved.')).toBeVisible();
     expect(state.payload.category).toBe('TROPHIES');
     expect(state.payload).not.toHaveProperty('totalAmount');
-    expect(state.payload.orderData).toEqual({ orderSelections: {}, lines: [{ selections: { VARIANT: 'T_WM001_B' }, bookCount: 3, pageCount: 1 }] });
+    expect(state.payload.orderData).toEqual({ orderSelections: {}, lines: [{ lineKey: expect.stringMatching(/^[0-9a-f-]{36}$/), selections: { VARIANT: 'T_WM001_B' }, bookCount: 3, pageCount: 1 }] });
     await page.getByRole('button', { name: 'Place order', exact: true }).click();
     await expect.poll(() => state.places).toBe(1);
     expect(state.creates).toBe(1);

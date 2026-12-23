@@ -30,7 +30,7 @@ class FirefightingPublicCompatibilityControllerTest {
 
     @Test
     void workspaceCreateDelegatesToCreateRequest() {
-        TenantContext.set(new TenantContext(1L, "s@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "s@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("firefighting:read", "firefighting:create", "firefighting:update", "firefighting:approve", "firefighting:fulfill", "workflow:read", "workflow:act", "order:fulfill")));
         Map<String, Object> request = Map.of("title", "Extinguisher", "schoolId", 4L, "idempotencyKey", "workspace-save", "actorId", 99L, "actorEmail", "forged@x");
         when(repo.createRequest(any())).thenReturn(Map.of("code", "FF-1"));
 
@@ -53,7 +53,7 @@ class FirefightingPublicCompatibilityControllerTest {
 
     @Test
     void workspaceCreateMapsValidationFailureToBadRequest() {
-        TenantContext.set(new TenantContext(1L, "s@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "s@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("firefighting:read", "firefighting:create", "firefighting:update", "firefighting:approve", "firefighting:fulfill", "workflow:read", "workflow:act", "order:fulfill")));
         Map<String, Object> request = Map.of("title", "Extinguisher");
         when(repo.createRequest(any())).thenThrow(new IllegalArgumentException("School not found"));
 
@@ -68,12 +68,12 @@ class FirefightingPublicCompatibilityControllerTest {
 
     @Test
     void markVendorPaidDelegatesToRepository() {
-        TenantContext.set(new TenantContext(1L, "s@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "s@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("firefighting:read", "firefighting:create", "firefighting:update", "firefighting:approve", "firefighting:fulfill", "workflow:read", "workflow:act", "order:fulfill")));
         Map<String, Object> request = Map.of("schoolId", 4L, "notes", "paid offline");
         when(repo.markVendorPaid(eq("FF-1"), any())).thenReturn(Map.of("code", "FF-1", "vendorPaid", true));
 
         assertThat(controller.markVendorPaid("tok", "FF-1", request)).containsEntry("vendorPaid", true);
-        // applyResolvedSchool copies body to mutable map; SUPERADMIN retains requested schoolId=4
+        // applyResolvedSchool copies body to mutable map; OPERATOR_SUPERADMIN retains requested schoolId=4
         verify(repo).markVendorPaid(eq("FF-1"), argThat(m -> Long.valueOf(4L).equals(m.get("schoolId"))));
     }
 }

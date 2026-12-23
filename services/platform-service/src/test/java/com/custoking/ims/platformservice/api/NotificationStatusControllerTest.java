@@ -64,7 +64,7 @@ class NotificationStatusControllerTest {
     }
 
     @Test
-    void superadmin_canReadStatus() throws Exception {
+    void operatorSuperadmin_canReadStatus() throws Exception {
         NotificationInboxEvent event = new NotificationInboxEvent();
         event.setEventId("evt-1");
         event.setEventType("student.review.completed.v1");
@@ -74,7 +74,8 @@ class NotificationStatusControllerTest {
 
         mvc.perform(get("/api/v1/notifications/evt-1")
                         .header("X-Notification-Service-Token", TOKEN)
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send"))
                 .andExpect(status().isOk());
 
         verify(inboxRepository).findById("evt-1");

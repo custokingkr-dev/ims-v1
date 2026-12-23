@@ -30,6 +30,10 @@ function global:Invoke-CiRolloutGcloudMock {
   $global:rolloutMock.events.Add("$verb/$service")
   if ($verb -eq 'deploy releases create') {
     $active = @($global:rolloutMock.states.Keys | Where-Object { $global:rolloutMock.states[$_].stage -lt 4 })
+    if ($service -eq 'platform-service' -and $global:rolloutMock.selected -contains 'operations-service' -and
+        $global:rolloutMock.states['operations-service'].stage -ne 4) {
+      throw 'Platform started before the selected Operations approval owner was ready'
+    }
     foreach ($dependency in @('api-gateway','identity-service','frontend','school-core-service')) {
       if ($dependency -eq $service) { break }
       if ($global:rolloutMock.selected -contains $dependency -and $global:rolloutMock.states[$dependency].stage -ne 4) {
@@ -90,6 +94,18 @@ function Run-Case([string]$Name, [string[]]$Services, [int]$Concurrency=2, [stri
 }
 
 try {
+  $approvalChanges = @(
+    'services/api-gateway/approval-dispatch.js',
+    'services/operations-service/src/main/java/com/custoking/ims/operationsservice/persistence/FirefightingReadRepository.java',
+    'services/platform-service/src/main/java/com/custoking/ims/platformservice/persistence/ReportingApprovalRepository.java'
+  )
+  foreach ($environment in @('dev','prod')) {
+    $detector = Join-Path $repo 'scripts/resolve-affected-ci-targets.ps1'
+    $coupled = & $detector -ChangedFilesOverride $approvalChanges -Environment $environment | ConvertFrom-Json
+    Assert-True (($coupled.docker_matrix.include.name -join ',') -eq 'api-gateway,operations-service,platform-service') "Approval change must select the three protocol participants for $environment"
+    $platformOnly = & $detector -ChangedFilesOverride @($approvalChanges[-1]) -Environment $environment | ConvertFrom-Json
+    Assert-True (($platformOnly.docker_matrix.include.name -join ',') -eq 'platform-service') "A Platform-only change must keep its existing selection for $environment"
+  }
   foreach ($path in @('scripts/invoke-clouddeploy-release.ps1', 'scripts/wait-clouddeploy-rollout-group.ps1', 'scripts/resolve-release-images.ps1', 'scripts/resolve-release-image-worker.ps1')) {
     $routing = & (Join-Path $repo 'scripts/resolve-affected-ci-targets.ps1') -ChangedFilesOverride @($path) -Environment dev | ConvertFrom-Json
     Assert-True ($routing.has_service_changes -and $routing.service_matrix.include.Count -eq 7 -and !$routing.deployment_reconciliation_required) 'Deployment helper changes must select every service without bypassing or inventing reconciliation'
@@ -109,6 +125,12 @@ try {
   Assert-True (!$serial.error -and $serial.mock.maxActive -eq 1) 'Serial fallback must still work'
   $subset=Run-Case subset @('platform-service','frontend')
   Assert-True (!$subset.error -and $subset.evidence.services.Count -eq 2) 'Affected-only releases must not require or deploy absent services'
+  $approvalPair=Run-Case approval-pair @('platform-service','operations-service')
+  Assert-True (!$approvalPair.error -and $approvalPair.mock.maxActive -eq 1) "Approval owner must complete before Platform: $($approvalPair.error)"
+  $ownerFailed=Run-Case owner-failure @('platform-service','operations-service') -FailService operations-service
+  Assert-True ($ownerFailed.error -like '*ended in FAILED*' -and $ownerFailed.mock.events -notcontains 'migration/platform-service') 'A failed approval owner must prevent the Platform migration and rollout'
+  $independent=Run-Case independent @('platform-service','billing-service')
+  Assert-True (!$independent.error -and $independent.mock.maxActive -eq 2) 'Billing and Platform may overlap when Operations is outside this release'
   $failure=Run-Case failure $allServices 2 operations-service
   Assert-True ($failure.error -like '*ended in FAILED*') 'Terminal failure must stop the release'
   Assert-True ($failure.mock.states.Count -eq 6 -and $failure.evidence.services.Count -eq 6) 'Failure must retain partial receipts and prevent later backend creation'

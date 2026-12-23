@@ -64,7 +64,7 @@ class PhotoImportServiceTest {
         TenantContext.set(new TenantContext(
                 42L,
                 "operations@example.com",
-                "OPERATIONS",
+                "OPERATOR_SUPERADMIN",
                 null,
                 null,
                 Set.of(schoolId),
@@ -104,7 +104,7 @@ class PhotoImportServiceTest {
         TenantContext.set(new TenantContext(
                 42L,
                 "operations@example.com",
-                "OPERATIONS",
+                "OPERATOR_SUPERADMIN",
                 null,
                 null,
                 Set.of(schoolId),
@@ -143,7 +143,7 @@ class PhotoImportServiceTest {
         TenantContext.set(new TenantContext(
                 42L,
                 "operations@example.com",
-                "OPERATIONS",
+                "OPERATOR_SUPERADMIN",
                 null,
                 null,
                 Set.of(schoolId),
@@ -181,7 +181,7 @@ class PhotoImportServiceTest {
         TenantContext.set(new TenantContext(
                 42L,
                 "operations@example.com",
-                "OPERATIONS",
+                "OPERATOR_SUPERADMIN",
                 null,
                 null,
                 Set.of(schoolId),
@@ -231,7 +231,7 @@ class PhotoImportServiceTest {
     void acceptsCameraImagesAboveStandardUploadLimitDuringScan() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch draft = batch(batchId, schoolId, "DRAFT", 0);
         Batch review = batch(batchId, schoolId, "REVIEW", 1);
         byte[] workbookBytes = new byte[]{1};
@@ -279,7 +279,7 @@ class PhotoImportServiceTest {
     void scansBinaryDriveFilesUsingStableRevisionWhenSha256MetadataIsUnavailable() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch draft = batch(batchId, schoolId, "DRAFT", 0);
         Batch review = batch(batchId, schoolId, "REVIEW", 1);
         byte[] workbookBytes = "workbook".getBytes(StandardCharsets.UTF_8);
@@ -338,7 +338,7 @@ class PhotoImportServiceTest {
     void scansNativeGoogleSheetUsingVersionedXlsxExport() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch draft = batch(batchId, schoolId, "DRAFT", 0);
         Batch review = batch(batchId, schoolId, "REVIEW", 1);
         byte[] exportedXlsx = "exported-xlsx".getBytes(StandardCharsets.UTF_8);
@@ -384,7 +384,7 @@ class PhotoImportServiceTest {
     void rejectsPreviouslyProcessedDriveSnapshotBeforeDownloadingAnything() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch draft = batch(batchId, schoolId, "DRAFT", 0);
         DriveFile workbook = new DriveFile(
                 "workbook-file", "mapping.xlsx",
@@ -412,7 +412,7 @@ class PhotoImportServiceTest {
     void scanFailsClosedWhenDriveSha256IsMissingOrMalformed() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch draft = batch(batchId, schoolId, "DRAFT", 0);
         when(repository.batchSchoolId(batchId)).thenReturn(schoolId);
         when(repository.studentsModuleEnabled(schoolId)).thenReturn(true);
@@ -442,7 +442,7 @@ class PhotoImportServiceTest {
     void operatorCanCorrectMappingAndCropDuringReview() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch review = batch(batchId, schoolId, "REVIEW", 0);
         DriveFile correctedPhoto = new DriveFile(
                 "photo-6001", "DSC6001.jpg", "image/jpeg", 100L,
@@ -484,7 +484,7 @@ class PhotoImportServiceTest {
     @Test
     void operationsUserCannotReadBatchFromAnotherSchool() {
         UUID batchId = UUID.randomUUID();
-        setOperationsTenant(7L);
+        setOperatorSuperadminTenant(7L);
         when(repository.batchSchoolId(batchId)).thenReturn(8L);
 
         assertThatThrownBy(() -> service.detail(batchId))
@@ -499,7 +499,7 @@ class PhotoImportServiceTest {
     void resultCsvNeutralizesSpreadsheetFormulasAndReportsEvidence() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch completed = batch(batchId, schoolId, "COMPLETED", 0);
         DriveFile file = new DriveFile(
                 "photo-5001", "DSC5001.jpg", "image/jpeg", 100L,
@@ -530,7 +530,7 @@ class PhotoImportServiceTest {
         TenantContext.set(new TenantContext(
                 42L,
                 "operations@example.com",
-                "OPERATIONS",
+                "OPERATOR_SUPERADMIN",
                 null,
                 null,
                 Set.of(schoolId),
@@ -587,7 +587,7 @@ class PhotoImportServiceTest {
     void resumedExecutionIgnoresUnrelatedFolderDriftButStillValidatesTheFrozenSource() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch reviewed = batch(batchId, schoolId, "EXECUTING", 1);
         Batch executing = batch(batchId, schoolId, "EXECUTING", 1);
         byte[] downloaded = new byte[]{1, 2, 3};
@@ -630,7 +630,7 @@ class PhotoImportServiceTest {
     void firstExecutionStillRejectsWholeFolderDriftBeforeAnyWrite() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch frozen = batch(batchId, schoolId, "FROZEN", 1);
         DriveFile changed = new DriveFile(
                 "file-1", "DSC5000.jpg", "image/jpeg", 3L,
@@ -656,7 +656,7 @@ class PhotoImportServiceTest {
     void executionRejectsDownloadedBytesThatDoNotMatchCertifiedSha256() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch frozen = batch(batchId, schoolId, "FROZEN", 1);
         Batch executing = batch(batchId, schoolId, "EXECUTING", 1);
         DriveFile file = new DriveFile(
@@ -687,7 +687,7 @@ class PhotoImportServiceTest {
     void executionCertifiesDownloadedBytesWhenDriveOnlyProvidesStableRevisionEvidence() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch frozen = batch(batchId, schoolId, "FROZEN", 1);
         Batch executing = batch(batchId, schoolId, "EXECUTING", 1);
         byte[] downloaded = new byte[]{1, 2, 3};
@@ -728,7 +728,7 @@ class PhotoImportServiceTest {
         UUID batchId = UUID.randomUUID();
         UUID rowId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch completed = batch(batchId, schoolId, "COMPLETED", 0);
         byte[] original = new byte[]{1, 2, 3};
         String checksum = "5289df737df57326fcdd22597afb1fac";
@@ -774,7 +774,7 @@ class PhotoImportServiceTest {
         UUID batchId = UUID.randomUUID();
         UUID rowId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch completed = batch(batchId, schoolId, "COMPLETED", 0);
         RecoveryTarget target = new RecoveryTarget(
                 rowId, batchId, schoolId, 101L, "drive-photo-1", "DSC5001.jpg", null,
@@ -802,7 +802,7 @@ class PhotoImportServiceTest {
         UUID batchId = UUID.randomUUID();
         UUID rowId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch completed = batch(batchId, schoolId, "COMPLETED", 0);
         RecoveryTarget target = new RecoveryTarget(
                 rowId, batchId, schoolId, 101L, "drive-photo-1", "DSC5001.jpg", null,
@@ -838,7 +838,7 @@ class PhotoImportServiceTest {
         UUID rowId = UUID.randomUUID();
         UUID recoveryId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch completed = batch(batchId, schoolId, "COMPLETED", 0);
         DriveFile retained = new DriveFile(
                 "drive-photo-1", "DSC5001.jpg", "image/jpeg", 3L,
@@ -880,7 +880,7 @@ class PhotoImportServiceTest {
         UUID rowId = UUID.randomUUID();
         UUID recoveryId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch completed = batch(batchId, schoolId, "COMPLETED", 0);
         DriveFile legacy = new DriveFile(
                 "drive-photo-legacy", "DSC5001.jpg", "image/jpeg", 3L,
@@ -916,7 +916,7 @@ class PhotoImportServiceTest {
     void driveExecutionPreservesTheCompleteSourceFrame() throws Exception {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch frozen = batch(batchId, schoolId, "FROZEN", 1);
         Batch executing = batch(batchId, schoolId, "EXECUTING", 1);
 
@@ -973,7 +973,7 @@ class PhotoImportServiceTest {
     void executionFailureNamesTheDriveEvidenceThatChanged() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch partial = batch(batchId, schoolId, "PARTIAL", 1);
         Batch executing = batch(batchId, schoolId, "EXECUTING", 1);
         DriveFile retained = new DriveFile(
@@ -1006,7 +1006,7 @@ class PhotoImportServiceTest {
     void executionLogsEveryRowFailureWithItsDriveFileAndReason() {
         UUID batchId = UUID.randomUUID();
         long schoolId = 7L;
-        setOperationsTenant(schoolId);
+        setOperatorSuperadminTenant(schoolId);
         Batch partial = batch(batchId, schoolId, "PARTIAL", 1);
         Batch executing = batch(batchId, schoolId, "EXECUTING", 1);
         DriveFile retained = new DriveFile(
@@ -1083,11 +1083,11 @@ class PhotoImportServiceTest {
                 1L);
     }
 
-    private static void setOperationsTenant(long schoolId) {
+    private static void setOperatorSuperadminTenant(long schoolId) {
         TenantContext.set(new TenantContext(
                 42L,
                 "operations@example.com",
-                "OPERATIONS",
+                "OPERATOR_SUPERADMIN",
                 null,
                 null,
                 Set.of(schoolId),

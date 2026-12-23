@@ -14,19 +14,30 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.OffsetDateTime;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Component
 @ConditionalOnProperty(prefix = "reporting.event-projection", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class ReportingEventInboxProcessor {
 
     private static final String SOURCE_TYPE = "EVENT_INBOX";
+    // These owner events and the delivery certification need only a durable reporting receipt.
+    // See docs/codebase/background.md for their owner reads and companion projections.
+    private static final Set<String> INBOX_ONLY = Set.of(
+            "student.guardian.upserted.v1", "student.guardian.unlinked.v1", "student.consent.recorded.v1",
+            "student.photo-imported.v1", "student.photo-recovered.v1",
+            "student.photo-import.cancelled.v1", "student.photo-import.completed.v1",
+            "catalog.annual-plan-confirmed.v1", "catalog-configuration.changed.v1", "catalog-order.quoted.v1",
+            "billing.payment-recorded.v1", "certification.async-drain.v1");
 
     private final ReportingEventInboxRepository inbox;
     private final ReportingCommandRepository commands;
     private final Map<String, ReportingEventProjector> projectorsByEventType;
+    private final Set<String> classifiedTypes;
     private final TraceContextBridge traceContextBridge;
     private final int batchSize;
     private TransactionTemplate transaction;
@@ -48,6 +59,9 @@ public class ReportingEventInboxProcessor {
         this.inbox = inbox;
         this.commands = commands;
         this.projectorsByEventType = indexByEventType(projectors);
+        Set<String> types = new HashSet<>(INBOX_ONLY);
+        types.addAll(projectorsByEventType.keySet());
+        this.classifiedTypes = Set.copyOf(types);
         this.traceContextBridge = traceContextBridge;
         this.batchSize = batchSize;
     }
@@ -66,6 +80,9 @@ public class ReportingEventInboxProcessor {
         Map<String, ReportingEventProjector> index = new HashMap<>();
         for (ReportingEventProjector projector : projectors) {
             for (String eventType : projector.handledEventTypes()) {
+                if (INBOX_ONLY.contains(eventType)) {
+                    throw new IllegalStateException("Reporting event is both projected and inbox-only: " + eventType);
+                }
                 ReportingEventProjector existing = index.put(eventType, projector);
                 if (existing != null && existing != projector) {
                     throw new IllegalStateException("Multiple ReportingEventProjector beans claim event type '"
@@ -83,20 +100,20 @@ public class ReportingEventInboxProcessor {
 
     public int processBatch() {
         int processed = 0;
-        for (var event : inbox.findReceivedForProjection(batchSize)) {
+        for (var event : inbox.findReceivedForProjection(batchSize, classifiedTypes)) {
             try {
-                traceContextBridge.runInSpan(
+                boolean completed = traceContextBridge.callInSpan(
                         "reporting.project " + safe(event.eventType(), "event"),
                         event.traceParent(),
                         event.traceState(),
                         () -> {
-                            if (transaction == null) processOne(event); // Direct test construction only.
-                            else transaction.executeWithoutResult(status -> {
+                            if (transaction == null) return processOne(event); // Direct test construction only.
+                            return transaction.execute(status -> {
                                 inbox.lockForProcessing(event.eventId());
-                                processOne(event);
+                                return processOne(event);
                             });
                         });
-                processed++;
+                if (completed) processed++;
             } catch (RuntimeException ex) {
                 inbox.markFailed(event.eventId(), "PROJECTION_ATTEMPT_FAILED");
             }
@@ -104,9 +121,12 @@ public class ReportingEventInboxProcessor {
         return processed;
     }
 
-    private void processOne(ReportingEventInboxRepository.ReportingEventInboxProjectionRow event) {
-        String eventType = event.eventType() == null ? "" : event.eventType();
-        ReportingEventProjector projector = projectorsByEventType.get(eventType);
+    private boolean processOne(ReportingEventInboxRepository.ReportingEventInboxProjectionRow event) {
+        if (!classifiedTypes.contains(event.eventType())) {
+            inbox.awaitEventType(event.eventId());
+            return false;
+        }
+        ReportingEventProjector projector = projectorsByEventType.get(event.eventType());
         if (projector != null && projector.feedWorthy()
                 && !commands.feedSourceExists(SOURCE_TYPE, event.eventId())) {
             commands.recordProjectedFeed(toFeedCommand(event));
@@ -115,6 +135,7 @@ public class ReportingEventInboxProcessor {
             projector.project(event);
         }
         inbox.markProcessed(event.eventId());
+        return true;
     }
 
     private ReportingCommandRepository.ProjectedFeedCommand toFeedCommand(

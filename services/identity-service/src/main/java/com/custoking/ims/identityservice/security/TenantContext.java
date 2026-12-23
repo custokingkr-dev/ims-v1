@@ -41,9 +41,10 @@ public final class TenantContext {
     public Long schoolId() { return schoolId; }
     public Long zoneId() { return zoneId; }
     public Set<String> permissions() { return permissions; }
-    public boolean hasPermission(String code) { return permissions.contains(code); }
+    public boolean hasPermission(String code) { return PrimaryRolePolicy.allows(role, code) && permissions.contains(code); }
 
     public boolean isSuperAdmin() { return role != null && role.equalsIgnoreCase("SUPERADMIN"); }
+    public boolean isOperatorSuperAdmin() { return "OPERATOR_SUPERADMIN".equalsIgnoreCase(role); }
 
     public boolean isAuthenticated() { return userId != null || (role != null && !role.isBlank()); }
 }

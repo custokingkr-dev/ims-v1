@@ -1,16 +1,18 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { isCanonicalMetaReport } = require('./provider-report-policy');
 const HMAC_JWT_ALGORITHMS = { HS256: 'sha256', HS384: 'sha384', HS512: 'sha512' };
 
 // Identity remains authoritative on every request; local verification only adds rejection.
 function createAuthentication({ LOCAL_JWT_VERIFY, APP_JWT_SECRET, upstreams, tokenHeaders, serviceTokens, parseBearerToken, addCloudRunAuthorization, fetchFn = (...args) => fetch(...args) }) {
   let warnedMissingJwtSecret = false;
 
-  function requiresUserAuth(pathname) {
+  function requiresUserAuth(pathname, method = 'GET', rawPath = pathname) {
     // Exact provider callback only. Platform verifies both the injected service identity
     // and its dedicated callback secret; sibling paths and compatibility aliases stay private.
     if (pathname === '/api/v1/notifications/provider-reports/msg91/email') return false;
+    if (isCanonicalMetaReport(pathname, method, rawPath)) return false;
     if (!pathname.startsWith('/api/v1/') && !/^\/[a-z-]+-api\/v1\//.test(pathname)) {
       return false;
     }
@@ -73,6 +75,8 @@ function createAuthentication({ LOCAL_JWT_VERIFY, APP_JWT_SECRET, upstreams, tok
       zoneId: claims.zid ?? null,
       permissions: Array.isArray(claims.perms) ? claims.perms : [],
       operatorSchools: Array.isArray(claims.ops_schools) ? claims.ops_schools : [],
+      // Item-specific operator scopes as 'schoolId:CATEGORY'; operatorSchools stays school-wide only.
+      operatorScopes: Array.isArray(claims.ops_scopes) ? claims.ops_scopes : [],
     };
   }
 
@@ -134,16 +138,9 @@ function createAuthentication({ LOCAL_JWT_VERIFY, APP_JWT_SECRET, upstreams, tok
         ? AbortSignal.any([req.gatewayAbortSignal, AbortSignal.timeout(10_000)])
         : AbortSignal.timeout(10_000),
     });
-    if (response.status === 401) return null;
-    if (response.status === 403) {
-      const denied = await response.json().catch(() => null);
-      if (denied?.code === 'STEP_UP_REQUIRED') {
-        const error = new Error('Passkey verification required');
-        error.code = 'STEP_UP_REQUIRED';
-        throw error;
-      }
-      return null;
-    }
+    // A 403 is a refusal like a 401, whatever its body says. An identity revision released before passkey
+    // step-up was removed can still answer 403 STEP_UP_REQUIRED; it is never passed on to the client.
+    if (response.status === 401 || response.status === 403) return null;
     if (response.status === 429) {
       const error = new Error('Identity request quota exceeded');
       error.code = 'IDENTITY_QUOTA_EXCEEDED';
@@ -155,16 +152,7 @@ function createAuthentication({ LOCAL_JWT_VERIFY, APP_JWT_SECRET, upstreams, tok
     return payload && payload.active ? payload.principal : null;
   }
 
-  function requiresStepUp(pathname, method, principal) {
-    if (/^\/api\/v1\/auth\/(?:passkeys|logout|refresh)(?:\/|$)/.test(pathname)) return false;
-    const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(method);
-    if (principal?.role === 'SUPERADMIN' && mutating) return true;
-    return /\/(?:export|exports)(?:\/|$)/i.test(pathname)
-      || (method === 'DELETE' && /\/students(?:\/|$)/.test(pathname))
-      || (mutating && /\/(?:payments|billing-payments|pay|refunds|invoices|purge|roles|permissions|assignments)(?:\/|$)/.test(pathname));
-  }
-
-  return { requiresUserAuth, isCookieAuthPath, verifyJwtLocally, principalFromClaims, authenticate, introspect, requiresStepUp };
+  return { requiresUserAuth, isCookieAuthPath, verifyJwtLocally, principalFromClaims, authenticate, introspect };
 }
 
 module.exports = { createAuthentication };

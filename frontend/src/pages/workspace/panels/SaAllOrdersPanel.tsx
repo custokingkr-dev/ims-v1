@@ -2,10 +2,35 @@ import { catalogClient } from '../../../services/catalogApi';
 import { useEffect, useMemo, useState } from 'react';
 import api from '../../../services/api';
 import { ModuleShell, Field, Info, PanelMessage, Stat } from '../ui';
-import { formatIsoDay, formatMoney, todayIso } from '../utils';
+import { formatIsoDay, formatMoney, prettyOrderStatus, todayIso } from '../utils';
 import { getDisplayStatus } from '../../../shared/display/status';
 import { useCategoryLabel } from '../../../features/catalog/useCategoryLabel';
-import { ProductOrderDetail } from '../../../features/catalog/ProductOrderDetail';
+import { workflowStepText, type WorkflowStepSummary } from '../../../features/catalog/types';
+import { orderLabel } from '../../../features/orders/shared/orderLabel';
+import { OrderDetailEntry } from '../../../features/orders/workflow';
+import { useAuth } from '../../../contexts/AuthContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { isPlatformRole } from '../../../types/auth';
+
+/** How long typing pauses before the search goes to the server. */
+const SEARCH_DELAY_MS = 300;
+
+/** Where a workflow order is, for staff (design section 4.2): "5 · Production Planning" over "4 of 12 steps done". */
+function WorkflowStepCell({ status, step }: { status: string; step: WorkflowStepSummary | null | undefined }) {
+  const text = workflowStepText(status, step, prettyOrderStatus);
+  return (
+    <div>
+      <div className="ts">{text.progress || 'Current step'}</div>
+      <div className="tb">{text.stage}</div>
+    </div>
+  );
+}
+
+/** The order number as the headline, with "Ref CK-1015" beneath; an order without a number shows its CK id alone (D14). */
+function OrderCell({ id, orderNumber }: { id: string; orderNumber?: string | null }) {
+  const label = orderLabel({ orderId: id, orderNumber });
+  return <><div className="tb">{label.headline}</div>{label.reference && <div className="ts">{label.reference}</div>}</>;
+}
 
 interface Props {
   onNewOrder: () => void;
@@ -13,7 +38,15 @@ interface Props {
 }
 
 export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
-  const [notebookOrderId, setNotebookOrderId] = useState<string | null>(null);
+  const { user } = useAuth();
+  const { can } = usePermissions();
+  const canUpdate = canManage && isPlatformRole(user?.role) && can('order:update');
+  const canFulfill = canManage && isPlatformRole(user?.role) && (can('order:fulfill') || can('order:update'));
+  const canCreate = canManage && user?.role === 'OPERATOR_SUPERADMIN' && can('order:create');
+  const canReadInvoice = canManage && user?.role === 'OPERATOR_SUPERADMIN' && can('invoice:read');
+  const canInvoice = canReadInvoice && can('invoice:create');
+  // A placed form order opens in its own screen; an order an order workflow runs opens as that workflow there.
+  const [formOrder, setFormOrder] = useState<{ id: string; trackerManaged: boolean } | null>(null);
   const categoryLabel = useCategoryLabel();
 
   const [orders, setOrders] = useState<any[]>([]);
@@ -22,6 +55,8 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
   const [stats, setStats] = useState<any>(null);
   const [truncated, setTruncated] = useState(false);
   const [filter, setFilter] = useState({ cat: '', status: '', search: '' });
+  // The search the list was last loaded with: order number, CK id or school name, matched by the server (D14).
+  const [query, setQuery] = useState('');
 
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailOrder, setDetailOrder] = useState<any | null>(null);
@@ -45,13 +80,13 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const load = async () => {
+  const load = async (q = query) => {
     setLoading(true); setError('');
     try {
       const size = 200;
       let page = 0; let all: any[] = []; let totalPages = 1; let totalElements = 0;
       do {
-        const res = await catalogClient.getOrderPage({ page, size }).then(data => ({ data }));
+        const res = await catalogClient.getOrderPage({ page, size, q: q || undefined }).then(data => ({ data }));
         const d = res.data;
         const content = Array.isArray(d) ? d : (d?.content ?? []);
         totalPages = Array.isArray(d) ? 1 : (d?.totalPages ?? 1);
@@ -70,7 +105,13 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
     }
   };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(query); }, [query]);
+  useEffect(() => {
+    const next = filter.search.trim();
+    if (next === query) return undefined;
+    const timer = setTimeout(() => setQuery(next), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [filter.search, query]);
 
   const categoryOptions = useMemo(
     () => Array.from(new Set(orders.map((r: any) => String(r.category || '')).filter(Boolean))).sort(),
@@ -80,21 +121,15 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
     () => Array.from(new Set(orders.map((r: any) => String(r.status || '')).filter(Boolean))).sort(),
     [orders],
   );
-  const filtered = useMemo(() => {
-    const search = filter.search.trim().toLowerCase();
-    return orders.filter((r: any) => {
-      const categoryOk = !filter.cat || r.category === filter.cat;
-      const statusOk = !filter.status || r.status === filter.status;
-      const text = `${r.id || ''} ${r.schoolName || ''}`.toLowerCase();
-      return categoryOk && statusOk && (!search || text.includes(search));
-    });
-  }, [orders, filter]);
+  // The search is the server's; category and status narrow what it returned.
+  const filtered = useMemo(() => orders.filter((r: any) => (!filter.cat || r.category === filter.cat) && (!filter.status || r.status === filter.status)),
+    [orders, filter.cat, filter.status]);
 
   const openDetail = async (orderId: string) => {
     setDetailLoading(true); setDetailError(''); setDetailOpen(true); setDetailOrder(null);
     try {
       const res = await api.get(`/catalog/orders/${orderId}`);
-      if (Number(res.data?.formVersion) === 2) { setDetailOpen(false); setNotebookOrderId(orderId); return; }
+      if (Number(res.data?.formVersion) === 2) { setDetailOpen(false); setFormOrder({ id: orderId, trackerManaged: res.data?.trackerManaged === true }); return; }
       setDetailOrder(res.data); setNewStatus(res.data?.status || '');
     } catch (e: any) {
       setDetailError(e?.response?.data?.message || 'Failed to load order.');
@@ -104,7 +139,7 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
   };
 
   const saveStatus = async () => {
-    if (!detailOrder) return;
+    if (!canUpdate || !detailOrder) return;
     setStatusSaving(true); setDetailError('');
     try {
       await catalogClient.updateOrderStatus({ id: detailOrder.id }, { status: newStatus });
@@ -117,6 +152,7 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
   };
 
   const acceptOrder = async (orderId: string) => {
+    if (!canUpdate) return;
     try {
       await catalogClient.updateOrderStatus({ id: orderId }, { status: 'IN_PROGRESS' });
       await load();
@@ -126,6 +162,7 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
   };
 
   const markDelivered = async (orderId: string) => {
+    if (!canFulfill) return;
     try {
       await catalogClient.markDelivered({ id: orderId });
       await load();
@@ -134,7 +171,10 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
     }
   };
 
-  const openInvoiceFromOrder = async (orderId: string, school: string, schoolId: number | null, valuePaise: number) => {
+  // The invoice describes the order by its number; orderRef stays the CK id, the key billing joins on (design section 4.8).
+  const openInvoiceFromOrder = async (orderId: string, school: string, schoolId: number | null, valuePaise: number, orderNumber?: string | null) => {
+    if (!canInvoice) return;
+    const description = orderLabel({ orderId, orderNumber }).headline;
     setInvError(''); setInvEditing(false); setInvSaving(false);
     try {
       const res = await api.get(`/billing/sa/invoices/by-order/${orderId}`);
@@ -144,7 +184,7 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
         const today = todayIso();
         const due = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
         const gstAmount = Math.round(valuePaise * 0.12);
-        setInvData({ orderRef: orderId, school, schoolId, description: orderId, qty: 1, rate: valuePaise, amount: valuePaise, gstAmount, total: valuePaise + gstAmount, status: 'Awaiting payment', issuedAt: today, dueAt: due });
+        setInvData({ orderRef: orderId, school, schoolId, description, qty: 1, rate: valuePaise, amount: valuePaise, gstAmount, total: valuePaise + gstAmount, status: 'Awaiting payment', issuedAt: today, dueAt: due });
         setInvExistingId(null);
       }
     } catch (e: any) {
@@ -153,7 +193,7 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
         const today = todayIso();
         const due = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
         const gstAmount = Math.round(valuePaise * 0.12);
-        setInvData({ orderRef: orderId, school, schoolId, description: orderId, qty: 1, rate: valuePaise, amount: valuePaise, gstAmount, total: valuePaise + gstAmount, status: 'Awaiting payment', issuedAt: today, dueAt: due });
+        setInvData({ orderRef: orderId, school, schoolId, description, qty: 1, rate: valuePaise, amount: valuePaise, gstAmount, total: valuePaise + gstAmount, status: 'Awaiting payment', issuedAt: today, dueAt: due });
         setInvExistingId(null);
       } else {
         // Non-404 error (network failure, 500, etc.) — abort to avoid duplicate-invoice risk
@@ -165,6 +205,7 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
   };
 
   const sendInvoice = async () => {
+    if (!canInvoice) return;
     // Note: resend is not wired here — there is no resend endpoint. This only
     // handles first-time invoice creation (invExistingId is falsy); the button
     // is disabled once an invoice already exists (see "Resend" below).
@@ -182,7 +223,7 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
   };
 
   const saveInvEdit = async () => {
-    if (!invExistingId) return;
+    if (!canInvoice || !invExistingId) return;
     setInvSaving(true); setInvError('');
     try {
       await api.patch(`/billing/sa/invoices/${invExistingId}`, { description: invData.description, qty: Number(invData.qty || 0), rate: Number(invData.rate || 0), school: invData.school, status: invData.status });
@@ -194,10 +235,10 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
     }
   };
 
-  if (notebookOrderId) return <ProductOrderDetail orderId={notebookOrderId} onBack={() => setNotebookOrderId(null)} onChanged={() => void load()} />;
+  if (formOrder) return <OrderDetailEntry orderId={formOrder.id} trackerManaged={formOrder.trackerManaged} onBack={() => setFormOrder(null)} onChanged={() => void load()} />;
   return (
     <>
-      <ModuleShell title="All orders" subtitle="All catalog orders across all schools" actions={canManage ? <button className="ck-btn ck-btn-g" onClick={onNewOrder}>+ New order request</button> : undefined}>
+      <ModuleShell title="All orders" subtitle="All catalog orders across all schools" actions={canCreate ? <button className="ck-btn ck-btn-g" onClick={onNewOrder}>+ New order request</button> : undefined}>
         <div className="ck-grid ck-grid-4" style={{ marginBottom: 16 }}>
           <Stat label="Total orders" value={stats?.totalOrders ?? 0} sub="Across all schools" pill="Live" tone="blue" />
           <Stat label="New requests" value={stats?.pendingApproval ?? 0} sub="Awaiting approval" pill="Needs review" tone="orange" />
@@ -220,7 +261,7 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
                 </select>
               </Field>
               <Field label="Search">
-                <input value={filter.search} onChange={(e) => setFilter({ ...filter, search: e.target.value })} placeholder="School or order ID" />
+                <input type="search" value={filter.search} onChange={(e) => setFilter({ ...filter, search: e.target.value })} placeholder="Order number, school or old order ID" />
               </Field>
             </div>
           </div>
@@ -233,7 +274,7 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
           : error ? (
             <div className="ck-alert ck-alert-re" role="alert" style={{ margin: 16 }}>
               <div>{error}</div>
-              <button className="ck-btn ck-btn-ghost" onClick={() => void load()}>Retry</button>
+              <button className="ck-btn ck-btn-ghost" onClick={() => void load(query)}>Retry</button>
             </div>
           )
           : (
@@ -241,29 +282,30 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
               <thead><tr><th>Order</th><th>School</th><th>Category</th><th className="ck-num">Amount</th><th>Status</th><th>Placed</th><th /></tr></thead>
               <tbody>
                 {filtered.length === 0
-                  ? <tr><td colSpan={7}><PanelMessage>No orders found.</PanelMessage></td></tr>
+                  ? <tr><td colSpan={7}><PanelMessage>{query ? `No orders match “${query}”.` : 'No orders found.'}</PanelMessage></td></tr>
                   : filtered.map((row: any) => (
                     <tr key={row.id}>
-                      {/* description and title are not fields on a catalog order row, so this
-                          secondary line could only ever repeat the Category column beside it. */}
-                      <td><div className="tb">{row.id}</div></td>
+                      {/* description and title are not fields on a catalog order row; the secondary line is the CK
+                          reference beneath an order number, never a repeat of the Category column. */}
+                      <td><OrderCell id={row.id} orderNumber={row.orderNumber} /></td>
                       <td>{row.schoolName || row.school || '—'}</td>
                       <td className="ck-whole">{categoryLabel(row.category)}</td>
-                      <td className="ck-num">{row.pricingStatus === 'PENDING_PRICING'
+                      {/* A notebook on a workflow is never priced; other workflow items keep their quote (design D5). */}
+                      <td className="ck-num">{row.trackerManaged === true && (row.pricingStatus === 'NOT_APPLICABLE' || row.category === 'NOTEBOOKS') ? '—' : row.pricingStatus === 'PENDING_PRICING'
                         ? <span style={{ color: 'var(--ink3)' }}>Pending pricing</span>
                         : `₹${formatMoney(Number(row.totalAmount ?? 0) / 100)}`}</td>
-                      <td><span className={`ck-status ${String(row.status).includes('DELIVER') ? 'sg' : String(row.status).includes('APPROV') || String(row.status).includes('PROGRESS') ? 'sb2' : 'sam'}`}>{getDisplayStatus(row.status)}</span></td>
+                      <td>{row.trackerManaged === true ? <WorkflowStepCell status={row.status} step={row.workflowStep} /> : <span className={`ck-status ${String(row.status).includes('DELIVER') ? 'sg' : String(row.status).includes('APPROV') || String(row.status).includes('PROGRESS') ? 'sb2' : 'sam'}`}>{getDisplayStatus(row.status)}</span>}</td>
                       <td className="ck-whole">{formatIsoDay(row.placedAt || row.createdAt)}</td>
                       <td><div className="ck-row-actions">
-                        <button className="ck-btn ck-btn-ghost" onClick={() => Number(row.formVersion) === 2 ? setNotebookOrderId(row.id) : void openDetail(row.id)}>View</button>
-                        {canManage && Number(row.formVersion) !== 2 && (String(row.status).toUpperCase() === 'AWAITING_APPROVAL'
-                          ? <button className="ck-btn ck-btn-g" onClick={() => acceptOrder(row.id)}>Accept</button>
+                        <button className="ck-btn ck-btn-ghost" onClick={() => Number(row.formVersion) === 2 ? setFormOrder({ id: row.id, trackerManaged: row.trackerManaged === true }) : void openDetail(row.id)}>View</button>
+                        {Number(row.formVersion) !== 2 && (String(row.status).toUpperCase() === 'AWAITING_APPROVAL'
+                          ? canUpdate && <button className="ck-btn ck-btn-g" onClick={() => acceptOrder(row.id)}>Accept</button>
                           : (
                             <>
-                              {String(row.status).toUpperCase() === 'APPROVED' && (
+                              {canFulfill && String(row.status).toUpperCase() === 'APPROVED' && (
                                 <button className="ck-btn ck-btn-g" onClick={() => markDelivered(row.id)}>Mark delivered</button>
                               )}
-                              <button className="ck-btn ck-btn-ghost" onClick={() => openInvoiceFromOrder(row.id, row.schoolName || row.school || '—', row.schoolId ?? null, Number(row.totalAmount || 0))}>Invoice</button>
+                              {canInvoice && <button className="ck-btn ck-btn-ghost" onClick={() => openInvoiceFromOrder(row.id, row.schoolName || row.school || '—', row.schoolId ?? null, Number(row.totalAmount || 0), row.orderNumber)}>Invoice</button>}
                             </>
                           ))}
                       </div></td>
@@ -289,6 +331,7 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
               : (
                 <>
                   <div className="ck-student-modal-info" style={{ marginBottom: 16 }}>
+                    {detailOrder.orderNumber && <Info label="Order number" value={orderLabel({ orderId: detailOrder.id, orderNumber: detailOrder.orderNumber }).headline} />}
                     <Info label="Order ID" value={String(detailOrder.id || '—')} />
                     <Info label="School" value={String(detailOrder.schoolName || detailOrder.school || '—')} />
                     <Info label="Category" value={String(detailOrder.category || '—')} />
@@ -296,7 +339,7 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
                     <Info label="Delivery" value={String(detailOrder.estimatedDelivery || detailOrder.requiredByDate || '—')} />
                     <Info label="Status" value={getDisplayStatus(String(detailOrder.status || '—'))} />
                   </div>
-                  {canManage && (
+                  {canUpdate && (
                     <div className="ck-form-card">
                       <div className="ck-form-head">Update status</div>
                       <div className="ck-form-body">
@@ -316,14 +359,14 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
               )}
             </div>
             <div className="ck-modal-foot">
-              {canManage && <button className="ck-btn ck-btn-ghost" onClick={() => detailOrder && openInvoiceFromOrder(detailOrder.id, detailOrder.schoolName || '—', detailOrder.schoolId ?? null, Number(detailOrder.totalAmount || 0))}>Generate invoice</button>}
-              {canManage && <button className="ck-btn ck-btn-g" disabled={statusSaving} onClick={saveStatus}>{statusSaving ? 'Saving…' : 'Update status'}</button>}
+              {canInvoice && <button className="ck-btn ck-btn-ghost" onClick={() => detailOrder && openInvoiceFromOrder(detailOrder.id, detailOrder.schoolName || '—', detailOrder.schoolId ?? null, Number(detailOrder.totalAmount || 0), detailOrder.orderNumber)}>Generate invoice</button>}
+              {canUpdate && <button className="ck-btn ck-btn-g" disabled={statusSaving} onClick={saveStatus}>{statusSaving ? 'Saving…' : 'Update status'}</button>}
             </div>
           </div>
         </div>
       )}
 
-      {invOpen && (
+      {invOpen && canReadInvoice && (
         <div className="ck-modal-bg" onClick={() => setInvOpen(false)}>
           <div className="ck-modal" role="dialog" aria-modal="true" aria-label="Invoice" onClick={(e) => e.stopPropagation()}>
             <div className="ck-modal-h">
@@ -334,22 +377,22 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
               {invError && <div className="ck-alert ck-alert-re" style={{ marginBottom: 16 }}><span>✕</span><div>{invError}</div></div>}
               <div className="ck-form-grid ck-fg-2">
                 <Field label="Invoice number"><input value={invExistingId || 'Draft'} disabled /></Field>
-                <Field label="Bill to"><input value={invData.school || ''} disabled={!invEditing && !!invExistingId} onChange={(e) => setInvData({ ...invData, school: e.target.value })} /></Field>
-                <Field label="Order ref"><input value={invData.orderRef || ''} disabled={!invEditing && !!invExistingId} onChange={(e) => setInvData({ ...invData, orderRef: e.target.value })} /></Field>
-                <Field label="Description"><input value={invData.description || ''} disabled={!invEditing && !!invExistingId} onChange={(e) => setInvData({ ...invData, description: e.target.value })} /></Field>
+                <Field label="Bill to"><input value={invData.school || ''} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => setInvData({ ...invData, school: e.target.value })} /></Field>
+                <Field label="Order ref"><input value={invData.orderRef || ''} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => setInvData({ ...invData, orderRef: e.target.value })} /></Field>
+                <Field label="Description"><input value={invData.description || ''} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => setInvData({ ...invData, description: e.target.value })} /></Field>
                 <Field label="Qty">
-                  <input type="number" min="1" value={invData.qty || 1} disabled={!invEditing && !!invExistingId} onChange={(e) => { const qty = Number(e.target.value || 0); const rate = Number(invData.rate || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setInvData({ ...invData, qty, amount, gstAmount, total: amount + gstAmount }); }} />
+                  <input type="number" min="1" value={invData.qty || 1} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => { const qty = Number(e.target.value || 0); const rate = Number(invData.rate || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setInvData({ ...invData, qty, amount, gstAmount, total: amount + gstAmount }); }} />
                 </Field>
                 <Field label="Rate (paise)">
-                  <input type="number" min="0" value={invData.rate || 0} disabled={!invEditing && !!invExistingId} onChange={(e) => { const rate = Number(e.target.value || 0); const qty = Number(invData.qty || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setInvData({ ...invData, rate, amount, gstAmount, total: amount + gstAmount }); }} />
+                  <input type="number" min="0" value={invData.rate || 0} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => { const rate = Number(e.target.value || 0); const qty = Number(invData.qty || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setInvData({ ...invData, rate, amount, gstAmount, total: amount + gstAmount }); }} />
                 </Field>
                 <Field label="Status">
-                  <select value={invData.status || 'Awaiting payment'} disabled={!invEditing && !!invExistingId} onChange={(e) => setInvData({ ...invData, status: e.target.value })}>
+                  <select value={invData.status || 'Awaiting payment'} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => setInvData({ ...invData, status: e.target.value })}>
                     <option>Awaiting payment</option>
                     <option>Paid</option>
                   </select>
                 </Field>
-                <Field label="Due date"><input type="date" value={invData.dueAt || ''} disabled={!invEditing && !!invExistingId} onChange={(e) => setInvData({ ...invData, dueAt: e.target.value })} /></Field>
+                <Field label="Due date"><input type="date" value={invData.dueAt || ''} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => setInvData({ ...invData, dueAt: e.target.value })} /></Field>
               </div>
               <div className="ck-card" style={{ marginTop: 16 }}>
                 <div className="ck-form-body">
@@ -360,11 +403,11 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
               </div>
             </div>
             <div className="ck-modal-foot">
-              {invExistingId && !invEditing ? <button className="ck-btn ck-btn-ghost" onClick={() => setInvEditing(true)}>Edit invoice</button> : null}
-              {invExistingId && invEditing ? <button className="ck-btn ck-btn-ghost" disabled={invSaving} onClick={saveInvEdit}>{invSaving ? 'Saving…' : 'Save changes'}</button> : null}
+              {canInvoice && invExistingId && !invEditing ? <button className="ck-btn ck-btn-ghost" onClick={() => setInvEditing(true)}>Edit invoice</button> : null}
+              {canInvoice && invExistingId && invEditing ? <button className="ck-btn ck-btn-ghost" disabled={invSaving} onClick={saveInvEdit}>{invSaving ? 'Saving…' : 'Save changes'}</button> : null}
               {invExistingId
                 ? null
-                : <button className="ck-btn ck-btn-g" disabled={invSaving} onClick={sendInvoice}>{invSaving ? 'Sending…' : 'Send to school'}</button>}
+                : canInvoice && <button className="ck-btn ck-btn-g" disabled={invSaving} onClick={sendInvoice}>{invSaving ? 'Sending…' : 'Send to school'}</button>}
             </div>
           </div>
         </div>

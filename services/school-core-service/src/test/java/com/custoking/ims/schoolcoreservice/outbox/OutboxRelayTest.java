@@ -1,15 +1,22 @@
 package com.custoking.ims.schoolcoreservice.outbox;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import net.logstash.logback.encoder.LogstashEncoder;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -165,6 +172,56 @@ class OutboxRelayTest {
                 .param("id", id).query(Boolean.class).single()).isTrue();
     }
 
+    /**
+     * The first publish on a new instance can outlast the relay's timeout and still reach Pub/Sub. The row is retried, but
+     * that retry must collect the earlier publish rather than send the event a second time.
+     */
+    @Test
+    void aPublishThatTimedOutIsCollectedOnTheRetryNotSentTwice() throws Exception {
+        long id = insertOutboxEvent("CatalogOrderUpserted:CK-1017-" + System.nanoTime(), "CatalogOrder", 1L);
+        var client = new FakePubSubClient();
+        var timedRelay = new OutboxRelay(jdbc, new PubSubDomainEventPublisher(new ObjectMapper(), client, 50, 50), "tenant_school", 10);
+
+        assertThat(timedRelay.publishBatch()).isZero();
+        assertThat(jdbc.sql("SELECT published_at IS NULL FROM tenant_school.outbox_events WHERE id = :id").param("id", id)
+                .query(Boolean.class).single()).isTrue();
+        assertThat(jdbc.sql("SELECT last_error FROM tenant_school.outbox_events WHERE id = :id").param("id", id)
+                .query(String.class).single()).contains("deadline");
+
+        client.last().set("message-1");
+        jdbc.sql("UPDATE tenant_school.outbox_events SET next_attempt_at = NULL WHERE id = :id").param("id", id).update();
+        assertThat(timedRelay.publishBatch()).isEqualTo(1);
+        assertThat(publishedAt(id)).isNotNull();
+        assertThat(client.sent).as("the event reached Pub/Sub once").hasSize(1);
+    }
+
+    /**
+     * The first publish after starting is allowed longer than a pass's usual 10 s. The relay is what hands the publisher its
+     * time, so its first pass must allow that longer publish, and later passes go back to 10 s.
+     */
+    @Test
+    void theFirstPassHandsTheFirstPublishItsLongerAllowance() throws Exception {
+        insertOutboxEvent("SchoolUpserted:first-pass-" + System.nanoTime(), "School", 2L);
+        var budgets = new CopyOnWriteArrayList<Long>();
+        var client = new FakePubSubClient().respond(future -> future.set("message-1")).respond(future -> future.set("message-2"));
+        var publisher = new PubSubDomainEventPublisher(new ObjectMapper(), client, 50, 20_000) {
+            @Override
+            void publishWithin(EventEnvelope envelope, long remainingBudgetMs) {
+                budgets.add(remainingBudgetMs);
+                super.publishWithin(envelope, remainingBudgetMs);
+            }
+        };
+        var firstPassRelay = new OutboxRelay(jdbc, publisher, "tenant_school", 10);
+
+        assertThat(firstPassRelay.publishBatch()).isEqualTo(1);
+        insertOutboxEvent("SchoolUpserted:second-pass-" + System.nanoTime(), "School", 2L);
+        assertThat(firstPassRelay.publishBatch()).isEqualTo(1);
+
+        assertThat(budgets).hasSize(2);
+        assertThat(budgets.get(0)).as("the first pass allows the first publish its 20 s").isGreaterThan(10_000L);
+        assertThat(budgets.get(1)).as("once a publish has succeeded, a pass is 10 s again").isLessThanOrEqualTo(10_000L);
+    }
+
     @Test
     void healthSnapshot_readsRetryStateFromMigratedSchema() throws Exception {
         insertOutboxEvent("SchoolUpserted:health-" + System.nanoTime(), "School", 66L);
@@ -174,6 +231,68 @@ class OutboxRelayTest {
         assertThat(state.get("pendingCount")).isEqualTo(1L);
         assertThat(state.get("deadLetterCount")).isEqualTo(0L);
         assertThat((Long) state.get("oldestPendingAgeSeconds")).isGreaterThanOrEqualTo(0L);
+    }
+
+    /** Other retry queues add into the outbox figures (counts summed, the older wait kept); one that cannot be counted is skipped. */
+    @Test
+    void healthSnapshot_addsOtherQueuesAndSurvivesOneThatCannotBeCounted() throws Exception {
+        insertOutboxEvent("SchoolUpserted:backlog-" + System.nanoTime(), "School", 67L);
+        var reporter = new OutboxAsyncHealthReporter(jdbc, "tenant_school");
+        Map<String, Object> outboxOnly = reporter.snapshot();
+        reporter.configureBacklogs(List.of(
+                () -> new QueueBacklog.Backlog(2, 1, 86_400),
+                () -> { throw new IllegalStateException("queue unavailable"); }));
+
+        Map<String, Object> state = reporter.snapshot();
+
+        assertThat(state.get("pendingCount")).isEqualTo((Long) outboxOnly.get("pendingCount") + 2);
+        assertThat(state.get("deadLetterCount")).isEqualTo((Long) outboxOnly.get("deadLetterCount") + 1);
+        assertThat(state.get("oldestPendingAgeSeconds")).isEqualTo(86_400L);
+    }
+
+    /**
+     * A queue that cannot be counted drops out of the totals silently, so it is reported at ERROR with JSON fields the
+     * error-level alerting reads: the event, the queue's name and the error. The outbox figures are still logged.
+     */
+    @Test
+    void aBacklogThatCannotBeCountedIsReportedAsAnErrorEvent() throws Exception {
+        var reporter = new OutboxAsyncHealthReporter(jdbc, "tenant_school");
+        reporter.configureBacklogs(List.of(new QueueBacklog() {
+            @Override public Backlog backlog() { throw new IllegalStateException("queue unavailable"); }
+            @Override public String queueName() { return "broken_queue"; }
+        }));
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        var logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(OutboxAsyncHealthReporter.class);
+        logger.addAppender(appender);
+        try {
+            reporter.report();
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        var errors = appender.list.stream().filter(event -> event.getLevel() == Level.ERROR).toList();
+        assertThat(errors).as(appender.list.toString()).hasSize(1);
+        JsonNode logged = json(errors.get(0));
+        assertThat(logged.path("event").asString()).isEqualTo("outbox_backlog_count_failed");
+        assertThat(logged.path("queue").asString()).isEqualTo("broken_queue");
+        assertThat(logged.path("error").asString()).isEqualTo("queue unavailable");
+        assertThat(appender.list).anySatisfy(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.INFO);
+            assertThat(json(event).path("health").path("outbox").has("pendingCount")).isTrue();
+        });
+    }
+
+    /** The event as the JSON encoder writes it to Cloud Logging, whose log metrics read these fields. */
+    private static JsonNode json(ILoggingEvent event) {
+        var encoder = new LogstashEncoder();
+        encoder.setContext((ch.qos.logback.classic.LoggerContext) LoggerFactory.getILoggerFactory());
+        encoder.start();
+        try {
+            return new ObjectMapper().readTree(new String(encoder.encode(event), java.nio.charset.StandardCharsets.UTF_8));
+        } finally {
+            encoder.stop();
+        }
     }
 
     private long insertOutboxEvent(String aggregateId, String aggregateType, long schoolId) throws Exception {

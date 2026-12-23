@@ -32,7 +32,8 @@ if a[:3]==['run','services','describe']:
  if case=='gateway-jwt' and gateway:settings['APP_JWT_SECRET']='controlled-fixture-only'
  env=[{'name':k,'value':v} for k,v in settings.items()]
  if not gateway and not frontend:env.append({'name':'SPRING_DATASOURCE_PASSWORD','valueFrom':{'secretKeyRef':{'name':'db-password-dev' if case=='owner-secret' else prefix+'-runtime-db-password-dev','key':'latest'}}})
- traffic={'latestRevision':False,'revisionName':'v1','percent':100} if case=='pinned-gateway' and gateway else {'latestRevision':True,'percent':100}
+ pinned=(case=='pinned-gateway' and gateway) or (case=='pinned-operations' and prefix=='operations')
+ traffic={'latestRevision':False,'revisionName':'v1','percent':100} if pinned else {'latestRevision':True,'percent':100}
  print(json.dumps({'spec':{'traffic':[traffic],'template':{'spec':{'containers':[{'env':env,'ports':[{'containerPort':80 if (case=='gateway-port' and gateway) or (case=='frontend-port' and frontend) else 8080}]}]}}},'status':{'latestReadyRevisionName':'v1','latestCreatedRevisionName':'v1','traffic':[{'revisionName':'v1','percent':100}]}}))
 elif a[:3]==['run','revisions','describe']:print(json.dumps({'status':{'imageDigest':image}}))
 else:print('MUTATION ATTEMPT REFUSED BY FIXTURE',file=sys.stderr);sys.exit(9)
@@ -42,7 +43,8 @@ else:print('MUTATION ATTEMPT REFUSED BY FIXTURE',file=sys.stderr);sys.exit(9)
             else:command.write_text(f'#!/bin/sh\nexec "{sys_executable()}" "{fixture}" "$@"\n');command.chmod(0o700)
             images=directory/'images.json'
             service='frontend' if case=='frontend-port' else selected_service
-            images.write_text(json.dumps({'commit':'b'*40,'services':[{'service':service,'immutableRef':IMAGE,'runtimeRef':IMAGE}]}))
+            services=service if isinstance(service,list) else [service]
+            images.write_text(json.dumps({'commit':'b'*40,'services':[{'service':name,'immutableRef':IMAGE,'runtimeRef':IMAGE} for name in services]}))
             environment=os.environ.copy();environment.update(PATH=str(directory)+os.pathsep+environment['PATH'],IMS_PROFILE_RECEIPT=str(receipt),IMS_PROFILE_CASE=case,IMS_PROFILE_IMAGE=IMAGE)
             result=subprocess.run([POWERSHELL,'-NoProfile','-ExecutionPolicy','Bypass','-File',str(ROOT/'scripts/invoke-direct-cloudrun-release.ps1'),'-ProjectId','custoking-dev','-Region','asia-south2','-Environment','dev','-ImagesJson',str(images),'-OutputPath',str(directory/'deployment.json')],capture_output=True,text=True,env=environment)
             calls=[json.loads(line) for line in receipt.read_text().splitlines()]
@@ -75,6 +77,16 @@ else:print('MUTATION ATTEMPT REFUSED BY FIXTURE',file=sys.stderr);sys.exit(9)
                 result,calls=self.fixture(case)
                 self.assertNotEqual(0,result.returncode)
                 self.assertEqual(1,len(calls))
+
+    def test_selected_approval_owner_must_track_latest_before_platform(self):
+        services=['operations-service','platform-service']
+        result,calls=self.fixture('pinned-operations',services)
+        self.assertNotEqual(0,result.returncode)
+        self.assertIn('operations-service',result.stderr)
+        self.assertTrue(all(call[:3]==['run','services','describe'] for call in calls))
+        result,calls=self.fixture('valid',services)
+        self.assertEqual(0,result.returncode,result.stderr)
+        self.assertIn('alreadyCurrent=2',result.stdout)
 
     def test_frontend_port80_requires_reconciliation(self):
         result,calls=self.fixture('frontend-port')

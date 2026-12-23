@@ -54,13 +54,14 @@ class AuditTenantScopingTest {
     }
 
     @Test
-    void superadmin_fullExport_allowed() throws Exception {
+    void operatorSuperadmin_fullExport_allowed() throws Exception {
         when(repository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
 
         mvc.perform(get("/api/v1/audit/events")
                         .header("X-Audit-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "audit:read,report:read,workflow:act,notification:read,notification:send"))
                 .andExpect(status().isOk());
         verify(repository).findAll(any(Specification.class), any(Pageable.class));
     }

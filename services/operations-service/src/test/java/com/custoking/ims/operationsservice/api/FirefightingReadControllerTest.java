@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
 
 class FirefightingReadControllerTest {
     @org.junit.jupiter.api.BeforeEach
-    void authenticatedActor() { TenantContext.set(new TenantContext(1L, "s@x", "SUPERADMIN", null, null)); }
+    void authenticatedActor() { TenantContext.set(new TenantContext(1L, "s@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("firefighting:read", "firefighting:create", "firefighting:update", "firefighting:approve", "firefighting:fulfill", "workflow:read", "workflow:act", "order:fulfill"))); }
 
     private final FirefightingReadRepository firefighting = mock(FirefightingReadRepository.class);
     private final FirefightingReadController controller = new FirefightingReadController(firefighting, "ff-token");
@@ -50,7 +50,7 @@ class FirefightingReadControllerTest {
 
     @Test
     void requestsDelegatesFiltersWithValidToken() {
-        TenantContext.set(new TenantContext(1L, "s@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "s@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("firefighting:read", "firefighting:create", "firefighting:update", "firefighting:approve", "firefighting:fulfill", "workflow:read", "workflow:act", "order:fulfill")));
         FirefightingRequestRow row = requestRow("FF-1001", "Urgent repair");
         when(firefighting.requests(4L, "PENDING", 25)).thenReturn(List.of(row));
 
@@ -88,7 +88,7 @@ class FirefightingReadControllerTest {
 
     @Test
     void createDelegatesRequestBody() {
-        TenantContext.set(new TenantContext(1L, "s@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "s@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("firefighting:read", "firefighting:create", "firefighting:update", "firefighting:approve", "firefighting:fulfill", "workflow:read", "workflow:act", "order:fulfill")));
         CreateFirefightingRequestRequest req = new CreateFirefightingRequestRequest(
                 "Replace extinguishers", null, null, null, null, 4L, null, null, null, null, null);
         Map<String, Object> result = Map.of("code", "FF-1002", "status", "DRAFT");
@@ -161,7 +161,7 @@ class FirefightingReadControllerTest {
 
     @Test
     void approveBursarUsesEmptyBodyWhenRequestIsMissing() {
-        TenantContext.set(new TenantContext(1L, "s@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "s@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("firefighting:read", "firefighting:create", "firefighting:update", "firefighting:approve", "firefighting:fulfill", "workflow:read", "workflow:act", "order:fulfill")));
         Map<String, Object> result = Map.of("code", "FF-1001", "status", "BURSAR_APPROVED");
         when(firefighting.approveBursar("FF-1001", Map.of())).thenReturn(result);
 
@@ -173,7 +173,7 @@ class FirefightingReadControllerTest {
 
     @Test
     void markVendorPaidDelegatesProvidedBody() {
-        TenantContext.set(new TenantContext(1L, "s@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "s@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("firefighting:read", "firefighting:create", "firefighting:update", "firefighting:approve", "firefighting:fulfill", "workflow:read", "workflow:act", "order:fulfill")));
         Map<String, Object> result = Map.of("code", "FF-1001", "vendorPaid", true);
         when(firefighting.markVendorPaid(eq("FF-1001"), anyMap())).thenReturn(result);
 

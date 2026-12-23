@@ -68,7 +68,7 @@ public class UserDirectoryController {
         // Enforce tenant scope: non-superadmin may only read users in their own school. A user with
         // no school is a platform-level account and is not visible to any tenant; answer 404 rather
         // than 403 so the endpoint does not confirm that the id exists.
-        if (!TenantContext.get().isSuperAdmin()) {
+        if (!TenantContext.get().isOperatorSuperAdmin()) {
             if (user.branchId() == null) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "user not found");
             }
@@ -84,7 +84,7 @@ public class UserDirectoryController {
             @RequestBody(required = false) Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_UPDATE);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return users.updateProfile(
                 id,
                 text(body, "fullName"),
@@ -101,7 +101,7 @@ public class UserDirectoryController {
             @Valid @RequestBody PasswordResetRequest req) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_RESET_PASSWORD);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         users.resetPassword(id, req.password(), TenantContext.get().userId(), TenantContext.get().email());
     }
 
@@ -113,7 +113,7 @@ public class UserDirectoryController {
             @RequestBody(required = false) Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_DISABLE);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         users.disableUser(id, TenantContext.get().userId(), TenantContext.get().email());
     }
 
@@ -125,7 +125,7 @@ public class UserDirectoryController {
             @RequestBody(required = false) Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_UPDATE);
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         users.enableUser(id, TenantContext.get().userId(), TenantContext.get().email());
     }
 

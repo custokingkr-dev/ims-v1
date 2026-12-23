@@ -1,9 +1,9 @@
-import { Suspense, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { X, ChevronDown, PanelLeft, PanelLeftClose } from 'lucide-react';
-import { useWorkspaceNavigation } from './workspace/useWorkspaceNavigation';
+import { isItemOnlyOperator, useWorkspaceNavigation } from './workspace/useWorkspaceNavigation';
 import { useWorkspaceDrawer } from './workspace/useWorkspaceDrawer';
 import { useSupplyOrders } from './workspace/useSupplyOrders';
 import { SupplyOrdersPanels } from './workspace/SupplyOrdersPanels';
@@ -13,6 +13,8 @@ import { humaniseCode } from '../shared/display/status';
 import { NavIcon } from '../shared/display/icons';
 import { ModuleShell } from './workspace/ui';
 import { WorkspaceDraftProvider, useConfirmWorkspaceExit } from './workspace/WorkspaceDrafts';
+import { CreateOperatorSuperadminAction } from '../features/platform/CreateOperatorSuperadminAction';
+const OwnWhatsappContactAction = lazy(() => import('../features/whatsapp/StaffWhatsappContacts').then(module => ({ default: module.OwnWhatsappContactAction })));
 
 export default function UnifiedWorkspacePage() {
   const { user } = useAuth();
@@ -30,10 +32,10 @@ function WorkspaceContent() {
   const [activeModules, setActiveModules] = useState<Set<string> | null>(null);
 
   const {
-    role, isPlatformAdmin, isZoneAdmin, isOperations, isTeacher,
+    role, isPlatformAdmin, isOperatorSuperadmin, isZoneAdmin, isOperations, isTeacher,
     panel, setPanel, openFfDraft, ffEditingCode, currentTitle,
     navSections, panelAllowed, entitlementsReady, dashboardModuleAccess,
-  } = useWorkspaceNavigation({ role: user?.role, activeModules, can, canAny });
+  } = useWorkspaceNavigation({ role: user?.role, activeModules, can, canAny, itemOnlyOperator: isItemOnlyOperator(user) });
   const {
     sidebarOpen, setSidebarOpen, drawerIsModal,
     sidebarRef, mainRef, menuToggleRef, sidebarCloseRef,
@@ -196,14 +198,16 @@ function WorkspaceContent() {
             ☰
           </button>
           {!isFire && <div className="ck-topbar-title">{currentTitle}</div>}
+          {(isOperations || isOperatorSuperadmin) && <span className="ck-wa-own"><Suspense fallback={null}><OwnWhatsappContactAction /></Suspense></span>}
           {isPlatformAdmin && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginRight: 'auto', marginLeft: 12 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginRight: 'auto', marginLeft: 12, minWidth: 0 }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--g)', background: 'var(--g1)', padding: '4px 10px', borderRadius: 8 }}>
                 Custoking Platform
               </span>
-              <button className="ck-btn ck-btn-ghost" onClick={() => { if (confirmExit()) navigate('/schools'); }}>
+              {isOperatorSuperadmin && can('school:read') && <button className="ck-btn ck-btn-ghost" onClick={() => { if (confirmExit()) navigate('/schools'); }}>
                 🏫 Manage schools
-              </button>
+              </button>}
+              <CreateOperatorSuperadminAction />
             </div>
           )}
         </div>
@@ -233,7 +237,7 @@ function WorkspaceContent() {
             orders={supplyOrders}
           />
           <PlatformWorkspacePanels
-            panel={panel} isPlatformAdmin={isPlatformAdmin} setPanel={setPanel} setSaInvBadge={setSaInvBadge}
+            panel={panel} panelAllowed={panelAllowed} isPlatformAdmin={isPlatformAdmin} setPanel={setPanel} setSaInvBadge={setSaInvBadge}
           />
           <FirefightingWorkspacePanels
             panel={panel} panelAllowed={panelAllowed} isPlatformAdmin={isPlatformAdmin}

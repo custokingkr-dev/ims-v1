@@ -45,7 +45,7 @@ class CatalogProductFormIntegrationTest {
     void setup() {
         outbox = mock(OutboxWriter.class);
         repository = new ProductCatalogRepository(jdbc, new ObjectMapper(), outbox, true);
-        TenantContext.set(new TenantContext(7L, "sa@example.test", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(7L, "sa@example.test", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
     }
     @AfterEach void clear() { TenantContext.clear(); }
     @AfterAll static void stop() { if (pg != null) pg.stop(); }
@@ -104,7 +104,11 @@ class CatalogProductFormIntegrationTest {
 
         var billBook = repository.form("BILLBOOKS", false);
         assertEquals(java.util.List.of("SEGMENTED", "SEGMENTED", "SEGMENTED", "SEGMENTED", "SEGMENTED"),
-                maps(billBook.get("groups")).stream().map(g -> String.valueOf(g.get("render"))).toList());
+                maps(billBook.get("groups")).subList(0, 5).stream().map(g -> String.valueOf(g.get("render"))).toList());
+        assertEquals("FIELD", group(billBook, "PAGE_COPIES").get("render"));
+        assertEquals("FIELD", group(billBook, "COLOR_FIRST_PAGE").get("render"));
+        assertEquals("SEGMENTED", group(billBook, "NUMBERING_REQUIRED").get("render"));
+        assertEquals("SELECT", group(billBook, "NUMBERING_BASED_ON").get("render"));
 
         // A typed group is a field wherever it appears.
         var flex = repository.form("FLEX", false);
@@ -127,14 +131,15 @@ class CatalogProductFormIntegrationTest {
         // The upload itself stays, as the optional sample design.
         assertTrue(rules.stream().anyMatch(r -> "OFFER_ASSET".equals(r.get("ruleType"))
                 && "DESIGN".equals(map(r.get("params")).get("assetKind"))));
-        // The pre-delivery photo belongs to a later stage and is untouched.
-        assertTrue(rules.stream().anyMatch(r -> "REQUIRE_ASSET".equals(r.get("ruleType"))
+        // The pre-delivery photo was untouched by that decision; the notebook order tracker retired it
+        // later (V29), because the tracker records delivery itself.
+        assertTrue(rules.stream().noneMatch(r -> "REQUIRE_ASSET".equals(r.get("ruleType"))
                 && "PRE_DELIVERY_PHOTO".equals(map(r.get("params")).get("assetKind"))));
 
         // Which categories collect a note is asserted by the later decision's own test; here it is
         // enough that it is a deliberate subset rather than every category, which is what it was.
         for (var category : repository.categories(false)) {
-            boolean expected = java.util.Set.of("FLIERS", "BILLBOOKS", "TROPHIES").contains(String.valueOf(category.get("code")));
+            boolean expected = java.util.Set.of("FLIERS", "BILLBOOKS", "TROPHIES", "MEDALS").contains(String.valueOf(category.get("code")));
             assertEquals(expected, Boolean.TRUE.equals(category.get("notesEnabled")),
                     "notesEnabled for " + category.get("code"));
         }
@@ -180,10 +185,15 @@ class CatalogProductFormIntegrationTest {
     void certificatesBuildLinesFromThreeChoicesWithAMinimumOfTwenty() {
         var certificates = repository.form("CERTIFICATES", false);
         assertTrue(Boolean.TRUE.equals(certificates.get("enabled")));
-        assertEquals(List.of("Category", "Size", "GSM"),
-                maps(certificates.get("groups")).stream().map(g -> String.valueOf(g.get("label"))).toList());
+        assertFalse(Boolean.TRUE.equals(group(certificates, "CATEGORY").get("required")),
+                "the client certificate order sheet does not contain a category column");
+        assertEquals(List.of("Category", "Size", "Card (GSM)"),
+                maps(certificates.get("groups")).stream().filter(g -> "LINE".equals(g.get("scope")))
+                        .map(g -> String.valueOf(g.get("label"))).toList());
         assertEquals(List.of("SEGMENTED", "SEGMENTED", "SEGMENTED"),
-                maps(certificates.get("groups")).stream().map(g -> String.valueOf(g.get("render"))).toList());
+                maps(certificates.get("groups")).stream().filter(g -> "LINE".equals(g.get("scope")))
+                        .map(g -> String.valueOf(g.get("render"))).toList());
+        assertEquals("ORDER", group(certificates, "DESIGN_FILE_LINK").get("scope"));
         // No matrix: a certificate line is built one at a time, as bill books and fliers are.
         assertTrue(maps(certificates.get("groups")).stream().noneMatch(g -> "MATRIX".equals(g.get("render"))));
 
@@ -193,6 +203,9 @@ class CatalogProductFormIntegrationTest {
                 maps(group(certificates, "SIZE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
         assertEquals(List.of("250", "300"),
                 maps(group(certificates, "GSM").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
+        assertEquals(List.of("Slips", "Pages"),
+                maps(group(repository.form("BILLBOOKS", false), "NUMBERING_BASED_ON").get("options")).stream()
+                        .map(o -> String.valueOf(o.get("label"))).toList());
 
         var minimum = maps(certificates.get("rules")).stream()
                 .filter(r -> "MIN_VALUE".equals(r.get("ruleType"))).findFirst().orElseThrow();
@@ -211,7 +224,9 @@ class CatalogProductFormIntegrationTest {
     void reportCardsCarryAMinimumOfFiftyAndTheSeededEstimateRates() {
         var cards = repository.form("REPORT_CARDS", false);
         assertEquals(List.of("After folding size", "Inner pages (multiple of 4)", "Folding required"),
-                maps(cards.get("groups")).stream().map(g -> String.valueOf(g.get("label"))).toList());
+                maps(cards.get("groups")).stream().filter(g -> "LINE".equals(g.get("scope")))
+                        .map(g -> String.valueOf(g.get("label"))).toList());
+        assertEquals("Report card file link (optional)", group(cards, "DESIGN_FILE_LINK").get("label"));
         assertEquals(List.of("A4", "A5"),
                 maps(group(cards, "SIZE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
         assertEquals(List.of("0", "4", "8", "12", "16", "20", "24"),
@@ -245,14 +260,14 @@ class CatalogProductFormIntegrationTest {
         var withNotes = repository.categories(false).stream()
                 .filter(c -> Boolean.TRUE.equals(c.get("notesEnabled")))
                 .map(c -> String.valueOf(c.get("code"))).sorted().toList();
-        assertEquals(List.of("BILLBOOKS", "FLIERS", "TROPHIES"), withNotes);
+        assertEquals(List.of("BILLBOOKS", "FLIERS", "MEDALS", "TROPHIES"), withNotes);
     }
 
     @Test
-    void seedContainsAllConfirmedOptionsAndFourRules() {
+    void seedContainsAllConfirmedOptionsAndThreeRules() {
         var definition = repository.form("NOTEBOOKS", false);
-        // Trophies extend the fourteen existing categories without changing notebook options.
-        assertEquals(15, repository.categories(false).size());
+        // Trophies and the three client printing categories extend the original fourteen.
+        assertEquals(19, repository.categories(false).size());
         assertTrue(Boolean.TRUE.equals(definition.get("enabled")));
         assertEquals(3, maps(definition.get("groups")).size());
         assertEquals(23, maps(definition.get("groups")).stream().mapToInt(g -> maps(g.get("options")).size()).sum());
@@ -260,9 +275,10 @@ class CatalogProductFormIntegrationTest {
         // King and Drawing book: both are listed with no agreed size in the prototype.
         assertEquals(2, maps(group(definition, "SIZE").get("options")).stream().filter(o -> "PENDING_SPEC".equals(o.get("specStatus"))).count());
         assertEquals(1, maps(group(definition, "SIZE").get("options")).stream().filter(o -> "FA_A4".equals(o.get("code"))).count());
-        // Three ordering rules, the pre-delivery photo, and the optional sample design. Artwork no
-        // longer blocks placement, so there is no REQUIRE_ASSET for the design.
-        assertEquals(4, maps(definition.get("rules")).size());
+        // The per-line book floor, page rounding and the optional sample design. Artwork no longer
+        // blocks placement, so there is no REQUIRE_ASSET for the design, and the notebook order
+        // tracker retired the pre-delivery photo (V29).
+        assertEquals(3, maps(definition.get("rules")).size());
         assertTrue(maps(definition.get("dependencies")).isEmpty());
     }
 
@@ -292,14 +308,22 @@ class CatalogProductFormIntegrationTest {
 
         var billBook = repository.form("BILLBOOKS", false);
         assertTrue(Boolean.TRUE.equals(billBook.get("enabled")));
-        // Five option groups; the note lives on fliers alone since 2026-09-25.
-        assertEquals(5, maps(billBook.get("groups")).size());
+        // Existing choices and the additional client order-sheet fields use the same generic form path.
+        assertEquals(18, maps(billBook.get("groups")).size());
         assertEquals(List.of("A3", "A4", "A5"),
                 maps(group(billBook, "SIZE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
-        assertEquals(List.of("50", "100", "200"),
+        assertEquals(List.of("50", "100", "200", "Custom"),
                 maps(group(billBook, "PAGES").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
-        assertEquals(List.of("1", "2", "4", "8"),
+        assertEquals(List.of("1", "2", "4", "6", "8", "Custom"),
                 maps(group(billBook, "SLIPS_PER_PAGE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
+        assertEquals("INTEGER", group(billBook, "PAGES_CUSTOM").get("inputType"));
+        assertEquals("INTEGER", group(billBook, "PAGE_COPIES").get("inputType"));
+        assertEquals("TEXT", group(billBook, "COLOR_SECOND_COPY_PAGE").get("inputType"));
+        assertEquals("ORDER", group(billBook, "DESIGN_FILE_LINK").get("scope"));
+        assertFalse(Boolean.TRUE.equals(group(billBook, "DESIGN_FILE_LINK").get("required")));
+        assertFalse(Boolean.TRUE.equals(group(billBook, "NUMBERING_START").get("required")));
+        assertEquals(List.of("No", "Yes"), maps(group(billBook, "NUMBERING_REQUIRED").get("options")).stream()
+                .map(o -> String.valueOf(o.get("label"))).toList());
         assertTrue(maps(billBook.get("rules")).stream().noneMatch(r -> String.valueOf(r.get("ruleType")).endsWith("_VALUE")
                 || "ROUND_TO_MULTIPLE".equals(r.get("ruleType"))), "the prototype states counts have no minimum or rounding");
 
@@ -307,7 +331,7 @@ class CatalogProductFormIntegrationTest {
         assertEquals(3, maps(belt.get("groups")).size());
         assertEquals(List.of("Cloth Belt", "Satin Belt"),
                 maps(group(belt, "BELT_TYPE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
-        assertEquals(List.of("Bronze", "Plastic"),
+        assertEquals(List.of("Bronze", "Plastic", "PC"),
                 maps(group(belt, "BUCKLE_TYPE").get("options")).stream().map(o -> String.valueOf(o.get("label"))).toList());
         assertEquals(6, maps(group(belt, "LENGTH").get("options")).size());
         // Belts carry no quantity rule; the only rule is the optional belt image the prototype offers.
@@ -332,6 +356,31 @@ class CatalogProductFormIntegrationTest {
         // The prototype rejects a count under 3000 rather than raising it, unlike the notebook floor.
         var minimum = maps(flier.get("rules")).stream().filter(r -> "MIN_VALUE".equals(r.get("ruleType"))).findFirst().orElseThrow();
         assertEquals(3000, map(minimum.get("params")).get("value"));
+    }
+
+    @Test
+    void clientPrintingCategoriesHaveStructuredForms() {
+        var brochure = repository.form("BROCHURES", false);
+        assertTrue(Boolean.TRUE.equals(brochure.get("enabled")));
+        assertEquals("TEXT", group(brochure, "INNER_PAGES").get("inputType"));
+        assertEquals("ORDER", group(brochure, "DESIGN_FILE_LINK").get("scope"));
+        assertFalse(Boolean.TRUE.equals(group(brochure, "DESIGN_FILE_LINK").get("required")));
+
+        var flute = repository.form("FLUTE_BOARDS", false);
+        assertTrue(Boolean.TRUE.equals(flute.get("enabled")));
+        assertEquals("DECIMAL", group(flute, "HEIGHT_FT").get("inputType"));
+        assertEquals("ft", group(flute, "WIDTH_FT").get("unit"));
+
+        var standee = repository.form("STANDEES", false);
+        assertTrue(Boolean.TRUE.equals(standee.get("enabled")));
+        assertEquals("DECIMAL", group(standee, "HEIGHT_FT").get("inputType"));
+        assertEquals("TEXT", group(standee, "FLEX_TYPE").get("inputType"));
+        assertEquals("Card (GSM)", group(repository.form("CERTIFICATES", false), "GSM").get("label"));
+        for (String code : List.of("CERTIFICATES", "REPORT_CARDS", "FLEX", "FLIERS")) {
+            var link = group(repository.form(code, false), "DESIGN_FILE_LINK");
+            assertEquals("ORDER", link.get("scope"), code);
+            assertFalse(Boolean.TRUE.equals(link.get("required")), code);
+        }
     }
 
     @Test
@@ -424,5 +473,35 @@ class CatalogProductFormIntegrationTest {
 
     private static Map<String, Object> group(Map<String, Object> definition, String code) {
         return maps(definition.get("groups")).stream().filter(g -> code.equals(g.get("code"))).findFirst().orElseThrow();
+    }
+
+    /** Design D3, D8: a category's item code, noun and template are admin-editable, validated, and the code is unique. */
+    @Test
+    void categoriesCarryAnItemCodeANounAndATemplate() {
+        transaction.executeWithoutResult(status -> {
+            var category = repository.create("categories", row("code", "CALENDARS", "label", "Calendars", "orderCode", "cal",
+                    "itemNoun", " calendar ", "workflowDefinition", "GENERAL_ITEM_ORDER_WORKFLOW"));
+            assertEquals("CAL", category.get("orderCode"));
+            assertEquals("calendar", category.get("itemNoun"));
+            assertEquals("GENERAL_ITEM_ORDER_WORKFLOW", category.get("workflowDefinition"));
+            var cleared = repository.update("categories", "CALENDARS", row("workflowDefinition", ""));
+            assertNull(cleared.get("workflowDefinition"));
+            assertEquals("CAL", cleared.get("orderCode"));
+            var noTemplateNeedsNoCode = repository.update("categories", "CALENDARS", row("orderCode", ""));
+            assertNull(noTemplateNeedsNoCode.get("orderCode"));
+            status.setRollbackOnly();
+        });
+        var needsCode = assertThrows(com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormValidationException.class,
+                () -> transaction.executeWithoutResult(status ->
+                repository.update("categories", "TIES", row("orderCode", "", "workflowDefinition", "GENERAL_ITEM_ORDER_WORKFLOW"))));
+        assertTrue(needsCode.getMessage().contains("order code"));
+        assertThrows(com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormValidationException.class,
+                () -> transaction.executeWithoutResult(status -> repository.update("categories", "TIES", row("orderCode", "TOOLONG"))));
+        assertThrows(com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormValidationException.class,
+                () -> transaction.executeWithoutResult(status -> repository.update("categories", "TIES", row("workflowDefinition", "SOMETHING_ELSE"))));
+        var taken = assertThrows(ResponseStatusException.class, () -> transaction.executeWithoutResult(status ->
+                repository.update("categories", "TIES", row("orderCode", "FE"))));
+        assertEquals(409, taken.getStatusCode().value());
+        assertEquals("TIE", repository.categories(true).stream().filter(c -> "TIES".equals(c.get("code"))).findFirst().orElseThrow().get("orderCode"));
     }
 }

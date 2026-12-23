@@ -8,9 +8,9 @@ SOURCE=(Path(__file__).resolve().parents[2]/'.github/workflows/build-release.yml
 def job(name):
     return re.search(r'^  '+re.escape(name)+r':\n.*?(?=^  [a-zA-Z0-9_-]+:\n|\Z)',SOURCE,re.M|re.S).group()
 
-def selected(name,event,identifier):
+def selected(name,event,identifier,comparison=''):
     expression=re.search(r'^    if: \$\{\{ (.*?) \}\}$',job(name),re.M).group(1)
-    expression=expression.replace('github.event_name',repr(event)).replace('inputs.finalize_run_id',repr(identifier)).replace('&&',' and ').replace('||',' or ')
+    expression=expression.replace('github.event_name',repr(event)).replace('inputs.finalize_run_id',repr(identifier)).replace('inputs.comparison_base_sha',repr(comparison)).replace('&&',' and ').replace('||',' or ')
     if not re.fullmatch(r"[a-zA-Z0-9_' !=()]+",expression):raise AssertionError('Unexpected condition grammar')
     return bool(eval(expression,{'__builtins__':{}},{}))
 

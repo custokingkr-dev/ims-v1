@@ -40,8 +40,8 @@ class BillingValidationTest {
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new ValidationExceptionHandler())
                 .build();
-        // All create endpoints require SUPERADMIN; set context so tenant gate passes.
-        TenantContext.set(new TenantContext(1L, "sa@custoking.com", "SUPERADMIN", null, null));
+        // All create endpoints require OPERATOR_SUPERADMIN; set context so tenant gate passes.
+        TenantContext.set(new TenantContext(1L, "sa@custoking.com", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("invoice:read", "invoice:create", "payment:read", "payment:create", "customer:read", "customer:create")));
     }
 
     @AfterEach

@@ -44,7 +44,7 @@ public class BillingInvoiceController {
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "100") int limit) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:read");
         return invoices.list(schoolId, status, limit);
     }
 
@@ -52,7 +52,7 @@ public class BillingInvoiceController {
     public Object stats(
             @RequestHeader(value = "X-Billing-Service-Token", required = false) String token) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:read");
         return invoices.stats();
     }
 
@@ -61,7 +61,7 @@ public class BillingInvoiceController {
             @RequestHeader(value = "X-Billing-Service-Token", required = false) String token,
             @PathVariable String id) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:read");
         var invoice = invoices.byId(id);
         if (invoice == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "invoice not found");
@@ -74,7 +74,7 @@ public class BillingInvoiceController {
             @RequestHeader(value = "X-Billing-Service-Token", required = false) String token,
             @PathVariable String orderRef) {
         requireToken(token, "billing:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:read");
         var invoice = invoices.byOrderRef(orderRef);
         if (invoice == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "invoice not found");
@@ -88,7 +88,7 @@ public class BillingInvoiceController {
             @RequestHeader(value = "X-Billing-Service-Token", required = false) String token,
             @Valid @RequestBody CreateInvoiceRequest dto) {
         requireToken(token, "billing:write");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:create");
         Map<String, Object> body = new HashMap<>();
         body.put("school", dto.school());
         if (dto.orderRef() != null) body.put("orderRef", dto.orderRef());
@@ -107,7 +107,7 @@ public class BillingInvoiceController {
             @PathVariable String id,
             @Valid @RequestBody UpdateInvoiceRequest dto) {
         requireToken(token, "billing:write");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin("invoice:create");
         // Null-gate every field: absent field = key not in map = repo keeps existing value.
         // Mirrors the containsKey semantics in BillingInvoiceRepository.update().
         Map<String, Object> body = new HashMap<>();

@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
 
 class IdentityControllersTest {
     @org.junit.jupiter.api.BeforeEach
-    void trustedActor() { TenantContext.set(new TenantContext(1L, "admin@test", "SUPERADMIN", null, null)); }
+    void trustedActor() { TenantContext.set(new TenantContext(1L, "admin@test", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workspace:access","user:read","user:create","user:update","user:disable","user:reset_password","role:read","role:create","role:update","role:assign","role:revoke","permission:read","audit:read","operator:read"))); }
 
 
     @AfterEach
@@ -118,6 +118,37 @@ class IdentityControllersTest {
     }
 
     @Test
+    void introspectAdmitsSensitiveSuperadminWritesWithoutAnyStepUp() {
+        // Passkey step-up was removed: the gateway still sends method/path (rollout compatibility) and
+        // identity keeps accepting them for abuse accounting only, never to demand re-verification.
+        IdentityAuthService authService = mock(IdentityAuthService.class);
+        var abuse = mock(com.custoking.ims.identityservice.application.AuthAbuseProtection.class);
+        AuthController controller = new AuthController(authService, abuse, false, "Strict", 60_000L, "identity-token");
+        IntrospectionResponse result = new IntrospectionResponse(true, authResponse("access-token"));
+        when(authService.introspect("access-token")).thenReturn(result);
+
+        for (String[] call : List.of(
+                new String[] {"POST", "/api/v1/rbac/roles"},
+                new String[] {"PUT", "/api/v1/rbac/roles/3/permissions"},
+                new String[] {"POST", "/api/v1/billing/payments/9/refund"},
+                new String[] {"DELETE", "/api/v1/students/5/permanent-delete"},
+                new String[] {"GET", "/api/v1/students/export"},
+                new String[] {"PATCH", "/api/v1/catalog/orders/CK-1"})) {
+            IntrospectionResponse response = controller.introspect(
+                    "identity-token", new AuthController.IntrospectionRequest("access-token", call[0], call[1], 7L));
+            assertThat(response).isSameAs(result);
+            verify(abuse).authenticated(result.principal(), call[0], call[1], 7L);
+        }
+    }
+
+    @Test
+    void principalNoLongerCarriesStepUpExpiry() {
+        assertThat(java.util.Arrays.stream(AuthResponse.class.getRecordComponents()).map(java.lang.reflect.RecordComponent::getName))
+                .contains("sessionId")
+                .doesNotContain("stepUpExpiresAt");
+    }
+
+    @Test
     void rbacRolesRejectsInvalidTokenBeforeQuerying() {
         RbacReadRepository rbac = mock(RbacReadRepository.class);
         RbacReadController controller = new RbacReadController(rbac, mock(RbacCommandRepository.class), mock(TenantSchoolClient.class), "identity-token");
@@ -132,7 +163,7 @@ class IdentityControllersTest {
 
     @Test
     void rbacUserPermissionsDelegatesFilters() {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workspace:access","user:read","user:create","user:update","user:disable","user:reset_password","role:read","role:create","role:update","role:assign","role:revoke","permission:read","audit:read","operator:read")));
         RbacReadRepository rbac = mock(RbacReadRepository.class);
         RbacReadController controller = new RbacReadController(rbac, mock(RbacCommandRepository.class), mock(TenantSchoolClient.class), "identity-token");
         when(rbac.effectivePermissions(9L, 4L, 2L)).thenReturn(List.of("STUDENTS_READ"));
@@ -145,7 +176,7 @@ class IdentityControllersTest {
 
     @Test
     void rbacAssignSchoolRoleDelegatesBody() {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workspace:access","user:read","user:create","user:update","user:disable","user:reset_password","role:read","role:create","role:update","role:assign","role:revoke","permission:read","audit:read","operator:read")));
         RbacCommandRepository commands = mock(RbacCommandRepository.class);
         RbacReadController controller = new RbacReadController(mock(RbacReadRepository.class), commands, mock(TenantSchoolClient.class), "identity-token");
         Map<String, Object> result = Map.of("id", 44L);
@@ -179,7 +210,7 @@ class IdentityControllersTest {
 
     @Test
     void userDirectoryResetPasswordUsesAuthenticatedActorNotClientSuppliedFields() {
-        TenantContext.set(new TenantContext(7L, "authenticated-admin@custoking.com", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(7L, "authenticated-admin@custoking.com", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workspace:access","user:read","user:create","user:update","user:disable","user:reset_password","role:read","role:create","role:update","role:assign","role:revoke","permission:read","audit:read","operator:read")));
         UserDirectoryReadRepository users = mock(UserDirectoryReadRepository.class);
         UserDirectoryController controller = new UserDirectoryController(users, "identity-token");
 
@@ -206,7 +237,7 @@ class IdentityControllersTest {
 
     @Test
     void provisioningDelegatesZoneAdminCreation() {
-        TenantContext.set(new TenantContext(7L, "authenticated-admin@custoking.com", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(7L, "authenticated-admin@custoking.com", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workspace:access","user:read","user:create","user:update","user:disable","user:reset_password","role:read","role:create","role:update","role:assign","role:revoke","permission:read","audit:read","operator:read")));
         IdentityUserProvisioningRepository users = mock(IdentityUserProvisioningRepository.class);
         IdentityProvisioningController controller = new IdentityProvisioningController(users, "identity-token");
         Map<String, Object> request = Map.of("email", "zone@school.test");

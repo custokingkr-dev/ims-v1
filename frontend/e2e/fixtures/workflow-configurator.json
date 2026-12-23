@@ -1,0 +1,2376 @@
+{
+  "palette" : {
+    "scope" : {
+      "definitionId" : "GENERAL_ITEM_ORDER_WORKFLOW",
+      "categoryCode" : "BELTS",
+      "customised" : null
+    },
+    "stages" : [ {
+      "key" : "sys:ORDER_DETAILS",
+      "spec" : {
+        "order" : 1,
+        "code" : "ORDER_DETAILS",
+        "title" : "Order Details",
+        "description" : "Verify order form, quantity, dimensions and item specifications.",
+        "phase" : "INTAKE",
+        "defaultSla" : {
+          "value" : 2,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "ClipboardList",
+        "tabs" : [ "WORK", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "ITEM_QUANTITIES",
+          "title" : "Belt order details",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "LATEST_DESIGN",
+          "title" : "Latest uploaded design",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "INTRO_MESSAGE",
+          "title" : "School Group Chat & Introduction Message",
+          "fields" : [ "introText" ],
+          "checklist" : "introChecks",
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "introText" : {
+            "kind" : "TEXT",
+            "label" : "Introduction message as sent",
+            "placeholder" : null,
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : {
+          "introChecks" : {
+            "items" : [ "Introduction message sent in the school group" ],
+            "signOffItem" : null,
+            "source" : "ours"
+          }
+        },
+        "gates" : [ {
+          "type" : "ALL_CHECKED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : "introChecks",
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      },
+      "fieldOrder" : [ "introText" ],
+      "checklistOrder" : [ "introChecks" ],
+      "checklistItemKeys" : {
+        "introChecks" : [ "sys:ORDER_DETAILS:introChecks:0" ]
+      },
+      "requiredFields" : [ ],
+      "approval" : null
+    }, {
+      "key" : "sys:DESIGNING_ACTIVITY",
+      "spec" : {
+        "order" : 2,
+        "code" : "DESIGNING_ACTIVITY",
+        "title" : "Designing Activity",
+        "description" : "Prepare and revise artwork for the printing item.",
+        "phase" : "INTAKE",
+        "defaultSla" : {
+          "value" : 72,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "PenTool",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "SCHOOL_GROUP",
+          "title" : "School Group Chat",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "DESIGN_FILES",
+          "title" : "Upload Design Files",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "designNotes" ],
+          "checklist" : null,
+          "save" : "Save design details",
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "designNotes" : {
+            "kind" : "TEXT",
+            "label" : "Design notes / version details",
+            "placeholder" : null,
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : { },
+        "gates" : [ {
+          "type" : "DESIGN_FILES_PRESENT",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      },
+      "fieldOrder" : [ "designNotes" ],
+      "checklistOrder" : [ ],
+      "checklistItemKeys" : { },
+      "requiredFields" : [ ],
+      "approval" : null
+    }, {
+      "key" : "sys:CDR_CONVERSION",
+      "spec" : {
+        "order" : 3,
+        "code" : "CDR_CONVERSION",
+        "title" : "CDR Conversion",
+        "description" : "Convert the approved design into production-ready CDR artwork.",
+        "phase" : "INTAKE",
+        "defaultSla" : {
+          "value" : 2,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "Layers",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "cdrLink", "cdrNotes" ],
+          "checklist" : null,
+          "save" : "Save CDR details",
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "CHECKLIST",
+          "title" : "Conversion checks",
+          "fields" : null,
+          "checklist" : "cdrChecks",
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "cdrLink" : {
+            "kind" : "URL",
+            "label" : "Controlled storage link",
+            "placeholder" : "Paste SharePoint / Drive link",
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          },
+          "cdrNotes" : {
+            "kind" : "TEXT",
+            "label" : "Conversion comments",
+            "placeholder" : "Fonts outlined, colours checked, artwork matches approved version",
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : {
+          "cdrChecks" : {
+            "items" : [ "Fonts outlined", "Colours checked", "Artwork matches approved version" ],
+            "signOffItem" : null,
+            "source" : "note"
+          }
+        },
+        "gates" : [ {
+          "type" : "FIELDS_PRESENT",
+          "fields" : [ "cdrLink" ],
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        }, {
+          "type" : "ALL_CHECKED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : "cdrChecks",
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      },
+      "fieldOrder" : [ "cdrLink", "cdrNotes" ],
+      "checklistOrder" : [ "cdrChecks" ],
+      "checklistItemKeys" : {
+        "cdrChecks" : [ "sys:CDR_CONVERSION:cdrChecks:0", "sys:CDR_CONVERSION:cdrChecks:1", "sys:CDR_CONVERSION:cdrChecks:2" ]
+      },
+      "requiredFields" : [ "cdrLink" ],
+      "approval" : null
+    }, {
+      "key" : "sys:HEAD_APPROVAL",
+      "spec" : {
+        "order" : 4,
+        "code" : "HEAD_APPROVAL",
+        "title" : "Head Approval",
+        "description" : "Obtain approval for the exact artwork version before production.",
+        "phase" : "INTAKE",
+        "defaultSla" : {
+          "value" : 2,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "BadgeCheck",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "CDR_FOR_APPROVAL",
+          "title" : "CDR file submitted for approval",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "HEAD_APPROVAL",
+          "title" : null,
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : { },
+        "checklists" : { },
+        "gates" : [ {
+          "type" : "HEAD_APPROVED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : true
+      },
+      "fieldOrder" : [ ],
+      "checklistOrder" : [ ],
+      "checklistItemKeys" : { },
+      "requiredFields" : [ ],
+      "approval" : null
+    }, {
+      "key" : "sys:PRODUCTION_PLANNING",
+      "spec" : {
+        "order" : 5,
+        "code" : "PRODUCTION_PLANNING",
+        "title" : "Production Planning",
+        "description" : "Confirm quantities from the order form and assign vendors from the directory.",
+        "phase" : "PLANNING",
+        "defaultSla" : {
+          "value" : 24,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "ListChecks",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "ITEM_QUANTITIES",
+          "title" : "Belt order details",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "VENDOR_DIRECTORY",
+          "title" : "Supplier Contact Groups",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "VENDOR_SELECTION",
+          "title" : "Select Vendors for This Order",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : {
+            "CF" : [ "DIGITAL_PRINTERS", "OFFSET_PRINTERS", "PHOTO_PAPER_PRINTERS" ],
+            "FB" : [ "FLUTE_BOARD_MAKERS" ],
+            "RC" : [ "OFFSET_PRINTERS", "DIGITAL_PRINTERS", "FILE_MAKERS" ],
+            "BCH" : [ "OFFSET_PRINTERS", "DIGITAL_PRINTERS" ],
+            "BLT" : [ ],
+            "STD" : [ ]
+          }
+        }, {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "targetCompletion" ],
+          "checklist" : null,
+          "save" : "Save target date",
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "targetCompletion" : {
+            "kind" : "DATE",
+            "label" : "Target completion date",
+            "placeholder" : null,
+            "min" : null,
+            "max" : null,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : { },
+        "gates" : [ {
+          "type" : "VENDORS_SELECTED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      },
+      "fieldOrder" : [ "targetCompletion" ],
+      "checklistOrder" : [ ],
+      "checklistItemKeys" : { },
+      "requiredFields" : [ ],
+      "approval" : null
+    }, {
+      "key" : "sys:PRE_PRINT_QUALITY_CHECK",
+      "spec" : {
+        "order" : 6,
+        "code" : "PRE_PRINT_QUALITY_CHECK",
+        "title" : "Pre-Print Quality Check",
+        "description" : "Verify the item size, specifications, quantity and design file before sending the job to print.",
+        "phase" : "PRODUCTION",
+        "defaultSla" : {
+          "value" : 24,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "ShieldCheck",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "SCHOOL_GROUP",
+          "title" : "School Group Chat",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "VENDOR_GROUPS",
+          "title" : "Selected Vendor WhatsApp Groups",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "INTERNAL_APPROVAL_GROUP",
+          "title" : "Internal Approval Group",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "qcNotes" ],
+          "checklist" : null,
+          "save" : "Save pre-print quality check",
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "CHECKLIST",
+          "title" : "Pre-print quality checklist",
+          "fields" : null,
+          "checklist" : "qcChecks",
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "qcNotes" : {
+            "kind" : "TEXT",
+            "label" : "Quality check notes",
+            "placeholder" : "Confirm artwork, size, paper GSM, quantity, bleed and spelling",
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : {
+          "qcChecks" : {
+            "items" : [ "Verified the item size and specifications", "Verified the quantity", "Verified the design file" ],
+            "signOffItem" : null,
+            "source" : "ours"
+          }
+        },
+        "gates" : [ {
+          "type" : "ALL_CHECKED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : "qcChecks",
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      },
+      "fieldOrder" : [ "qcNotes" ],
+      "checklistOrder" : [ "qcChecks" ],
+      "checklistItemKeys" : {
+        "qcChecks" : [ "sys:PRE_PRINT_QUALITY_CHECK:qcChecks:0", "sys:PRE_PRINT_QUALITY_CHECK:qcChecks:1", "sys:PRE_PRINT_QUALITY_CHECK:qcChecks:2" ]
+      },
+      "requiredFields" : [ ],
+      "approval" : null
+    }, {
+      "key" : "sys:PRODUCTION_FOLLOW_UP",
+      "spec" : {
+        "order" : 7,
+        "code" : "PRODUCTION_FOLLOW_UP",
+        "title" : "Production Follow-up",
+        "description" : "Log calls, progress updates, blockers and revised completion dates.",
+        "phase" : "PRODUCTION",
+        "defaultSla" : {
+          "value" : 72,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "PhoneCall",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "VENDOR_GROUPS",
+          "title" : "Selected Vendor WhatsApp Groups",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "CHECKLIST",
+          "title" : "Production Follow-up Checklist",
+          "fields" : null,
+          "checklist" : "beltFollowUpChecks",
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "revisedCompletion" ],
+          "checklist" : null,
+          "save" : "Save revised date",
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "revisedCompletion" : {
+            "kind" : "DATE",
+            "label" : "Revised completion date",
+            "placeholder" : null,
+            "min" : null,
+            "max" : null,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : {
+          "beltFollowUpChecks" : {
+            "items" : [ "BUCKLE DESIGN PRINTED", "NIWAR PRINTED", "BUCKLE READY FOR STITCHING", "STITCHING COMPLETED", "PACKED" ],
+            "signOffItem" : null,
+            "source" : "note"
+          }
+        },
+        "gates" : [ {
+          "type" : "ALL_CHECKED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : "beltFollowUpChecks",
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      },
+      "fieldOrder" : [ "revisedCompletion" ],
+      "checklistOrder" : [ "beltFollowUpChecks" ],
+      "checklistItemKeys" : {
+        "beltFollowUpChecks" : [ "sys:PRODUCTION_FOLLOW_UP:beltFollowUpChecks:0", "sys:PRODUCTION_FOLLOW_UP:beltFollowUpChecks:1", "sys:PRODUCTION_FOLLOW_UP:beltFollowUpChecks:2", "sys:PRODUCTION_FOLLOW_UP:beltFollowUpChecks:3", "sys:PRODUCTION_FOLLOW_UP:beltFollowUpChecks:4" ]
+      },
+      "requiredFields" : [ ],
+      "approval" : null
+    }, {
+      "key" : "sys:FINAL_APPROVAL",
+      "spec" : {
+        "order" : 8,
+        "code" : "FINAL_APPROVAL",
+        "title" : "Final Approval",
+        "description" : "Check finished items against approved specifications and obtain internal team approval.",
+        "phase" : "VERIFICATION",
+        "defaultSla" : {
+          "value" : 4,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "ClipboardCheck",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "VENDOR_GROUPS",
+          "title" : "Selected Vendor WhatsApp Groups",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "INTERNAL_APPROVAL_GROUP",
+          "title" : "Internal Approval Group",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "CHECKLIST",
+          "title" : "Final approval checklist",
+          "fields" : null,
+          "checklist" : "finalChecks",
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "finalValidationNotes" ],
+          "checklist" : null,
+          "save" : "Save validation notes",
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "SIGN_OFF",
+          "title" : "Internal team approval",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "finalValidationNotes" : {
+            "kind" : "WORDS",
+            "label" : "Final validation notes",
+            "placeholder" : "Record what was checked and any exceptions",
+            "min" : null,
+            "max" : 100,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : {
+          "finalChecks" : {
+            "items" : [ "Finished items checked against approved specifications" ],
+            "signOffItem" : null,
+            "source" : "note"
+          }
+        },
+        "gates" : [ {
+          "type" : "ALL_CHECKED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : "finalChecks",
+          "except" : null,
+          "categories" : null
+        }, {
+          "type" : "FIELDS_PRESENT",
+          "fields" : [ "finalValidationNotes" ],
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        }, {
+          "type" : "SIGNED_OFF",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : {
+          "label" : "Record internal approval",
+          "role" : "SUPERADMIN",
+          "banner" : "Get internal team approval in the Internal Approval Group, then record it here."
+        },
+        "superadminCompletes" : false
+      },
+      "fieldOrder" : [ "finalValidationNotes" ],
+      "checklistOrder" : [ "finalChecks" ],
+      "checklistItemKeys" : {
+        "finalChecks" : [ "sys:FINAL_APPROVAL:finalChecks:0" ]
+      },
+      "requiredFields" : [ "finalValidationNotes" ],
+      "approval" : null
+    }, {
+      "key" : "sys:DELIVERY_INVOICING",
+      "spec" : {
+        "order" : 9,
+        "code" : "DELIVERY_INVOICING",
+        "title" : "Delivery & Invoicing",
+        "description" : "Record delivery confirmation and invoice status.",
+        "phase" : "DELIVERY",
+        "defaultSla" : {
+          "value" : 4,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "Truck",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "transporter", "dispatchDate", "lrNumber", "proofLink", "deliveryStatus", "invoiceStatus", "invoiceNumber" ],
+          "checklist" : null,
+          "save" : "Save dispatch & invoice details",
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "SCHOOL_GROUP",
+          "title" : "School Group Chat",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "VENDOR_GROUPS",
+          "title" : "Selected Vendor WhatsApp Groups",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "SIGN_OFF",
+          "title" : "Executive consignment sign-off",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "transporter" : {
+            "kind" : "TEXT",
+            "label" : "Transporter / vehicle",
+            "placeholder" : "Vehicle / courier",
+            "min" : null,
+            "max" : 200,
+            "choices" : null,
+            "legacy" : false
+          },
+          "dispatchDate" : {
+            "kind" : "DATE",
+            "label" : "Dispatch date",
+            "placeholder" : null,
+            "min" : null,
+            "max" : null,
+            "choices" : null,
+            "legacy" : false
+          },
+          "lrNumber" : {
+            "kind" : "TEXT",
+            "label" : "LR / docket number",
+            "placeholder" : null,
+            "min" : null,
+            "max" : 100,
+            "choices" : null,
+            "legacy" : false
+          },
+          "proofLink" : {
+            "kind" : "URL",
+            "label" : "Proof of delivery / invoice link",
+            "placeholder" : "Controlled document link",
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          },
+          "deliveryStatus" : {
+            "kind" : "CHOICE",
+            "label" : "Delivery status",
+            "placeholder" : null,
+            "min" : null,
+            "max" : null,
+            "choices" : [ [ "PENDING", "Pending" ], [ "DELIVERED", "Delivered" ] ],
+            "legacy" : false
+          },
+          "invoiceStatus" : {
+            "kind" : "CHOICE",
+            "label" : "Invoice status",
+            "placeholder" : null,
+            "min" : null,
+            "max" : null,
+            "choices" : [ [ "NOT_INITIATED", "Not initiated" ], [ "INITIATED", "Initiated" ], [ "SENT", "Sent" ], [ "PAID", "Paid" ] ],
+            "legacy" : false
+          },
+          "invoiceNumber" : {
+            "kind" : "TEXT",
+            "label" : "Invoice number",
+            "placeholder" : null,
+            "min" : null,
+            "max" : 100,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : { },
+        "gates" : [ {
+          "type" : "FIELDS_PRESENT",
+          "fields" : [ "transporter", "dispatchDate", "proofLink" ],
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        }, {
+          "type" : "CHOICE_IN",
+          "fields" : null,
+          "field" : "deliveryStatus",
+          "values" : [ "DELIVERED" ],
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        }, {
+          "type" : "SIGNED_OFF",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : {
+          "label" : "Record consignment sign-off",
+          "role" : "SUPERADMIN",
+          "banner" : null
+        },
+        "superadminCompletes" : false
+      },
+      "fieldOrder" : [ "transporter", "dispatchDate", "lrNumber", "proofLink", "deliveryStatus", "invoiceStatus", "invoiceNumber" ],
+      "checklistOrder" : [ ],
+      "checklistItemKeys" : { },
+      "requiredFields" : [ "transporter", "dispatchDate", "proofLink" ],
+      "approval" : null
+    } ],
+    "requiredStageKeys" : [ "sys:ORDER_DETAILS", "sys:DESIGNING_ACTIVITY", "sys:CDR_CONVERSION", "sys:HEAD_APPROVAL", "sys:PRODUCTION_PLANNING", "sys:FINAL_APPROVAL", "sys:DELIVERY_INVOICING" ],
+    "approvalRoles" : [ "ASSIGNED_OPERATOR", "OPERATOR_SUPERADMIN", "SUPERADMIN" ],
+    "maxStages" : 30,
+    "maxFields" : 50,
+    "maxChecklistItems" : 100
+  },
+  "compiled" : {
+    "document" : {
+      "name" : "General item order workflow",
+      "introMessage" : "My name is {Name}, and I will be handling your {Item} order. Please reach out for any queries, updates, or follow-ups.",
+      "stages" : [ {
+        "key" : "sys:ORDER_DETAILS",
+        "spec" : {
+          "order" : 1,
+          "code" : "ORDER_DETAILS",
+          "title" : "Order Details",
+          "description" : "Verify order form, quantity, dimensions and item specifications.",
+          "phase" : "INTAKE",
+          "defaultSla" : {
+            "value" : 2,
+            "unit" : "HOURS"
+          },
+          "customisedOnly" : false,
+          "icon" : "ClipboardList",
+          "tabs" : [ "WORK", "CHECKLIST", "ACTIVITY" ],
+          "blocks" : [ {
+            "type" : "ITEM_QUANTITIES",
+            "title" : "Belt order details",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "LATEST_DESIGN",
+            "title" : "Latest uploaded design",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "INTRO_MESSAGE",
+            "title" : "School Group Chat & Introduction Message",
+            "fields" : [ "introText" ],
+            "checklist" : "introChecks",
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          } ],
+          "fields" : {
+            "introText" : {
+              "kind" : "TEXT",
+              "label" : "Introduction message as sent",
+              "placeholder" : null,
+              "min" : null,
+              "max" : 1000,
+              "choices" : null,
+              "legacy" : false
+            }
+          },
+          "checklists" : {
+            "introChecks" : {
+              "items" : [ "Introduction message sent in the school group" ],
+              "signOffItem" : null,
+              "source" : "ours"
+            }
+          },
+          "gates" : [ {
+            "type" : "ALL_CHECKED",
+            "fields" : null,
+            "field" : null,
+            "values" : null,
+            "checklist" : "introChecks",
+            "except" : null,
+            "categories" : null
+          } ],
+          "signOff" : null,
+          "superadminCompletes" : false
+        },
+        "fieldOrder" : [ "introText" ],
+        "checklistOrder" : [ "introChecks" ],
+        "checklistItemKeys" : {
+          "introChecks" : [ "sys:ORDER_DETAILS:introChecks:0" ]
+        },
+        "requiredFields" : [ ],
+        "approval" : null
+      }, {
+        "key" : "sys:DESIGNING_ACTIVITY",
+        "spec" : {
+          "order" : 2,
+          "code" : "DESIGNING_ACTIVITY",
+          "title" : "Designing Activity",
+          "description" : "Prepare and revise artwork for the printing item.",
+          "phase" : "INTAKE",
+          "defaultSla" : {
+            "value" : 72,
+            "unit" : "HOURS"
+          },
+          "customisedOnly" : false,
+          "icon" : "PenTool",
+          "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+          "blocks" : [ {
+            "type" : "SCHOOL_GROUP",
+            "title" : "School Group Chat",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "DESIGN_FILES",
+            "title" : "Upload Design Files",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "FIELDS",
+            "title" : null,
+            "fields" : [ "designNotes" ],
+            "checklist" : null,
+            "save" : "Save design details",
+            "categories" : null,
+            "suggestedByItem" : null
+          } ],
+          "fields" : {
+            "designNotes" : {
+              "kind" : "TEXT",
+              "label" : "Design notes / version details",
+              "placeholder" : null,
+              "min" : null,
+              "max" : 1000,
+              "choices" : null,
+              "legacy" : false
+            }
+          },
+          "checklists" : { },
+          "gates" : [ {
+            "type" : "DESIGN_FILES_PRESENT",
+            "fields" : null,
+            "field" : null,
+            "values" : null,
+            "checklist" : null,
+            "except" : null,
+            "categories" : null
+          } ],
+          "signOff" : null,
+          "superadminCompletes" : false
+        },
+        "fieldOrder" : [ "designNotes" ],
+        "checklistOrder" : [ ],
+        "checklistItemKeys" : { },
+        "requiredFields" : [ ],
+        "approval" : null
+      }, {
+        "key" : "sys:CDR_CONVERSION",
+        "spec" : {
+          "order" : 3,
+          "code" : "CDR_CONVERSION",
+          "title" : "CDR Conversion",
+          "description" : "Convert the approved design into production-ready CDR artwork.",
+          "phase" : "INTAKE",
+          "defaultSla" : {
+            "value" : 2,
+            "unit" : "HOURS"
+          },
+          "customisedOnly" : false,
+          "icon" : "Layers",
+          "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+          "blocks" : [ {
+            "type" : "FIELDS",
+            "title" : null,
+            "fields" : [ "cdrLink", "cdrNotes" ],
+            "checklist" : null,
+            "save" : "Save CDR details",
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "CHECKLIST",
+            "title" : "Conversion checks",
+            "fields" : null,
+            "checklist" : "cdrChecks",
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          } ],
+          "fields" : {
+            "cdrLink" : {
+              "kind" : "URL",
+              "label" : "Controlled storage link",
+              "placeholder" : "Paste SharePoint / Drive link",
+              "min" : null,
+              "max" : 1000,
+              "choices" : null,
+              "legacy" : false
+            },
+            "cdrNotes" : {
+              "kind" : "TEXT",
+              "label" : "Conversion comments",
+              "placeholder" : "Fonts outlined, colours checked, artwork matches approved version",
+              "min" : null,
+              "max" : 1000,
+              "choices" : null,
+              "legacy" : false
+            }
+          },
+          "checklists" : {
+            "cdrChecks" : {
+              "items" : [ "Fonts outlined", "Colours checked", "Artwork matches approved version" ],
+              "signOffItem" : null,
+              "source" : "note"
+            }
+          },
+          "gates" : [ {
+            "type" : "FIELDS_PRESENT",
+            "fields" : [ "cdrLink" ],
+            "field" : null,
+            "values" : null,
+            "checklist" : null,
+            "except" : null,
+            "categories" : null
+          }, {
+            "type" : "ALL_CHECKED",
+            "fields" : null,
+            "field" : null,
+            "values" : null,
+            "checklist" : "cdrChecks",
+            "except" : null,
+            "categories" : null
+          } ],
+          "signOff" : null,
+          "superadminCompletes" : false
+        },
+        "fieldOrder" : [ "cdrLink", "cdrNotes" ],
+        "checklistOrder" : [ "cdrChecks" ],
+        "checklistItemKeys" : {
+          "cdrChecks" : [ "sys:CDR_CONVERSION:cdrChecks:0", "sys:CDR_CONVERSION:cdrChecks:1", "sys:CDR_CONVERSION:cdrChecks:2" ]
+        },
+        "requiredFields" : [ "cdrLink" ],
+        "approval" : null
+      }, {
+        "key" : "sys:HEAD_APPROVAL",
+        "spec" : {
+          "order" : 4,
+          "code" : "HEAD_APPROVAL",
+          "title" : "Head Approval",
+          "description" : "Obtain approval for the exact artwork version before production.",
+          "phase" : "INTAKE",
+          "defaultSla" : {
+            "value" : 2,
+            "unit" : "HOURS"
+          },
+          "customisedOnly" : false,
+          "icon" : "BadgeCheck",
+          "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+          "blocks" : [ {
+            "type" : "CDR_FOR_APPROVAL",
+            "title" : "CDR file submitted for approval",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "HEAD_APPROVAL",
+            "title" : null,
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          } ],
+          "fields" : { },
+          "checklists" : { },
+          "gates" : [ {
+            "type" : "HEAD_APPROVED",
+            "fields" : null,
+            "field" : null,
+            "values" : null,
+            "checklist" : null,
+            "except" : null,
+            "categories" : null
+          } ],
+          "signOff" : null,
+          "superadminCompletes" : true
+        },
+        "fieldOrder" : [ ],
+        "checklistOrder" : [ ],
+        "checklistItemKeys" : { },
+        "requiredFields" : [ ],
+        "approval" : null
+      }, {
+        "key" : "sys:PRODUCTION_PLANNING",
+        "spec" : {
+          "order" : 5,
+          "code" : "PRODUCTION_PLANNING",
+          "title" : "Production Planning",
+          "description" : "Confirm quantities from the order form and assign vendors from the directory.",
+          "phase" : "PLANNING",
+          "defaultSla" : {
+            "value" : 24,
+            "unit" : "HOURS"
+          },
+          "customisedOnly" : false,
+          "icon" : "ListChecks",
+          "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+          "blocks" : [ {
+            "type" : "ITEM_QUANTITIES",
+            "title" : "Belt order details",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "VENDOR_DIRECTORY",
+            "title" : "Supplier Contact Groups",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "VENDOR_SELECTION",
+            "title" : "Select Vendors for This Order",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : {
+              "CF" : [ "DIGITAL_PRINTERS", "OFFSET_PRINTERS", "PHOTO_PAPER_PRINTERS" ],
+              "FB" : [ "FLUTE_BOARD_MAKERS" ],
+              "RC" : [ "OFFSET_PRINTERS", "DIGITAL_PRINTERS", "FILE_MAKERS" ],
+              "BCH" : [ "OFFSET_PRINTERS", "DIGITAL_PRINTERS" ],
+              "BLT" : [ ],
+              "STD" : [ ]
+            }
+          }, {
+            "type" : "FIELDS",
+            "title" : null,
+            "fields" : [ "targetCompletion" ],
+            "checklist" : null,
+            "save" : "Save target date",
+            "categories" : null,
+            "suggestedByItem" : null
+          } ],
+          "fields" : {
+            "targetCompletion" : {
+              "kind" : "DATE",
+              "label" : "Target completion date",
+              "placeholder" : null,
+              "min" : null,
+              "max" : null,
+              "choices" : null,
+              "legacy" : false
+            }
+          },
+          "checklists" : { },
+          "gates" : [ {
+            "type" : "VENDORS_SELECTED",
+            "fields" : null,
+            "field" : null,
+            "values" : null,
+            "checklist" : null,
+            "except" : null,
+            "categories" : null
+          } ],
+          "signOff" : null,
+          "superadminCompletes" : false
+        },
+        "fieldOrder" : [ "targetCompletion" ],
+        "checklistOrder" : [ ],
+        "checklistItemKeys" : { },
+        "requiredFields" : [ ],
+        "approval" : null
+      }, {
+        "key" : "sys:PRE_PRINT_QUALITY_CHECK",
+        "spec" : {
+          "order" : 6,
+          "code" : "PRE_PRINT_QUALITY_CHECK",
+          "title" : "Pre-Print Quality Check",
+          "description" : "Verify the item size, specifications, quantity and design file before sending the job to print.",
+          "phase" : "PRODUCTION",
+          "defaultSla" : {
+            "value" : 24,
+            "unit" : "HOURS"
+          },
+          "customisedOnly" : false,
+          "icon" : "ShieldCheck",
+          "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+          "blocks" : [ {
+            "type" : "SCHOOL_GROUP",
+            "title" : "School Group Chat",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "VENDOR_GROUPS",
+            "title" : "Selected Vendor WhatsApp Groups",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "INTERNAL_APPROVAL_GROUP",
+            "title" : "Internal Approval Group",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "FIELDS",
+            "title" : null,
+            "fields" : [ "qcNotes" ],
+            "checklist" : null,
+            "save" : "Save pre-print quality check",
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "CHECKLIST",
+            "title" : "Pre-print quality checklist",
+            "fields" : null,
+            "checklist" : "qcChecks",
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          } ],
+          "fields" : {
+            "qcNotes" : {
+              "kind" : "TEXT",
+              "label" : "Quality check notes",
+              "placeholder" : "Confirm artwork, size, paper GSM, quantity, bleed and spelling",
+              "min" : null,
+              "max" : 1000,
+              "choices" : null,
+              "legacy" : false
+            }
+          },
+          "checklists" : {
+            "qcChecks" : {
+              "items" : [ "Verified the item size and specifications", "Verified the quantity", "Verified the design file" ],
+              "signOffItem" : null,
+              "source" : "ours"
+            }
+          },
+          "gates" : [ {
+            "type" : "ALL_CHECKED",
+            "fields" : null,
+            "field" : null,
+            "values" : null,
+            "checklist" : "qcChecks",
+            "except" : null,
+            "categories" : null
+          } ],
+          "signOff" : null,
+          "superadminCompletes" : false
+        },
+        "fieldOrder" : [ "qcNotes" ],
+        "checklistOrder" : [ "qcChecks" ],
+        "checklistItemKeys" : {
+          "qcChecks" : [ "sys:PRE_PRINT_QUALITY_CHECK:qcChecks:0", "sys:PRE_PRINT_QUALITY_CHECK:qcChecks:1", "sys:PRE_PRINT_QUALITY_CHECK:qcChecks:2" ]
+        },
+        "requiredFields" : [ ],
+        "approval" : null
+      }, {
+        "key" : "sys:PRODUCTION_FOLLOW_UP",
+        "spec" : {
+          "order" : 7,
+          "code" : "PRODUCTION_FOLLOW_UP",
+          "title" : "Production Follow-up",
+          "description" : "Log calls, progress updates, blockers and revised completion dates.",
+          "phase" : "PRODUCTION",
+          "defaultSla" : {
+            "value" : 72,
+            "unit" : "HOURS"
+          },
+          "customisedOnly" : false,
+          "icon" : "PhoneCall",
+          "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+          "blocks" : [ {
+            "type" : "VENDOR_GROUPS",
+            "title" : "Selected Vendor WhatsApp Groups",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "CHECKLIST",
+            "title" : "Production Follow-up Checklist",
+            "fields" : null,
+            "checklist" : "beltFollowUpChecks",
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "FIELDS",
+            "title" : null,
+            "fields" : [ "revisedCompletion" ],
+            "checklist" : null,
+            "save" : "Save revised date",
+            "categories" : null,
+            "suggestedByItem" : null
+          } ],
+          "fields" : {
+            "revisedCompletion" : {
+              "kind" : "DATE",
+              "label" : "Revised completion date",
+              "placeholder" : null,
+              "min" : null,
+              "max" : null,
+              "choices" : null,
+              "legacy" : false
+            }
+          },
+          "checklists" : {
+            "beltFollowUpChecks" : {
+              "items" : [ "BUCKLE DESIGN PRINTED", "NIWAR PRINTED", "BUCKLE READY FOR STITCHING", "STITCHING COMPLETED", "PACKED" ],
+              "signOffItem" : null,
+              "source" : "note"
+            }
+          },
+          "gates" : [ {
+            "type" : "ALL_CHECKED",
+            "fields" : null,
+            "field" : null,
+            "values" : null,
+            "checklist" : "beltFollowUpChecks",
+            "except" : null,
+            "categories" : null
+          } ],
+          "signOff" : null,
+          "superadminCompletes" : false
+        },
+        "fieldOrder" : [ "revisedCompletion" ],
+        "checklistOrder" : [ "beltFollowUpChecks" ],
+        "checklistItemKeys" : {
+          "beltFollowUpChecks" : [ "sys:PRODUCTION_FOLLOW_UP:beltFollowUpChecks:0", "sys:PRODUCTION_FOLLOW_UP:beltFollowUpChecks:1", "sys:PRODUCTION_FOLLOW_UP:beltFollowUpChecks:2", "sys:PRODUCTION_FOLLOW_UP:beltFollowUpChecks:3", "sys:PRODUCTION_FOLLOW_UP:beltFollowUpChecks:4" ]
+        },
+        "requiredFields" : [ ],
+        "approval" : null
+      }, {
+        "key" : "sys:FINAL_APPROVAL",
+        "spec" : {
+          "order" : 8,
+          "code" : "FINAL_APPROVAL",
+          "title" : "Final Approval",
+          "description" : "Check finished items against approved specifications and obtain internal team approval.",
+          "phase" : "VERIFICATION",
+          "defaultSla" : {
+            "value" : 4,
+            "unit" : "HOURS"
+          },
+          "customisedOnly" : false,
+          "icon" : "ClipboardCheck",
+          "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+          "blocks" : [ {
+            "type" : "VENDOR_GROUPS",
+            "title" : "Selected Vendor WhatsApp Groups",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "INTERNAL_APPROVAL_GROUP",
+            "title" : "Internal Approval Group",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "CHECKLIST",
+            "title" : "Final approval checklist",
+            "fields" : null,
+            "checklist" : "finalChecks",
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "FIELDS",
+            "title" : null,
+            "fields" : [ "finalValidationNotes" ],
+            "checklist" : null,
+            "save" : "Save validation notes",
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "SIGN_OFF",
+            "title" : "Internal team approval",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          } ],
+          "fields" : {
+            "finalValidationNotes" : {
+              "kind" : "WORDS",
+              "label" : "Final validation notes",
+              "placeholder" : "Record what was checked and any exceptions",
+              "min" : null,
+              "max" : 100,
+              "choices" : null,
+              "legacy" : false
+            }
+          },
+          "checklists" : {
+            "finalChecks" : {
+              "items" : [ "Finished items checked against approved specifications" ],
+              "signOffItem" : null,
+              "source" : "note"
+            }
+          },
+          "gates" : [ {
+            "type" : "SIGNED_OFF",
+            "fields" : null,
+            "field" : null,
+            "values" : null,
+            "checklist" : null,
+            "except" : null,
+            "categories" : null
+          }, {
+            "type" : "FIELDS_PRESENT",
+            "fields" : [ "finalValidationNotes" ],
+            "field" : null,
+            "values" : null,
+            "checklist" : null,
+            "except" : null,
+            "categories" : null
+          }, {
+            "type" : "ALL_CHECKED",
+            "fields" : null,
+            "field" : null,
+            "values" : null,
+            "checklist" : "finalChecks",
+            "except" : null,
+            "categories" : null
+          } ],
+          "signOff" : {
+            "label" : "Record internal approval",
+            "role" : "SUPERADMIN",
+            "banner" : "Get internal team approval in the Internal Approval Group, then record it here."
+          },
+          "superadminCompletes" : false
+        },
+        "fieldOrder" : [ "finalValidationNotes" ],
+        "checklistOrder" : [ "finalChecks" ],
+        "checklistItemKeys" : {
+          "finalChecks" : [ "sys:FINAL_APPROVAL:finalChecks:0" ]
+        },
+        "requiredFields" : [ "finalValidationNotes" ],
+        "approval" : null
+      }, {
+        "key" : "sys:DELIVERY_INVOICING",
+        "spec" : {
+          "order" : 9,
+          "code" : "DELIVERY_INVOICING",
+          "title" : "Delivery & Invoicing",
+          "description" : "Record delivery confirmation and invoice status.",
+          "phase" : "DELIVERY",
+          "defaultSla" : {
+            "value" : 4,
+            "unit" : "HOURS"
+          },
+          "customisedOnly" : false,
+          "icon" : "Truck",
+          "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+          "blocks" : [ {
+            "type" : "FIELDS",
+            "title" : null,
+            "fields" : [ "transporter", "dispatchDate", "lrNumber", "proofLink", "deliveryStatus", "invoiceStatus", "invoiceNumber" ],
+            "checklist" : null,
+            "save" : "Save dispatch & invoice details",
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "SCHOOL_GROUP",
+            "title" : "School Group Chat",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "VENDOR_GROUPS",
+            "title" : "Selected Vendor WhatsApp Groups",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          }, {
+            "type" : "SIGN_OFF",
+            "title" : "Executive consignment sign-off",
+            "fields" : null,
+            "checklist" : null,
+            "save" : null,
+            "categories" : null,
+            "suggestedByItem" : null
+          } ],
+          "fields" : {
+            "transporter" : {
+              "kind" : "TEXT",
+              "label" : "Transporter / vehicle",
+              "placeholder" : "Vehicle / courier",
+              "min" : null,
+              "max" : 200,
+              "choices" : null,
+              "legacy" : false
+            },
+            "dispatchDate" : {
+              "kind" : "DATE",
+              "label" : "Dispatch date",
+              "placeholder" : null,
+              "min" : null,
+              "max" : null,
+              "choices" : null,
+              "legacy" : false
+            },
+            "lrNumber" : {
+              "kind" : "TEXT",
+              "label" : "LR / docket number",
+              "placeholder" : null,
+              "min" : null,
+              "max" : 100,
+              "choices" : null,
+              "legacy" : false
+            },
+            "proofLink" : {
+              "kind" : "URL",
+              "label" : "Proof of delivery / invoice link",
+              "placeholder" : "Controlled document link",
+              "min" : null,
+              "max" : 1000,
+              "choices" : null,
+              "legacy" : false
+            },
+            "deliveryStatus" : {
+              "kind" : "CHOICE",
+              "label" : "Delivery status",
+              "placeholder" : null,
+              "min" : null,
+              "max" : null,
+              "choices" : [ [ "PENDING", "Pending" ], [ "DELIVERED", "Delivered" ] ],
+              "legacy" : false
+            },
+            "invoiceStatus" : {
+              "kind" : "CHOICE",
+              "label" : "Invoice status",
+              "placeholder" : null,
+              "min" : null,
+              "max" : null,
+              "choices" : [ [ "NOT_INITIATED", "Not initiated" ], [ "INITIATED", "Initiated" ], [ "SENT", "Sent" ], [ "PAID", "Paid" ] ],
+              "legacy" : false
+            },
+            "invoiceNumber" : {
+              "kind" : "TEXT",
+              "label" : "Invoice number",
+              "placeholder" : null,
+              "min" : null,
+              "max" : 100,
+              "choices" : null,
+              "legacy" : false
+            }
+          },
+          "checklists" : { },
+          "gates" : [ {
+            "type" : "CHOICE_IN",
+            "fields" : null,
+            "field" : "deliveryStatus",
+            "values" : [ "DELIVERED" ],
+            "checklist" : null,
+            "except" : null,
+            "categories" : null
+          }, {
+            "type" : "SIGNED_OFF",
+            "fields" : null,
+            "field" : null,
+            "values" : null,
+            "checklist" : null,
+            "except" : null,
+            "categories" : null
+          }, {
+            "type" : "FIELDS_PRESENT",
+            "fields" : [ "transporter", "dispatchDate", "proofLink" ],
+            "field" : null,
+            "values" : null,
+            "checklist" : null,
+            "except" : null,
+            "categories" : null
+          } ],
+          "signOff" : {
+            "label" : "Record consignment sign-off",
+            "role" : "SUPERADMIN",
+            "banner" : null
+          },
+          "superadminCompletes" : false
+        },
+        "fieldOrder" : [ "transporter", "dispatchDate", "lrNumber", "proofLink", "deliveryStatus", "invoiceStatus", "invoiceNumber" ],
+        "checklistOrder" : [ ],
+        "checklistItemKeys" : { },
+        "requiredFields" : [ "transporter", "dispatchDate", "proofLink" ],
+        "approval" : null
+      } ]
+    },
+    "template" : {
+      "definitionId" : "GENERAL_ITEM_ORDER_WORKFLOW",
+      "title" : "General item order workflow",
+      "introMessage" : "My name is {Name}, and I will be handling your {Item} order. Please reach out for any queries, updates, or follow-ups.",
+      "steps" : [ {
+        "order" : 1,
+        "code" : "ORDER_DETAILS",
+        "title" : "Order Details",
+        "description" : "Verify order form, quantity, dimensions and item specifications.",
+        "phase" : "INTAKE",
+        "defaultSla" : {
+          "value" : 2,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "ClipboardList",
+        "tabs" : [ "WORK", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "ITEM_QUANTITIES",
+          "title" : "Belt order details",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "LATEST_DESIGN",
+          "title" : "Latest uploaded design",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "INTRO_MESSAGE",
+          "title" : "School Group Chat & Introduction Message",
+          "fields" : [ "introText" ],
+          "checklist" : "introChecks",
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "introText" : {
+            "kind" : "TEXT",
+            "label" : "Introduction message as sent",
+            "placeholder" : null,
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : {
+          "introChecks" : {
+            "items" : [ "Introduction message sent in the school group" ],
+            "signOffItem" : null,
+            "source" : "ours"
+          }
+        },
+        "gates" : [ {
+          "type" : "ALL_CHECKED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : "introChecks",
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      }, {
+        "order" : 2,
+        "code" : "DESIGNING_ACTIVITY",
+        "title" : "Designing Activity",
+        "description" : "Prepare and revise artwork for the printing item.",
+        "phase" : "INTAKE",
+        "defaultSla" : {
+          "value" : 72,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "PenTool",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "SCHOOL_GROUP",
+          "title" : "School Group Chat",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "DESIGN_FILES",
+          "title" : "Upload Design Files",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "designNotes" ],
+          "checklist" : null,
+          "save" : "Save design details",
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "designNotes" : {
+            "kind" : "TEXT",
+            "label" : "Design notes / version details",
+            "placeholder" : null,
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : { },
+        "gates" : [ {
+          "type" : "DESIGN_FILES_PRESENT",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      }, {
+        "order" : 3,
+        "code" : "CDR_CONVERSION",
+        "title" : "CDR Conversion",
+        "description" : "Convert the approved design into production-ready CDR artwork.",
+        "phase" : "INTAKE",
+        "defaultSla" : {
+          "value" : 2,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "Layers",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "cdrLink", "cdrNotes" ],
+          "checklist" : null,
+          "save" : "Save CDR details",
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "CHECKLIST",
+          "title" : "Conversion checks",
+          "fields" : null,
+          "checklist" : "cdrChecks",
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "cdrLink" : {
+            "kind" : "URL",
+            "label" : "Controlled storage link",
+            "placeholder" : "Paste SharePoint / Drive link",
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          },
+          "cdrNotes" : {
+            "kind" : "TEXT",
+            "label" : "Conversion comments",
+            "placeholder" : "Fonts outlined, colours checked, artwork matches approved version",
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : {
+          "cdrChecks" : {
+            "items" : [ "Fonts outlined", "Colours checked", "Artwork matches approved version" ],
+            "signOffItem" : null,
+            "source" : "note"
+          }
+        },
+        "gates" : [ {
+          "type" : "FIELDS_PRESENT",
+          "fields" : [ "cdrLink" ],
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        }, {
+          "type" : "ALL_CHECKED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : "cdrChecks",
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      }, {
+        "order" : 4,
+        "code" : "HEAD_APPROVAL",
+        "title" : "Head Approval",
+        "description" : "Obtain approval for the exact artwork version before production.",
+        "phase" : "INTAKE",
+        "defaultSla" : {
+          "value" : 2,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "BadgeCheck",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "CDR_FOR_APPROVAL",
+          "title" : "CDR file submitted for approval",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "HEAD_APPROVAL",
+          "title" : null,
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : { },
+        "checklists" : { },
+        "gates" : [ {
+          "type" : "HEAD_APPROVED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : true
+      }, {
+        "order" : 5,
+        "code" : "PRODUCTION_PLANNING",
+        "title" : "Production Planning",
+        "description" : "Confirm quantities from the order form and assign vendors from the directory.",
+        "phase" : "PLANNING",
+        "defaultSla" : {
+          "value" : 24,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "ListChecks",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "ITEM_QUANTITIES",
+          "title" : "Belt order details",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "VENDOR_DIRECTORY",
+          "title" : "Supplier Contact Groups",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "VENDOR_SELECTION",
+          "title" : "Select Vendors for This Order",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : {
+            "CF" : [ "DIGITAL_PRINTERS", "OFFSET_PRINTERS", "PHOTO_PAPER_PRINTERS" ],
+            "FB" : [ "FLUTE_BOARD_MAKERS" ],
+            "RC" : [ "OFFSET_PRINTERS", "DIGITAL_PRINTERS", "FILE_MAKERS" ],
+            "BCH" : [ "OFFSET_PRINTERS", "DIGITAL_PRINTERS" ],
+            "BLT" : [ ],
+            "STD" : [ ]
+          }
+        }, {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "targetCompletion" ],
+          "checklist" : null,
+          "save" : "Save target date",
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "targetCompletion" : {
+            "kind" : "DATE",
+            "label" : "Target completion date",
+            "placeholder" : null,
+            "min" : null,
+            "max" : null,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : { },
+        "gates" : [ {
+          "type" : "VENDORS_SELECTED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      }, {
+        "order" : 6,
+        "code" : "PRE_PRINT_QUALITY_CHECK",
+        "title" : "Pre-Print Quality Check",
+        "description" : "Verify the item size, specifications, quantity and design file before sending the job to print.",
+        "phase" : "PRODUCTION",
+        "defaultSla" : {
+          "value" : 24,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "ShieldCheck",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "SCHOOL_GROUP",
+          "title" : "School Group Chat",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "VENDOR_GROUPS",
+          "title" : "Selected Vendor WhatsApp Groups",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "INTERNAL_APPROVAL_GROUP",
+          "title" : "Internal Approval Group",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "qcNotes" ],
+          "checklist" : null,
+          "save" : "Save pre-print quality check",
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "CHECKLIST",
+          "title" : "Pre-print quality checklist",
+          "fields" : null,
+          "checklist" : "qcChecks",
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "qcNotes" : {
+            "kind" : "TEXT",
+            "label" : "Quality check notes",
+            "placeholder" : "Confirm artwork, size, paper GSM, quantity, bleed and spelling",
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : {
+          "qcChecks" : {
+            "items" : [ "Verified the item size and specifications", "Verified the quantity", "Verified the design file" ],
+            "signOffItem" : null,
+            "source" : "ours"
+          }
+        },
+        "gates" : [ {
+          "type" : "ALL_CHECKED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : "qcChecks",
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      }, {
+        "order" : 7,
+        "code" : "PRODUCTION_FOLLOW_UP",
+        "title" : "Production Follow-up",
+        "description" : "Log calls, progress updates, blockers and revised completion dates.",
+        "phase" : "PRODUCTION",
+        "defaultSla" : {
+          "value" : 72,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "PhoneCall",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "VENDOR_GROUPS",
+          "title" : "Selected Vendor WhatsApp Groups",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "CHECKLIST",
+          "title" : "Production Follow-up Checklist",
+          "fields" : null,
+          "checklist" : "beltFollowUpChecks",
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "revisedCompletion" ],
+          "checklist" : null,
+          "save" : "Save revised date",
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "revisedCompletion" : {
+            "kind" : "DATE",
+            "label" : "Revised completion date",
+            "placeholder" : null,
+            "min" : null,
+            "max" : null,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : {
+          "beltFollowUpChecks" : {
+            "items" : [ "BUCKLE DESIGN PRINTED", "NIWAR PRINTED", "BUCKLE READY FOR STITCHING", "STITCHING COMPLETED", "PACKED" ],
+            "signOffItem" : null,
+            "source" : "note"
+          }
+        },
+        "gates" : [ {
+          "type" : "ALL_CHECKED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : "beltFollowUpChecks",
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : null,
+        "superadminCompletes" : false
+      }, {
+        "order" : 8,
+        "code" : "FINAL_APPROVAL",
+        "title" : "Final Approval",
+        "description" : "Check finished items against approved specifications and obtain internal team approval.",
+        "phase" : "VERIFICATION",
+        "defaultSla" : {
+          "value" : 4,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "ClipboardCheck",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "VENDOR_GROUPS",
+          "title" : "Selected Vendor WhatsApp Groups",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "INTERNAL_APPROVAL_GROUP",
+          "title" : "Internal Approval Group",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "CHECKLIST",
+          "title" : "Final approval checklist",
+          "fields" : null,
+          "checklist" : "finalChecks",
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "finalValidationNotes" ],
+          "checklist" : null,
+          "save" : "Save validation notes",
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "SIGN_OFF",
+          "title" : "Internal team approval",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "finalValidationNotes" : {
+            "kind" : "WORDS",
+            "label" : "Final validation notes",
+            "placeholder" : "Record what was checked and any exceptions",
+            "min" : null,
+            "max" : 100,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : {
+          "finalChecks" : {
+            "items" : [ "Finished items checked against approved specifications" ],
+            "signOffItem" : null,
+            "source" : "note"
+          }
+        },
+        "gates" : [ {
+          "type" : "SIGNED_OFF",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        }, {
+          "type" : "FIELDS_PRESENT",
+          "fields" : [ "finalValidationNotes" ],
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        }, {
+          "type" : "ALL_CHECKED",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : "finalChecks",
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : {
+          "label" : "Record internal approval",
+          "role" : "SUPERADMIN",
+          "banner" : "Get internal team approval in the Internal Approval Group, then record it here."
+        },
+        "superadminCompletes" : false
+      }, {
+        "order" : 9,
+        "code" : "DELIVERY_INVOICING",
+        "title" : "Delivery & Invoicing",
+        "description" : "Record delivery confirmation and invoice status.",
+        "phase" : "DELIVERY",
+        "defaultSla" : {
+          "value" : 4,
+          "unit" : "HOURS"
+        },
+        "customisedOnly" : false,
+        "icon" : "Truck",
+        "tabs" : [ "WORK", "SCHOOL_VENDOR", "CHECKLIST", "ACTIVITY" ],
+        "blocks" : [ {
+          "type" : "FIELDS",
+          "title" : null,
+          "fields" : [ "transporter", "dispatchDate", "lrNumber", "proofLink", "deliveryStatus", "invoiceStatus", "invoiceNumber" ],
+          "checklist" : null,
+          "save" : "Save dispatch & invoice details",
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "SCHOOL_GROUP",
+          "title" : "School Group Chat",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "VENDOR_GROUPS",
+          "title" : "Selected Vendor WhatsApp Groups",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        }, {
+          "type" : "SIGN_OFF",
+          "title" : "Executive consignment sign-off",
+          "fields" : null,
+          "checklist" : null,
+          "save" : null,
+          "categories" : null,
+          "suggestedByItem" : null
+        } ],
+        "fields" : {
+          "transporter" : {
+            "kind" : "TEXT",
+            "label" : "Transporter / vehicle",
+            "placeholder" : "Vehicle / courier",
+            "min" : null,
+            "max" : 200,
+            "choices" : null,
+            "legacy" : false
+          },
+          "dispatchDate" : {
+            "kind" : "DATE",
+            "label" : "Dispatch date",
+            "placeholder" : null,
+            "min" : null,
+            "max" : null,
+            "choices" : null,
+            "legacy" : false
+          },
+          "lrNumber" : {
+            "kind" : "TEXT",
+            "label" : "LR / docket number",
+            "placeholder" : null,
+            "min" : null,
+            "max" : 100,
+            "choices" : null,
+            "legacy" : false
+          },
+          "proofLink" : {
+            "kind" : "URL",
+            "label" : "Proof of delivery / invoice link",
+            "placeholder" : "Controlled document link",
+            "min" : null,
+            "max" : 1000,
+            "choices" : null,
+            "legacy" : false
+          },
+          "deliveryStatus" : {
+            "kind" : "CHOICE",
+            "label" : "Delivery status",
+            "placeholder" : null,
+            "min" : null,
+            "max" : null,
+            "choices" : [ [ "PENDING", "Pending" ], [ "DELIVERED", "Delivered" ] ],
+            "legacy" : false
+          },
+          "invoiceStatus" : {
+            "kind" : "CHOICE",
+            "label" : "Invoice status",
+            "placeholder" : null,
+            "min" : null,
+            "max" : null,
+            "choices" : [ [ "NOT_INITIATED", "Not initiated" ], [ "INITIATED", "Initiated" ], [ "SENT", "Sent" ], [ "PAID", "Paid" ] ],
+            "legacy" : false
+          },
+          "invoiceNumber" : {
+            "kind" : "TEXT",
+            "label" : "Invoice number",
+            "placeholder" : null,
+            "min" : null,
+            "max" : 100,
+            "choices" : null,
+            "legacy" : false
+          }
+        },
+        "checklists" : { },
+        "gates" : [ {
+          "type" : "CHOICE_IN",
+          "fields" : null,
+          "field" : "deliveryStatus",
+          "values" : [ "DELIVERED" ],
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        }, {
+          "type" : "SIGNED_OFF",
+          "fields" : null,
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        }, {
+          "type" : "FIELDS_PRESENT",
+          "fields" : [ "transporter", "dispatchDate", "proofLink" ],
+          "field" : null,
+          "values" : null,
+          "checklist" : null,
+          "except" : null,
+          "categories" : null
+        } ],
+        "signOff" : {
+          "label" : "Record consignment sign-off",
+          "role" : "SUPERADMIN",
+          "banner" : null
+        },
+        "superadminCompletes" : false
+      } ]
+    },
+    "stageKeys" : {
+      "1" : "sys:ORDER_DETAILS",
+      "2" : "sys:DESIGNING_ACTIVITY",
+      "3" : "sys:CDR_CONVERSION",
+      "4" : "sys:HEAD_APPROVAL",
+      "5" : "sys:PRODUCTION_PLANNING",
+      "6" : "sys:PRE_PRINT_QUALITY_CHECK",
+      "7" : "sys:PRODUCTION_FOLLOW_UP",
+      "8" : "sys:FINAL_APPROVAL",
+      "9" : "sys:DELIVERY_INVOICING"
+    },
+    "ruleHashes" : {
+      "sys:ORDER_DETAILS" : "5112142f8b365e83506f10c22e0dc1c44baf3db1c2a34566a979aabb97433977",
+      "sys:DESIGNING_ACTIVITY" : "08fbaf90fc12d5db84e43bc9541b48f2c7fae7b0ee644b44ba200449666ab0c3",
+      "sys:CDR_CONVERSION" : "39843aec22e9119d38cf2a4cf71152d22575034d41eda4fe8d74b79006be4d9a",
+      "sys:HEAD_APPROVAL" : "b6fda702b9ce2e45f37022bad794eb4a20fd4b40d77cd255765700b92807a829",
+      "sys:PRODUCTION_PLANNING" : "897b96acd09c5a92518fba8a7547b138b97066d61f604e157eed4fa5e31c7851",
+      "sys:PRE_PRINT_QUALITY_CHECK" : "67039b8a98f01176db15a50650199091790160a568ae8438eb0a3bb6883437a6",
+      "sys:PRODUCTION_FOLLOW_UP" : "02e922e9cc239f59a1e5ab14acde5ddbdb6d0700cf5699d57ae10c10ff5e4aa7",
+      "sys:FINAL_APPROVAL" : "a536b8f4e02bd1095a2a58018deb3230d561320b3a0b075a1b68a297ecf5ae9a",
+      "sys:DELIVERY_INVOICING" : "c84d7674d566899962770ba4ac37597898f23ca832ed18282f4e180be6bed434"
+    }
+  },
+  "scope" : {
+    "definitionId" : "GENERAL_ITEM_ORDER_WORKFLOW",
+    "categoryCode" : "BELTS",
+    "customised" : null
+  }
+}

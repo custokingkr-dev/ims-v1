@@ -82,10 +82,10 @@ final class ReportingPresentation {
                         "thresholdPercent", thresholdPercent),
                 "vendorDues", row(
                         "catalogOrderCount", longValue(vendorDues.get("catalogOrderCount")),
-                        "catalogOrderTotalPaise", longValue(vendorDues.get("catalogOrderTotalPaise")),
+                        "catalogOrderTotalPaise", vendorDues.get("catalogOrderTotalPaise"),
                         "firefightingCount", longValue(vendorDues.get("firefightingCount")),
-                        "firefightingTotalPaise", longValue(vendorDues.get("firefightingTotalPaise")),
-                        "totalDuesPaise", longValue(vendorDues.get("totalDuesPaise"))),
+                        "firefightingTotalPaise", vendorDues.get("firefightingTotalPaise"),
+                        "totalDuesPaise", vendorDues.get("totalDuesPaise")),
                 "reorderSignals", row(
                         "alertCount", (int) longValue(reorderSignals.get("alertCount"))));
     }

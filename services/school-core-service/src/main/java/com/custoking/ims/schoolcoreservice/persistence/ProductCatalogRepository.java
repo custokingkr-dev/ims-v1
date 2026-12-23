@@ -26,7 +26,7 @@ import static com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRule
 public class ProductCatalogRepository {
     private record Entity(String table, String key, Map<String, String> columns) {}
     private static final Map<String, Entity> ENTITIES = Map.of(
-            "categories", new Entity("product_categories", "code", columns("code", "label", "emoji", "description", "orderType", "formEnabled", "paged", "notesEnabled", "sortOrder", "active")),
+            "categories", new Entity("product_categories", "code", columns("code", "label", "emoji", "description", "orderType", "formEnabled", "paged", "notesEnabled", "sortOrder", "active", "orderCode", "itemNoun", "workflowDefinition", "productionProfile")),
             "groups", new Entity("product_option_groups", "id", columns("categoryCode", "code", "label", "level", "selectionType", "inputType", "unit", "render", "required", "scope", "active")),
             "options", new Entity("product_options", "id", columns("groupId", "code", "label", "specText", "widthMm", "heightMm", "specStatus", "sortOrder", "active")),
             "rules", new Entity("product_form_rules", "id", columns("categoryCode", "ruleType", "targetField", "matchOptions", "params", "priority", "message", "active")));
@@ -84,13 +84,38 @@ public class ProductCatalogRepository {
                 JOIN catalog.product_option_groups g ON g.id = p.group_id
                 WHERE g.category_code = :category ORDER BY d.id
                 """).param("category", categoryCode).query().listOfRows();
-        var rules = readList("rules", " WHERE category_code = :category" + (includeInactive ? "" : " AND active"),
-                Map.of("category", categoryCode), " ORDER BY priority, id");
+        // The builder (includeInactive) edits the stored rules and nothing else; an order form gets the rules it is held to,
+        // which add the default artwork upload (ProductFormRuleEngine.withDefaultArtwork).
+        var rules = includeInactive ? storedRules(categoryCode) : effectiveRules(categoryCode);
         return row("enabled", enabled && Boolean.TRUE.equals(category.get("formEnabled")), "category", category,
                 "groups", groups, "dependencies", dependencies, "rules", rules);
     }
 
+    /**
+     * The active rules an order of this category is held to: its stored active rules plus the default optional artwork
+     * upload, unless the category states its own. The order form a client receives carries exactly this list, and upload
+     * validation reads it too, so the two cannot disagree about which uploads a category takes or how large they may be.
+     */
+    public List<Map<String, Object>> effectiveRules(String categoryCode) {
+        return new ArrayList<>(withDefaultArtwork(categoryCode, storedRules(categoryCode)).stream()
+                .filter(rule -> !Boolean.FALSE.equals(rule.get("active"))).toList());
+    }
+
+    private List<Map<String, Object>> storedRules(String categoryCode) {
+        return readList("rules", " WHERE category_code = :category", Map.of("category", categoryCode), " ORDER BY priority, id");
+    }
+
     public Map<String, Object> form(String categoryCode) { return form(categoryCode, false); }
+
+    @Transactional
+    public Map<String,Object> assignWorkflow(String category,String expectedDefinition,String expectedCode,String definition,String code,String noun){
+        lockCategory(category,true);var before=get("categories",category);
+        if(!java.util.Objects.equals(before.get("workflowDefinition"),expectedDefinition)||!java.util.Objects.equals(before.get("orderCode"),expectedCode))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Category assignment changed; reload before enabling the workflow");
+        if(definition==null||!WORKFLOW_DEFINITIONS.contains(definition))throw error("workflowDefinition","Choose a published workflow family");
+        var change=new LinkedHashMap<String,Object>();change.put("workflowDefinition",definition);change.put("orderCode",code);if(noun!=null)change.put("itemNoun",noun);
+        return update("categories",category,change);
+    }
 
     @Transactional
     public Map<String, Object> create(String resource, Map<String, Object> input) {
@@ -146,7 +171,12 @@ public class ProductCatalogRepository {
             dbValues.put("actor", TenantContext.get().userId());
         }
         dbValues.put("entryId", id);
-        jdbc.sql("UPDATE catalog." + entity.table() + " SET " + assignments + " WHERE " + entity.key() + " = :entryId").params(dbValues).update();
+        try {
+            jdbc.sql("UPDATE catalog." + entity.table() + " SET " + assignments + " WHERE " + entity.key() + " = :entryId").params(dbValues).update();
+        } catch (DataIntegrityViolationException exception) {
+            if (!"categories".equals(resource)) throw exception;
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This order code is already used by another item");
+        }
         var saved = get(resource, id);
         audit(resource, id, "UPDATE", before, saved);
         return saved;
@@ -190,6 +220,7 @@ public class ProductCatalogRepository {
                 text(value, "emoji", 16, false);
                 text(value, "description", 200, false);
                 enumValue(value, "orderType", Set.of("Recurring", "One-time", "Service"));
+                orderNumberingAndWorkflow(value);
             }
             case "groups" -> {
                 get("categories", required(value, "categoryCode"));
@@ -232,6 +263,46 @@ public class ProductCatalogRepository {
             }
             default -> throw missing();
         }
+    }
+
+    /** The templates a category may start (design D3); catalog V37's CHECK lists the same five. */
+    public static final Set<String> WORKFLOW_DEFINITIONS = Set.of("NOTEBOOK_ORDER_TRACKER", "FLIER_ORDER_WORKFLOW",
+            "FLEX_ORDER_WORKFLOW", "BILL_BOOK_ORDER_WORKFLOW", "GENERAL_ITEM_ORDER_WORKFLOW");
+
+    /**
+     * A category's item code in order numbers, its noun in the introduction message, and the order workflow template its
+     * placements start (design D3, D8). Blank clears each. A template needs an item code; codes are unique (the database
+     * refuses a duplicate). Changing the code affects only numbers minted afterwards.
+     */
+    private static void orderNumberingAndWorkflow(Map<String, Object> value) {
+        String code = blankToNull(value.get("orderCode"));
+        if (code != null) {
+            code = code.toUpperCase(Locale.ROOT);
+            if (!code.matches("^[A-Z]{2,4}$")) throw error("orderCode", "Use 2 to 4 capital letters, such as NB or BBK");
+        }
+        value.put("orderCode", code);
+        String noun = blankToNull(value.get("itemNoun"));
+        if (noun != null && noun.length() > 40) throw error("itemNoun", "Enter text up to 40 characters");
+        value.put("itemNoun", noun);
+        String definition = blankToNull(value.get("workflowDefinition"));
+        if (definition != null && !WORKFLOW_DEFINITIONS.contains(definition)) throw error("workflowDefinition", "Unsupported value");
+        if (definition != null && code == null) throw error("workflowDefinition", "Give the item an order code before choosing its workflow");
+        String required = switch (String.valueOf(value.get("code"))) {
+            case "NOTEBOOKS" -> "NOTEBOOK_ORDER_TRACKER";
+            case "FLIERS" -> "FLIER_ORDER_WORKFLOW";
+            case "FLEX" -> "FLEX_ORDER_WORKFLOW";
+            case "BILL_BOOKS", "BILLBOOKS" -> "BILL_BOOK_ORDER_WORKFLOW";
+            case "CERTIFICATES","FLUTE_BOARDS","REPORT_CARDS","BROCHURES","BELTS","STANDEES","TIES" -> "GENERAL_ITEM_ORDER_WORKFLOW";
+            default -> null;
+        };
+        if(definition!=null&&required!=null&&!required.equals(definition))throw error("workflowDefinition","Category requires its domain workflow");
+        value.put("workflowDefinition", definition);
+    }
+
+    private static String blankToNull(Object value) {
+        if (value == null) return null;
+        if (!(value instanceof String text)) throw error("value", "Enter text");
+        return text.isBlank() ? null : text.strip();
     }
 
     private long referencedOrderCount(String resource, Map<String, Object> value) {

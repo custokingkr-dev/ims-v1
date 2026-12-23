@@ -24,6 +24,16 @@ public class AsyncWorkTriggerController {
     private final NotificationInboxRetryService notifications;
     private final BroadcastDeliveryWorker broadcasts;
     private final BroadcastLiveWorker live;
+    private com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappWorker dateAlerts;
+    private com.custoking.ims.platformservice.application.telegram.TelegramWorker telegram;
+    private com.custoking.ims.platformservice.application.telegram.TelegramPoller telegramPoller;
+
+    @Autowired
+    public void configureTelegram(com.custoking.ims.platformservice.application.telegram.TelegramWorker telegram,
+            com.custoking.ims.platformservice.application.telegram.TelegramPoller telegramPoller){this.telegram=telegram;this.telegramPoller=telegramPoller;}
+
+    @Autowired
+    public void configureDateAlerts(com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappWorker dateAlerts) {this.dateAlerts=dateAlerts;}
 
     public AsyncWorkTriggerController(ReportingEventInboxProcessor reporting,
                                       NotificationInboxRetryService notifications, BroadcastDeliveryWorker broadcasts) {
@@ -44,6 +54,9 @@ public class AsyncWorkTriggerController {
                 "reportingProjected", reporting.processBatch(),
                 "notificationRetriesAttempted", notifications.retryFailedEvents(),
                 "broadcastChecksAttempted", broadcasts.drainBatch(),
-                "liveBroadcastChecksAttempted", live==null ? 0 : live.drainBatch());
+                "liveBroadcastChecksAttempted", live==null ? 0 : live.drainBatch(),
+                "orderDateAlertAttempts",dateAlerts==null?0:dateAlerts.drainBatch(),
+                "telegramUpdatesProcessed",telegramPoller==null?0:telegramPoller.sync(),
+                "telegramAttempts",telegram==null?0:telegram.drainBatch());
     }
 }

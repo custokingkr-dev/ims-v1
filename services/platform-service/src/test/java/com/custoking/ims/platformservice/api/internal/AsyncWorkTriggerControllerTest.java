@@ -10,6 +10,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class AsyncWorkTriggerControllerTest {
+    @Test void drainUsesTheBoundedOperationalWhatsappWorker() {
+        var dates=mock(com.custoking.ims.platformservice.application.whatsapp.OperationalWhatsappWorker.class);when(dates.drainBatch()).thenReturn(2);
+        var controller=new AsyncWorkTriggerController(mock(ReportingEventInboxProcessor.class),mock(NotificationInboxRetryService.class),mock(BroadcastDeliveryWorker.class));
+        controller.configureDateAlerts(dates);assertThat(controller.drain()).containsEntry("orderDateAlertAttempts",2);
+    }
     @Test
     void drain_runsBothDurableQueues() {
         ReportingEventInboxProcessor reporting = mock(ReportingEventInboxProcessor.class);

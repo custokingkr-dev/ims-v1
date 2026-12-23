@@ -24,6 +24,8 @@ repository now ignores `outputs/`.
 
 ## Authoritative current documents
 
+- [Codebase feature index](codebase/INDEX.md) links feature names to their source entry points, execution traces, tests, and verification gaps.
+
 - `current-state/project-architecture.md` — current source topology, build boundaries, schema ownership,
   gateway modules, auth, events and maintenance boundaries; reconciled on 2026-10-11.
 - `current-state/api-contracts.md` — current generated inventory and critical browser contract coverage.
@@ -121,6 +123,8 @@ business approval exists.
 - `operations/student-photo-import-runbook.md`
 - `runbooks/cicd-break-glass.md`, `runbooks/deployment-evidence.md`
 - `runbooks/release-operator.md`, `runbooks/rollback.md`
+- `runbooks/notebook-tracker-deploy.md` — order workflows (formerly the notebook order tracker): routes, what each
+  release carries, rollout windows, post-deploy checks, the rollout bridges' clean-up, production and rollback
 - `MONOLITH_ROUTE_OWNERSHIP_MAP.md`
 
 ## Dated evidence — immutable observations

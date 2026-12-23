@@ -22,8 +22,8 @@ class UserDirectoryValidationTest {
     @BeforeEach
     void setUp() {
         // These tests assert request-mapping/response behavior, not authorization; the caller
-        // is set to SUPERADMIN so the (separately tested) requireSuperAdmin() gate is satisfied.
-        TenantContext.set(new TenantContext(7L, "authenticated-admin@custoking.com", "SUPERADMIN", null, null));
+        // is set to OPERATOR_SUPERADMIN so the (separately tested) requireOperatorSuperAdmin() gate is satisfied.
+        TenantContext.set(new TenantContext(7L, "authenticated-admin@custoking.com", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workspace:access","user:read","user:create","user:update","user:disable","user:reset_password","role:read","role:create","role:update","role:assign","role:revoke","permission:read","audit:read","operator:read")));
         users = mock(UserDirectoryReadRepository.class);
         UserDirectoryController controller = new UserDirectoryController(users, VALID_TOKEN);
         mvc = MockMvcBuilders.standaloneSetup(controller)

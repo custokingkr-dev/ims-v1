@@ -8,7 +8,6 @@ on:
 permissions:
   actions: read
   contents: read
-  security-events: write
   pull-requests: read
 
 concurrency:
@@ -45,8 +44,7 @@ jobs:
       - name: Check guarded classes have not diverged
         run: python3 scripts/check-duplicate-class-drift.py
 
-  # Contract and tooling scopes remain independent of the application-service matrix,
-  # covering cross-service drift and control-plane changes without an image build.
+  # Contract/tooling checks also run when there is no application service matrix.
   static-architecture-audits:
     name: static-architecture-audits
     needs: detect
@@ -57,10 +55,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "24"
-      - name: Test CI scopes, promotion policy, evidence and scanners
+      - name: Test CI scopes, promotion policy and exact-tree evidence
         run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
       - name: Verify API route inventory is current
         run: node scripts/generate-api-route-inventory.js --check
@@ -82,6 +80,16 @@ jobs:
           ./scripts/audit-microservice-test-catalog.ps1
           ./scripts/audit-microservice-build-catalog.ps1
           ./scripts/audit-security-governance-controls.ps1
+      - name: Verify reporting dispositions for published business events
+        run: python3 -m unittest scripts.tests.reporting_event_dispositions_test
+      - name: Verify synthetic acceptance resume guards
+        run: node --test scripts/run-dev-workflow-acceptance.test.mjs scripts/tests/verify-dev-feature-flows.test.mjs scripts/tests/verify-dev-operator-superadmin.test.mjs
+      - name: Verify dry-run broadcast policy and logout guards
+        shell: pwsh
+        run: ./scripts/tests/dev-broadcast-public-policy-test.ps1
+      - name: Test bounded operator administrator bootstrap
+        shell: pwsh
+        run: ./scripts/bootstrap-operator-superadmin.test.ps1
       - name: Verify financial and workflow contract bindings
         run: node --test scripts/tests/workflow_billing_contract.test.js
       - name: Verify bounded signed transport probe controls
@@ -111,6 +119,7 @@ jobs:
           scripts.tests.runtime_secret_matrix_test
           scripts.tests.migration_release_trigger_test
           scripts.tests.service_authorization_machine_proof_test
+          scripts.tests.tracker_status_codes_test
           scripts.tests.principal_carrier_release_order_test
           scripts.tests.direct_release_profile_test
           scripts.tests.full_release_routing_test
@@ -148,6 +157,27 @@ jobs:
       - name: Verify immutable runtime patch-cycle identities and workflow binding
         run: python3 -O -m unittest scripts.tests.image_source_patch_epoch_test scripts.tests.test_build_release_patch_epoch_binding
 
+  # Re-runs scripts/create-app-rt-role.sql on every service's real migrations (Docker PostgreSQL 16, Flyway from a
+  # service's own Maven classpath) and fails if the run changes an ACL a migration set, or if the create and audit
+  # narrowing lists drift. Also renders the Cloud Run job of invoke-create-app-rt-role-cloudsql.ps1 (pwsh, preinstalled
+  # on the runner) and runs its shell as a non-superuser owner over TLS. Runs on every PR: any migration can add a
+  # narrowing the script must keep. Without Docker or PowerShell the tests fail here rather than skip.
+  app-rt-role-invariants:
+    name: app-rt-role-invariants
+    needs: detect
+    if: needs.detect.outputs.check_roles == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Re-run create-app-rt-role.sql on all twelve migrated schemas
+        run: python3 -m unittest -v scripts.tests.create_app_rt_role_test scripts.tests.create_app_rt_role_migrated_test
+
   privacy-technical-controls:
     name: privacy-technical-controls
     needs: detect
@@ -158,7 +188,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "25"
@@ -172,7 +202,7 @@ jobs:
           ./scripts/audit-repository-export-history.ps1
       - name: Run synthetic export and verified-deletion drill
         shell: pwsh
-        run: ./scripts/invoke-privacy-export-erasure-drill.ps1
+        run: ./scripts/invoke-privacy-export-erasure-drill.ps1 -UseInstalledMaven
 
   dev-edge-terraform-validation:
     name: dev-edge-terraform-validation
@@ -182,7 +212,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_wrapper: false
       - name: Validate dev edge and mock-provider acceptance
@@ -243,7 +273,7 @@ jobs:
             wrapper: .\mvnw.cmd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "25"
@@ -272,8 +302,8 @@ jobs:
           }
           $versionText = $versionOutput -join [Environment]::NewLine
           $versionText
-          if ($versionText -notmatch '(?m)^Apache Maven 3\.9\.16(?:\s|$)') {
-            throw "Expected Apache Maven 3.9.16 from the wrapper."
+          if ($versionText -notmatch '(?m)^Apache Maven 3\.10\.0(?:\s|$)') {
+            throw "Expected Apache Maven 3.10.0 from the wrapper."
           }
       - name: Run representative reactor tests through the wrapper
         if: ${{ matrix.os == 'ubuntu-latest' }}
@@ -296,13 +326,13 @@ jobs:
       matrix: ${{ fromJSON(needs.detect.outputs.service_matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: ${{ matrix.tool == 'maven' }}
         with:
           distribution: temurin
           java-version: "25"
           cache: maven
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         if: ${{ matrix.tool != 'maven' }}
         with:
           node-version: "24"
@@ -414,54 +444,25 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   summary:
-    needs: [promotion-source-policy, detect, duplicate-class-drift, static-architecture-audits, dev-edge-terraform-validation, windows-security-helper-validation, privacy-technical-controls, maven-wrapper-validation, service-test, codeql-java, codeql-javascript, secret-scan]
+    needs: [promotion-source-policy, detect, duplicate-class-drift, static-architecture-audits, app-rt-role-invariants, dev-edge-terraform-validation, windows-security-helper-validation, privacy-technical-controls, maven-wrapper-validation, service-test, codeql-java, codeql-javascript, secret-scan]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Write summary
-        run: |
-          {
-            echo "## CI PR Summary"
-            echo ""
-            echo "- Promotion source policy: ${{ needs.promotion-source-policy.result }}"
-            echo "- Service changes: ${{ needs.detect.outputs.has_service_changes }}"
-            echo "- Service tests: ${{ needs.service-test.result }}"
-            echo "- Java CodeQL: ${{ needs.codeql-java.result }}"
-            echo "- JavaScript CodeQL: ${{ needs.codeql-javascript.result }}"
-            echo "- Duplicate class drift: ${{ needs.duplicate-class-drift.result }}"
-            echo "- Static architecture audits: ${{ needs.static-architecture-audits.result }}"
-            echo "- Windows security helpers: ${{ needs.windows-security-helper-validation.result }}"
-            echo "- Dev edge Terraform: ${{ needs.dev-edge-terraform-validation.result }}"
-            echo "- Privacy technical controls: ${{ needs.privacy-technical-controls.result }}"
-            echo "- Maven wrapper validation: ${{ needs.maven-wrapper-validation.result }}"
-            echo "- Secret scan: ${{ needs.secret-scan.result }}"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Enforce required job results
-        shell: bash
-        run: |
-          failed=0
-          for result in \
-            "${{ needs.promotion-source-policy.result }}" \
-            "${{ needs.detect.result }}" \
-            "${{ needs.duplicate-class-drift.result }}" \
-            "${{ needs.static-architecture-audits.result }}" \
-            "${{ needs.windows-security-helper-validation.result }}" \
-            "${{ needs.dev-edge-terraform-validation.result }}" \
-            "${{ needs.privacy-technical-controls.result }}" \
-            "${{ needs.maven-wrapper-validation.result }}" \
-            "${{ needs.service-test.result }}" \
-            "${{ needs.codeql-java.result }}" \
-            "${{ needs.codeql-javascript.result }}" \
-            "${{ needs.secret-scan.result }}"; do
-            if [[ "$result" != "success" && "$result" != "skipped" ]]; then
-              failed=1
-            fi
-          done
-          # Both required CodeQL contexts run successfully even when their language is unaffected.
-          if [[ "${{ needs.codeql-java.result }}" != "success" || "${{ needs.codeql-javascript.result }}" != "success" ]]; then
-            failed=1
-          fi
-          if [[ "$failed" -ne 0 ]]; then
-            echo "One or more required CI jobs failed or were cancelled." >&2
-            exit 1
-          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Enforce expected checks and record tested tree
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+          CI_SCOPE: ${{ needs.detect.outputs.scope || '{}' }}
+          CI_SERVICES: ${{ toJSON(fromJSON(needs.detect.outputs.service_matrix || '{"include":[]}').include.*.name) }}
+        run: python3 scripts/ci/evidence.py record
+      - name: Save reusable validation proof
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ci-validation-evidence
+          path: ci-evidence.json
+          overwrite: true
+          retention-days: 7
+          if-no-files-found: error

@@ -52,7 +52,7 @@ class StudentReadControllerTest {
 
     @Test
     void listDelegatesFiltersToWorkspaceStudents() {
-        TenantContext.set(new TenantContext(1L, "admin@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "admin@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         Map<String, Object> workspace = Map.of("items", List.of(), "filteredCount", 42);
         when(students.workspaceStudents(4L, "9", "A", "Pending", 0, 25)).thenReturn(workspace);
 
@@ -64,7 +64,7 @@ class StudentReadControllerTest {
 
     @Test
     void listDelegatesStudentSearchToWorkspaceStudents() {
-        TenantContext.set(new TenantContext(1L, "admin@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "admin@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         Map<String, Object> workspace = Map.of("items", List.of(), "filteredCount", 1);
         when(students.workspaceStudents(4L, "9", "A", "Pending", "Aman 102", 0, 25)).thenReturn(workspace);
 
@@ -129,7 +129,7 @@ class StudentReadControllerTest {
 
     @Test
     void workspaceStudentMapsValidationFailureToBadRequest() {
-        TenantContext.set(new TenantContext(1L, "admin@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "admin@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         when(students.schoolIdForStudent(404L)).thenReturn(4L);
         when(students.workspaceStudentDetail(404L)).thenThrow(new IllegalArgumentException("Student not found"));
 
@@ -181,7 +181,7 @@ class StudentReadControllerTest {
 
     @Test
     void workspaceCompatibilityCreateMapsValidationFailureToBadRequest() {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         StudentWorkspaceCompatibilityController compat =
                 new StudentWorkspaceCompatibilityController(students, "student-token");
         Map<String, Object> request = Map.of("fullName", "Aarav Sharma");
@@ -218,7 +218,7 @@ class StudentReadControllerTest {
 
     @Test
     void workspaceCompatibilityClassSectionRouteDelegates() {
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         StudentWorkspaceCompatibilityController compat =
                 new StudentWorkspaceCompatibilityController(students, "student-token");
         StudentRow row = studentRow(102L, "Diya Rao");

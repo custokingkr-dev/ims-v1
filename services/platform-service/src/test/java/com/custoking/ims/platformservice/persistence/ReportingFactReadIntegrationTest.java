@@ -1,6 +1,5 @@
 package com.custoking.ims.platformservice.persistence;
 
-import com.custoking.ims.platformservice.infrastructure.ApprovalCommandClient;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
@@ -11,8 +10,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
+import tools.jackson.databind.ObjectMapper;
 
 import javax.sql.DataSource;
+import java.math.BigInteger;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.LocalDate;
@@ -89,7 +90,7 @@ class ReportingFactReadIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         reporting = new ReportingReadRepository(jdbcClient);
-        approvals = new ReportingApprovalRepository(jdbcClient, org.mockito.Mockito.mock(ApprovalCommandClient.class));
+        approvals = new ReportingApprovalRepository(jdbcClient);
         try (Connection c = dataSource.getConnection(); Statement st = c.createStatement()) {
             for (String t : List.of("fact_catalog_order", "fact_firefighting_request", "fact_payment",
                     "fact_fee_assignment", "fact_attendance_daily", "fact_student_review_item",
@@ -164,16 +165,80 @@ class ReportingFactReadIntegrationTest {
     void vendorDues_readsFactsOnly() {
         seedCatalogOrder("ord-1", 100L, "BOOKS", "APPROVED", 5000L);   // unpaid → a due
         seedCatalogOrder("ord-2", 100L, "BOOKS", "PROCESSING", 999L);  // not APPROVED/FULFILLED → excluded
-        seedFirefighting("ff-1", 100L, "APPROVED", 8000L);             // unpaid winner → a due
-        seedFirefighting("ff-2", 100L, "AWAITING_BURSAR", null);       // not APPROVED / no winner → excluded
+        // FF-007's historical Custoking seed quote of 1750000 was labelled "₹17.5L".
+        seedFirefighting("FF-007", 100L, "CUSTOKING_APPROVED", 1_750_000L);
+        seedFirefighting("ff-2", 100L, "FULFILLED", 2000L);
+        seedFirefighting("awaiting-custoking", 100L, "APPROVED", 9000L);
+        seedFirefighting("no-winner", 100L, "FULFILLED", null);
+        seedFirefighting("other-school", 200L, "FULFILLED", 500L);
+        seedFirefighting("paid", 100L, "FULFILLED", 400L);
+        jdbcClient.sql("UPDATE reporting.fact_firefighting_request SET vendor_paid_at = now() WHERE code = 'paid'").update();
 
         Map<String, Object> dues = reporting.vendorDues(100L);
         assertEquals(1L, dues.get("catalogOrderCount"));
-        assertEquals(5000L, dues.get("catalogOrderTotalPaise"));
-        assertEquals(1L, dues.get("firefightingCount"));
-        assertEquals(8000L, dues.get("firefightingTotalPaise"));
-        assertEquals(13000L, dues.get("totalDuesPaise"));
-        assertEquals(2, ((List<?>) dues.get("items")).size());
+        assertEquals("5000", dues.get("catalogOrderTotalPaise").toString());
+        assertEquals(2L, dues.get("firefightingCount"));
+        assertEquals("175200000", dues.get("firefightingTotalPaise").toString());
+        assertEquals("175205000", dues.get("totalDuesPaise").toString());
+        var items = (List<?>) dues.get("items");
+        assertEquals(3, items.size());
+        var seededQuote = items.stream().map(item -> (Map<?, ?>) item)
+                .filter(item -> "FF-007".equals(item.get("id"))).findFirst().orElseThrow();
+        assertEquals("175000000", seededQuote.get("amountPaise").toString());
+    }
+
+    @Test
+    void vendorDuesRetainsExactPaiseAcrossTheFullOwnerRangeAndInTheDashboard() {
+        seedActiveYear("ay_2025_26");
+        seedFirefighting("large-quote", 100L, "FULFILLED", Long.MAX_VALUE);
+        seedCatalogOrder("large-catalog", 100L, "BOOKS", "APPROVED", Long.MAX_VALUE);
+        BigInteger rupees = BigInteger.valueOf(Long.MAX_VALUE);
+        BigInteger totalPaise = rupees.multiply(BigInteger.valueOf(101));
+        Map<String, Object> dues = reporting.vendorDues(100L);
+        var summary = (Map<?, ?>) reporting.dashboardCommandCenter(100L).get("vendorDues");
+        var json = new ObjectMapper();
+        for (var response : List.of(dues, summary)) {
+            var wireTotal = json.readTree(json.writeValueAsString(response.get("totalDuesPaise")));
+            assertTrue(wireTotal.isIntegralNumber());
+            assertEquals(totalPaise, wireTotal.bigIntegerValue());
+        }
+    }
+
+    private void seedNotebook(String id, long schoolId, String status) {
+        seedCatalogOrder(id, schoolId, "NOTEBOOKS", status, 1000L);
+        jdbcClient.sql("UPDATE reporting.fact_catalog_order SET form_version = 2 WHERE id = :id").param("id", id).update();
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void aNotebookIsInProgressWhileItsTrackerRunsAndNotBeforeOrAfter() {
+        seedActiveYear("ay_2025_26");
+        seedNotebook("nb-1", 100L, "ORDER_DETAILS");
+        seedNotebook("nb-2", 100L, "PRINTING_PRESS");
+        seedNotebook("nb-3", 100L, "DELIVERY_INVOICING");
+        seedNotebook("nb-4", 100L, "COMPLETED");
+        seedNotebook("nb-5", 100L, "DRAFT");
+        seedNotebook("nb-6", 100L, "CANCELLED");
+        seedCatalogOrder("old-1", 100L, "NOTEBOOKS", "PRINTING_PRESS", 1L);   // a legacy notebook (form 1) is not a tracker order
+        seedCatalogOrder("oth-1", 100L, "UNIFORMS", "PRINTING_PRESS", 1L);    // another category never follows a tracker
+        Map<String, Object> summary = reporting.commandCenterSummary(100L, false);
+        List<Map<String, Object>> kpis = (List<Map<String, Object>>) summary.get("kpis");
+        assertEquals("3", kpiValue(kpis, "orders_in_progress"));
+    }
+
+    @Test
+    void aCompletedNotebookCountsTowardReorderSignalsAndAnOpenOneDoesNot() {
+        seedNotebook("nb-1", 100L, "PRINTING_PRESS");
+        assertEquals(0, ((List<?>) reporting.reorderSignals(100L).get("items")).size());
+        seedNotebook("nb-2", 100L, "COMPLETED");
+        assertEquals(1, ((List<?>) reporting.reorderSignals(100L).get("items")).size());
+    }
+
+    @Test
+    void aTrackerNotebookIsNeverAVendorDue() {
+        seedNotebook("nb-1", 100L, "COMPLETED");
+        seedNotebook("nb-2", 100L, "DELIVERY_INVOICING");
+        assertEquals(0L, reporting.vendorDues(100L).get("catalogOrderCount"));
     }
 
     @Test

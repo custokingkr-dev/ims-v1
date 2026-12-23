@@ -811,7 +811,7 @@ public class PhotoImportService {
     }
 
     private void requireAccess() {
-        TenantScope.requireOperationsOrSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         TenantScope.requirePermissionIfAuthenticated("student:photo-import");
     }
 

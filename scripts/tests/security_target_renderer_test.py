@@ -47,6 +47,42 @@ class SecurityTargetRendererTest(unittest.TestCase):
                 if count!=1: raise AssertionError("Fixture must modify exactly one declared parameter")
         if found!=1: raise AssertionError("Fixture must select exactly one service target")
         return "---".join(blocks)
+    def test_telegram_secret_is_environment_specific_and_unprovisioned_stage_has_no_fallback(self):
+        manifest=(ROOT/"deploy/cloudrun/platform-service.yaml").read_text()
+        self.assertRegex(manifest,r'- name: TELEGRAM_MANAGED_SECRET\s+value: "" # from-param: \$\{telegram_managed_secret\}')
+        stage=(ROOT/"deploy/clouddeploy/targets-stage.yaml").read_text()
+        stage_platform=next(block for block in re.split(r"(?m)^---\s*$",stage) if re.search(r"(?m)^  name: platform-service-stage\s*$",block))
+        self.assertEqual(['""'],re.findall(r'(?m)^  telegram_managed_secret: ([^\r\n]+)$',stage_platform))
+        for environment in ("dev","prod"):
+            with self.subTest(environment=environment):
+                result,text=self.render(environment)
+                self.assertEqual(0,result.returncode,result.stderr)
+                platform=next(block for block in re.split(r"(?m)^---\s*$",text) if re.search(r"(?m)^  name: platform-service-"+environment+r"\s*$",block))
+                self.assertEqual([f"projects/1234567890/secrets/telegram-bot-{environment}"],re.findall(r'(?m)^  telegram_managed_secret: ([^\r\n]+)$',platform))
+    def test_catalog_form_switch_belongs_to_the_service_that_runs_it(self):
+        for environment, expected in (("dev", "true"), ("prod", "true"), ("stage", "true")):
+            with self.subTest(environment=environment):
+                if environment == "stage":
+                    text = (ROOT / "deploy/clouddeploy/targets-stage.yaml").read_text()
+                else:
+                    result, text = self.render(environment)
+                    self.assertEqual(0, result.returncode, result.stderr)
+                declarations = [
+                    (re.search(r"(?m)^  name: (.+)$", block)[1],
+                     re.findall(r'(?m)^  catalog_product_form_enabled: "(true|false)"$', block))
+                    for block in re.split(r"(?m)^---\s*$", text)
+                    if "  catalog_product_form_enabled:" in block
+                ]
+                self.assertEqual([(f"school-core-service-{environment}", [expected])], declarations)
+
+    def test_renderer_rejects_missing_school_core_form_switch(self):
+        def remove_form_switch(text):
+            return re.sub(r"(?m)^  catalog_product_form_enabled: [^\n]*\n", "", text)
+        result, rendered = self.render("dev", remove_form_switch)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIsNone(rendered)
+        self.assertIn("catalog_product_form_enabled", result.stderr)
+
     def test_ps7_colored_wrapped_diagnostic_normalizes_without_changing_semantics(self):
         raw="\x1b[31;1m     | Unreviewed identity-service security target parameter:\x1b[0m\n\x1b[31;1m     | runtime_db_password_secret.\x1b[0m\n"
         self.assertEqual("Unreviewed identity-service security target parameter: runtime_db_password_secret.",normalize_powershell_diagnostic(raw))

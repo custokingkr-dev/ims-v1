@@ -56,8 +56,8 @@ class ReportingReadControllerTest {
 
     @Test
     void feeDefaultersDelegatesFiltersWithValidToken() {
-        // SUPERADMIN context so TenantScope passes through the requested schoolId.
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        // OPERATOR_SUPERADMIN context so TenantScope passes through the requested schoolId.
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "workflow:act", "notification:read", "notification:send")));
         Map<String, Object> result = Map.of("content", List.of(), "totalElements", 0);
         when(reporting.feeDefaulters(4L, "class-9", "section-a", 30, "PENDING", 1, 25)).thenReturn(result);
 
@@ -77,9 +77,9 @@ class ReportingReadControllerTest {
 
     @Test
     void acceptActionParsesActorContextAndDelegates() {
-        // SUPERADMIN context: isSuperAdmin()=true, resolveSchoolId(4L)=4L; body superAdmin flag ignored.
+        // OPERATOR_SUPERADMIN context: isSuperAdmin()=true, resolveSchoolId(4L)=4L; body superAdmin flag ignored.
         // actor comes from the authenticated principal (TenantContext userId=1L), not the request body's actorId.
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "workflow:act", "notification:read", "notification:send")));
         UUID actionId = UUID.fromString("11111111-1111-1111-1111-111111111111");
         CommandCenterActionRequest request = new CommandCenterActionRequest(9L, 4L, null);
         Map<String, Object> result = Map.of("id", actionId, "status", "ACCEPTED");
@@ -117,7 +117,7 @@ class ReportingReadControllerTest {
         // The DTO pre-validates required fields, so repo-level IllegalArgumentException still maps → 400.
         EventContributionReminderTargetsRequest req =
                 new EventContributionReminderTargetsRequest("event-1", 4L, null);
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "workflow:act", "notification:read", "notification:send")));
         when(commands.eventPaymentReminderTargets(anyMap()))
                 .thenThrow(new IllegalArgumentException("Reminders can only be sent for ACTIVE events"));
 
@@ -132,8 +132,8 @@ class ReportingReadControllerTest {
 
     @Test
     void compatibilityWorkspaceBuildsLegacyPayloadFromSummary() {
-        // SUPERADMIN context so TenantScope passes through the requested schoolId.
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        // OPERATOR_SUPERADMIN context so TenantScope passes through the requested schoolId.
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "workflow:act", "notification:read", "notification:send")));
         ReportingPublicCompatibilityController compat =
                 new ReportingPublicCompatibilityController(reporting, commands, "reporting-token");
         when(reporting.workspaceDashboardSummary(4L)).thenReturn(Map.ofEntries(
@@ -179,9 +179,9 @@ class ReportingReadControllerTest {
 
     @Test
     void compatibilityAcceptActionMapsValidationFailureToBadRequest() {
-        // SUPERADMIN context: body=null → actorSchoolId=null, resolveSchoolId(null)=null, isSuperAdmin()=true.
+        // OPERATOR_SUPERADMIN context: body=null → actorSchoolId=null, resolveSchoolId(null)=null, isSuperAdmin()=true.
         // actor comes from the authenticated principal (TenantContext userId=1L), not the (absent) request body.
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "workflow:act", "notification:read", "notification:send")));
         ReportingPublicCompatibilityController compat =
                 new ReportingPublicCompatibilityController(reporting, commands, "reporting-token");
         UUID actionId = UUID.fromString("33333333-3333-3333-3333-333333333333");
@@ -301,8 +301,8 @@ class ReportingReadControllerTest {
 
     @Test
     void lowAttendanceSectionsDelegatesDateFilter() {
-        // SUPERADMIN context so TenantScope passes through the requested schoolId.
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        // OPERATOR_SUPERADMIN context so TenantScope passes through the requested schoolId.
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "workflow:act", "notification:read", "notification:send")));
         LocalDate date = LocalDate.parse("2026-02-02");
         Map<String, Object> result = Map.of("sections", List.of());
         when(reporting.lowAttendanceSections(4L, date)).thenReturn(result);

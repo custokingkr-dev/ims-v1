@@ -50,6 +50,31 @@ describe('StudentExportPanel', () => {
     expect(screen.getByRole('progressbar', { name: /student export complete/i })).toHaveAttribute('aria-valuenow', '100');
   });
 
+  it('requires choosing the only available school before enabling export', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: {
+      schools: [{ id: 7, name: 'Green Valley School', shortCode: 'GVS', studentCount: 1000, photoCount: 980 }],
+      fileNameRule: 'Admission number', workbookFileName: 'Student-Details.xlsx',
+    } });
+    render(<StudentExportPanel />);
+    const button = await screen.findByRole('button', { name: /download excel and all photos/i });
+    expect(screen.getByRole('combobox', { name: 'School' })).toHaveValue('');
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(downloadStudentExport).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('combobox', { name: 'School' }), { target: { value: '7' } });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    await waitFor(() => expect(downloadStudentExport).toHaveBeenCalledWith(7, expect.any(String), expect.any(Function)));
+  });
+
+  it('explains missing enabled schools using the Operator Superadmin access policy', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { schools: [], fileNameRule: '', workbookFileName: 'Student-Details.xlsx' } });
+    render(<StudentExportPanel />);
+    expect(await screen.findByText(/No enabled schools are available for export/)).toHaveTextContent(/Operator Superadmin.*export access/i);
+    expect(screen.queryByText(/school assignments|Operators should ask/i)).not.toBeInTheDocument();
+    expect(downloadStudentExport).not.toHaveBeenCalled();
+  });
+
   it('shows measured server-side percent progress while the archive is being built', async () => {
     let finish!: () => void;
     vi.mocked(downloadStudentExport).mockImplementation(async (_schoolId, _name, onProgress) => {

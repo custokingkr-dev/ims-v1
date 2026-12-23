@@ -11,7 +11,7 @@ import java.time.Duration;
 
 /**
  * Mints a Google-signed OIDC identity token for a private Cloud Run peer. Same mechanism as
- * platform-service's {@code ApprovalCommandClient}: audience = the peer's base URL, token from the
+ * the gateway: audience = the peer's base URL, token from the
  * metadata server; any failure yields {@code ""} so the header is simply omitted (the peer's IAM
  * then answers 403, which the worker records as a transient failure rather than crashing).
  */

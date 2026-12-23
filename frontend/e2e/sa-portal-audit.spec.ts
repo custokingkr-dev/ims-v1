@@ -30,9 +30,9 @@ const PANELS = [
 
 async function openPortal(page: Page) {
   await signInAs(page, {
-    role: 'SUPERADMIN',
+    role: 'OPERATOR_SUPERADMIN',
     fullName: 'Super Admin',
-    permissions: ['platform:admin', 'order:create', 'order:read', 'order:update', 'catalog:manage', 'school:read'],
+    permissions: ['platform:admin', 'workflow:setup', 'notebook-tracker:read', 'invoice:read', 'invoice:create', 'report:read', 'student:photo-import', 'student:export', 'firefighting:read', 'order:create', 'order:read', 'order:update', 'catalog:manage', 'school:read'],
     modules: ['ORDERS', 'SUPPLY_OS', 'ERP'],
   });
   await page.goto('/dashboard');
@@ -162,9 +162,9 @@ test('bold inside a flowing alert stays in the sentence', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openPortal(page);
   await openPanel(page, 'Approve & fulfill');
-  // Without this the loop below has nothing to iterate and the test asserts nothing.
-  expect(await page.locator('.ck-alert .ck-alert-flow').count(),
-    'no flowing alert on this panel to measure').toBeGreaterThan(0);
+  // Without this the loop below has nothing to iterate and the test asserts nothing. The panel is a lazy chunk, so wait
+  // for it: under a loaded run the count was read while the workspace still said "Loading module...".
+  await expect(page.locator('.ck-alert .ck-alert-flow').first(), 'no flowing alert on this panel to measure').toBeAttached();
   const stranded = await page.evaluate(() => {
     const offenders: string[] = [];
     for (const flow of Array.from(document.querySelectorAll<HTMLElement>('.ck-alert .ck-alert-flow'))) {

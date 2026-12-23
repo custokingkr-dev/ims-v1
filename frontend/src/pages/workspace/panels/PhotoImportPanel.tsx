@@ -120,7 +120,7 @@ export function PhotoImportPanel() {
     setNotice(null);
   };
 
-  const changeSchool = (nextSchoolId: number) => {
+  const changeSchool = (nextSchoolId: number | '') => {
     if (nextSchoolId === scopeRef.current.schoolId) return;
     // Invalidate synchronously: a response may settle before the school effect runs.
     scopeRef.current.controller.abort();
@@ -140,8 +140,6 @@ export function PhotoImportPanel() {
       const data = await photoImportClient.getContext({ ...PHOTO_IMPORT_REQUEST_CONFIG, signal: lifecycleController.current.signal });
       if (!current()) return;
       setContext(data);
-      const firstSchool = data.schools[0];
-      if (firstSchool && !scopeRef.current.schoolId) changeSchool(firstSchool.id);
     } catch (error) {
       if (!current()) return;
       setNotice({ tone: 'bad', text: errorMessage(error) });
@@ -718,8 +716,8 @@ export function PhotoImportPanel() {
         {context && context.schools?.length === 0 && (
           <div className="pi-empty">
             <ShieldCheck size={24} />
-            <strong>No assigned schools</strong>
-            <span>A Superadmin must assign at least one school to this Operations account.</span>
+            <strong>No enabled schools</strong>
+            <span>An Operator Superadmin can check school availability and photo-import access.</span>
           </div>
         )}
 
@@ -731,10 +729,11 @@ export function PhotoImportPanel() {
                 <select
                   id="pi-school"
                   value={schoolId}
-                  onChange={event => changeSchool(Number(event.target.value))}
+                  onChange={event => changeSchool(event.target.value ? Number(event.target.value) : '')}
                   disabled={(!!busy && busy !== 'detail')
                     || (!!batch && !['COMPLETED', 'PARTIAL', 'FAILED'].includes(batch.status))}
                 >
+                  <option value="">Select a school</option>
                   {context.schools.map(school => (
                     <option key={school.id} value={school.id}>{schoolOptionLabel(school, duplicateNames)}</option>
                   ))}
@@ -754,7 +753,9 @@ export function PhotoImportPanel() {
               </div>
             </section>
 
-            {!batch && (
+            {!schoolId && <div className="pi-empty">Select a school to view its import batches and intake folder.</div>}
+
+            {!batch && selectedSchool && (
               <section className="pi-source-panel">
                 <div className="pi-section-title">
                   <FolderSearch size={18} />

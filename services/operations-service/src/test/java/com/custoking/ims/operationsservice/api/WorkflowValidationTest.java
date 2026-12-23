@@ -35,7 +35,7 @@ class WorkflowValidationTest {
                 .setControllerAdvice(new ValidationExceptionHandler())
                 .build();
         // Use SUPERADMIN so TenantScope passes through provided schoolId
-        TenantContext.set(new TenantContext(1L, "sa@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("workflow:read", "workflow:act", "workflow:setup", "notebook-tracker:read", "notebook-tracker:act")));
     }
 
     @AfterEach

@@ -68,6 +68,10 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+async function selectSchool(id = 7) {
+  fireEvent.change(await screen.findByLabelText('School'), { target: { value: String(id) } });
+}
+
 describe('PhotoImportPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -76,6 +80,30 @@ describe('PhotoImportPanel', () => {
       if (url === '/student-photo-imports') return { data: [] } as any;
       throw new Error(`unexpected GET ${url}`);
     });
+  });
+
+  it.each([false, true])('requires an explicit school choice before reading batches or offering import actions, managed folder ready=%s', async ready => {
+    vi.mocked(api.get).mockResolvedValue({ data: { ...context, schools: [{ ...context.schools[0], driveFolderStatus: ready ? 'READY' : 'NOT_PROVISIONED', driveFolderUrl: ready ? context.schools[0].driveFolderUrl : null }] } });
+    render(<PhotoImportPanel />);
+    const selector = await screen.findByRole('combobox', { name: 'School' });
+    expect(selector).toHaveValue('');
+    expect(screen.getByRole('option', { name: 'Select a school' })).toBeInTheDocument();
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url !== '/student-photo-imports/context')).toEqual([]);
+    expect(screen.queryByRole('button', { name: /start manual import|provision folder|verify and start/i })).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+    vi.mocked(api.get).mockResolvedValue({ data: [] });
+    fireEvent.change(selector, { target: { value: '7' } });
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/student-photo-imports', expect.objectContaining({ params: { schoolId: 7 } })));
+    expect(screen.getByRole('button', { name: ready ? /start manual import/i : /provision folder/i })).toBeEnabled();
+  });
+
+  it('explains missing enabled schools without asking for ordinary Operations assignments', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { ...context, schools: [] } });
+    render(<PhotoImportPanel />);
+    expect(await screen.findByText('No enabled schools')).toBeInTheDocument();
+    expect(screen.getByText(/Operator Superadmin.*photo-import access/i)).toBeInTheDocument();
+    expect(screen.queryByText(/assign at least one school|Operations account/i)).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it('starts a manual batch from the managed school and academic-year folder', async () => {
@@ -100,6 +128,7 @@ describe('PhotoImportPanel', () => {
     } as any);
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     expect(await screen.findByText('2026-27')).toBeInTheDocument();
     expect(screen.getByText('GVS / 2026-27 / Student Photo Intake')).toBeInTheDocument();
     expect(screen.getByText(/XLSX, XLS, CSV, TSV/)).toBeInTheDocument();
@@ -138,6 +167,7 @@ describe('PhotoImportPanel', () => {
       });
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
 
     const execute = await screen.findByRole('button', { name: /execute import/i });
@@ -168,6 +198,7 @@ describe('PhotoImportPanel', () => {
     }));
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
     fireEvent.click(await screen.findByLabelText(/confirm green valley school, 2026-27, and 18 ready portraits/i));
     fireEvent.click(await screen.findByRole('button', { name: /execute import/i }));
@@ -231,6 +262,7 @@ describe('PhotoImportPanel', () => {
       });
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
     fireEvent.click(await screen.findByLabelText(/confirm green valley school, 2026-27, and 18 ready portraits/i));
     fireEvent.click(await screen.findByRole('button', { name: /execute import/i }));
@@ -266,6 +298,7 @@ describe('PhotoImportPanel', () => {
     } as any);
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     const input = await screen.findByPlaceholderText('https://drive.google.com/drive/folders/...');
     fireEvent.change(input, {
       target: { value: 'https://drive.google.com/drive/folders/manual-folder' },
@@ -302,6 +335,7 @@ describe('PhotoImportPanel', () => {
     });
 
     render(<PhotoImportPanel />);
+    await selectSchool();
 
     await screen.findByLabelText('School');
     const options = screen.getAllByRole('option').map(option => option.textContent);
@@ -322,6 +356,7 @@ describe('PhotoImportPanel', () => {
     });
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     await screen.findByRole('button', { name: /class i photos/i });
     fireEvent.change(screen.getByLabelText('School'), { target: { value: '9' } });
 
@@ -356,6 +391,7 @@ describe('PhotoImportPanel', () => {
     });
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
     expect(screen.getByLabelText('School')).toBeEnabled();
     fireEvent.change(screen.getByLabelText('School'), { target: { value: '9' } });
@@ -390,6 +426,7 @@ describe('PhotoImportPanel', () => {
     });
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
     fireEvent.change(screen.getByLabelText('School'), { target: { value: '9' } });
     fireEvent.change(screen.getByLabelText('School'), { target: { value: '7' } });
@@ -419,6 +456,7 @@ describe('PhotoImportPanel', () => {
     });
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.change(await screen.findByLabelText('School'), { target: { value: '9' } });
     fireEvent.change(screen.getByLabelText('School'), { target: { value: '7' } });
     await screen.findByRole('button', { name: /current portraits/i });
@@ -440,6 +478,7 @@ describe('PhotoImportPanel', () => {
     });
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('This import does not match the selected school');
     expect(screen.queryByRole('button', { name: /foreign portraits/i })).not.toBeInTheDocument();
@@ -451,6 +490,7 @@ describe('PhotoImportPanel', () => {
     const creation = deferred<any>();
     vi.mocked(api.post).mockReturnValue(creation.promise);
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /start manual import/i }));
     expect(screen.getByLabelText('School')).toBeDisabled();
     await act(async () => creation.reject(new Error('Creation failed')));
@@ -483,6 +523,7 @@ describe('PhotoImportPanel', () => {
     const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true);
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
     await screen.findByRole('button', { name: /restore full-frame photos/i });
     expect(screen.getByLabelText('School')).toBeEnabled();
@@ -516,6 +557,7 @@ describe('PhotoImportPanel', () => {
     });
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
     fireEvent.click(await screen.findByLabelText(/confirm green valley school, 2026-27, and 18 ready portraits/i));
     fireEvent.click(await screen.findByRole('button', { name: /execute import/i }));
@@ -570,6 +612,7 @@ describe('PhotoImportPanel', () => {
     } as any);
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
     fireEvent.click(await screen.findByRole('button', { name: /review mapping for student one/i }));
     fireEvent.change(screen.getByLabelText('Admission number'), { target: { value: 'ADM-1' } });
@@ -638,6 +681,7 @@ describe('PhotoImportPanel', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
     fireEvent.click(await screen.findByRole('button', { name: /restore full-frame photos/i }));
 
@@ -714,6 +758,7 @@ describe('PhotoImportPanel', () => {
     });
 
     render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
 
     expect(await screen.findByRole('button', { name: /resume full-frame recovery/i })).toBeInTheDocument();
@@ -731,6 +776,7 @@ describe('PhotoImportPanel', () => {
     });
     vi.mocked(api.post).mockReturnValueOnce(chunk.promise).mockResolvedValue({ data: { ...frozenBatch, status: 'COMPLETED', readyCount: 0 } });
     const panel = render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
     fireEvent.click(await screen.findByLabelText(/confirm green valley school, 2026-27, and 18 ready portraits/i));
     fireEvent.click(await screen.findByRole('button', { name: /execute import/i }));
@@ -753,6 +799,7 @@ describe('PhotoImportPanel', () => {
     vi.mocked(api.post).mockReturnValueOnce(chunk.promise).mockResolvedValue({ data: { recoveredCount: 1, alreadyRecoveredCount: 0, inProgressCount: 0, protectedCount: 0, failedCount: 0 } });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const panel = render(<PhotoImportPanel />);
+    await selectSchool();
     fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
     fireEvent.click(await screen.findByRole('button', { name: /restore full-frame photos/i }));
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
@@ -777,6 +824,7 @@ describe('PhotoImportPanel', () => {
         throw new Error(`unexpected GET ${url}`);
       });
       const panel = render(<PhotoImportPanel />);
+      await selectSchool();
       fireEvent.click(await screen.findByRole('button', { name: /class i photos/i }));
       fireEvent.click(await screen.findByRole('button', { name: /preview portrait for student one/i }));
       panel.unmount();

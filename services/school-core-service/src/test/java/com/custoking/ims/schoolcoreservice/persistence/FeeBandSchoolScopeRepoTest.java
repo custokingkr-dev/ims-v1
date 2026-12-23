@@ -148,7 +148,7 @@ class FeeBandSchoolScopeRepoTest {
         repo.createBand(bandRequest("School20 Band", 20));
 
         // Superadmin (bypass RLS), explicit schoolId=20 filter.
-        TenantContext.set(new TenantContext(3L, "s@x", "SUPERADMIN", null, null));
+        TenantContext.set(new TenantContext(3L, "s@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         List<FeeReadRepository.FeeBandRow> filtered = repo.bands(null, 20L);
         assertThat(filtered).extracting(FeeReadRepository.FeeBandRow::name).containsExactly("School20 Band");
     }

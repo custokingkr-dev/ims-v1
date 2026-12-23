@@ -63,8 +63,12 @@ public class FirefightingFactProjector implements ReportingEventProjector {
         Long vendorPaidBy = PayloadJson.longOrNull(payload, "vendorPaidBy");
         String vendorPaymentNotes = PayloadJson.textOrNull(payload, "vendorPaymentNotes");
         OffsetDateTime occurredAt = event.occurredAt() != null ? event.occurredAt() : event.receivedAt();
+        // Operations allocates the outbox ID while holding the aggregate row lock.
+        // Its timestamp is transaction-start time and cannot order concurrent commands reliably.
+        Long sourceEventSequence = event.eventId() != null && event.eventId().matches("operations:[1-9][0-9]*")
+                ? Long.valueOf(event.eventId().substring("operations:".length())) : null;
         firefightingFactRead.upsert(code, title, category, urgency, status, estimatedBudget, schoolId,
                 winnerVendor, winnerAmount, createdAt, bursarApprovedAt, principalApprovedAt, rejectedReason,
-                vendorPaidAt, vendorPaidBy, vendorPaymentNotes, occurredAt);
+                vendorPaidAt, vendorPaidBy, vendorPaymentNotes, occurredAt, sourceEventSequence);
     }
 }

@@ -1053,20 +1053,12 @@ export function HomePanel({ workspace, setPanel, moduleAccess }: Props) {
       <FeeDefaultersDrawer
         open={showFeeDefaulters}
         onClose={() => setShowFeeDefaulters(false)}
-        onMetricsRefresh={data => {
-          setCommandCenterMetrics(data);
-          setDataIssue('metrics', null);
-        }}
       />
 
       {/* Class Photography drawer */}
       <ClassPhotographyDrawer
         open={showClassPhotography}
         onClose={() => setShowClassPhotography(false)}
-        onMetricsRefresh={data => {
-          setCommandCenterMetrics(data);
-          setDataIssue('metrics', null);
-        }}
       />
 
       {/* Student Lifecycle Review drawer */}

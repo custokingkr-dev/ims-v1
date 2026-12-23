@@ -132,22 +132,28 @@ class FirefightingOutboxIntegrationTest {
         String code = (String) created.get("code");
         assertEquals(1, countOutboxRows(code));
 
-        repository.submit(code);
+        var quotation = repository.addQuotation(code, Map.of("vendorName", "Playground supplier",
+                "amount", 6300L, "idempotencyKey", java.util.UUID.randomUUID().toString()));
         assertEquals(2, countOutboxRows(code));
 
-        repository.approveBursar(code, Map.of("note", "ok"));
+        repository.submit(code);
         assertEquals(3, countOutboxRows(code));
 
-        repository.approvePrincipal(code, Map.of());
+        repository.approveBursar(code, Map.of("note", "ok"));
         assertEquals(4, countOutboxRows(code));
 
-        repository.approveCustoking(code);
+        var approved = repository.approvePrincipal(code, Map.of("selectedQuotationId", quotation.get("id")));
+        assertEquals("Playground supplier", approved.get("winnerVendor"));
+        assertEquals(6300L, approved.get("winnerAmount"));
         assertEquals(5, countOutboxRows(code));
+
+        repository.approveCustoking(code);
+        assertEquals(6, countOutboxRows(code));
 
         Map<String, Object> paidRequest = new HashMap<>();
         paidRequest.put("notes", "paid via bank transfer");
         repository.markVendorPaid(code, paidRequest);
-        assertEquals(6, countOutboxRows(code));
+        assertEquals(7, countOutboxRows(code));
 
         String payload = latestPayload(code);
         assertTrue(payload.contains("\"code\": \"" + code + "\""), "payload should carry code: " + payload);

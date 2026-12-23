@@ -4,7 +4,6 @@ import { createIdentityAuthClient, type AuthResponse } from './identityAuthApi';
 
 const principal: AuthResponse = {
   sessionId: 'test-session-id',
-  stepUpExpiresAt: null,
   accessToken: 'access-token',
   userId: 17,
   fullName: 'API Contract Fixture',
@@ -17,6 +16,7 @@ const principal: AuthResponse = {
   roles: ['SCHOOL_ADMIN'],
   permissions: ['student:read'],
   operatorSchools: [],
+  operatorScopes: [],
 };
 
 describe('generated identity authentication client', () => {

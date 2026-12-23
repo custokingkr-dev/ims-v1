@@ -77,6 +77,12 @@ public class CatalogProductFormController {
     public Map<String, Object> updateCategory(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String serviceToken, @PathVariable String code, @Valid @RequestBody Category body) {
         write(serviceToken); return catalog.update("categories", code, values(body));
     }
+    public record WorkflowAssignment(String expectedDefinition,String expectedOrderCode,String definitionId,String orderCode,String itemNoun) { }
+    @PutMapping("/categories/{code}/workflow-assignment")
+    public Map<String,Object> assignWorkflow(@RequestHeader(value="X-Catalog-Service-Token",required=false)String serviceToken,@PathVariable String code,@RequestBody WorkflowAssignment body){
+        write(serviceToken);if(body==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Workflow assignment is required");
+        return catalog.assignWorkflow(code,body.expectedDefinition(),body.expectedOrderCode(),body.definitionId(),body.orderCode(),body.itemNoun());
+    }
     @PostMapping("/groups")
     public Map<String, Object> createGroup(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String serviceToken, @Valid @RequestBody Group body) {
         write(serviceToken); return catalog.create("groups", values(body));
@@ -114,13 +120,13 @@ public class CatalogProductFormController {
     }
     private void readAdmin(String serviceToken) {
         requireToken(serviceToken, "order:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         TenantScope.requirePermissionIfAuthenticated("catalog:manage");
         if (moduleGuard != null) moduleGuard.requireModuleEnabled(TenantContext.get().schoolId(), "ORDERS");
     }
     private void write(String serviceToken) {
         requireToken(serviceToken, "catalog:manage");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         if (moduleGuard != null) moduleGuard.requireModuleEnabled(TenantContext.get().schoolId(), "ORDERS");
     }
     private void requireToken(String serviceToken, String permission) {

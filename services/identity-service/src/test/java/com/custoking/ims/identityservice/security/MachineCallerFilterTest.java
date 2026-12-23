@@ -5,6 +5,23 @@ import org.springframework.mock.web.*;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 class MachineCallerFilterTest {
+ @Test void telegramAuthorityHasADedicatedPlatformOnlyCaller() throws Exception {
+  var env=new MockEnvironment().withProperty("TELEGRAM_AUTHORITY_CALLER_SERVICE_ACCOUNTS","platform@project.iam.gserviceaccount.com");
+  var filter=new MachineCallerFilter(env,token->Optional.of(token+"@project.iam.gserviceaccount.com"));
+  String route="POST /api/v1/internal/operator-directory/telegram-authority";
+  assertTrue(admitted(filter,route,"platform"));
+  for(String peer:java.util.List.of("gateway","operations","school-core"))assertFalse(admitted(filter,route,peer),peer);
+  assertFalse(admitted(filter,route,null));assertFalse(admitted(filter,route+"/extra","platform"));
+ }
+ @Test void whatsappRecipientDirectoryNeedsTheSignedOperationsCaller() throws Exception {
+  var env=new MockEnvironment().withProperty("OPERATOR_DIRECTORY_ELIGIBILITY_CALLER_SERVICE_ACCOUNTS","operations@project.iam.gserviceaccount.com");
+  var filter=new MachineCallerFilter(env,token->Optional.of(token+"@project.iam.gserviceaccount.com"));
+  String route="POST /api/v1/internal/operator-directory/whatsapp-recipients";
+  assertTrue(admitted(filter,route,"operations"));
+  for(String peer:java.util.List.of("gateway","platform","school-core")) assertFalse(admitted(filter,route,peer),peer);
+  assertFalse(admitted(filter,route,null));
+  assertFalse(admitted(filter,route+"/extra","operations"));
+ }
  @Test void sharedTokenAndForgedPrincipalCannotAuthorizeMachineRoute() throws Exception {
   var env=new MockEnvironment().withProperty("OUTBOX_RELAY_CALLER_SERVICE_ACCOUNTS","scheduler@project.iam.gserviceaccount.com");
   var filter=new MachineCallerFilter(env, token->Optional.of("gateway@project.iam.gserviceaccount.com"));
@@ -43,6 +60,81 @@ class MachineCallerFilterTest {
    var request=new MockHttpServletRequest("GET",path);var response=new MockHttpServletResponse();var chain=new MockFilterChain();
    filter.doFilter(request,response,chain);assertEquals(403,response.getStatus(),path);assertNull(chain.getRequest(),path);
   }
+ }
+
+ // ---- order workflow machine routes (spec 3.1; design 3.5; the notebook-tracker aliases were retired after one release) ----
+ private static final java.util.Map<String,String> TRACKER_ROUTES=java.util.Map.of(
+   "POST /api/v1/internal/order-workflows","school-core",
+   "POST /api/v1/internal/order-workflows/CK-2026_0001/design-file-access","school-core",
+   "GET /api/v1/internal/catalog-orders/CK-2026_0001/draft-images","operations",
+   "PUT /api/v1/internal/catalog-orders/CK-2026_0001/tracker-status","operations",
+   "GET /api/v1/internal/operator-directory/resolve","school-core",
+   "GET /api/v1/internal/operator-directory/eligible","operations",
+   "POST /api/v1/internal/operator-directory/names","operations");
+ private static MockEnvironment trackerAllowLists() {
+  return new MockEnvironment().withProperty("NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS","school-core@project.iam.gserviceaccount.com")
+    .withProperty("CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS","operations@project.iam.gserviceaccount.com")
+    .withProperty("OPERATOR_DIRECTORY_RESOLVE_CALLER_SERVICE_ACCOUNTS","school-core@project.iam.gserviceaccount.com")
+    .withProperty("OPERATOR_DIRECTORY_ELIGIBILITY_CALLER_SERVICE_ACCOUNTS","operations@project.iam.gserviceaccount.com");
+ }
+ private static boolean admitted(MachineCallerFilter filter,String route,String token) throws Exception {
+  String[] parts=route.split(" ",2);
+  var request=new MockHttpServletRequest(parts[0],parts[1]);if(token!=null)request.addHeader("Authorization","Bearer "+token);
+  var response=new MockHttpServletResponse();var chain=new MockFilterChain();filter.doFilter(request,response,chain);
+  if(chain.getRequest()==null)assertEquals(403,response.getStatus(),route);
+  return chain.getRequest()!=null;
+ }
+ @Test void trackerRoutesAdmitOnlyTheirAllowListedSignedCaller() throws Exception {
+  var filter=new MachineCallerFilter(trackerAllowLists(),token->Optional.of(token+"@project.iam.gserviceaccount.com"));
+  for(var route:TRACKER_ROUTES.entrySet()) {
+   String other=route.getValue().equals("school-core") ? "operations" : "school-core";
+   assertTrue(admitted(filter,route.getKey(),route.getValue()),route.getKey());
+   assertFalse(admitted(filter,route.getKey(),other),route.getKey());
+   assertFalse(admitted(filter,route.getKey(),"api-gateway"),route.getKey());
+   assertFalse(admitted(filter,route.getKey(),null),route.getKey());
+  }
+ }
+ @Test void trackerRoutesWithoutTheirAllowListDenyEvenAValidSignedCaller() throws Exception {
+  var filter=new MachineCallerFilter(new MockEnvironment(),token->Optional.of(token+"@project.iam.gserviceaccount.com"));
+  for(var route:TRACKER_ROUTES.entrySet()) assertFalse(admitted(filter,route.getKey(),route.getValue()),route.getKey());
+ }
+ @Test void trackerOrderIdsAreTightlyMatched() throws Exception {
+  var filter=new MachineCallerFilter(trackerAllowLists(),token->Optional.of(token+"@project.iam.gserviceaccount.com"));
+  for(String route:java.util.List.of("POST /api/v1/internal/order-workflows/a.b/design-file-access","POST /api/v1/internal/order-workflows/a%2Eb/design-file-access",
+    "POST /api/v1/internal/order-workflows/a/b/design-file-access","POST /api/v1/internal/order-workflows//design-file-access",
+    "POST /api/v1/internal/order-workflows/"+"x".repeat(256)+"/design-file-access","POST /api/v1/internal/order-workflows/CK-1",
+    "POST /api/v1/internal/order-workflows/CK-1/image-access","POST /api/v1/internal/notebook-trackers/CK-1/design-file-access",
+    "GET /api/v1/internal/catalog-orders/a.b/draft-images","PUT /api/v1/internal/catalog-orders/a%20b/tracker-status",
+    "GET /api/v1/internal/operator-directory/resolve/extra","GET /api/v1/internal/operator-directory",
+    "POST /api/v1/internal/operator-directory/names/extra","POST /api/v1/internal/operator-directory/names/")) {
+   assertFalse(admitted(filter,route,"school-core"),route);
+   assertFalse(admitted(filter,route,"operations"),route);
+  }
+  assertTrue(admitted(filter,"POST /api/v1/internal/order-workflows/"+"x".repeat(255)+"/design-file-access","school-core"));
+ }
+ @Test void localTrustAdmitsRegisteredRoutesWithoutATokenOnlyOffCloudRun() throws Exception {
+  var local=new MachineCallerFilter(new MockEnvironment().withProperty("MACHINE_CALLER_LOCAL_TRUST","true"),token->Optional.empty());
+  for(String route:TRACKER_ROUTES.keySet()) assertTrue(admitted(local,route,null),route);
+  assertTrue(admitted(local,"POST /api/v1/internal/outbox/relay",null));
+  var cloudRun=new MachineCallerFilter(new MockEnvironment().withProperty("MACHINE_CALLER_LOCAL_TRUST","true").withProperty("K_SERVICE","x"),token->Optional.empty());
+  for(String route:TRACKER_ROUTES.keySet()) assertFalse(admitted(cloudRun,route,null),route);
+  for(String value:java.util.List.of("false","TRUE","yes","")) {
+   var notTrue=new MachineCallerFilter(new MockEnvironment().withProperty("MACHINE_CALLER_LOCAL_TRUST",value),token->Optional.empty());
+   assertFalse(admitted(notTrue,"POST /api/v1/internal/order-workflows",null),value);
+  }
+ }
+ @Test void localTrustNeverOpensAnUnregisteredOrNoncanonicalInternalRoute() throws Exception {
+  var local=new MachineCallerFilter(new MockEnvironment().withProperty("MACHINE_CALLER_LOCAL_TRUST","true"),token->Optional.empty());
+  for(String route:java.util.List.of("GET /api/v1/internal/unreviewed/capability","POST /api/v1/internal/order-workflows/a.b/design-file-access",
+    "POST /api/v1/internal/order-workflows/a%2Eb/design-file-access","GET /api/v1/internal/operator-directory/resolve/extra","GET /api/v1/internal/identity-directory/schools/+1",
+    "POST /api/v1/internal/notebook-trackers","POST /api/v1/internal/notebook-trackers/CK-1/image-access"))
+   assertFalse(admitted(local,route,null),route);
+ }
+ @Test void theRetiredNotebookTrackerAliasesAreRefusedEvenToTheirFormerCaller() throws Exception {
+  var filter=new MachineCallerFilter(trackerAllowLists(),token->Optional.of(token+"@project.iam.gserviceaccount.com"));
+  for(String route:java.util.List.of("POST /api/v1/internal/notebook-trackers","POST /api/v1/internal/notebook-trackers/CK-2026_0001/image-access"))
+   assertFalse(admitted(filter,route,"school-core"),route);
+  assertTrue(admitted(filter,"POST /api/v1/internal/order-workflows/"+"x".repeat(255)+"/design-file-access","school-core"));
  }
 
 }

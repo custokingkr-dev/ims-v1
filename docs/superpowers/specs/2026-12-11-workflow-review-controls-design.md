@@ -1,0 +1,15 @@
+# Workflow review controls and editable vendor categories
+
+User confirmed: proceed with the document's addition; **SUPERADMIN records final notebook QC sign-off**. Both SUPERADMIN and OPERATOR_SUPERADMIN may create and edit vendor categories. Separate accounts and Superadmin-only Operator Superadmin creation stay as specified previously.
+
+Implementation follows the existing Java owner, gateway, generated clients and React workflow. A UI-only restriction would leave direct writes available; a separate approval service would duplicate existing stage versions/history. Extend the current owner checks and stage metadata instead. This is the implementation approach selected by the agent under the user's instruction to proceed.
+
+- Only OPERATOR_SUPERADMIN decides design approval/request-changes. Both platform roles otherwise retain existing workflow execution. Only OPERATOR_SUPERADMIN selects notebook vendors; other item selection rules stay unchanged.
+- Only SUPERADMIN signs notebook `PRE_PRINT_QUALITY_GATE`. Other sign-off stages retain their existing policies. The existing protected automatic QC tick and invalidation rules remain.
+- Add an explicit request-review action for an active Head Approval stage and notebook QC. An authorized current worker saves a request against the stage version, requester and server time. The response exposes pending metadata and the activity history records it. Repeating a stale version conflicts. Material evidence changes and decisions clear pending metadata. Existing reviewer decisions need not have a prior request, preserving existing active orders and direct administrator operation. No external message/notification delivery is introduced or claimed.
+- Ordinary operators see only selected notebook supplier contacts during planning, including existing phone/group links. Platform setup can still inspect the directory.
+- Vendor categories gain creation plus existing name/order/active edits, available to both platform primary roles with `vendor-category:manage`. Codes remain stable internal references. Granting this capability does not grant Superadmin workflow setup or vendor maintenance.
+- A dedicated category screen is reachable by Superadmin and Operator Superadmin; existing vendor management remains operational setup. API role ceilings and direct owner checks match the screen's authority.
+- Forward-migrate the supplied 31 labels/order. Reuse matching existing stable codes (including board/lamination/binder/offset roles), preserve vendor memberships and order selections, archive unmatched old categories, keep the supplied singular/plural and printing distinctions separate. Additions remain possible after migration. Historical migrations are immutable.
+
+No dependency upgrade or production promotion belongs to this change. Tests must exercise all three roles, stale writes, request invalidation, migration preservation, category validation and rendered workflows. Current source baseline: `80e589608c9bf8bfce361d022bcb504c7efe8365`. The unrelated root `.vscode/settings.json` is excluded.

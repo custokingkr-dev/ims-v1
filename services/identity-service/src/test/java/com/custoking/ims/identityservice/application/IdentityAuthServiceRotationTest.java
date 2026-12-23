@@ -97,6 +97,7 @@ class IdentityAuthServiceRotationTest {
         when(jwtService.generateAccessToken(any())).thenReturn("new-access-token");
         when(jwtService.generateAccessToken(any(), any())).thenReturn("new-access-token");
         when(jwtService.generateAccessToken(any(), any(), any())).thenReturn("new-access-token");
+        when(jwtService.generateAccessToken(any(), any(), any(), any())).thenReturn("new-access-token");
         when(jwtService.generateRefreshToken(any())).thenReturn("new-refresh-token");
         when(jwtService.extractExpiration("new-refresh-token"))
                 .thenReturn(new Date(System.currentTimeMillis() + 3_600_000));
@@ -200,6 +201,72 @@ class IdentityAuthServiceRotationTest {
         when(claims.get("type", String.class)).thenReturn("access");
         when(jwtService.claims("access-token")).thenReturn(claims);
         when(jwtService.isTokenValid("access-token", EMAIL)).thenReturn(true);
+    }
+
+    @Test
+    void introspectionCapsSuperadminEvenWithExtraAssignmentsAndStaleGrants() {
+        stubAccessToken();
+        AppUserEntity user = mockUser();
+        when(user.getRole()).thenReturn("SUPERADMIN");
+        when(user.getBranchId()).thenReturn(19L);
+        when(user.getZoneId()).thenReturn(null);
+        when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(user));
+        var activeSession = sessionFixture(AuthSessionEntity.ACTIVE, OffsetDateTime.now(ZoneOffset.UTC).plusHours(1));
+        when(sessions.findByAccessTokenHash(anyString())).thenReturn(Optional.of(activeSession));
+        when(rbac.roleNames(7L)).thenReturn(List.of("SUPERADMIN", "OPERATOR_SUPERADMIN", "ADMIN"));
+        when(rbacRead.effectivePermissions(7L, 19L, null)).thenReturn(List.of(
+                "workspace:access", "order:read", "order:approve", "catalog:quote", "notebook-tracker:act",
+                "workflow:setup", "student:export", "student:photo-import", "invoice:create", "order:create", "report:read"));
+        when(rbacRead.operatorSchoolIds(7L)).thenReturn(List.of(19L));
+        when(rbacRead.permissionCodesForRole("OPERATIONS")).thenReturn(List.of("student:export", "order:create"));
+
+        var principal = service.introspect("access-token").principal();
+
+        assertThat(principal.permissions()).containsExactlyInAnyOrder(
+                "workspace:access", "order:read", "order:approve", "catalog:quote", "notebook-tracker:act");
+        assertThat(principal.roles()).containsExactly("SUPERADMIN");
+        assertThat(principal.branchId()).isNull();
+        assertThat(principal.operatorSchools()).isEmpty();
+    }
+
+    @Test
+    void operatorSuperadminLoginAndRefreshRetainDistinctRoleWithoutSchoolContext() {
+        AppUserEntity user = mockUser();
+        when(user.getRole()).thenReturn("OPERATOR_SUPERADMIN");
+        when(user.getBranchId()).thenReturn(19L);
+        when(user.getZoneId()).thenReturn(null);
+        when(user.getPasswordHash()).thenReturn("hashed-password");
+        when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("secret", "hashed-password")).thenReturn(true);
+        stubJwtTokenGeneration();
+        when(rbac.roleNames(7L)).thenReturn(List.of("OPERATOR_SUPERADMIN"));
+        when(rbacRead.effectivePermissions(7L, 19L, null)).thenReturn(List.of("workflow:setup", "order:read"));
+        when(rbacRead.operatorSchoolIds(7L)).thenReturn(List.of(19L));
+        var login = service.login(new IdentityAuthService.LoginRequest(EMAIL, "secret"));
+        assertThat(login.authResponse().role()).isEqualTo("OPERATOR_SUPERADMIN");
+        assertThat(login.authResponse().permissions()).contains("workflow:setup", "order:read");
+        assertThat(login.authResponse().branchId()).isNull();
+        assertThat(login.authResponse().operatorSchools()).isEmpty();
+        stubJwtPrologue();
+        var activeSession = sessionFixture(AuthSessionEntity.ACTIVE, OffsetDateTime.now(ZoneOffset.UTC).plusHours(1));
+        when(sessions.findByRefreshTokenHashForUpdate(any())).thenReturn(Optional.of(activeSession));
+        assertThat(service.refresh(RAW_TOKEN).authResponse().branchId()).isNull();
+    }
+
+    @Test
+    void ordinaryOperationsCannotRetainOperationalImportExportThroughExtraAssignments() {
+        AppUserEntity user = mockUser();
+        when(user.getRole()).thenReturn("OPERATIONS");
+        when(user.getBranchId()).thenReturn(19L);
+        when(user.getZoneId()).thenReturn(null);
+        when(user.getPasswordHash()).thenReturn("hashed-password");
+        when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("secret", "hashed-password")).thenReturn(true);
+        stubJwtTokenGeneration();
+        when(rbacRead.effectivePermissions(7L, 19L, null)).thenReturn(List.of(
+                "order:read", "student:create", "student:photo-import", "student:export", "workflow:setup"));
+        assertThat(service.login(new IdentityAuthService.LoginRequest(EMAIL, "secret")).authResponse().permissions())
+                .containsExactlyInAnyOrder("order:read", "student:create");
     }
 
     @Test
@@ -406,6 +473,36 @@ class IdentityAuthServiceRotationTest {
 
         // Assert
         assertThat(result.authResponse().permissions()).containsExactlyInAnyOrder("OPS_READ", "OPS_WRITE");
+        verify(rbacRead, times(2)).permissionCodesForRole("OPERATIONS");
+        assertThat(result.authResponse().branchId()).as("no item scope: the stale branch is left as it was").isEqualTo(1L);
+    }
+
+    @Test
+    void login_itemScopedOperator_getsTrackerAndCurrentTelegramCodesWithoutSchoolAdministration() {
+        AppUserEntity user = mockUser();
+        when(user.getRole()).thenReturn("OPERATIONS");
+        when(user.getPasswordHash()).thenReturn("hashed-password");
+        when(user.getBranchId()).thenReturn(5L);
+        when(user.getBranchName()).thenReturn("School Five");
+        when(user.getZoneId()).thenReturn(null);
+        when(users.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("secret", "hashed-password")).thenReturn(true);
+        stubJwtTokenGeneration();
+        when(rbac.roleNames(7L)).thenReturn(List.of("OPERATIONS"));
+        when(rbacRead.effectivePermissions(7L, 5L, null)).thenReturn(List.of());
+        when(rbacRead.operatorSchoolIds(7L)).thenReturn(List.of());
+        when(rbacRead.operatorScopeKeys(7L)).thenReturn(List.of("5:NOTEBOOKS"));
+        when(rbacRead.permissionCodesForRole("OPERATIONS")).thenReturn(List.of("telegram:read","telegram:send","telegram:manage","student:read"));
+
+        IdentityAuthService.LoginResult result = service.login(new IdentityAuthService.LoginRequest(EMAIL, "secret"));
+
+        assertThat(result.authResponse().permissions()).containsExactlyInAnyOrder(
+                "workspace:access", "notebook-tracker:read", "notebook-tracker:act", "order:read", "order:update", "telegram:read", "telegram:send");
+        assertThat(result.authResponse().branchId()).isNull();
+        assertThat(result.authResponse().branchName()).isNull();
+        ArgumentCaptor<AuthenticatedUserSnapshot> token = ArgumentCaptor.forClass(AuthenticatedUserSnapshot.class);
+        verify(jwtService).generateAccessToken(token.capture(), any(), any(), any());
+        assertThat(token.getValue().branchId()).as("the token carries no school id").isNull();
         verify(rbacRead, times(2)).permissionCodesForRole("OPERATIONS");
     }
 }

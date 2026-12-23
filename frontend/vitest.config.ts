@@ -8,8 +8,7 @@ export default defineConfig({
     environment: 'jsdom',
     // Import @testing-library/jest-dom matchers globally (toBeInTheDocument, etc.)
     setupFiles: ['./src/test/setup.ts'],
-    // Glob patterns for test files — *.test.ts / *.test.tsx everywhere in src/
-    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    include: ['src/**/*.{test,spec}.{ts,tsx,mjs}'],
     // Coverage via v8 (built into Node; no extra binary required)
     coverage: {
       provider: 'v8',

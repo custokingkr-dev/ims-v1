@@ -37,6 +37,11 @@
 .ck-product-actions > .ck-product-muted { margin-right: auto; }
 .ck-product-form .ck-alert { margin-bottom: var(--ck-space-4); gap: var(--ck-space-2); }
 .ck-product-detail { width: min(1100px, 100%); margin-inline: auto; }
+.ck-product-order-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--ck-space-3); margin-block: var(--ck-space-4); }
+.ck-product-order-meta > div { min-width: 0; padding: var(--ck-space-3); background: var(--bg); border: 1px solid var(--border); border-radius: var(--ck-radius-xs); }
+.ck-product-order-meta dt { color: var(--ink3); font-size: var(--ck-text-xs); }
+.ck-product-order-meta dd { margin: var(--ck-space-1) 0 0; overflow-wrap: anywhere; }
+.ck-product-order-meta a { color: var(--g); }
 .ck-product-table-scroll { max-width: 100%; overflow-x: auto; }
 .ck-product-table-scroll table { width: 100%; border-collapse: collapse; font-size: var(--ck-text-sm); font-variant-numeric: tabular-nums; }
 .ck-product-table-scroll th, .ck-product-table-scroll td { text-align: left; padding: var(--ck-space-3); border-bottom: 1px solid var(--border); }
@@ -55,6 +60,15 @@
 .ck-product-check { display: inline-flex; align-items: center; gap: var(--ck-space-2); font-size: var(--ck-text-sm); }
 .ck-product-admin .ck-product-check input { width: 16px; height: 16px; accent-color: var(--g); }
 .ck-product-admin-empty { padding-block: var(--ck-space-7); color: var(--ink3); }
+/* A catalog field with a hint or an error beneath it. */
+.ck-product-field-note { display: grid; gap: var(--ck-space-1); min-width: 0; }
+.ck-product-field-note > span { font-size: var(--ck-text-xs); }
+/* A workflow order's pointer to its order workflow screen (design D4): where it is, and the way there. */
+.ck-order-workflow-link { margin-top: var(--ck-space-6); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ck-space-3); padding: var(--ck-space-4); border: 1px solid var(--ck-color-primary-border); border-radius: var(--ck-radius-sm); background: var(--ck-color-primary-soft); }
+.ck-order-workflow-link h2 { margin: 0; font-size: var(--ck-text-base); }
+.ck-order-workflow-link p { margin: var(--ck-space-1) 0 0; }
+.ck-order-workflow-link .ck-btn { display: inline-flex; align-items: center; gap: var(--ck-space-2); text-decoration: none; }
+.ck-product-order-ref { margin: var(--ck-space-1) 0 0; font-size: var(--ck-text-xs); }
 @media (max-width: 900px) { .ck-product-line-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ck-product-assets { grid-template-columns: 1fr; gap: var(--ck-space-3); } }
 @media (max-width: 600px) {
   .ck-product-order-lines thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -113,3 +127,14 @@
 
 /* The report card estimate. Deliberately quiet: it is advisory, and the quote is the price. */
 .ck-product-estimate { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ck-space-3); flex-wrap: wrap; padding: var(--ck-space-3); margin-bottom: var(--ck-space-4); border: 1px dashed var(--border2); border-radius: var(--ck-radius-sm); }
+
+/* Artwork stays with the placement form; independent Sub Item files share one compact section. */
+.ck-product-line-designs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--ck-space-3); margin-top: var(--ck-space-4); }
+.ck-product-design-heading { grid-column: 1 / -1; }
+.ck-product-design-heading h3 { margin-bottom: var(--ck-space-1); }
+.ck-product-line-designs .ck-product-asset { min-width: 0; margin: 0; }
+
+.ck-product-sub-item { display: block; margin-bottom: 3px; color: var(--ck-text-secondary); font-size: var(--ck-text-xs); font-weight: 600; }
+
+/* New captured awards schemas keep their native controls within the existing form. */
+.ck-award-line-fields{flex-basis:100%;padding:8px 0}.ck-product-order-lines .ck-award-line-fields input{width:100%;text-align:left}.ck-workbook{padding:16px;border:1px solid var(--border);border-radius:10px;margin:16px 0}.ck-workbook-rows{max-height:65vh;overflow:auto}.ck-workbook fieldset{min-width:0;margin:12px 0;border:1px solid var(--border);border-radius:8px}.ck-workbook-images{list-style:none;display:flex;gap:12px;flex-wrap:wrap;padding:0}.ck-workbook-images img{width:120px;height:100px;object-fit:contain}.ck-workbook-images li{max-width:160px;overflow-wrap:anywhere}

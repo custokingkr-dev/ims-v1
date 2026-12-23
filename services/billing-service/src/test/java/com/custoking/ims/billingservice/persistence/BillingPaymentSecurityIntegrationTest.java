@@ -31,7 +31,7 @@ class BillingPaymentSecurityIntegrationTest {
         jdbc.sql("INSERT INTO billing.billing_customers(code,name,branch_id,branch_name) VALUES ('SECURITY_TEST','Customer',10,'Canonical branch')").update();
     }
     @AfterAll static void stop() { if(pool!=null)pool.close(); if(pg!=null)pg.stop(); }
-    @BeforeEach void actor() { TenantContext.set(new TenantContext(42L,"admin@example.test","SUPERADMIN",null,null)); }
+    @BeforeEach void actor() { TenantContext.set(new TenantContext(42L,"admin@example.test","OPERATOR_SUPERADMIN",null,null, java.util.Set.of("invoice:read", "invoice:create", "payment:read", "payment:create"))); }
     @AfterEach void clear() { TenantContext.clear(); }
     long invoice(long total) {
         return jdbc.sql("INSERT INTO billing.billing_invoices(invoice_no,customer_id,branch_id,branch_name,invoice_date,due_date,subtotal,discount_amount,tax_amount,grand_total,balance_amount,status,payment_status,approval_status) SELECT :number,id,10,'Canonical branch',CURRENT_DATE,CURRENT_DATE,:total,0,0,:total,:total,'ISSUED','UNPAID','APPROVED' FROM billing.billing_customers WHERE code='SECURITY_TEST' RETURNING id")
@@ -60,11 +60,18 @@ class BillingPaymentSecurityIntegrationTest {
     }
     @Test void everyNonSuperadminRoleDeniedWithoutSideEffects() {
         long id=invoice(1000);
-        for(String role:List.of("ADMIN","SCHOOL_ADMIN","OPERATIONS","PRINCIPAL","TEACHER")) {
+        for(String role:List.of("SUPERADMIN","ADMIN","SCHOOL_ADMIN","OPERATIONS","PRINCIPAL","TEACHER")) {
             TenantContext.set(new TenantContext(2L,"restricted@x",role,10L,null));
             assertThatThrownBy(() -> pay(payment(id,100,"denied-key"))).isInstanceOf(ResponseStatusException.class);
         }
         TenantContext.clear(); assertThatThrownBy(() -> pay(payment(id,100,"denied-key"))).isInstanceOf(ResponseStatusException.class); assertThat(count(id)).isZero();
+    }
+
+    @Test void operationalRoleWithoutPaymentGrantCannotWrite() {
+        long id=invoice(1000);
+        TenantContext.set(new TenantContext(42L,"admin@example.test","OPERATOR_SUPERADMIN",null,null));
+        assertThatThrownBy(() -> pay(payment(id,100,"missing-grant"))).isInstanceOf(ResponseStatusException.class);
+        assertThat(count(id)).isZero();
     }
     @Test void competingPaymentsCannotOverpay() throws Exception {
         long id=invoice(1000); CountDownLatch start=new CountDownLatch(1);

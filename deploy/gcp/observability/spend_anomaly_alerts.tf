@@ -20,8 +20,19 @@
 #                                   tiny); an instance that never scales to zero is 3,600 s/h.
 #
 # Every condition here sets evaluation_missing_data EXPLICITLY. The default (NO_OP) is the setting
-# under which a dead metric looks identical to a healthy one; (1) and (3) want INACTIVE because their
-# absence case is owned by (2), and (2) wants ACTIVE because absence IS its condition.
+# under which a dead metric looks identical to a healthy one. (1) and (2) want ACTIVE: both read the
+# exporter's feed, and a feed that stops is the failure they exist to catch. (3) wants INACTIVE, because
+# no instance time is what a scale-to-zero fleet reports every night.
+#
+# (1) used to be INACTIVE, leaving absence to (2) alone. That failed for real: the exporter broke on
+# 2026-11-03, (2) opened, then closed itself two days later while the exporter was still broken, and from
+# then on nothing said that spend was unwatched -- for the last two weeks of a free trial.
+#
+# A billing-account move blinds (1) more quietly. The exporter reads every account's export table by
+# wildcard over a 62-day window, so after the projects moved on 2026-11-16 it keeps publishing
+# gross_yesterday = 0 for the old account's series -- data under the line, not absence. (1) stays silent
+# and its missing-data rule never trips; only (2), through export lag, reports that spend is unwatched,
+# until the new account's export delivers into the same dataset.
 #
 # Notifications use local.spend_notification_channel_ids -- the money channels, not the health
 # channels -- for the reason given in budget.tf: dev may not page about health and must still be able
@@ -66,7 +77,12 @@ resource "google_monitoring_alert_policy" "daily_spend_jump" {
       duration = "60s"
 
       aggregations {
-        alignment_period   = "3600s"
+        # Three hours, not one, because missing data now fires this policy. The gauge arrives roughly
+        # hourly and the runs drift by however long their BigQuery queries take, so a one-hour window
+        # would sometimes hold no sample for longer than the 60s duration and page about a late run. A
+        # three-hour window only goes empty when the exporter has actually stopped. The maximum over it
+        # still moves on the first sample over the line, so firing is no slower.
+        alignment_period   = "10800s"
         per_series_aligner = "ALIGN_MAX"
       }
 
@@ -74,14 +90,18 @@ resource "google_monitoring_alert_policy" "daily_spend_jump" {
         count = 1
       }
 
-      # No data means the exporter is not publishing, which billing-export-stale reports. Firing this
-      # one too would be two incidents for one fault.
-      evaluation_missing_data = "EVALUATION_MISSING_DATA_INACTIVE"
+      # No data means the exporter is not publishing, and while it is not publishing this policy cannot
+      # see a jump. That is an incident in its own right, not something to leave to billing-export-stale
+      # alone: that one closed itself two days into the 2026-11-03 outage. Two incidents for one fault
+      # is the lesser problem.
+      evaluation_missing_data = "EVALUATION_MISSING_DATA_ACTIVE"
     }
   }
 
   documentation {
-    content   = <<-DOC
+    # replace(): a CRLF checkout embeds \r in this text, so Windows and LF checkouts would plan
+    # different values. Normalised as in cost_metric_job.tf.
+    content = replace(<<-DOC
       A single calendar day's GROSS spend for ${local.cost_metric_scope_label} exceeded INR
       ${var.daily_spend_alert_inr}. Gross, not net: the free-trial credit nets everything to zero, which
       is why nobody sees the burn.
@@ -90,7 +110,7 @@ resource "google_monitoring_alert_policy" "daily_spend_jump" {
 
           bq query --project_id=custoking-prod --use_legacy_sql=false '
           SELECT service.description, sku.description, ROUND(SUM(cost),2) AS inr, ROUND(SUM(usage.amount),2) AS usage, ANY_VALUE(usage.unit) AS unit
-          FROM `custoking-prod.billing_export.gcp_billing_export_v1_014C0A_C6B9AF_5FABC0`
+          FROM `custoking-prod.billing_export.gcp_billing_export_v1_*`
           WHERE project.id="${local.cost_metric_scope_label}" AND DATE(usage_start_time) = CURRENT_DATE() - 1
           GROUP BY 1,2 ORDER BY inr DESC LIMIT 15'
 
@@ -100,9 +120,19 @@ resource "google_monitoring_alert_policy" "daily_spend_jump" {
       zero, or the dev cold-start loop -- see docs/alerting-remediation-plan.md); a Cloud SQL tier change
       or a second instance; a load test.
 
-      This account is on a free trial that ends at the earlier of ${var.trial_expiry_date} and credit
-      exhaustion. Check the trial-runway budget's latest notification before deciding this can wait.
+      The billing account that custoking-prod and custoking-dev bill to is on a free trial that ends at
+      the earlier of ${var.trial_expiry_date} and credit exhaustion. Check the latest notification from
+      the custoking-trial-credit-runway-to-${var.trial_expiry_date} budget (on that account since
+      2026-11-17; deploy/gcp/observability/budget.tf) before deciding this can wait, and read the
+      remaining credit in Console -> Billing -> Credits.
+
+      This also fires when the exporter has stopped publishing altogether (missing data counts as over
+      the line). If the chart shows no recent points rather than a high one, billing-export-stale will be
+      open too: follow its runbook, because until the exporter is fixed only
+      cloud-run-instance-time-runaway (Cloud Run only) and the budgets (hours late, and only at their
+      thresholds) see spend.
     DOC
+    , "\r\n", "\n")
     mime_type = "text/markdown"
   }
 
@@ -183,25 +213,48 @@ resource "google_monitoring_alert_policy" "billing_export_stale" {
   }
 
   documentation {
-    content   = <<-DOC
+    # replace(): a CRLF checkout embeds \r in this text, so Windows and LF checkouts would plan
+    # different values. Normalised as in cost_metric_job.tf.
+    content = replace(<<-DOC
       The spend figures for ${local.cost_metric_scope_label} cannot be trusted right now: the billing
       export is more than ${var.billing_export_stale_hours} hours behind, or the exporter job has stopped
       publishing altogether. While this is open, daily-spend-jump is blind.
 
       Check, in order: the Cloud Scheduler job `cost-metric-export-${var.env}` (asia-south1) is enabled
       and its last run succeeded; the Cloud Run job `ims-cost-metric-${var.env}` has a recent successful
-      execution and its logs do not end in a BigQuery permission error; the table
-      `custoking-prod.billing_export.gcp_billing_export_v1_014C0A_C6B9AF_5FABC0` has rows with
-      export_time in the last day.
+      execution and its logs do not end in a BigQuery permission error; the tables
+      `custoking-prod.billing_export.gcp_billing_export_v1_*` have rows with export_time in the last day.
 
-      Billing-export configuration is Console-only (no API, no gcloud). If the table has simply stopped
+      Billing-export configuration is Console-only (no API, no gcloud). If the tables have simply stopped
       receiving rows, the fix is Console -> Billing -> Billing export, and there is no scripted retry.
+
+      After the projects move to another billing account (as on 2026-11-16), the old account's table
+      stops receiving rows and this opens about a day and a half later. It clears only when the new
+      account's export delivers into the same dataset: someone holding Billing Account Administrator or
+      Billing Account Costs Manager on that account enables Standard and Detailed usage cost export into
+      custoking-prod.billing_export in the Console. The exporter reads the tables by wildcard, so it
+      picks the new one up with no Terraform or script change.
+
+      For the 2026-11-16 move both exports were enabled on 2026-11-17. Google creates the account's
+      tables on the first delivery, normally within hours but allow up to five days, and that delivery
+      backfills from the start of the previous month, so no history is lost. If no new
+      gcp_billing_export_v1_* table has appeared after 2026-11-22, check that both exports still show
+      Enabled in Console -> Billing -> Billing export.
+
+      Do not wait for this to close by itself. With no data arriving it stays open for about eight days
+      and then closes even if nothing was fixed; only new points from the exporter prove it is working.
     DOC
+    , "\r\n", "\n")
     mime_type = "text/markdown"
   }
 
   alert_strategy {
-    auto_close = "86400s"
+    # How long an incident may stay open with NO data before Cloud Monitoring closes it anyway -- with
+    # missing data set to ACTIVE, the close comes after auto_close plus 24 hours. It does not affect a
+    # normal close, which happens as soon as a fresh sample is back under the line. At 86400s it closed
+    # two days into the 2026-11-03 exporter outage, while the exporter was still failing. Seven days
+    # (Google's default) keeps a dead feed open for about eight.
+    auto_close = "604800s"
   }
 
   user_labels = local.common_user_labels
@@ -247,7 +300,9 @@ resource "google_monitoring_alert_policy" "cloud_run_instance_time_runaway" {
   }
 
   documentation {
-    content   = <<-DOC
+    # replace(): a CRLF checkout embeds \r in this text, so Windows and LF checkouts would plan
+    # different values. Normalised as in cost_metric_job.tf.
+    content = replace(<<-DOC
       Cloud Run in ${var.project} has billed more than ${var.cloud_run_instance_seconds_per_hour_alert}
       instance-seconds per hour for two consecutive hours. Measured normal for prod is ~200 s/h across
       all seven services; a single instance that never scales to zero is 3,600 s/h and costs roughly
@@ -266,6 +321,7 @@ resource "google_monitoring_alert_policy" "cloud_run_instance_time_runaway" {
       where every probe boots a JVM that cannot become healthy -- container/startup_latencies count in the
       hundreds per day is the tell, and the dev environment did exactly this against a stopped database.
     DOC
+    , "\r\n", "\n")
     mime_type = "text/markdown"
   }
 

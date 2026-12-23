@@ -3,6 +3,8 @@ package com.custoking.ims.schoolcoreservice.catalog.domain;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -17,8 +19,10 @@ public class ProductFormRuleEngine {
 
     public NormalisationResult normalise(Map<String, Object> definition, Map<String, Object> orderSelections,
                                          List<Map<String, Object>> rawLines) {
+        rawLines = AwardsOrderPolicy.prepare(definition, rawLines);
         var groups = maps(definition.get("groups"));
         var order = selections(groups, orderSelections, "ORDER", "orderSelections");
+        order.putAll(typedValues(groups, orderSelections, "ORDER", "orderSelections"));
         if (rawLines == null || rawLines.isEmpty() || rawLines.size() > 500) {
             throw error("lines", "Include between 1 and 500 product lines");
         }
@@ -34,7 +38,18 @@ public class ProductFormRuleEngine {
             int books = positiveInt(raw.get("bookCount"), path + ".bookCount");
             int pages = Boolean.FALSE.equals(map(definition.get("category")).get("paged"))
                     ? 1 : positiveInt(raw.get("pageCount"), path + ".pageCount");
-            var attributes = typedValues(groups, map(raw.get("selections")), "LINE", path + ".selections");
+            boolean billBook = "BILLBOOKS".equals(map(definition.get("category")).get("code"));
+            // Companions matter only for Custom. Hidden stale values neither reject fixed choices nor enter attributes.
+            var customChoices = billBook ? List.of("SLIPS_PER_PAGE", "PAGES") : List.<String>of();
+            var typedGroups = groups.stream().filter(group -> customChoices.stream().noneMatch(choice ->
+                    (choice + "_CUSTOM").equals(group.get("code")) && !"CUSTOM".equals(selectedCode(selected.get(choice))))).toList();
+            var attributes = typedValues(typedGroups, map(raw.get("selections")), "LINE", path + ".selections");
+            for (String choice : customChoices) {
+                String companion = choice + "_CUSTOM";
+                if ("CUSTOM".equals(selectedCode(selected.get(choice))) && !attributes.containsKey(companion)) {
+                    throw error(path + ".selections." + companion, "Enter custom " + ("PAGES".equals(choice) ? "pages per book" : "slips per page"));
+                }
+            }
             var line = new LinkedHashMap<String, Object>();
             line.put("lineNo", index + 1);
             line.put("optionSelections", selected);
@@ -106,6 +121,7 @@ public class ProductFormRuleEngine {
                     "message", message(rule, "All sizes combined must total exactly " + target + " books")));
             if (!valid) violations.put("quantityTotal", "All sizes combined must total exactly " + target + " books; current total is " + actual);
         }
+        AwardsOrderPolicy.validate(definition, order, normalized);
         return new NormalisationResult(order, normalized, aggregates, violations);
     }
 
@@ -126,6 +142,40 @@ public class ProductFormRuleEngine {
             String kind = String.valueOf(params.get("assetKind"));
             if (applies && !assetKinds.contains(kind)) throw error("assets." + kind, message(rule, "Upload " + kind + " before proceeding"));
         }
+    }
+
+    /** What the default artwork upload says and accepts. One order-level DESIGN upload, never required. */
+    public static final String DEFAULT_ARTWORK_LABEL = "Sample design (optional)";
+    public static final String DEFAULT_ARTWORK_ACCEPT = "image/png,image/jpeg,image/webp,application/pdf";
+    public static final int DEFAULT_ARTWORK_MAX_BYTES = 5 * 1024 * 1024;
+    public static final int DEFAULT_ARTWORK_PRIORITY = 50;
+
+    /**
+     * Every category offers one optional order-level artwork upload (decided 2026-11-12). It is derived here, not seeded, so
+     * a category created or enabled later offers it too, and both the form a client receives and the server's upload check
+     * read it from {@link #withDefaultArtwork}. A category that stores its own {@code OFFER_ASSET} rule for {@code DESIGN}
+     * keeps that rule instead: an active one replaces the default (a different label, type list or cap), and one stored
+     * inactive switches the upload off. The default carries no id because it is not a stored rule and cannot be edited.
+     */
+    public static Map<String, Object> defaultArtworkOffer(String categoryCode) {
+        return row("categoryCode", categoryCode, "ruleType", "OFFER_ASSET", "targetField", null,
+                "matchOptions", new LinkedHashMap<String, Object>(),
+                "params", row("assetKind", "DESIGN", "label", DEFAULT_ARTWORK_LABEL, "accept", DEFAULT_ARTWORK_ACCEPT,
+                        "maxBytes", DEFAULT_ARTWORK_MAX_BYTES),
+                "priority", DEFAULT_ARTWORK_PRIORITY, "message", DEFAULT_ARTWORK_LABEL, "active", true);
+    }
+
+    /**
+     * A category's stored rules (active and inactive) with the default artwork upload added when the category states no
+     * {@code OFFER_ASSET} rule for {@code DESIGN} of its own, in whatever state. Inactive rules are kept, so the caller
+     * decides what to show; an inactive stored offer is precisely what switches the default off.
+     */
+    public static List<Map<String, Object>> withDefaultArtwork(String categoryCode, List<Map<String, Object>> storedRules) {
+        var rules = new ArrayList<>(storedRules == null ? List.<Map<String, Object>>of() : storedRules);
+        boolean ownOffer = rules.stream().anyMatch(rule -> "OFFER_ASSET".equals(rule.get("ruleType"))
+                && "DESIGN".equals(String.valueOf(map(rule.get("params")).get("assetKind"))));
+        if (!ownOffer) rules.add(defaultArtworkOffer(categoryCode));
+        return rules;
     }
 
     public static int round(int value, int multiple, String mode, int minimum) {
@@ -237,10 +287,15 @@ public class ProductFormRuleEngine {
             String text = String.valueOf(input).trim();
             switch (type) {
                 case "TEXT" -> {
-                    if (text.length() > 120) throw error(path + "." + code, group.get("label") + " is too long");
-                    values.put(code, text);
+                    if (code.endsWith("_LINK") || code.endsWith("_URL")) {
+                        values.put(code, externalLink(text, path + "." + code));
+                    } else {
+                        if (text.length() > (Set.of("AWARD_TEXT", "CATEGORY_TEXT").contains(code) ? 2000 : 120)) throw error(path + "." + code, group.get("label") + " is too long");
+                        values.put(code, text);
+                    }
                 }
-                case "INTEGER" -> values.put(code, positiveInt(text, path + "." + code));
+                case "INTEGER" -> values.put(code, AwardsOrderPolicy.quantityField(code)
+                        ? AwardsOrderPolicy.quantity(text, path + "." + code) : wholeNumber(text, path + "." + code));
                 case "DECIMAL" -> {
                     java.math.BigDecimal number;
                     try {
@@ -256,6 +311,20 @@ public class ProductFormRuleEngine {
             }
         }
         return values;
+    }
+
+    private static String externalLink(String value, String path) {
+        if (value.length() > 2048) throw error(path, "The link is too long");
+        try {
+            URI uri = new URI(value);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                    || uri.getUserInfo() != null || uri.getHost().isBlank()) {
+                throw error(path, "Enter a valid HTTPS link");
+            }
+            return uri.toASCIIString();
+        } catch (URISyntaxException exception) {
+            throw error(path, "Enter a valid HTTPS link");
+        }
     }
 
     private static boolean isSelect(Map<String, Object> group) {
@@ -317,9 +386,16 @@ public class ProductFormRuleEngine {
     private static String message(Map<String, Object> rule, String fallback) { return rule.get("message") instanceof String s && !s.isBlank() ? s : fallback; }
     public static ProductFormValidationException error(String field, String message) { return new ProductFormValidationException(Map.of(field, message)); }
     public static int positiveInt(Object value, String field) {
+        if (!(value instanceof Number)) throw error(field, "Enter a positive whole number up to 2147483647");
+        return wholeNumber(value.toString(), field);
+    }
+    /**
+     * A typed whole-number field (GSM, page copies), which arrives as the trimmed text {@link #typedValues} reads every typed
+     * input as. Counts and rule parameters go through {@link #positiveInt} instead, which also insists on a JSON number.
+     */
+    private static int wholeNumber(String text, String field) {
         try {
-            if (!(value instanceof Number)) throw new NumberFormatException();
-            int result = new BigDecimal(value.toString()).intValueExact();
+            int result = new BigDecimal(text).intValueExact();
             if (result <= 0) throw new NumberFormatException();
             return result;
         } catch (ArithmeticException | NumberFormatException exception) { throw error(field, "Enter a positive whole number up to 2147483647"); }

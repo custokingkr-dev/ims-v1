@@ -1,8 +1,6 @@
 name: Security / CodeQL
 
 on:
-  # Refresh the default-branch baseline weekly or manually. PR analysis and the
-  # release fallback validate the exact changed tree before release admission.
   schedule:
     - cron: "15 19 * * 3"
   workflow_dispatch:

@@ -1,18 +1,14 @@
 # API Contracts and Client Migration
 
-Last reconciled: 2026-10-12 against source controllers, the generated route inventory,
-Java DTOs, and browser contracts.
+At application commit `80d57ef7`, `generate-openapi-typescript-client.js --check` verifies **20 clients/191 canonical operations**; `generate-api-route-inventory.js --check` verifies 543 endpoints, 91 compatibility mappings and 12 diagnostic aliases. [Telegram messaging and scoped date-alert history](../codebase/telegram-operations.md#portal-and-targeted-browser-contracts-task4) traces the 13 new operations, their mounted callers and role boundaries. The tables below retain the dated original inventory.
 
-The gateway route inventory records controller ownership and compatibility use.
-OpenAPI adds payload schemas for **108 canonical operations across 12 contract files/clients**. The browser migration now has **0 compatibility call sites**, down
-from 95. Static source coverage is not production traffic telemetry, and retained
-aliases can still have external consumers.
+At `f687339f` on 2026-12-09 the generators verified **165 canonical operations across 16 browser clients**. The gateway inventory scanner found zero matching direct compatibility calls in browser source. Retained aliases can still have external callers. [Gateway reconciliation](../codebase/gateway.md) · [Browser method and caller index](../codebase/frontend-clients.md)
 
 ## Contract coverage
 
 | Contract | Operations | Workflow |
 | --- | ---: | --- |
-| Identity | 13 | Login, refresh, logout, password reset, MFA and passkey enrollment/authentication/recovery |
+| Identity | 6 | Login, refresh, logout and password reset |
 | Fees | 6 | Stable-key collection, JSON/PDF receipt, collection/overdue reports, reminders |
 | Students | 40 | Directory/detail/history, create/update/roster/photos, import preview/confirmation/progress/evidence, promotions, reviews and confirmed erasure |
 | Drive photo-import | 15 | Scoped context/batches, creation/provisioning, reviewed scan/freeze/execute/cancel, row review, recovery/progress, private JPEG and CSV |
@@ -20,10 +16,18 @@ aliases can still have external consumers.
 | Billing | 1 | Complete invoice statistics and reporting period |
 | Broadcasts | 8 | Draft/list, capabilities, policy preview, fingerprint approval, explicit live confirmation, dry-run/live outcomes |
 | Quotation documents | 4 | Capabilities, private upload/download/removal |
-| Catalog | 6 | Paginated orders, scoped statistics, guarded status/delivery, reviewed annual-plan confirmation |
+| Catalog | 20 | Paginated orders, statistics, status/delivery, annual plans, tracker handoff, assets, workbook preview and catalogue administration |
+| Order workflows | 37 | Template stages, worklist, assignments, approvals, calls, vendors, school and item group links, import and history |
+| Vendor directory | 5 | Vendor categories, vendors and contact details |
+| Operator administration | 5 | User provisioning, operator scope and role assignment |
+| Tenant schools | 3 | Superadmin school directory, create and edit |
 | Reporting | 7 | Workspace, command-center dashboard, fee defaulters, low-attendance sections/students, vendor dues and reorder signals |
 | Firefighting creation | 2 | Stable-key request and quotation creation |
 | Workflow decisions | 3 | Read versioned instance, approve/reject with the reviewed expectedVersion |
+
+2026-11-12: the seven passkey operations under `/api/v1/auth/passkeys/**` (status, registration
+options/verify, assertion options/verify, recovery request/approve) were removed from the identity
+contract, its generated client and the gateway. The identity row and the total above reflect that.
 
 Specifications live in `contracts/openapi/*.openapi.json`; generated TypeScript
 clients live in `frontend/src/generated`. These are critical workflow contracts,

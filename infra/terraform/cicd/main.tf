@@ -114,6 +114,7 @@ locals {
   # that owns production.
   maintenance_workflow_claims = concat(
     contains(var.environments, "dev") ? [{ ref = "refs/heads/main", workflow_ref = "${var.github_repository}/.github/workflows/gcp-cost-controls.yml@refs/heads/main" }] : [],
+    contains(var.environments, "dev") ? [{ ref = "refs/heads/main", workflow_ref = "${var.github_repository}/.github/workflows/security-scan.yml@refs/heads/main" }] : [],
     contains(var.environments, "prod") ? [{ ref = "refs/heads/main", workflow_ref = "${var.github_repository}/.github/workflows/gcp-governance-audit.yml@refs/heads/main" }] : [],
     contains(var.environments, "prod") ? [{ ref = "refs/heads/main", workflow_ref = "${var.github_repository}/.github/workflows/recovery-drill.yml@refs/heads/main" }] : []
   )
@@ -580,7 +581,7 @@ resource "google_project_iam_member" "recovery_roles" {
 # roles/bigquery.jobUser above, which permits running a query but grants no data of its own.
 resource "google_bigquery_dataset_iam_member" "cost_controller_billing_export_viewer" {
   count      = var.billing_export_dataset == "" || !contains(var.environments, "dev") ? 0 : 1
-  project    = var.project_id
+  project    = var.billing_export_project != "" ? var.billing_export_project : var.project_id
   dataset_id = var.billing_export_dataset
   role       = "roles/bigquery.dataViewer"
   member     = "serviceAccount:${google_service_account.github["cost_controller"].email}"

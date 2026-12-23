@@ -9,15 +9,16 @@ public final class TenantScope {
 
     /**
      * Resolve the effective school id for the current request.
-     * Superadmin may widen (returns {@code requested}, possibly null = all schools).
+     * Operator Superadmin may widen (returns {@code requested}, possibly null = all schools).
      * Otherwise the request is locked to the authenticated school; a cross-tenant
      * request (or absence of an authenticated school) is rejected with 403.
      */
     public static Long resolveSchoolId(Long requested) {
         TenantContext ctx = TenantContext.get();
-        if (ctx.isSuperAdmin()) {
+        if (ctx.isOperatorSuperAdmin()) {
             return requested;
         }
+        if (ctx.isSuperAdmin()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This feature is not available to Superadmin");
         Long authed = ctx.schoolId();
         if (authed == null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "no tenant scope for request");
@@ -28,19 +29,16 @@ public final class TenantScope {
         return authed;
     }
 
-    public static void requireSuperAdmin() {
-        if (!TenantContext.get().isSuperAdmin()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "superadmin required");
+    public static void requireOperatorSuperAdmin() {
+        if (!TenantContext.get().isOperatorSuperAdmin()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Operator Superadmin required");
         }
     }
 
     public static void requirePermission(String code) {
         TenantContext ctx = TenantContext.get();
-        if (ctx.isSuperAdmin()) return;                       // superadmin bypass
-        // Fail closed: a non-superadmin without the permission is denied, whether the
-        // permission set is empty (no/absent header, or a genuinely permission-less user)
-        // or simply lacks the code. Note: non-superadmin approvers holding a pre-ver-3 token
-        // (no perms claim) are denied until their access token refreshes (<=15 min post-deploy).
+        if (ctx.isSuperAdmin()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This feature is not available to Superadmin");
+        // Platform scope never substitutes for an explicit capability grant.
         if (!ctx.hasPermission(code)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "permission required: " + code);
         }
@@ -48,7 +46,7 @@ public final class TenantScope {
 
     public static void requireAnyPermission(String... codes) {
         TenantContext ctx = TenantContext.get();
-        if (ctx.isSuperAdmin()) return;
+        if (ctx.isSuperAdmin()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This feature is not available to Superadmin");
         for (String code : codes) {
             if (ctx.hasPermission(code)) return;
         }
@@ -60,7 +58,7 @@ public final class TenantScope {
         if (!ctx.isAuthenticated()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "authenticated user required");
         }
-        if (ctx.isSuperAdmin()) return;
+        if (ctx.isSuperAdmin()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This feature is not available to Superadmin");
         requirePermission(code);
     }
 
@@ -69,7 +67,7 @@ public final class TenantScope {
         if (!ctx.isAuthenticated()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "authenticated user required");
         }
-        if (ctx.isSuperAdmin()) return;
+        if (ctx.isSuperAdmin()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This feature is not available to Superadmin");
         requireAnyPermission(codes);
     }
 }

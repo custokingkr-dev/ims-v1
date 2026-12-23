@@ -37,6 +37,64 @@ beforeEach(() => {
 });
 
 describe('task-addressable workspace navigation', () => {
+  it('exposes own WhatsApp preferences in the Operator header', async () => {
+    state.user.role = 'OPERATIONS';state.permissions = ['notebook-tracker:read'];
+    mount('/dashboard?panel=nb-work');
+    expect(await screen.findByRole('button', { name: 'My WhatsApp' })).toBeInTheDocument();
+  });
+  const platformGrants = ['platform:admin', 'order:read', 'notebook-tracker:read', 'workflow:setup', 'order:create', 'invoice:read', 'report:read', 'student:photo-import', 'student:export', 'school:read', 'catalog:manage', 'firefighting:read'];
+  const archivedGroups = JSON.stringify({ Operations: true, Schools: true, Analytics: true, 'Urgent Procurement': true });
+
+  it('lets Superadmin create a separate Operator Superadmin without adding a fourth panel', async () => {
+    state.user.role = 'SUPERADMIN';
+    state.permissions = ['order:read', 'notebook-tracker:read', 'operator-superadmin:create'];
+    vi.mocked(api.get).mockResolvedValue({ data: [] });
+    const view = mount('/dashboard?panel=orders');
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Operator Superadmin' }));
+    expect(screen.getByRole('dialog', { name: 'Create Operator Superadmin' })).toBeInTheDocument();
+    expect(Array.from(document.querySelectorAll('.ck-nav-label')).map(node => node.textContent))
+      .toEqual(['Order approvals', 'All orders', 'Order workflows']);
+    state.permissions = ['order:read', 'notebook-tracker:read'];
+    view.rerender(<MemoryRouter><LocationControls /><UnifiedWorkspacePage /></MemoryRouter>);
+    expect(screen.queryByRole('dialog', { name: 'Create Operator Superadmin' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create Operator Superadmin' })).not.toBeInTheDocument();
+  });
+
+  it('does not restore former Superadmin panels from saved expanded navigation groups', async () => {
+    state.user.role = 'SUPERADMIN';
+    state.permissions = platformGrants;
+    localStorage.setItem('ck_nav_groups:SUPERADMIN', archivedGroups);
+    localStorage.setItem('ck_nav_groups:OPERATOR_SUPERADMIN', archivedGroups);
+    vi.mocked(api.get).mockResolvedValue({ data: [] });
+    mount('/dashboard?panel=sa-invoices');
+    await waitFor(() => expect(screen.getByLabelText('Current URL')).toHaveTextContent('?panel=orders'));
+    expect(Array.from(document.querySelectorAll('.ck-nav-label')).map(node => node.textContent)).toEqual(['Order approvals', 'All orders', 'Order workflows']);
+    expect(screen.queryByRole('button', { name: /Manage schools/ })).not.toBeInTheDocument();
+    expect(vi.mocked(api.get).mock.calls.some(([path]) => /^\/(billing|reporting|workflows|sa\/schools|schools)/.test(path))).toBe(false);
+  });
+
+  it('unmounts open setup and recalculates the menu immediately when the same account changes to Superadmin', async () => {
+    state.user.role = 'OPERATOR_SUPERADMIN';
+    state.permissions = platformGrants;
+    localStorage.setItem('ck_nav_groups:SUPERADMIN', archivedGroups);
+    localStorage.setItem('ck_nav_groups:OPERATOR_SUPERADMIN', archivedGroups);
+    vi.mocked(api.get).mockResolvedValue({ data: [] });
+    const view = mount('/dashboard?panel=sa-nb-admin');
+    // Load the real lazy setup module before switching roles; its workbook imports can exceed the default query timeout
+    // while the full suite transforms other panels in parallel.
+    expect(await screen.findByRole('tablist', { name: 'Set-up sections' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Invoices' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Manage schools/ })).toBeInTheDocument();
+    const before = vi.mocked(api.get).mock.calls.length;
+    state.user = { ...state.user, role: 'SUPERADMIN' };
+    view.rerender(<MemoryRouter><LocationControls /><UnifiedWorkspacePage /></MemoryRouter>);
+    expect(screen.queryByRole('tablist', { name: 'Set-up sections' })).not.toBeInTheDocument();
+    expect(Array.from(document.querySelectorAll('.ck-nav-label')).map(node => node.textContent)).toEqual(['Order approvals', 'All orders', 'Order workflows']);
+    expect(screen.queryByRole('button', { name: /Manage schools/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Current URL')).toHaveTextContent('?panel=orders'));
+    expect(vi.mocked(api.get).mock.calls.slice(before).some(([path]) => /^\/(billing|reporting|workflows|sa\/schools|schools)/.test(path))).toBe(false);
+  });
+
   it('retains unsaved admission across task navigation and honors a cancelled sign-out', async () => {
     mount('/dashboard?panel=addstudent');
     fireEvent.change(await screen.findByLabelText('Draft student name'), { target: { value: 'Unfinished admission' } });

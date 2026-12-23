@@ -78,8 +78,8 @@ export type PanelKey =
   | 'home' | 'students' | 'fees' | 'feestructure' | 'attendance' | 'timetable'
   | 'addstudent' | 'bulkimport' | 'photoimport' | 'studentexport' | 'staff' | 'catalog' | 'orders' | 'planning' | 'classsetup'
   | 'ff-dashboard' | 'ff-new' | 'ff-approvals' | 'ff-orders'
-  | 'sa-all-orders' | 'sa-new-order' | 'sa-invoices'
-  | 'sa-schools' | 'sa-erp' | 'sa-revenue' | 'sa-catalog'
+  | 'sa-all-orders' | 'sa-new-order' | 'sa-invoices' | 'nb-work' | 'sa-nb-admin' | 'vendor-categories'
+  | 'sa-schools' | 'sa-erp' | 'sa-revenue' | 'sa-catalog' | 'whatsapp-alerts' | 'telegram'
   | 'za-overview' | 'za-schools';
 
 export type WorkspaceNavItem = { key: PanelKey; label: string; icon: string; module?: ModuleCode };
@@ -150,6 +150,8 @@ export const OPERATIONS_NAV_SECTIONS: WorkspaceNavSection[] = [
     items: [
       { key: 'catalog', label: 'Supply Details', icon: '⊞', module: 'SUPPLY_OS' },
       { key: 'orders',  label: 'School Orders',  icon: '📦', module: 'SUPPLY_OS' },
+      { key: 'nb-work', label: 'Order workflows', icon: '', module: 'SUPPLY_OS' },
+      { key: 'telegram', label: 'Telegram', icon: '' },
       { key: 'ff-dashboard', label: 'Urgent Pipeline', icon: '📋', module: 'SUPPLY_OS' },
       { key: 'ff-new',       label: 'Urgent request',  icon: '➕', module: 'SUPPLY_OS' },
       { key: 'ff-orders',    label: 'Urgent orders',   icon: '📦', module: 'SUPPLY_OS' },
@@ -158,8 +160,6 @@ export const OPERATIONS_NAV_SECTIONS: WorkspaceNavSection[] = [
   {
     title: 'ERP',
     items: [
-      { key: 'photoimport', label: 'Student photo import', icon: '' },
-      { key: 'studentexport', label: 'Student data export', icon: '' },
       { key: 'students',   label: 'Students',    icon: '🎓', module: 'ERP' },
       { key: 'attendance', label: 'Attendance',  icon: '✓', module: 'ERP' },
     ],
@@ -216,7 +216,17 @@ export const ZONE_ADMIN_NAV_SECTIONS: Array<{
   },
 ];
 
-export const SUPERADMIN_NAV_SECTIONS: Array<{
+export const SUPERADMIN_NAV_SECTIONS: WorkspaceNavSection[] = [{
+  title: 'Operations',
+  items: [
+    { key: 'orders', label: 'Order approvals', icon: '📦' },
+    { key: 'sa-all-orders', label: 'All orders', icon: '📋' },
+    { key: 'nb-work', label: 'Order workflows', icon: '' },
+    { key: 'vendor-categories', label: 'Vendor categories', icon: '' },
+  ],
+}];
+
+export const OPERATOR_SUPERADMIN_NAV_SECTIONS: Array<{
   title: string;
   fire?: boolean;
   items: Array<{ key: PanelKey; label: string; icon: string; module?: ModuleCode }>;
@@ -228,6 +238,11 @@ export const SUPERADMIN_NAV_SECTIONS: Array<{
       { key: 'studentexport', label: 'Student data export', icon: '' },
       { key: 'orders', label: 'Order approvals', icon: '📦' },
       { key: 'sa-all-orders', label: 'All orders', icon: '📋' },
+      { key: 'nb-work', label: 'Order workflows', icon: '' },
+      { key: 'sa-nb-admin', label: 'Workflow set-up', icon: '' },
+      { key: 'whatsapp-alerts', label: 'WhatsApp date alerts', icon: '' },
+      { key: 'telegram', label: 'Telegram', icon: '' },
+      { key: 'vendor-categories', label: 'Vendor categories', icon: '' },
       { key: 'sa-new-order', label: 'New order request', icon: '✏️' },
       { key: 'sa-invoices', label: 'Invoices', icon: '🧾' },
     ],
@@ -277,6 +292,11 @@ export const PANEL_TITLES: Record<PanelKey, string> = {
   'ff-approvals': 'Urgent Procurement - Pending Approvals',
   'ff-orders': 'Urgent Procurement - Placed Orders',
   'sa-all-orders': 'All orders',
+  'nb-work': 'Order workflows',
+  'whatsapp-alerts': 'WhatsApp date alerts',
+  'telegram': 'Telegram',
+  'sa-nb-admin': 'Workflow set-up',
+  'vendor-categories': 'Vendor categories',
   'sa-new-order': 'New order request',
   'sa-invoices': 'Invoices',
   'sa-schools': 'School accounts',

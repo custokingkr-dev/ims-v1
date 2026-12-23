@@ -11,6 +11,7 @@ const routes = [
   route('identity', /^\/api\/v1\/zones\/[^/]+\/admin$/),
   route('tenant', '/api/v1/classes/'),
   route('tenant', '/api/v1/classes'),
+  route('tenant', /^\/api\/v1\/sections$/, { methods: ['GET'] }),
   route('tenant', '/api/v1/schools/'),
   route('tenant', '/api/v1/schools'),
   route('tenant', '/api/v1/zones/'),
@@ -49,8 +50,10 @@ const routes = [
   route('billing', '/api/v1/billing-payments'),
   route('catalog', '/api/v1/sa/orders'),
   route('tenant', '/api/v1/sa/schools'),
+  route('tenant', /^\/api\/v1\/superadmin\/schools\/stats$/, { methods: ['GET'] }),
   route('workflow', '/api/v1/workflows/'),
   route('firefighting', '/api/v1/ff/'),
+  route('audit', /^\/api\/v1\/audit\/events$/, { methods: ['GET', 'POST'] }),
   route('audit', '/api/v1/audit-logs'),
   route('notification', '/api/v1/notifications/'),
   route('reporting', '/api/v1/approvals/'),
@@ -107,8 +110,27 @@ function diagnostic(service, prefix) {
   };
 }
 
-function isInternalUpstreamPath(upstreamPathname) {
-  return /^\/api\/v1\/(internal|pubsub)(\/|$)/.test(upstreamPathname);
+// Upstream paths are compared decoded, because the transport decodes every segment before forwarding it:
+// '/billing-api/v1/%69nternal/...' reaches billing as '/api/v1/internal/...' and must be refused like it.
+// Invalid percent-encoding yields null; the transport refuses such a path before anything is forwarded.
+function decodedUpstreamPath(upstreamPathname) {
+  try {
+    return decodeURIComponent(upstreamPathname);
+  } catch {
+    return null;
+  }
 }
 
-module.exports = { routes, route, diagnostic, isInternalUpstreamPath };
+function isInternalUpstreamPath(upstreamPathname) {
+  const decoded = decodedUpstreamPath(upstreamPathname);
+  return decoded !== null && /^\/api\/v1\/(internal|pubsub)(\/|$)/.test(decoded);
+}
+
+// Passkey step-up was removed. Its identity routes are refused here too, so an identity revision that still
+// serves them is unreachable while a release rolls out.
+function isRetiredUpstreamPath(upstreamPathname) {
+  const decoded = decodedUpstreamPath(upstreamPathname);
+  return decoded !== null && /^\/api\/v1\/auth\/passkeys(\/|$)/.test(decoded);
+}
+
+module.exports = { routes, route, diagnostic, isInternalUpstreamPath, isRetiredUpstreamPath };

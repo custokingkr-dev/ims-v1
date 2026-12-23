@@ -31,8 +31,8 @@ class BillingPublicCompatibilityControllerTest {
     @BeforeEach
     void setSuperAdminContext() {
         // All compat endpoints are superadmin-only (SA billing, customers, payments).
-        // Pre-existing tests exercise token-check and delegation; they need SUPERADMIN context.
-        TenantContext.set(new TenantContext(1L, "sa@custoking.com", "SUPERADMIN", null, null));
+        // Pre-existing tests exercise token-check and delegation; they need OPERATOR_SUPERADMIN context.
+        TenantContext.set(new TenantContext(1L, "sa@custoking.com", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("invoice:read", "invoice:create", "payment:read", "payment:create", "customer:read", "customer:create")));
     }
 
     @AfterEach

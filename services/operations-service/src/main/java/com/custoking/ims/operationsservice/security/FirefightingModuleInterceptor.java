@@ -27,7 +27,7 @@ public class FirefightingModuleInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         TenantContext ctx = TenantContext.get();
-        if (ctx.isSuperAdmin() || ctx.schoolId() == null) {
+        if (ctx.isOperatorSuperAdmin() || ctx.schoolId() == null) {
             return true;
         }
         try {

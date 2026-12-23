@@ -24,9 +24,8 @@ export const workspace = {
  * different nav than the one under test:
  *
  *   role         - picks the *_NAV_SECTIONS table.
- *   permissions  - `platform:admin` alone flips the whole app to the SUPERADMIN
- *                  nav regardless of `role`; every non-platform-admin item is
- *                  additionally gated per-panel.
+ *   permissions  - every panel checks its own capabilities. The primary platform
+ *                  role supplies the menu and its role-specific ceiling.
  *   modules      - GET /schools/{id}/modules/active. Every ADMIN nav item
  *                  carries a `module`, so an unmocked response collapses the
  *                  ADMIN nav to a single "Dashboard" entry.
@@ -35,7 +34,7 @@ export type SessionOverrides = {
   role?: string;
   permissions?: string[];
   fullName?: string;
-  branchId?: number;
+  branchId?: number | null;
   /** Module codes returned by GET /schools/{branchId}/modules/active. */
   modules?: string[];
   /** Pending count from GET /billing/sa/invoices/stats - drives .ck-nav-badge. */
@@ -61,6 +60,8 @@ export async function mockAuthenticatedApi(page: Page, overrides: SessionOverrid
     if (pathname === '/api/v1/billing/sa/invoices/stats') {
       return json(route, { pending: pendingInvoices ?? 0, total: pendingInvoices ?? 0 });
     }
+    if (pathname === '/api/v1/workflows/production-orders') return json(route, {items:[],total:0});
+    if (pathname.startsWith('/api/v1/workflows/production-orders/')) return json(route, {message:'Not found'},404);
     if (pathname === '/api/v1/schools') return json(route, []);
     if (pathname === '/api/v1/zones') return json(route, []);
     return json(route, {});

@@ -57,7 +57,7 @@ foreach ($required in @(
         "needs.detect.outputs.check_wrapper == 'true'",
         "MAVEN_USER_HOME:",
         "Expected Maven Wrapper 3.3.4",
-        "Expected Apache Maven 3.9.16",
+        "Expected Apache Maven 3.10.0",
         "Run representative reactor tests through the wrapper"
     )) {
     if ($ci -notmatch [regex]::Escape($required)) {

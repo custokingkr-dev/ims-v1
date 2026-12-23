@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * school-facing billing endpoint exists yet, so the superadmin gate is still the live enforcement.)
  * This
  * test parses the two billing controllers' SOURCE files and asserts that EVERY request-mapped
- * handler method's body calls {@code TenantScope.requireSuperAdmin()}.
+ * handler method's body calls {@code TenantScope.requireOperatorSuperAdmin(}.
  *
  * <p>The test inspects each handler individually (not "does the string appear somewhere in the
  * file") so that removing the gate from any single handler — while leaving it on every other
@@ -31,7 +31,7 @@ class BillingSuperadminGateArchTest {
     private static final Pattern MAPPING_ANNOTATION =
             Pattern.compile("@(?:Get|Post|Put|Delete|Patch|Request)Mapping\\b");
 
-    private static final String REQUIRE_SUPERADMIN_CALL = "requireSuperAdmin()";
+    private static final String REQUIRE_SUPERADMIN_CALL = "requireOperatorSuperAdmin(";
 
     @Test
     void everyHandlerInBillingInvoiceControllerIsSuperadminGated() {

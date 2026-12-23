@@ -70,11 +70,12 @@ class ReportingTenantScopingTest {
     }
 
     @Test
-    void summary_superadmin_canTargetAnySchool() throws Exception {
+    void summary_operatorSuperadmin_canTargetAnySchool() throws Exception {
         when(reporting.summary(99L)).thenReturn(Map.of("students", 3));
         mvc.perform(get("/api/v1/reporting/summary?schoolId=99")
                         .header("X-Reporting-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN"))
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send"))
                 .andExpect(status().isOk());
         verify(reporting).summary(99L);
     }
@@ -124,7 +125,7 @@ class ReportingTenantScopingTest {
     }
 
     /**
-     * SUPERADMIN token: cross-tenant acceptAction is allowed. The superAdmin flag passed to
+     * OPERATOR_SUPERADMIN token: cross-tenant acceptAction is allowed. The superAdmin flag passed to
      * the repo comes from TenantContext (true), not from the body.
      */
     @Test
@@ -135,7 +136,8 @@ class ReportingTenantScopingTest {
         String body = mapper.writeValueAsString(Map.of("actorId", 1, "schoolId", 99));
         mvc.perform(post("/api/v1/reporting/command-center/actions/{id}/accept", id)
                         .header("X-Reporting-Service-Token", "tok")
-                        .header("X-Authenticated-Role", "SUPERADMIN")
+                        .header("X-Authenticated-Role", "OPERATOR_SUPERADMIN")
+                        .header("X-Authenticated-Permissions", "report:read,workflow:act,notification:read,notification:send")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk());

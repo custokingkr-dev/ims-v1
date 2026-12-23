@@ -238,7 +238,7 @@ public class FirefightingReadController {
             @PathVariable String code) {
         requireToken(token, "firefighting:write");
         TenantScope.requirePermissionIfAuthenticated("firefighting:fulfill");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
         return execute(() -> firefighting.approveCustoking(code));
     }
 
@@ -253,6 +253,7 @@ public class FirefightingReadController {
         body.put("actorName", TenantContext.get().email());
         if (req != null && req.reason() != null) body.put("reason", req.reason());
         if (req != null && req.rejectedReason() != null) body.put("rejectedReason", req.rejectedReason());
+        if (req != null && req.expectedStatus() != null) body.put("expectedStatus", req.expectedStatus());
         return execute(() -> firefighting.reject(code, body));
     }
 

@@ -5,11 +5,11 @@ and `node scripts/generate-openapi-typescript-client.js --check` in verification
 The route inventory must first be current (`node scripts/generate-api-route-inventory.js`).
 The always-run CI architecture job checks generation and the generator/routing tests.
 
-Current coverage is **108 canonical operations across 12 contract files/clients**:
+At `f687339f` the generator verifies **165 canonical operations across 16 browser clients**. The [method index](../../docs/codebase/frontend-clients.md) connects each operation to its caller and flags methods without a mounted screen.
 
 | Contract | Operations | Covered workflow |
 | --- | ---: | --- |
-| Identity | 13 | Login, refresh, logout, password reset, MFA and passkey enrollment/authentication/recovery |
+| Identity | 6 | Login, refresh, logout, password reset capabilities/request/confirm |
 | Fees | 6 | Idempotent payment, receipt JSON/PDF, collection/overdue reports, reminders |
 | Students | 40 | Directory/detail/history, admission/profile/roster/photos, file preview/confirmation/progress/evidence, promotion batches, review campaigns/items/verification, confirmed erasure |
 | Drive photo-import | 15 | Scoped context/batches, creation/provisioning, reviewed scan/freeze/execute/cancel, row review, recovery/progress, private JPEG and CSV |
@@ -17,10 +17,44 @@ Current coverage is **108 canonical operations across 12 contract files/clients*
 | Billing | 1 | Complete invoice statistics; Java-bound payment DTO exported with exact compatibility-route binding |
 | Broadcasts | 8 | Draft/list, capabilities, preview, fingerprint approval, explicit live confirmation, dry-run/live outcomes |
 | Quotation documents | 4 | Capabilities, multipart upload, authenticated download, removal |
-| Catalog | 6 | Paginated order read, scoped statistics, guarded status/delivery, annual-plan review/confirmation |
+| Catalog | 20 | Paginated order read with server-side search (`q`: order number, CK id or school name), lookup by order number, scoped statistics, guarded status/delivery, superadmin quote, annual-plan review/confirmation; the order workflow summary (every workflow category: quantities, and title cards for notebooks), workflow start, design-file list/upload/delete/download, the read-only retired product workflow, and the catalogue item list plus superadmin category admin (order code, item noun, workflow template). Order rows carry `trackerManaged`, `orderNumber` and `workflowStep` |
 | Reporting | 7 | Workspace, command-center dashboard, fee defaulters, low-attendance sections/students, vendor dues and reorder signals |
 | Firefighting creation | 2 | Stable-key request and quotation creation |
 | Workflow decisions | 3 | Read versioned instance, approve and reject with required reviewed expectedVersion |
+| Order workflows | 37 | List/board with filters and summaries, template SLAs, stage updates and sign-off, Head Approval, assignment and claim, vendor/designer selection, contacts, notes, calls and activity, WhatsApp group resolution, school/item links, bulk import and change history, and per-school time slots |
+| Vendor directory | 5 | The 18 SOP vendor categories (rename, reorder, deactivate) and global vendors with contacts and their own WhatsApp group |
+| Operator administration | 5 | Identity operator list and scope assignment, role-assignment revoke, user directory, school-user provisioning (with the operator's `catalogCategory`) |
+| Tenant schools | 3 | Superadmin school list; onboarding and editing a school, including its order code |
+
+## Item order workflows
+
+`orderWorkflowClient` and `vendorDirectoryClient` describe every browser endpoint of
+[the item order workflow design](../../docs/product/item-order-workflows-sop-v1.md) (section 3.5) on
+operations-service; `catalogClient` and `tenantSchoolClient` carry its school-core side. The gateway's existing
+`/api/v1/workflows/`, `/api/v1/catalog/`, `/api/v1/supply/` and `/api/v1/schools` routes already reach them.
+
+- **Keys.** The CK id is the key in every path. The order number (`NB-DPS_GUR-26-11-13-0042`) is a display field
+  and is only resolved through `GET /catalog/orders/by-number/{orderNumber}`.
+- **Bindings.** Every operations-service schema is bound with `x-ims-java-record` to the record that serializes or
+  binds it: the order view and its parts in `application/orderworkflow/OrderWorkflowView.java`, the template records
+  in `application/orderworkflow/template/`, `Sla`, `GateFailure` and `UpcomingAction` in
+  `application/orderworkflow/rules/`, the seam records `VendorSummary`, `GroupLink` and `ResolvedGroups` in
+  `VendorLookup.java` and `GroupLinkResolver.java`, and request bodies in their controllers. Properties are listed in
+  record-component order. A bound record must be declared `public record Name(...) {` with no `implements` clause,
+  or the generator cannot read its components. School-core answers these screens with maps, so its new schemas
+  (`OrderWorkflowSummary`, `SchoolDetails` and the rest) are explicit unbound objects, as before.
+- **Errors.** Operations refusals carry `OrderWorkflowError` (`code`, `message`, and `unmet[]` with
+  `GATE_UNMET`). The browser shows `unmet` as written and never retries a 409.
+- **Limits.** Constraints in the schemas match the stored columns: approval comments and call notes at most 1,000
+  characters, notes and template `WORDS` fields 4,000. Word limits (100, or a template field's `max`) are counted
+  as the server counts them; see `frontend/src/features/orders/shared/words.ts`.
+- **Integrated.** Every operation resolves to its controller in the route inventory, and every bound schema matches
+  its Java record. The notebook tracker contract (`notebookTrackerClient.v1.openapi.json`) and its generated client
+  were deleted with `NotebookTrackerController`; nothing used them.
+- **Machine endpoints.** `POST /api/v1/internal/order-workflows`, the design-file access check and school-core's
+  tracker-status push are service-to-service and stay out of browser contracts. The SOP release kept the old
+  `/api/v1/internal/notebook-trackers` paths as a one-release alias, which the contract release removes; see
+  [the order workflows runbook](../../docs/runbooks/notebook-tracker-deploy.md#machine-routes).
 
 These are critical browser contracts, not a claim of complete coverage of every
 controller. Legacy report row extensions and receipt detail fields remain explicit
@@ -84,3 +118,5 @@ validator or replace server-side validation/RLS. The full controller inventory s
 has broader payload work beyond these 83 operations.
 
 The photo-import client opts into bounded request options: signal, timeout and onDownloadProgress. Generation rejects other options; runtime calls select only these fields so caller config cannot override paths, authentication headers, query scope or Blob handling. The panel and school-folder retry share the authenticated Axios transport. See [the photo-import findings and fix plan](../../docs/current-state/photo-import-contracts-dev-2026-10-12.md).
+
+The unified procurement decision is a compatibility endpoint. Each procurement item in `GET /api/v1/approvals` supplies `expectedStatus`. Echo that stage in the JSON body of `POST /api/v1/approvals/{id}/{action}` when approving or rejecting it. A missing stage returns 428 and a stale stage returns 409. After an ambiguous response, read the owner and review the current stage before making a fresh decision. [Stages, response and rollout](../../docs/codebase/platform.md#dashboards-command-center-and-approvals)

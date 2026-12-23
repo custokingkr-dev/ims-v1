@@ -59,4 +59,17 @@ $entries=@(Read-DevLogEntries $testFilter);if($entries.Count -ne 1 -or $entries[
 function Invoke-RestMethod {throw 'MEMORY_ONLY_FAKE_CREDENTIAL'}
 $safeFailure=$null;try{Read-DevLogEntries $testFilter}catch{$safeFailure=$_.Exception.Message}
 if($safeFailure -notlike 'Dev log evidence read failed*' -or $safeFailure -like '*MEMORY_ONLY*'){throw 'Log error exposed a credential'};$cases++
-Write-Output "PASS: $cases public policy binding and fresh-preview checks; no cloud or HTTP calls."
+Invoke-Expression ($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Api'},$false)[0].Extent.Text)
+function Reserve-HttpRequest {}
+function Remaining-Seconds {60}
+$state=[ordered]@{events=@()};$base='https://custoking-api-gateway-dev-hd4wfwk7mq-em.a.run.app/api/v1'
+$session=New-Object Microsoft.PowerShell.Commands.WebRequestSession;$headers=@{Authorization='synthetic-only'}
+function Invoke-WebRequest {
+  param($Method,$Uri,$WebSession,$Headers,$TimeoutSec,$MaximumRedirection,$UseBasicParsing)
+  if($Uri -cne "$base/auth/logout" -or $Headers.Origin -cne 'https://custoking-frontend-dev-hd4wfwk7mq-em.a.run.app' -or $Headers.Authorization -cne 'synthetic-only'){throw 'Logout origin or session context missing'}
+  return [pscustomobject]@{StatusCode=204;Content=$null}
+}
+Api POST '/auth/logout'
+if($headers.ContainsKey('Origin')){throw 'Logout changed the shared headers'}
+$cases++
+Write-Output "PASS: $cases public policy, logout and fresh-preview checks; no cloud or HTTP calls."

@@ -33,7 +33,7 @@ public class TenantAwareDataSource extends DelegatingDataSource {
     private Connection applyTenantGucs(Connection connection) throws SQLException {
         TenantContext ctx = TenantContext.get();
         String schoolId = ctx.schoolId() == null ? "" : ctx.schoolId().toString();
-        String bypass = ctx.isSuperAdmin() ? "on" : "off";
+        String bypass = ctx.isOperatorSuperAdmin() ? "on" : "off";
         try (PreparedStatement ps = connection.prepareStatement(
                 "SELECT set_config('app.current_school_id', ?, false), set_config('app.bypass_rls', ?, false)")) {
             ps.setString(1, schoolId);

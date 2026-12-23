@@ -5,11 +5,14 @@
 # rates. This exists because the Cloud Billing usage-cost export for account 014C0A-C6B9AF-5FABC0
 # cannot be enabled -- six attempts across every configuration available to us fail with a server-side
 # error while the pricing export succeeds on the same account and dataset, and there is no API for
-# export configuration, so there is no scripted workaround.
+# export configuration, so there is no scripted workaround. (Written 2026-08-20. That export was enabled
+# on 2026-08-25; the projects moved to a new billing account on 2026-11-16, and that account's Standard
+# and Detailed exports were enabled into the same dataset on 2026-11-17, its tables appearing on first
+# delivery. The collector covers any such gap.)
 #
 # Distinct from cost_metric_job.tf, which reads the billing export and publishes a Monitoring metric.
-# That job stays: if Google ever repairs the export it resumes on its own. This one does not depend on
-# the export at all, which is the whole point.
+# That job stays: it reads every account's export table by wildcard, so it picks up a newly enabled
+# export on its own. This one does not depend on the export at all, which is the whole point.
 # ---------------------------------------------------------------------------------------------------
 
 locals {
@@ -62,8 +65,8 @@ resource "google_cloud_run_v2_job" "cost_analysis" {
       containers {
         # Carries python3 and bq already. The collector is Python rather than Node specifically so that
         # one implementation runs both here and on a workstation; a Node image would need bq installing
-        # and would leave two copies of this logic to drift apart.
-        image   = "google/cloud-sdk:slim"
+        # and would leave two copies of this logic to drift apart. Pinned; see local.cloud_sdk_job_image.
+        image   = local.cloud_sdk_job_image
         command = ["bash"]
         args    = ["-c", "echo $SCRIPT_B64 | base64 -d > /tmp/collect.py && python3 /tmp/collect.py"]
 

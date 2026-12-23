@@ -38,7 +38,8 @@ public class NotificationStatusController {
             @PathVariable String eventId,
             @RequestHeader(value = "X-Notification-Service-Token", required = false) String token) {
         requireValidToken(token, "notification:status:read");
-        TenantScope.requireSuperAdmin();
+        TenantScope.requireOperatorSuperAdmin();
+        TenantScope.requirePermissionIfAuthenticated("notification:read");
         NotificationInboxEvent event = inboxRepository.findById(eventId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification event not found"));
         List<DeliveryAttemptResponse> attempts = attemptRepository.findByEventIdOrderByAttemptedAtDesc(eventId)

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Repository
@@ -69,8 +70,8 @@ public class CatalogReadRepository {
 
     public List<CatalogOrderRow> orders(Long schoolId, String status, int limit) {
         StringBuilder sql = new StringBuilder(orderSelect()).append(" WHERE 1=1");
-        if (schoolId != null) sql.append(" AND school_id = :schoolId");
-        if (status != null && !status.isBlank()) sql.append(" AND status = :status");
+        if (schoolId != null) sql.append(" AND co.school_id = :schoolId");
+        if (status != null && !status.isBlank()) sql.append(" AND co.status = :status");
         sql.append(" ORDER BY co.created_at DESC NULLS LAST LIMIT :limit");
 
         var spec = jdbc.sql(sql.toString()).param("limit", Math.max(1, Math.min(limit, 500)));
@@ -81,17 +82,34 @@ public class CatalogReadRepository {
 
     @Transactional(readOnly = true)
     public Map<String, Object> ordersPage(Long schoolId, String status, int page, int size) {
+        return ordersPage(schoolId, status, null, page, size);
+    }
+
+    /**
+     * One page of orders. {@code q} (design D14) is a case-insensitive substring of the order number, the CK id or the
+     * school name; blank means no search. LIKE wildcards in it match themselves.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> ordersPage(Long schoolId, String status, String q, int page, int size) {
         allowCrossSchoolReadForOperations();
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(size, 200));
+        String search = q == null || q.isBlank() ? null : "%" + likeEscaped(q.strip()) + "%";
+        if (search != null && q.strip().length() > 100) throw new IllegalArgumentException("Search for at most 100 characters");
 
         StringBuilder filter = new StringBuilder(" WHERE 1=1");
-        if (schoolId != null) filter.append(" AND school_id = :schoolId");
-        if (status != null && !status.isBlank()) filter.append(" AND status = :status");
+        if (schoolId != null) filter.append(" AND co.school_id = :schoolId");
+        if (status != null && !status.isBlank()) filter.append(" AND co.status = :status");
+        if (search != null) {
+            filter.append(" AND (co.order_number ILIKE :q ESCAPE '!' OR replace(co.order_number, '-', '') ILIKE :numberQ ESCAPE '!' OR co.id ILIKE :q ESCAPE '!' OR s.name ILIKE :q ESCAPE '!')");
+        }
 
-        var countSpec = jdbc.sql("SELECT count(*) FROM catalog.catalog_orders" + filter);
+        var countSpec = jdbc.sql("SELECT count(*) FROM catalog.catalog_orders co LEFT JOIN tenant_school.schools s ON s.id = co.school_id" + filter);
         if (schoolId != null) countSpec = countSpec.param("schoolId", schoolId);
         if (status != null && !status.isBlank()) countSpec = countSpec.param("status", status);
+        String numberSearch = q == null ? "" : q.strip().replace("-", "");
+        String numberQ = "%" + likeEscaped(numberSearch.isEmpty() ? String.valueOf(q) : numberSearch) + "%";
+        if (search != null) countSpec = countSpec.param("q", search).param("numberQ", numberQ);
         long totalElements = countSpec.query(Long.class).single();
 
         StringBuilder sql = new StringBuilder(orderSelect()).append(filter)
@@ -101,6 +119,7 @@ public class CatalogReadRepository {
                 .param("offset", (long) safePage * safeSize);
         if (schoolId != null) itemSpec = itemSpec.param("schoolId", schoolId);
         if (status != null && !status.isBlank()) itemSpec = itemSpec.param("status", status);
+        if (search != null) itemSpec = itemSpec.param("q", search).param("numberQ", numberQ);
         List<CatalogOrderRow> content = itemSpec.query(CatalogOrderRow.class).list();
 
         int totalPages = (int) Math.ceil(totalElements / (double) safeSize);
@@ -114,6 +133,19 @@ public class CatalogReadRepository {
 
     @Transactional(readOnly = true)
     public Optional<CatalogOrderRow> order(String id) {
+        TenantContext ctx = TenantContext.get();
+        if (ctx.isOperations() && !ctx.scopedSchools().isEmpty()) {
+            // An operator scoped to a catalogue item reads exactly that item at its school: row-level security admits the
+            // school, and the item is checked here once the order is read. Owner decision D2: through an item scope alone,
+            // only the item's orders on the tracker; an order placed before it, or not placed yet, is not found. School-wide
+            // operators are unaffected.
+            java.util.Set<Long> admitted = new java.util.LinkedHashSet<>(ctx.operatorSchools());
+            admitted.addAll(ctx.scopedSchools());
+            jdbc.sql("SELECT set_config('app.operator_schools', :csv, true)")
+                    .param("csv", String.join(",", admitted.stream().map(String::valueOf).toList())).query(String.class).single();
+            return orderQuery(id).filter(row -> ctx.operatesItem(row.schoolId(), row.category())
+                    && (ctx.operatorSchools().contains(row.schoolId()) || Boolean.TRUE.equals(row.trackerManaged())));
+        }
         allowCrossSchoolReadForOperations();
         return orderQuery(id);
     }
@@ -139,11 +171,12 @@ public class CatalogReadRepository {
                        co.design_status, co.superadmin_approval_status, co.required_by_date,
                        co.estimated_delivery, co.placed_by, co.placed_at, co.notes, co.created_at, co.school_id,
                        co.version, co.created_by, co.updated_by, co.vendor_paid_at, co.vendor_paid_by,
-                       co.vendor_payment_notes, s.name AS school_name, co.form_version, co.pricing_status
+                       co.vendor_payment_notes, s.name AS school_name, co.form_version, co.pricing_status, co.order_number
                 FROM catalog.catalog_orders co
                 LEFT JOIN tenant_school.schools s ON s.id = co.school_id
                 WHERE UPPER(co.status) IN ('DESIGN_APPROVED_PROCESSING', 'PROCESSING')
                   AND UPPER(co.superadmin_approval_status) = 'PENDING'
+                  AND NOT co.attributes @> jsonb_build_object('trackerManaged', true)
                 ORDER BY co.created_at DESC NULLS LAST
                 LIMIT :limit
                 """)
@@ -158,7 +191,8 @@ public class CatalogReadRepository {
         // "active" = placed and still in-flight: not a draft, not rejected/returned, and not yet
         // DELIVERED (APPROVED is now active/awaiting-delivery; DELIVERED is the real fulfilled
         // state). termSpend = value of everything placed (non-draft), in paise.
-        String activePred = "UPPER(status) NOT IN ('DRAFT','REJECTED','RETURNED','DELIVERED')";
+        // A completed notebook tracker is the notebook equivalent of DELIVERED.
+        String activePred = "UPPER(status) NOT IN ('DRAFT','REJECTED','RETURNED','DELIVERED','COMPLETED')";
         if (schoolId == null) {
             Map<String, Object> stats = new LinkedHashMap<>();
             stats.put("totalOrders", count("SELECT count(*) FROM catalog.catalog_orders"));
@@ -169,7 +203,7 @@ public class CatalogReadRepository {
             stats.put("activeOrders", count("SELECT count(*) FROM catalog.catalog_orders WHERE " + activePred));
             stats.put("termSpend", sum("SELECT COALESCE(SUM(total_amount), 0) FROM catalog.catalog_orders WHERE UPPER(status) <> 'DRAFT'"));
             stats.put("activeServices", count("SELECT count(*) FROM catalog.catalog_orders WHERE UPPER(category) IN ('HOUSEKEEPING','HEALTH') AND " + activePred));
-            stats.put("deliveredCount", count("SELECT count(*) FROM catalog.catalog_orders WHERE UPPER(status) = 'DELIVERED'"));
+            stats.put("deliveredCount", count("SELECT count(*) FROM catalog.catalog_orders WHERE UPPER(status) IN ('DELIVERED','COMPLETED')"));
             return stats;
         }
         Map<String, Object> stats = new LinkedHashMap<>();
@@ -181,7 +215,7 @@ public class CatalogReadRepository {
         stats.put("activeOrders", count("SELECT count(*) FROM catalog.catalog_orders WHERE school_id = :schoolId AND " + activePred, schoolId));
         stats.put("termSpend", sum("SELECT COALESCE(SUM(total_amount), 0) FROM catalog.catalog_orders WHERE school_id = :schoolId AND UPPER(status) <> 'DRAFT'", schoolId));
         stats.put("activeServices", count("SELECT count(*) FROM catalog.catalog_orders WHERE school_id = :schoolId AND UPPER(category) IN ('HOUSEKEEPING','HEALTH') AND " + activePred, schoolId));
-        stats.put("deliveredCount", count("SELECT count(*) FROM catalog.catalog_orders WHERE school_id = :schoolId AND UPPER(status) = 'DELIVERED'", schoolId));
+        stats.put("deliveredCount", count("SELECT count(*) FROM catalog.catalog_orders WHERE school_id = :schoolId AND UPPER(status) IN ('DELIVERED','COMPLETED')", schoolId));
         return stats;
     }
 
@@ -325,9 +359,21 @@ public class CatalogReadRepository {
                 .param("eventDate", localDate(firstPresent(orderData, "eventDate")))
                 .param("createdAt", now)
                 .update();
+        // The controllers always create drafts, but this method accepts any status: an order created already placed is
+        // numbered now, as a placement is (catalog V38's commit-time trigger only sees an update out of DRAFT). A draft is not.
+        OrderNumberAllocator.mint(jdbc, id);
         CatalogOrderRow created = orderQuery(id).orElseThrow();
         emitOrderUpserted(created);
         return created;
+    }
+
+    /**
+     * For the placing controllers, once {@link #placeOrder} has returned (its transaction committed and its connection back
+     * in the pool): one attempt at a newly placed notebook order's tracker, with no transaction open (spec §3.3). Does
+     * nothing for any other order. Never throws; the relay trigger retries whatever the attempt leaves.
+     */
+    public void attemptTrackerAfterPlacement(CatalogOrderRow placed) {
+        if (forms != null && placed != null && Boolean.TRUE.equals(placed.trackerManaged())) forms.attemptTracker(placed.id());
     }
 
     @Transactional
@@ -338,7 +384,10 @@ public class CatalogReadRepository {
             emitOrderUpserted(placed);
             return placed;
         }
+        // A legacy order is placed once, from DRAFT, as the structured path requires. Placing it again would rewind an
+        // approved or delivered order and reset its approval state.
         CatalogOrderRow current = requiredOrder(id);
+        if (!DRAFT.equals(current.status())) throw notPlaceable(current.status());
         String category = normalize(current.category(), "");
         String newStatus;
         String designStatus;
@@ -356,25 +405,47 @@ public class CatalogReadRepository {
             designStatus = current.designStatus();
             superadminStatus = current.superadminApprovalStatus();
         }
-        jdbc.sql("""
+        // The read above takes no lock, so the write re-checks DRAFT itself: of two concurrent placements, the second waits
+        // for the first's row lock, then finds the order no longer a draft and changes nothing.
+        int changed = jdbc.sql("""
                 UPDATE catalog.catalog_orders
                 SET status = :status, design_status = :designStatus,
                     superadmin_approval_status = :superadminStatus,
                     placed_at = :placedAt, placed_by = :placedBy, version = version + 1
-                WHERE id = :id
+                WHERE id = :id AND status = :draft
                 """)
                 .param("id", id)
+                .param("draft", DRAFT)
                 .param("status", newStatus)
                 .param("designStatus", designStatus)
                 .param("superadminStatus", superadminStatus)
                 .param("placedAt", OffsetDateTime.now())
                 .param("placedBy", actorId)
                 .update();
+        if (changed == 0) throw notPlaceable(requiredOrder(id).status());
+        OrderNumberAllocator.mint(jdbc, id);
         CatalogOrderRow placed = requiredOrder(id);
         emitOrderUpserted(placed);
+        new CatalogAutomationOccurrences(jdbc,outbox).lifecycle(id,"ORDER_PLACED");
         return placed;
     }
 
+    private static final String DRAFT = "DRAFT";
+
+    /** The structured path's refusal for the same request (CatalogOrderFormService.requireStatus), so both form versions answer alike. */
+    private static org.springframework.web.server.ResponseStatusException notPlaceable(String status) {
+        return new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST, "This action is unavailable while the order is " + status);
+    }
+
+    /**
+     * Superadmin's direct status write. On an order of the older form, taking a draft out of DRAFT places it: the write then
+     * records the placement as {@link #placeOrder} does (when, and by whom, unless one is recorded already) and mints the
+     * order's number in this transaction (design D11), so the event below carries it and catalog V38's commit-time trigger
+     * has nothing to repair. A category without an order code gets no number. Any other override changes the status only
+     * and numbers nothing: an order that left DRAFT earlier without a number keeps none here (one placed before its category
+     * had an order code stays unnumbered, as D8 and D11 have it; one the previous revision placed is numbered by its repair).
+     */
     @Transactional
     public CatalogOrderRow updateOrderStatus(String id, String status) {
         if (forms != null && forms.isStructured(id)) {
@@ -384,12 +455,35 @@ public class CatalogReadRepository {
             return updated;
         }
         requiredOrder(id);
-        jdbc.sql("UPDATE catalog.catalog_orders SET status = :status, version = version + 1 WHERE id = :id")
+        String newStatus = normalize(status, "");
+        // Read under the order's row lock, so of two concurrent overrides only the first finds the draft and places it.
+        String before = jdbc.sql("SELECT status FROM catalog.catalog_orders WHERE id = :id FOR UPDATE")
                 .param("id", id)
-                .param("status", normalize(status, ""))
-                .update();
+                .query(String.class)
+                .single();
+        if (DRAFT.equals(before) && !DRAFT.equals(newStatus)) {
+            jdbc.sql("""
+                    UPDATE catalog.catalog_orders
+                    SET status = :status, version = version + 1,
+                        placed_at = COALESCE(placed_at, :placedAt), placed_by = COALESCE(placed_by, CAST(:placedBy AS BIGINT))
+                    WHERE id = :id
+                    """)
+                    .param("id", id)
+                    .param("status", newStatus)
+                    .param("placedAt", OffsetDateTime.now())
+                    .param("placedBy", TenantContext.get().userId())
+                    .update();
+            OrderNumberAllocator.mint(jdbc, id);
+        } else {
+            jdbc.sql("UPDATE catalog.catalog_orders SET status = :status, version = version + 1 WHERE id = :id")
+                    .param("id", id)
+                    .param("status", newStatus)
+                    .update();
+        }
         CatalogOrderRow updated = requiredOrder(id);
         emitOrderUpserted(updated);
+        if(DRAFT.equals(before)&&!DRAFT.equals(newStatus))new CatalogAutomationOccurrences(jdbc,outbox).lifecycle(id,"ORDER_PLACED");
+        if(Set.of("DELIVERED","FULFILLED","COMPLETED").contains(newStatus)&&!newStatus.equals(before))new CatalogAutomationOccurrences(jdbc,outbox).lifecycle(id,"ORDER_COMPLETED");
         return updated;
     }
 
@@ -491,6 +585,7 @@ public class CatalogReadRepository {
                 .update();
         CatalogOrderRow updated = requiredOrder(id);
         emitOrderUpserted(updated);
+        new CatalogAutomationOccurrences(jdbc,outbox).lifecycle(id,"ORDER_COMPLETED");
         return updated;
     }
 
@@ -609,10 +704,18 @@ public class CatalogReadRepository {
                        co.design_status, co.superadmin_approval_status, co.required_by_date,
                        co.estimated_delivery, co.placed_by, co.placed_at, co.notes, co.created_at, co.school_id,
                        co.version, co.created_by, co.updated_by, co.vendor_paid_at, co.vendor_paid_by,
-                       co.vendor_payment_notes, s.name AS school_name, co.form_version, co.pricing_status
+                       co.vendor_payment_notes, s.name AS school_name, co.form_version, co.pricing_status,
+                       co.attributes @> jsonb_build_object('trackerManaged', true) AS tracker_managed,
+                       co.order_number, pc.order_code AS item_code, (co.attributes -> 'workflowStep')::text AS workflow_step
                 FROM catalog.catalog_orders co
                 LEFT JOIN tenant_school.schools s ON s.id = co.school_id
+                LEFT JOIN catalog.product_categories pc ON pc.code = co.category
                 """;
+    }
+
+    /** {@code value} for a LIKE pattern with ESCAPE '!', in which %, _ and ! match themselves. */
+    static String likeEscaped(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     /**
@@ -649,8 +752,15 @@ public class CatalogReadRepository {
                 .optional();
     }
 
+    /**
+     * The order a write here acts on, or has just written. An operator writes only at a school they are assigned
+     * school-wide: an item scope admits a school to row-level security for that item's tracker orders alone (owner
+     * decision D2), so through one, an order on the older, unstructured form is not found.
+     */
     private CatalogOrderRow requiredOrder(String id) {
-        return orderQuery(id).orElseThrow(() -> new IllegalArgumentException("Order not found"));
+        TenantContext ctx = TenantContext.get();
+        return orderQuery(id).filter(row -> !ctx.isOperations() || ctx.operatorSchools().contains(row.schoolId()))
+                .orElseThrow(() -> new IllegalArgumentException("Order not found"));
     }
 
     /**
@@ -674,6 +784,8 @@ public class CatalogReadRepository {
         payload.put("formVersion", order.formVersion());
         payload.put("pricingStatus", order.pricingStatus());
         payload.put("version", order.version());
+        payload.put("orderNumber", order.orderNumber());
+        payload.put("itemCode", order.itemCode());
         outbox.append("catalog-order.upserted.v1", "CatalogOrderUpserted:" + order.id(), "CatalogOrder",
                 order.id(), order.schoolId(), payload);
     }
@@ -846,7 +958,33 @@ public class CatalogReadRepository {
             String vendorPaymentNotes,
             String schoolName,
             Integer formVersion,
-            String pricingStatus) {
+            String pricingStatus,
+            /* True for an order placed on its order workflow; one placed before (or of a category without one) keeps the approval flow. */
+            Boolean trackerManaged,
+            /* The SOP order number (design D10), null for drafts and categories without an order code. */
+            String orderNumber,
+            /* The category's item code in order numbers (NB, FE ...), null without one. */
+            String itemCode,
+            /* attributes.workflowStep as JSON, {order, title, total, completed}; null without a workflow report (design D5). */
+            @com.fasterxml.jackson.annotation.JsonRawValue String workflowStep) {
+        public CatalogOrderRow {
+            orderNumber = com.custoking.ims.schoolcoreservice.catalog.domain.OrderNumbers.compact(orderNumber);
+        }
+        public CatalogOrderRow(String id, String category, String orderData, Long subtotal, Long gst,
+                Long totalAmount, String status, String classGroup, String logoOnUniform, String notebookCoverLogo,
+                String notebookDeliveryMode, String notebookSpineName, String stationeryPackType, String eventName,
+                LocalDate eventDate, String designStatus, String superadminApprovalStatus, LocalDate requiredByDate,
+                String estimatedDelivery, Long placedBy, OffsetDateTime placedAt, String notes, OffsetDateTime createdAt,
+                Long schoolId, Long version, String createdBy, String updatedBy, OffsetDateTime vendorPaidAt,
+                Long vendorPaidBy, String vendorPaymentNotes, String schoolName, Integer formVersion, String pricingStatus,
+                Boolean trackerManaged) {
+            this(id, category, orderData, subtotal, gst, totalAmount, status, classGroup, logoOnUniform, notebookCoverLogo,
+                    notebookDeliveryMode, notebookSpineName, stationeryPackType, eventName, eventDate, designStatus,
+                    superadminApprovalStatus, requiredByDate, estimatedDelivery, placedBy, placedAt, notes, createdAt,
+                    schoolId, version, createdBy, updatedBy, vendorPaidAt, vendorPaidBy, vendorPaymentNotes, schoolName,
+                    formVersion, pricingStatus, trackerManaged, null, null, null);
+        }
+
         public CatalogOrderRow(String id, String category, String orderData, Long subtotal, Long gst,
                 Long totalAmount, String status, String classGroup, String logoOnUniform, String notebookCoverLogo,
                 String notebookDeliveryMode, String notebookSpineName, String stationeryPackType, String eventName,
@@ -858,7 +996,7 @@ public class CatalogReadRepository {
                     notebookDeliveryMode, notebookSpineName, stationeryPackType, eventName, eventDate, designStatus,
                     superadminApprovalStatus, requiredByDate, estimatedDelivery, placedBy, placedAt, notes, createdAt,
                     schoolId, version, createdBy, updatedBy, vendorPaidAt, vendorPaidBy, vendorPaymentNotes, schoolName,
-                    1, "NOT_APPLICABLE");
+                    1, "NOT_APPLICABLE", false);
         }
     }
 
@@ -895,7 +1033,25 @@ public class CatalogReadRepository {
             String vendorPaymentNotes,
             String schoolName,
             Integer formVersion,
-            String pricingStatus) {
+            String pricingStatus,
+            String orderNumber) {
+        public PendingCatalogOrderRow {
+            orderNumber = com.custoking.ims.schoolcoreservice.catalog.domain.OrderNumbers.compact(orderNumber);
+        }
+        public PendingCatalogOrderRow(String id, String category, String orderData, Long subtotal, Long gst,
+                Long totalAmount, String status, String classGroup, String logoOnUniform, String notebookCoverLogo,
+                String notebookDeliveryMode, String notebookSpineName, String stationeryPackType, String eventName,
+                LocalDate eventDate, String designStatus, String superadminApprovalStatus, LocalDate requiredByDate,
+                String estimatedDelivery, Long placedBy, OffsetDateTime placedAt, String notes, OffsetDateTime createdAt,
+                Long schoolId, Long version, String createdBy, String updatedBy, OffsetDateTime vendorPaidAt,
+                Long vendorPaidBy, String vendorPaymentNotes, String schoolName, Integer formVersion, String pricingStatus) {
+            this(id, category, orderData, subtotal, gst, totalAmount, status, classGroup, logoOnUniform, notebookCoverLogo,
+                    notebookDeliveryMode, notebookSpineName, stationeryPackType, eventName, eventDate, designStatus,
+                    superadminApprovalStatus, requiredByDate, estimatedDelivery, placedBy, placedAt, notes, createdAt,
+                    schoolId, version, createdBy, updatedBy, vendorPaidAt, vendorPaidBy, vendorPaymentNotes, schoolName,
+                    formVersion, pricingStatus, null);
+        }
+
         public PendingCatalogOrderRow(String id, String category, String orderData, Long subtotal, Long gst,
                 Long totalAmount, String status, String classGroup, String logoOnUniform, String notebookCoverLogo,
                 String notebookDeliveryMode, String notebookSpineName, String stationeryPackType, String eventName,

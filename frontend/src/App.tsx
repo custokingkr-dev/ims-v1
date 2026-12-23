@@ -20,8 +20,8 @@ export default function App() {
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<ProtectedRoute><UnifiedWorkspacePage /></ProtectedRoute>} />
-        <Route path="/schools" element={<ProtectedRoute><SchoolManagementPage /></ProtectedRoute>} />
-        <Route path="/zones" element={<ProtectedRoute><ZoneManagementPage /></ProtectedRoute>} />
+        <Route path="/schools" element={<ProtectedRoute platformManagement><SchoolManagementPage /></ProtectedRoute>} />
+        <Route path="/zones" element={<ProtectedRoute platformManagement><ZoneManagementPage /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </Suspense>
