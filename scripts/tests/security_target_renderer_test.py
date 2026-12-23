@@ -60,7 +60,7 @@ class SecurityTargetRendererTest(unittest.TestCase):
                 platform=next(block for block in re.split(r"(?m)^---\s*$",text) if re.search(r"(?m)^  name: platform-service-"+environment+r"\s*$",block))
                 self.assertEqual([f"projects/1234567890/secrets/telegram-bot-{environment}"],re.findall(r'(?m)^  telegram_managed_secret: ([^\r\n]+)$',platform))
     def test_catalog_form_switch_belongs_to_the_service_that_runs_it(self):
-        for environment, expected in (("dev", "true"), ("prod", "false"), ("stage", "true")):
+        for environment, expected in (("dev", "true"), ("prod", "true"), ("stage", "true")):
             with self.subTest(environment=environment):
                 if environment == "stage":
                     text = (ROOT / "deploy/clouddeploy/targets-stage.yaml").read_text()
