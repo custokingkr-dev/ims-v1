@@ -84,7 +84,7 @@ public class UserDirectoryController {
             @RequestBody(required = false) Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_UPDATE);
-        TenantScope.requireOperatorSuperAdmin();
+        TenantScope.requireAccountAdministrator();
         return users.updateProfile(
                 id,
                 text(body, "fullName"),
@@ -101,7 +101,7 @@ public class UserDirectoryController {
             @Valid @RequestBody PasswordResetRequest req) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_RESET_PASSWORD);
-        TenantScope.requireOperatorSuperAdmin();
+        TenantScope.requireAccountAdministrator();
         users.resetPassword(id, req.password(), TenantContext.get().userId(), TenantContext.get().email());
     }
 
@@ -113,7 +113,7 @@ public class UserDirectoryController {
             @RequestBody(required = false) Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_DISABLE);
-        TenantScope.requireOperatorSuperAdmin();
+        TenantScope.requireAccountAdministrator();
         users.disableUser(id, TenantContext.get().userId(), TenantContext.get().email());
     }
 
@@ -125,7 +125,7 @@ public class UserDirectoryController {
             @RequestBody(required = false) Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_UPDATE);
-        TenantScope.requireOperatorSuperAdmin();
+        TenantScope.requireAccountAdministrator();
         users.enableUser(id, TenantContext.get().userId(), TenantContext.get().email());
     }
 

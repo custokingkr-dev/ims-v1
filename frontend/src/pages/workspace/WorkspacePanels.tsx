@@ -12,6 +12,7 @@ const FeeModulePanel = lazy(() => import('./panels/FeeModulePanel').then((module
 const AttendanceModulePanel = lazy(() => import('./panels/AttendanceModulePanel').then((module) => ({ default: module.AttendanceModulePanel })));
 const TimetableStudioPanel = lazy(() => import('./panels/TimetableStudioPanel').then((module) => ({ default: module.TimetableStudioPanel })));
 const StaffPanel = lazy(() => import('./panels/StaffPanel').then((module) => ({ default: module.StaffPanel })));
+const StaffLoginsPanel = lazy(() => import('./panels/StaffLoginsPanel').then((module) => ({ default: module.StaffLoginsPanel })));
 const PlanningPanel = lazy(() => import('./panels/PlanningPanel').then((module) => ({ default: module.PlanningPanel })));
 const CatalogPanel = lazy(() => import('./panels/CatalogPanel').then((module) => ({ default: module.CatalogPanel })));
 const AddStudentPanel = lazy(() => import('./panels/AddStudentPanel').then((module) => ({ default: module.AddStudentPanel })));
@@ -87,6 +88,8 @@ export function SchoolWorkspacePanels({ panel, panelAllowed, workspace, setPanel
     {panelAllowed && panel === 'timetable' && <TimetableStudioPanel readOnly={isTeacher} staff={workspace?.staff} />}
 
     {panelAllowed && panel === 'staff' && workspace && <StaffPanel workspace={workspace} onRefresh={refresh} />}
+
+    {panelAllowed && panel === 'staff-logins' && <StaffLoginsPanel />}
 
     {panelAllowed && isZoneAdmin && (panel === 'za-overview' || panel === 'za-schools') && <ZoneAdminPanel zoneId={user?.zoneId} zoneName={user?.zoneName} view={panel === 'za-overview' ? 'overview' : 'schools'} setPanel={setPanel} />}
 

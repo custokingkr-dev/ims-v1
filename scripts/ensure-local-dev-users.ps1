@@ -158,7 +158,6 @@ VALUES
     ('school:read', 'Read school accounts', now()),
     ('school:create', 'Create school accounts', now()),
     ('school:update', 'Update school accounts', now()),
-    ('school:suspend', 'Suspend school accounts', now()),
     ('zone:read', 'Read zones', now()),
     ('zone:manage', 'Manage zones', now()),
     ('zone:assign_school', 'Assign schools to zones', now()),
@@ -171,7 +170,6 @@ VALUES
     ('fee:assign', 'Assign fees', now()),
     ('fee:collect', 'Collect fees', now()),
     ('fee:read', 'Read fees', now()),
-    ('fee:reverse', 'Reverse fee payments', now()),
     ('fee_structure:manage', 'Manage fee structures', now()),
     ('fee_structure:read', 'Read fee structures', now()),
     ('firefighting:approve', 'Approve firefighting requests', now()),
@@ -179,7 +177,6 @@ VALUES
     ('firefighting:fulfill', 'Fulfill firefighting requests', now()),
     ('firefighting:read', 'Read firefighting requests', now()),
     ('firefighting:update', 'Update firefighting requests', now()),
-    ('invoice:cancel', 'Cancel invoices', now()),
     ('invoice:create', 'Create invoices', now()),
     ('invoice:read', 'Read invoices', now()),
     ('notification:read', 'Read notifications', now()),
@@ -192,19 +189,15 @@ VALUES
     ('order:update', 'Update orders', now()),
     ('payment:create', 'Create payments', now()),
     ('payment:read', 'Read payments', now()),
-    ('payment:reconcile', 'Reconcile payments', now()),
     ('permission:read', 'Read permissions', now()),
     ('plan:manage', 'Manage plans', now()),
     ('plan:read', 'Read plans', now()),
-    ('report:export', 'Export reports', now()),
     ('report:read', 'Read reports', now()),
     ('role:assign', 'Assign roles', now()),
     ('role:create', 'Create roles', now()),
-    ('role:disable', 'Disable roles', now()),
     ('role:read', 'Read roles', now()),
     ('role:revoke', 'Revoke roles', now()),
     ('role:update', 'Update roles', now()),
-    ('school:settings:update', 'Update school settings', now()),
     ('staff:manage', 'Manage staff', now()),
     ('staff:read', 'Read staff', now()),
     ('student:create', 'Create students', now()),
@@ -216,7 +209,6 @@ VALUES
     ('timetable:read', 'Read timetable', now()),
     ('user:create', 'Create users', now()),
     ('user:disable', 'Disable users', now()),
-    ('user:manage', 'Manage users', now()),
     ('user:read', 'Read users', now()),
     ('user:reset_password', 'Reset user passwords', now()),
     ('user:update', 'Update users', now()),
@@ -230,30 +222,32 @@ WITH role_permissions AS (
     UNION ALL
     SELECT 'ZONE_ADMIN', code FROM identity.permissions
       WHERE code LIKE '%:read' OR code IN (
-        'workspace:access','zone:manage','zone:assign_school','report:export',
-        'role:read','user:read','school:read','school:settings:update','staff:read','notification:read'
+        'workspace:access','zone:manage','zone:assign_school',
+        'role:read','user:read','school:read','staff:read','notification:read'
       )
     UNION ALL
     SELECT 'ADMIN', code FROM identity.permissions
-      WHERE code NOT IN ('audit:export','platform:admin','zone:manage','zone:assign_school','school:create','school:suspend')
+      WHERE code NOT IN ('audit:export','platform:admin','zone:manage','zone:assign_school','school:create',
+                         'permission:read','role:assign','role:create','role:update','role:revoke')
     UNION ALL
     SELECT 'SCHOOL_ADMIN', code FROM identity.permissions
-      WHERE code NOT IN ('audit:export','platform:admin','zone:manage','zone:assign_school','school:create','school:suspend')
+      WHERE code NOT IN ('audit:export','platform:admin','zone:manage','zone:assign_school','school:create',
+                         'permission:read','role:assign','role:create','role:update','role:revoke')
     UNION ALL
     SELECT 'OPERATIONS', code FROM identity.permissions
       WHERE code IN (
         'workspace:access','student:read','student:create','student:update','student:import',
-        'attendance:read','attendance:manage','staff:read','timetable:read','timetable:manage',
+        'attendance:read','attendance:manage','timetable:read','timetable:manage',
         'order:read','order:create','order:update','firefighting:read','firefighting:create','firefighting:update',
         'workflow:read','workflow:act','notification:read','notification:send','report:read'
       )
     UNION ALL
     SELECT 'ACCOUNTANT', code FROM identity.permissions
       WHERE code IN (
-        'workspace:access','fee:read','fee:assign','fee:collect','fee:reverse',
+        'workspace:access','fee:read','fee:assign','fee:collect',
         'fee_structure:read','fee_structure:manage','payment:read','payment:create',
-        'payment:reconcile','invoice:read','invoice:create','invoice:cancel',
-        'report:read','report:export','notification:read'
+        'invoice:read','invoice:create',
+        'report:read','notification:read'
       )
     UNION ALL
     SELECT 'TEACHER', code FROM identity.permissions
@@ -263,7 +257,8 @@ WITH role_permissions AS (
       )
     UNION ALL
     SELECT 'VIEWER', code FROM identity.permissions
-      WHERE code LIKE '%:read' OR code IN ('workspace:access','plan:read','payment:read','report:read')
+      WHERE (code LIKE '%:read' AND code NOT IN ('staff:read','user:read','audit:read','permission:read','role:read'))
+         OR code IN ('workspace:access','plan:read','payment:read','report:read')
 )
 INSERT INTO identity.role_permissions (role_id, permission_id)
 SELECT r.id, p.id

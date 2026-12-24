@@ -110,6 +110,8 @@ public class ReportingPublicCompatibilityController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         requireToken(token, "reporting:read");
+        // Same fee data as /reporting/fee-defaulters, so the same fee:read requirement.
+        TenantScope.requirePermission("fee:read");
         return reporting.feeDefaulters(TenantScope.resolveSchoolId(schoolId), classId, sectionId, daysOverdue, reminderStatus, page, size);
     }
 

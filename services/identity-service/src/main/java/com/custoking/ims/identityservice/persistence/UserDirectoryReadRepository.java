@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import com.custoking.ims.identityservice.security.SchoolStaffAccounts;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -158,14 +159,28 @@ public class UserDirectoryReadRepository {
     }
 
     private void requireOperationalAccountTarget(Long userId) {
-        if (com.custoking.ims.identityservice.security.TenantContext.get().isOperatorSuperAdmin()) {
+        var ctx = com.custoking.ims.identityservice.security.TenantContext.get();
+        if (ctx.isOperatorSuperAdmin()) {
             // Share the row lock used by primary-role changes so a concurrent role change cannot bypass the guard.
             String role = jdbc.sql("SELECT role FROM identity.app_users WHERE id=:id FOR UPDATE")
                     .param("id", userId).query(String.class).optional()
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
             com.custoking.ims.identityservice.security.TenantScope.requireOperationalAccountTarget(role);
+        } else if (SchoolStaffAccounts.isSchoolAdmin(ctx.role())) {
+            // A School Admin manages only the Accountant, Teacher and Viewer logins of their own school.
+            // Another school's account answers 404, so its id is not confirmed; the same row lock applies.
+            StaffTarget target = jdbc.sql("SELECT role, branch_id FROM identity.app_users WHERE id=:id FOR UPDATE")
+                    .param("id", userId).query(StaffTarget.class).optional()
+                    .filter(row -> ctx.schoolId() != null && ctx.schoolId().equals(row.branchId()))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            if (!SchoolStaffAccounts.isStaffRole(target.role())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "School Admins can manage only Accountant, Teacher and Viewer logins");
+            }
         }
     }
+
+    private record StaffTarget(String role, Long branchId) {}
 
     private void requireUser(Long userId) {
         boolean exists = Boolean.TRUE.equals(jdbc.sql("""

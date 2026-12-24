@@ -43,9 +43,10 @@ public class IdentityProvisioningController {
             @RequestBody Map<String, Object> body) {
         requireToken(token, "identity:write");
         TenantScope.requirePermissionIfAuthenticated(USER_CREATE);
-        TenantScope.requireOperatorSuperAdmin();
+        TenantScope.requireSchoolAccountCreation(schoolId, role);
         Map<String, Object> stamped = new HashMap<>(body == null ? Map.of() : body);
         stamped.put("assignedBy", TenantContext.get().userId());
+        stamped.put("assignedByEmail", TenantContext.get().email());
         return users.provisionSchoolUser(schoolId, role, stamped);
     }
 

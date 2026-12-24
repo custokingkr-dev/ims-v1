@@ -57,7 +57,7 @@ class ReportingReadControllerTest {
     @Test
     void feeDefaultersDelegatesFiltersWithValidToken() {
         // OPERATOR_SUPERADMIN context so TenantScope passes through the requested schoolId.
-        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "workflow:act", "notification:read", "notification:send")));
+        TenantContext.set(new TenantContext(1L, "sa@x", "OPERATOR_SUPERADMIN", null, null, java.util.Set.of("report:read", "fee:read", "workflow:act", "notification:read", "notification:send")));
         Map<String, Object> result = Map.of("content", List.of(), "totalElements", 0);
         when(reporting.feeDefaulters(4L, "class-9", "section-a", 30, "PENDING", 1, 25)).thenReturn(result);
 
