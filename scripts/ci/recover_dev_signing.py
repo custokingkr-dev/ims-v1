@@ -29,7 +29,7 @@ WORKFLOW = ".github/workflows/build-release.yml"
 REGISTRY = "asia-south2-docker.pkg.dev/custoking-dev/custoking"
 SERVICES = {"identity-service", "school-core-service", "operations-service", "platform-service",
             "billing-service", "api-gateway", "frontend"}
-SCANNER = "setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2"
+SCANNER = "setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567;cli=v0.70.0;json-v2"
 SIGN_STEP = "Sign dev-tested image digests"
 UPLOAD_STEP = "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 MAX_ARCHIVE = 10 * 1024 * 1024

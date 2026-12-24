@@ -623,7 +623,7 @@ jobs:
         if: always()
         shell: pwsh
         env:
-          TRIVY_ACTION_SHA: setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2
+          TRIVY_ACTION_SHA: setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567;cli=v0.70.0;json-v2
         run: |
           $ErrorActionPreference = "Continue"
           $PSNativeCommandUseErrorActionPreference = $false
@@ -793,7 +793,7 @@ jobs:
         if: always()
         shell: pwsh
         env:
-          TRIVY_ACTION_SHA: setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2
+          TRIVY_ACTION_SHA: setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567;cli=v0.70.0;json-v2
           IDENTITY_CACHED: ${{ steps.scan_cache.outputs.identity_cached }}
           IDENTITY_GATE: ${{ steps.trivy_scan.outputs.identity_gate }}
           IDENTITY_SARIF: ${{ steps.trivy_scan.outputs.identity_sarif }}
@@ -1006,7 +1006,7 @@ jobs:
           [ordered]@{
             commit = "${{ needs.resolve-target.outputs.commit_sha }}"
             environment = "${{ needs.resolve-target.outputs.target_env }}"
-            scanner = "setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2"
+            scanner = "setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567;cli=v0.70.0;json-v2"
             scannedAtUtc = (Get-Date).ToUniversalTime().ToString("o")
             verdictCacheTtlHours = [double]$env:SCAN_EVIDENCE_TTL_HOURS
             scannedCount = @($results | Where-Object { $_.source -eq "scanned" }).Count

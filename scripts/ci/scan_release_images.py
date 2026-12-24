@@ -13,7 +13,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.ci.scan_deployed_images import ScanError, high_critical_count, read_json, run_command, sanitize_report, write_json
 
-SCANNER_ID = "setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2"
+SCANNER_ID = "setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567;cli=v0.70.0;json-v2"
 KEYS = {"identity-service": "identity", "school-core-service": "school_core",
         "operations-service": "operations", "platform-service": "platform",
         "billing-service": "billing", "frontend": "frontend", "api-gateway": "api_gateway"}
