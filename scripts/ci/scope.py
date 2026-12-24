@@ -1,9 +1,11 @@
 """Pure CI routing. Unknown files select all checks; only known documentation is cheap."""
 import argparse
+import hashlib
 import json
 from pathlib import PurePosixPath
 import re
 import subprocess
+import sys
 
 CHECKS = ('static', 'roles', 'privacy', 'recovery', 'windows', 'terraform', 'wrapper', 'java', 'javascript')
 AUTOMATION = ('.github/workflows/', 'scripts/ci/')
@@ -103,6 +105,19 @@ def classify(files, force=False):
             'test_files': test_files, 'deploy_files': deploy_files, 'conservative': conservative or force}
 
 
+def summarize(scope):
+    """The small form of a classification that steps and jobs hand to each other.
+
+    Linux refuses to start any program once a single environment string exceeds 128 KiB, which a
+    change of about 1,000 files reached, so the file lists never leave the detect step. Equal
+    digests mean equal full classifications, so every comparison of summaries stays exact."""
+    canonical = json.dumps(scope, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
+    return {'summary_version': 1, 'docs_only': scope['docs_only'], 'checks': dict(scope['checks']),
+            'conservative': scope['conservative'], 'automation_only': automation_only(scope['changed_files']),
+            'counts': {key: len(scope[key]) for key in ('changed_files', 'test_files', 'deploy_files')},
+            'digest': hashlib.sha256(canonical.encode('ascii')).hexdigest()}
+
+
 def changed_files(base, head):
     def commit(ref):
         return subprocess.check_output(['git', 'rev-parse', '--verify', '--end-of-options', ref + '^{commit}'], text=True).strip()
@@ -116,6 +131,11 @@ if __name__ == '__main__':
     parser.add_argument('--head', default='HEAD')
     parser.add_argument('--force', action='store_true')
     parser.add_argument('--files-json')
+    parser.add_argument('--summarize', action='store_true',
+                        help='read a full classification on standard input and print its summary')
     args = parser.parse_args()
-    print(json.dumps(classify(json.loads(args.files_json) if args.files_json is not None else
-                              changed_files(args.base, args.head), force=args.force), separators=(',', ':')))
+    if args.summarize:
+        print(json.dumps(summarize(json.load(sys.stdin)), separators=(',', ':')))
+    else:
+        print(json.dumps(classify(json.loads(args.files_json) if args.files_json is not None else
+                                  changed_files(args.base, args.head), force=args.force), separators=(',', ':')))

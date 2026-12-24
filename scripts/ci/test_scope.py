@@ -1,5 +1,9 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
 import unittest
-from scope import classify, automation_only
+from scope import classify, automation_only, summarize
 
 
 class ScopeTests(unittest.TestCase):
@@ -82,6 +86,33 @@ class ScopeTests(unittest.TestCase):
         for files in [[], ['frontend/package.json'], ['pom.xml'], ['scripts/unrelated.py'],
                       ['.github/workflows/ci-pr.yml', 'services/identity-service/src/main/A.java']]:
             self.assertFalse(automation_only(files))
+
+    def test_summary_keeps_every_decision_and_fingerprints_the_file_lists(self):
+        full = classify(['services/identity-service/src/main/java/Access.java', 'docs/guide.md'])
+        summary = summarize(full)
+        self.assertEqual({key: full[key] for key in ('docs_only', 'checks', 'conservative')},
+                         {key: summary[key] for key in ('docs_only', 'checks', 'conservative')})
+        self.assertFalse(summary['automation_only'])
+        self.assertEqual({'changed_files': 2, 'test_files': 1, 'deploy_files': 1}, summary['counts'])
+        self.assertEqual(summary, summarize(json.loads(json.dumps(full))))
+        # Same decisions, different files: only the digest can tell them apart, and it does.
+        other = summarize(classify(['services/identity-service/src/main/java/Other.java', 'docs/guide.md']))
+        self.assertEqual(summary['checks'], other['checks'])
+        self.assertNotEqual(summary['digest'], other['digest'])
+        self.assertTrue(summarize(classify(['scripts/ci/scope.py']))['automation_only'])
+
+    def test_summary_of_thousands_of_files_is_small_enough_for_any_environment(self):
+        files = [f'scripts/ci/fixtures/bulk-{index:05d}-' + 'y' * 140 + '.txt' for index in range(1500)]
+        full = classify(files)
+        self.assertGreater(len(json.dumps(full)), 128 * 1024)
+        self.assertLess(len(json.dumps(summarize(full))), 2048)
+
+    def test_command_line_summary_reads_the_classification_on_standard_input(self):
+        full = classify(['frontend/src/App.tsx'])
+        script = Path(__file__).with_name('scope.py')
+        result = subprocess.run([sys.executable, str(script), '--summarize'], input=json.dumps(full),
+                                capture_output=True, text=True, check=True, timeout=30)
+        self.assertEqual(summarize(full), json.loads(result.stdout))
 
     def test_invalid_paths_fail_instead_of_becoming_a_docs_bypass(self):
         for path in ['../docs/guide.md', '/docs/guide.md', 'docs/../frontend/App.tsx', 'docs/guide\x00.md']:

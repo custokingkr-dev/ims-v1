@@ -55,8 +55,6 @@ on:
         value: ${{ jobs.detect.outputs.service_matrix }}
       docker_matrix:
         value: ${{ jobs.detect.outputs.docker_matrix }}
-      changed_files:
-        value: ${{ jobs.detect.outputs.changed_files }}
       deployment_config_changed:
         value: ${{ jobs.detect.outputs.deployment_config_changed }}
       deployment_reconciliation_required:
@@ -88,7 +86,6 @@ jobs:
       has_service_changes: ${{ steps.detect.outputs.has_service_changes }}
       service_matrix: ${{ steps.detect.outputs.service_matrix }}
       docker_matrix: ${{ steps.detect.outputs.docker_matrix }}
-      changed_files: ${{ steps.detect.outputs.changed_files }}
       deployment_config_changed: ${{ steps.detect.outputs.deployment_config_changed }}
       deployment_reconciliation_required: ${{ steps.detect.outputs.deployment_reconciliation_required }}
     steps:
@@ -122,6 +119,10 @@ jobs:
           $scopeJson = & python3 @scopeArguments
           if ($LASTEXITCODE -ne 0) { throw 'Change classification failed' }
           $scope = $scopeJson | ConvertFrom-Json
+          # The file lists stay in this step. A single environment string over 128 KiB stops Linux
+          # from starting any program, so later processes and jobs get only the small summary.
+          $scopeSummary = $scopeJson | & python3 scripts/ci/scope.py --summarize
+          if ($LASTEXITCODE -ne 0) { throw 'Change summary failed' }
           $shared = @{ Environment = $env:INPUT_ENVIRONMENT }
           if ($scope.conservative) { $shared.ForceAll = $true }
           # An explicit harmless sentinel preserves an empty override on both PowerShell 5 and 7.
@@ -132,7 +133,7 @@ jobs:
           $hasDeployment = @($deployment.docker_matrix.include).Count -gt 0
           $proof = [pscustomobject]@{ verified = $false; reason = 'NOT_A_RELEASE' }
           if ($env:INPUT_ENVIRONMENT -and ($hasTests -or $hasDeployment -or $scope.checks.static)) {
-            $env:CI_SCOPE = $scopeJson
+            $env:CI_SCOPE = $scopeSummary
             $env:CI_SERVICES = ConvertTo-Json -InputObject @($validation.service_matrix.include | ForEach-Object { $_.name }) -Compress
             $releaseSha = (git rev-parse $headRef).Trim()
             if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve release commit' }
@@ -148,10 +149,9 @@ jobs:
             has_deploy_changes = $hasDeployment.ToString().ToLowerInvariant()
             service_matrix = ($validation.service_matrix | ConvertTo-Json -Depth 20 -Compress)
             docker_matrix = ($deployment.docker_matrix | ConvertTo-Json -Depth 20 -Compress)
-            changed_files = (ConvertTo-Json -InputObject @($scope.changed_files) -Compress)
             deployment_config_changed = $deployment.deployment_config_changed.ToString().ToLowerInvariant()
             deployment_reconciliation_required = $deployment.deployment_reconciliation_required.ToString().ToLowerInvariant()
-            scope = $scopeJson
+            scope = $scopeSummary
             ci_verified = $proof.verified.ToString().ToLowerInvariant()
             ci_reason = $proof.reason
           }

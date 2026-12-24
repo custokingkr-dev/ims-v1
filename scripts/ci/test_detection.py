@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-from scope import automation_only
 import re
 import shutil
 import subprocess
@@ -99,7 +98,8 @@ class DetectionTests(unittest.TestCase):
 
     def test_runtime_renamed_into_ci_does_not_become_an_automation_only_change(self):
         result = self.route([], rename=('services/identity-service/src/main/java/Access.java', 'scripts/ci/Access.java'))
-        self.assertFalse(automation_only(json.loads(result['changed_files'])))
+        self.assertFalse(json.loads(result['scope'])['automation_only'])
+        self.assertNotIn('changed_files', result)
 
     def test_a_release_of_over_a_thousand_files_still_starts_its_programs(self):
         # Promotion #473 (about 1,300 files) died with 'Argument list too long': the full scope sat
@@ -108,6 +108,7 @@ class DetectionTests(unittest.TestCase):
         result = self.route(files, environment='dev')
         self.assertEqual('true', result['check_static'])
         self.assertLess(len(result['scope']), 2048)
+        self.assertEqual(1000, json.loads(result['scope'])['counts']['changed_files'])
         self.assertEqual('false', result['ci_verified'])
 
     def test_full_validation_scope_requires_every_service_and_wrapper(self):

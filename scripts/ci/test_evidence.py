@@ -7,7 +7,7 @@ import json
 import urllib.error
 import zipfile
 from evidence import validate, record, expected_results, ACTUAL_NAMES, reuse, GitHub, ARTIFACT
-from scope import classify
+from scope import classify, summarize
 
 SHA = 'a' * 40
 TREE = 'b' * 40
@@ -16,7 +16,7 @@ NOW = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)
 
 
 def fixture():
-    scope = classify(['frontend/src/App.tsx'])
+    scope = summarize(classify(['frontend/src/App.tsx']))
     services = ['frontend']
     results = {name: ('success' if required else 'skipped') for name, required in expected_results(scope, services).items()}
     proof = record(scope, services, results, repo=REPO, head=SHA, base='d' * 40, tree=TREE, pr_number=416, run_id=123,
@@ -61,7 +61,7 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.valid(data)
 
     def test_untrusted_artifact_cannot_lie_about_scope_or_services(self):
-        for field, value in [('scope', classify(['docs/guide.md'])), ('services', [])]:
+        for field, value in [('scope', summarize(classify(['docs/guide.md']))), ('services', [])]:
             data = list(fixture()); data[0][field] = value
             with self.subTest(field=field), self.assertRaises(ValueError): self.valid(data)
 
@@ -71,8 +71,8 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(date=date), self.assertRaises(ValueError): self.valid(data)
 
     def test_docs_skip_only_when_expected_and_codeql_is_required_for_js(self):
-        self.assertFalse(expected_results(classify(['docs/guide.md']), [])['static-architecture-audits'])
-        self.assertTrue(expected_results(classify(['frontend/src/App.tsx']), ['frontend'])['analyze (javascript-typescript)'])
+        self.assertFalse(expected_results(summarize(classify(['docs/guide.md'])), [])['static-architecture-audits'])
+        self.assertTrue(expected_results(summarize(classify(['frontend/src/App.tsx'])), ['frontend'])['analyze (javascript-typescript)'])
         data = list(fixture()); data[0]['results']['analyze (javascript-typescript)'] = 'skipped'
         with self.assertRaises(ValueError): self.valid(data)
 
@@ -110,7 +110,7 @@ class EvidenceTests(unittest.TestCase):
     def test_missing_evidence_and_api_failure_fall_back_and_force_does_not_query(self):
         class Broken:
             def json(self, path): raise RuntimeError('private HTTP detail must not escape')
-        scope = classify(['frontend/src/App.tsx'])
+        scope = summarize(classify(['frontend/src/App.tsx']))
         self.assertEqual('NO_VERIFIED_EXACT_TREE_CI', reuse(SHA, REPO, 'dev', scope, ['frontend'], api=Broken())['reason'])
         self.assertEqual('FORCED_VALIDATION', reuse(SHA, REPO, 'dev', scope, ['frontend'], api=Broken(), force=True)['reason'])
 
@@ -123,6 +123,31 @@ class EvidenceTests(unittest.TestCase):
         with patch.object(client, 'read', side_effect=[redirect, payload.getvalue()]) as read:
             self.assertEqual({}, client.artifact('repos/' + REPO + '/actions/artifacts/1/zip'))
             self.assertFalse(read.call_args.kwargs['authenticated'])
+
+    def test_a_full_classification_is_refused_where_a_summary_belongs(self):
+        proof, _, _, _, _, services = fixture()
+        with self.assertRaises(ValueError) as refused:
+            expected_results(classify(['frontend/src/App.tsx']), services)
+        self.assertEqual('INVALID_SCOPE', str(refused.exception))
+        forged = dict(proof['scope'], digest='not-a-digest')
+        with self.assertRaises(ValueError): expected_results(forged, services)
+
+    def test_a_proof_for_thousands_of_files_fits_the_artifact_and_any_environment(self):
+        # About 1,300 changed files once overflowed Linux's 128 KiB limit for one environment
+        # string, and a full scope in the proof would also exceed the 128 KiB artifact bound.
+        files = [f'services/frontend-feature-{index:05d}/src/main/resources/' + 'x' * 120 + '.json' for index in range(3000)]
+        scope = summarize(classify(files))
+        results = {name: ('success' if required else 'skipped') for name, required in expected_results(scope, []).items()}
+        proof = record(scope, [], results, repo=REPO, head=SHA, base='d' * 40, tree=TREE, pr_number=1, run_id=2,
+                       run_attempt=1, created_at='2026-12-11T11:00:00Z')
+        self.assertGreater(len(json.dumps(classify(files))), 128 * 1024)
+        self.assertLess(len(json.dumps(scope)), 2048)
+        self.assertLess(len(json.dumps(proof)), 8 * 1024)
+        self.assertEqual(3000, scope['counts']['changed_files'])
+
+    def test_an_older_full_scope_proof_never_verifies(self):
+        data = list(fixture()); data[0]['version'] = 1
+        with self.assertRaises(ValueError): self.valid(data)
 
     def test_artifact_members_and_uncompressed_size_are_bounded(self):
         for name, content in [('../ci-evidence.json', '{}'), ('ci-evidence.json', 'x' * (128 * 1024 + 1))]:
