@@ -489,7 +489,9 @@ function PriorityQueue({
   const canAct = (a: CommandCentreCard): boolean => {
     switch (a.module) {
       case 'firefighting': return can('firefighting:approve');
-      case 'fees':         return can('fee:report');
+      // fee:report was never a real permission, so this hid every fee suggestion from everyone.
+      // The fee screens and reports the suggestion leads to are guarded by fee:read.
+      case 'fees':         return can('fee:read');
       case 'supply':       return can('order:approve');
       case 'students':     return can('student:update');
       case 'attendance':   return true;
