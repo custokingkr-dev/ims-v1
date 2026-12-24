@@ -151,7 +151,9 @@ $availableSecrets = @(Invoke-Gcloud secrets list "--project=$ProjectId" --format
 $missingSecrets = @($requiredSecrets | Where-Object { $availableSecrets -notcontains $_ })
 $reportingTopic = "ims-reporting-events-v1-$Environment"
 $availableTopics = @(Invoke-Gcloud pubsub topics list "--project=$ProjectId" --format="value(name.basename())")
-$photoBucketName = "custoking-student-photos-$Environment"
+# custoking-student-photos-<env> was the pre-split project's naming. Both current projects name the bucket
+# custoking-<env>-student-photos (verified 2026-12-24); the old name made the prod preflight report a missing bucket.
+$photoBucketName = "custoking-$Environment-student-photos"
 $availableBuckets = @(Invoke-Gcloud storage buckets list "--project=$ProjectId" --format="value(name)") |
   ForEach-Object { ([string]$_) -replace '^gs://', '' }
 $availableRunServices = @(Invoke-Gcloud run services list `
