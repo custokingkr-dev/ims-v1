@@ -17,12 +17,12 @@ SHELL = shutil.which('pwsh')
 
 @unittest.skipUnless(SHELL, 'PowerShell 7 is required for the actual workflow shell')
 class DetectionTests(unittest.TestCase):
-    def route(self, files, *, rename=None, force=False):
+    def route(self, files, *, rename=None, force=False, environment=''):
         with tempfile.TemporaryDirectory(prefix='ims-ci-routing-') as temporary:
             root = Path(temporary).resolve()
             self.assertEqual(root.parent, Path(tempfile.gettempdir()).resolve())
             for source in ['scripts/resolve-affected-ci-targets.ps1', 'scripts/microservice-test-catalog.ps1',
-                           'scripts/microservice-build-catalog.ps1', 'scripts/ci/scope.py']:
+                           'scripts/microservice-build-catalog.ps1', 'scripts/ci/scope.py', 'scripts/ci/evidence.py']:
                 target = root / source
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / source, target)
@@ -46,11 +46,11 @@ class DetectionTests(unittest.TestCase):
             prefix = "function python3 { & '" + sys.executable.replace("'", "''") + "' @args }\n"
             script = root / 'detect.ps1'; script.write_text(prefix + body, encoding='utf-8')
             output = root / 'output.txt'; summary = root / 'summary.md'
-            environment = {**os.environ, 'INPUT_BASE': base, 'INPUT_HEAD': 'HEAD', 'INPUT_ENVIRONMENT': '',
+            variables = {**os.environ, 'INPUT_BASE': base, 'INPUT_HEAD': 'HEAD', 'INPUT_ENVIRONMENT': environment,
                            'INPUT_FORCE': str(force).lower(), 'GITHUB_OUTPUT': str(output), 'GITHUB_STEP_SUMMARY': str(summary),
                            'GH_TOKEN': '', 'GITHUB_TOKEN': ''}
-            result = subprocess.run([SHELL, '-NoProfile', '-File', str(script)], cwd=root, env=environment,
-                                    capture_output=True, text=True, timeout=30)
+            result = subprocess.run([SHELL, '-NoProfile', '-File', str(script)], cwd=root, env=variables,
+                                    capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stderr)
             return dict(line.split('=', 1) for line in output.read_text(encoding='utf-8-sig').splitlines())
 
@@ -100,6 +100,15 @@ class DetectionTests(unittest.TestCase):
     def test_runtime_renamed_into_ci_does_not_become_an_automation_only_change(self):
         result = self.route([], rename=('services/identity-service/src/main/java/Access.java', 'scripts/ci/Access.java'))
         self.assertFalse(automation_only(json.loads(result['changed_files'])))
+
+    def test_a_release_of_over_a_thousand_files_still_starts_its_programs(self):
+        # Promotion #473 (about 1,300 files) died with 'Argument list too long': the full scope sat
+        # in one environment string over Linux's 128 KiB limit, so git and Python could not start.
+        files = [f'scripts/ci/fixtures/bulk-{index:04d}-' + 'z' * 140 + '.txt' for index in range(1000)]
+        result = self.route(files, environment='dev')
+        self.assertEqual('true', result['check_static'])
+        self.assertLess(len(result['scope']), 2048)
+        self.assertEqual('false', result['ci_verified'])
 
     def test_full_validation_scope_requires_every_service_and_wrapper(self):
         result = self.route(['docs/guide.md'], force=True)
