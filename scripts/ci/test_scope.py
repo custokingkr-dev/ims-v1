@@ -107,12 +107,14 @@ class ScopeTests(unittest.TestCase):
         self.assertGreater(len(json.dumps(full)), 128 * 1024)
         self.assertLess(len(json.dumps(summarize(full))), 2048)
 
-    def test_command_line_summary_reads_the_classification_on_standard_input(self):
-        full = classify(['frontend/src/App.tsx'])
+    def test_command_line_summary_matches_the_full_classification(self):
+        files = json.dumps(['frontend/src/App.tsx', 'docs/guide.md'])
         script = Path(__file__).with_name('scope.py')
-        result = subprocess.run([sys.executable, str(script), '--summarize'], input=json.dumps(full),
-                                capture_output=True, text=True, check=True, timeout=30)
-        self.assertEqual(summarize(full), json.loads(result.stdout))
+        def run(*extra):
+            return json.loads(subprocess.run([sys.executable, str(script), '--files-json', files, *extra],
+                                             capture_output=True, text=True, check=True, timeout=30).stdout)
+        self.assertEqual(summarize(run()), run('--summary'))
+        self.assertEqual(summarize(classify(json.loads(files), force=True)), run('--force', '--summary'))
 
     def test_invalid_paths_fail_instead_of_becoming_a_docs_bypass(self):
         for path in ['../docs/guide.md', '/docs/guide.md', 'docs/../frontend/App.tsx', 'docs/guide\x00.md']:

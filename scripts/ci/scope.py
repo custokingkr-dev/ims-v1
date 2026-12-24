@@ -5,7 +5,6 @@ import json
 from pathlib import PurePosixPath
 import re
 import subprocess
-import sys
 
 CHECKS = ('static', 'roles', 'privacy', 'recovery', 'windows', 'terraform', 'wrapper', 'java', 'javascript')
 AUTOMATION = ('.github/workflows/', 'scripts/ci/')
@@ -131,11 +130,8 @@ if __name__ == '__main__':
     parser.add_argument('--head', default='HEAD')
     parser.add_argument('--force', action='store_true')
     parser.add_argument('--files-json')
-    parser.add_argument('--summarize', action='store_true',
-                        help='read a full classification on standard input and print its summary')
+    parser.add_argument('--summary', action='store_true', help='print the summary of the classification instead')
     args = parser.parse_args()
-    if args.summarize:
-        print(json.dumps(summarize(json.load(sys.stdin)), separators=(',', ':')))
-    else:
-        print(json.dumps(classify(json.loads(args.files_json) if args.files_json is not None else
-                                  changed_files(args.base, args.head), force=args.force), separators=(',', ':')))
+    result = classify(json.loads(args.files_json) if args.files_json is not None else
+                      changed_files(args.base, args.head), force=args.force)
+    print(json.dumps(summarize(result) if args.summary else result, separators=(',', ':')))

@@ -121,7 +121,7 @@ jobs:
           $scope = $scopeJson | ConvertFrom-Json
           # The file lists stay in this step. A single environment string over 128 KiB stops Linux
           # from starting any program, so later processes and jobs get only the small summary.
-          $scopeSummary = $scopeJson | & python3 scripts/ci/scope.py --summarize
+          $scopeSummary = & python3 @scopeArguments --summary
           if ($LASTEXITCODE -ne 0) { throw 'Change summary failed' }
           $shared = @{ Environment = $env:INPUT_ENVIRONMENT }
           if ($scope.conservative) { $shared.ForceAll = $true }

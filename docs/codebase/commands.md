@@ -10,7 +10,7 @@ The source handle names selected inputs, code symbols or SQL relations. The fina
 
 | File | Source handle | Related source or test | Downstream handoff or observable result |
 | --- | --- | --- | --- |
-| [scope.py](../../scripts/ci/scope.py) | `classify`, `summarize`, `changed_files`; `--base`, `--head`, `--force`, `--summarize` (reads a classification on standard input) | [Actual detection fixtures](../../scripts/ci/test_detection.py) | Separates validation/deploy inputs and emits scoped check flags; both sides of renames remain visible. |
+| [scope.py](../../scripts/ci/scope.py) | `classify`, `summarize`, `changed_files`; `--base`, `--head`, `--force`, `--summary` (prints the summary instead of the full classification) | [Actual detection fixtures](../../scripts/ci/test_detection.py) | Separates validation/deploy inputs and emits scoped check flags; both sides of renames remain visible. |
 | [promotion.py](../../scripts/ci/promotion.py) | `allowed` | [Policy counterexamples](../../scripts/ci/test_promotion.py) | Main application promotions require dev; the internal automation exception accepts only the exact allowlist. |
 | [evidence.py](../../scripts/ci/evidence.py) | `record`, `reuse`, `validate`; CLI `record` / `reuse` | [Producer and archive checks](../../scripts/ci/test_evidence.py) | Records expected successful CI and verifies the exact merged tree/parent/producer before release reuse. |
 | [scan_deployed_images.py](../../scripts/ci/scan_deployed_images.py) | `discover_images`, `scan_inventory`; `--inventory-only` | [Daily workflow](../../.github/workflows/security-scan.yml) | Reads serving/ tagged revisions, scans each unique immutable image, preserves redacted JSON/SARIF and blocks HIGH/CRITICAL findings. |
