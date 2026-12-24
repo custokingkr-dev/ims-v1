@@ -23,8 +23,9 @@ const ORDER = {
   id: 'CK-1042', schoolName: 'Green Valley School', category: 'NOTEBOOKS', totalAmount: 14000000,
   status: 'QUOTED', createdAt: '2026-09-21T10:00:00Z', pricingStatus: 'QUOTED',
 };
+// Orders are priced in paise; billing invoices are whole rupees (billing V9).
 const INVOICE = {
-  id: 'INV-9', school: 'Green Valley School', orderRef: 'CK-1042', total: 6240000,
+  id: 'INV-9', school: 'Green Valley School', orderRef: 'CK-1042', total: 62400,
   status: 'Awaiting payment', issuedAt: '2026-09-21', description: 'Notebooks',
 };
 

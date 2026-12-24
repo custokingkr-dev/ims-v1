@@ -59,7 +59,7 @@ INSERT INTO billing.billing_invoices VALUES (1,300,'ISSUED'),(2,700,'CANCELLED')
     $procurement = $records | Where-Object section -eq 'urgent-procurement'
     $cash = $records | Where-Object section -eq 'recorded-collections'
     Assert-True ($context.readOnly -and $context.validWindow) 'Analytical transaction must be read-only with valid date window'
-    Assert-True ($context.moneyUnits.StartsWith('INR minor units (paise); 100 paise = INR 1.')) 'Stored amounts must be identified as paise, never rupees'
+    Assert-True ($context.moneyUnits.StartsWith('School fee amounts are INR minor units (paise); 100 paise = INR 1. Platform invoice amounts (billing) are whole rupees.')) 'Fee amounts must be identified as paise and billing invoice amounts as whole rupees'
     Assert-True ($imports.batchesDone -eq 2 -and $imports.doneBatchesWithRowCountMismatch -eq 1 -and $imports.doneBatchesWithFewerCurrentStudentRowsThanReportedInserted -eq 1 -and $imports.completionP50Seconds -eq 240) 'Import reconciliation or duration calculation differs'
     Assert-True ($attendance.recordedRegisters -eq 2 -and $attendance.marksRecorded -eq 3 -and $attendance.registersWithAllEnrollmentSlotsMarked -eq 1 -and $attendance.marksLate -eq 1) 'Attendance completeness must include marks and retain missing enrollment slots'
     Assert-True ($procurement.approvalQueueNow -eq 1 -and $procurement.fulfillmentsInWindow -eq 1 -and $procurement.fulfilledRequestsMissingTimestamp -eq 1 -and $procurement.custokingApprovalToFulfillmentP50Hours -eq 48) 'Procurement age/fulfillment calculation differs'
