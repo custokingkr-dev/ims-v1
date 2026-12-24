@@ -47,10 +47,23 @@ class AuditTenantScopingTest {
         mvc.perform(get("/api/v1/audit/events")
                         .header("X-Audit-Service-Token", "tok")
                         .header("X-Authenticated-Role", "ADMIN")
-                        .header("X-Authenticated-School-Id", "10"))
+                        .header("X-Authenticated-School-Id", "10")
+                        .header("X-Authenticated-Permissions", "audit:read"))
                 .andExpect(status().isOk());
         // Repo was called (spec filtered by resolved schoolId=10 internally)
         verify(repository).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
+    void schoolUserWithoutAuditRead_isForbidden() throws Exception {
+        // Any school role used to read its own school's audit log; audit:read is required for every caller.
+        mvc.perform(get("/api/v1/audit/events")
+                        .header("X-Audit-Service-Token", "tok")
+                        .header("X-Authenticated-Role", "TEACHER")
+                        .header("X-Authenticated-School-Id", "10")
+                        .header("X-Authenticated-Permissions", "attendance:read,student:read"))
+                .andExpect(status().isForbidden());
+        verify(repository, never()).findAll(any(Specification.class), any(Pageable.class));
     }
 
     @Test
