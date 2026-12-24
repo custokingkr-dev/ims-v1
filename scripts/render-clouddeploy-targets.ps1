@@ -214,7 +214,8 @@ foreach($service in $securityRoles.Keys){
   service_oidc_audiences="https://custoking-$service-$Environment-$($replacements['__PROJECT_NUMBER__']).$($replacements['__REGION__']).run.app,https://custoking-$service-$Environment-$serviceHash-em.a.run.app"
   user_context_caller_service_accounts="ims-api-gateway-$Environment@$projectId.iam.gserviceaccount.com"
  }
- if($service -eq 'school-core-service'){$expected.user_context_caller_service_accounts+=",ims-identity-$Environment@$projectId.iam.gserviceaccount.com"}
+ # Operations forwards the user to School Core's active-module lookup for Urgent Procurement (audit IA-05).
+ if($service -eq 'school-core-service'){$expected.user_context_caller_service_accounts+=",ims-identity-$Environment@$projectId.iam.gserviceaccount.com,ims-operations-$Environment@$projectId.iam.gserviceaccount.com"}
  foreach($key in $expected.Keys){
   $declarations=[regex]::Matches($blocks[0],"(?m)^  $([regex]::Escape($key)):[ \t]*([^\r\n]*)")
   if($declarations.Count -ne 1 -or $declarations[0].Groups[1].Value.Trim().Trim('"',"'") -cne $expected[$key]){throw "Unreviewed $service security target parameter: $key."}
