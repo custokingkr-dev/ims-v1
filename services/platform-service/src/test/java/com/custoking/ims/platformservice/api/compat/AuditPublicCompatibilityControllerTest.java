@@ -47,9 +47,21 @@ class AuditPublicCompatibilityControllerTest {
         mvc.perform(get("/api/v1/audit-logs")
                         .header("X-Audit-Service-Token", "tok")
                         .header("X-Authenticated-Role", "ADMIN")
-                        .header("X-Authenticated-School-Id", "10"))
+                        .header("X-Authenticated-School-Id", "10")
+                        .header("X-Authenticated-Permissions", "audit:read"))
                 .andExpect(status().isOk());
         verify(repository).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
+    void auditLogs_schoolUserWithoutAuditRead_isForbidden() throws Exception {
+        mvc.perform(get("/api/v1/audit-logs")
+                        .header("X-Audit-Service-Token", "tok")
+                        .header("X-Authenticated-Role", "ADMIN")
+                        .header("X-Authenticated-School-Id", "10")
+                        .header("X-Authenticated-Permissions", "student:read,fee:read"))
+                .andExpect(status().isForbidden());
+        verify(repository, never()).findAll(any(Specification.class), any(Pageable.class));
     }
 
     @Test
