@@ -1,7 +1,11 @@
+# Each environment is its own project since the 2026 split: custoking-dev and custoking-prod, each with
+# its own student photo bucket, Artifact Registry repository and monthly budget. The single project this
+# script once covered, with both buckets and a "Custoking Monthly Guardrail" budget, no longer exists.
 param(
-  [string]$ProjectId = $(if ($env:GCP_PROJECT_ID) { $env:GCP_PROJECT_ID } else { throw "ProjectId is required: pass -ProjectId explicitly or set GCP_PROJECT_ID. It used to default to the pre-split project, which is being deleted." }),
-  [string]$BillingAccount = "018AC9-E669C1-2FC9B8",
-  [string]$BudgetDisplayName = "Custoking Monthly Guardrail",
+  [Parameter(Mandatory = $true)]
+  [ValidateSet("dev", "prod")]
+  [string]$Environment,
+  [string]$BudgetDisplayName = "custoking-$Environment-monthly",
   [string]$LifecycleFile = "infra/gcp/student-photo-temp-lifecycle.json",
   [int]$MinimumSupersededSecretAgeDays = 30,
   [switch]$Apply,
@@ -10,6 +14,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $GcloudCommand = if ($env:OS -eq "Windows_NT") { "gcloud.cmd" } else { "gcloud" }
+$ProjectId = "custoking-$Environment"
+$bucket = "gs://custoking-$Environment-student-photos"
 
 if (-not (Test-Path -LiteralPath $LifecycleFile)) {
   throw "Lifecycle configuration not found: $LifecycleFile"
@@ -20,6 +26,10 @@ if ($lifecycle.rule.Count -ne 1 -or $lifecycle.rule[0].action.type -ne "Delete" 
   throw "Lifecycle policy must contain only the isolated temporary/photo-imports/ deletion rule."
 }
 
+# The budget lives on whichever billing account the project uses now, so it is read, not assumed.
+$billingAccountName = & $GcloudCommand billing projects describe $ProjectId --format="value(billingAccountName)"
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($billingAccountName)) { throw "Could not read the billing account of $ProjectId." }
+$BillingAccount = ([string]$billingAccountName).Trim() -replace '^billingAccounts/', ''
 $budgetJson = & $GcloudCommand billing budgets list "--billing-account=$BillingAccount" --format=json
 if ($LASTEXITCODE -ne 0) { throw "Could not list billing budgets." }
 $budget = @(($budgetJson | ConvertFrom-Json) | Where-Object { $_.displayName -eq $BudgetDisplayName })
@@ -34,36 +44,33 @@ if (@($repository.cleanupPolicies.PSObject.Properties).Count -lt 2) {
   throw "Artifact Registry cleanup policies are missing."
 }
 
-Write-Host "Validated isolated photo lifecycle prefix, billing budget, and Artifact Registry cleanup policies."
+Write-Host "Validated $ProjectId`: isolated photo lifecycle prefix, budget '$BudgetDisplayName' on billing account $BillingAccount, and Artifact Registry cleanup policies."
 if (-not $Apply) {
-  Write-Host "Dry run only. Re-run with -Apply to update the buckets and gross-cost budget."
+  Write-Host "Dry run only. Re-run with -Apply to update $bucket and the gross-cost budget."
   exit 0
 }
 
-foreach ($environment in @("dev", "prod")) {
-  $bucket = "gs://custoking-student-photos-$environment"
-  $legacyPrefixes = @(& $GcloudCommand storage ls --recursive "$bucket/**" | ForEach-Object {
-    if ($_ -match "^$([regex]::Escape($bucket))/((?:schools/[A-Za-z0-9._-]+/student-imports/photo-import-[A-Fa-f0-9-]+/))") {
-      $matches[1]
-    }
-  } | Sort-Object -Unique)
-  $effectiveLifecyclePath = "artifacts/cost-controls/student-photo-$environment-lifecycle.json"
-  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $effectiveLifecyclePath) | Out-Null
-  [ordered]@{
-    rule = @(
-      [ordered]@{
-        action = [ordered]@{ type = "Delete" }
-        condition = [ordered]@{
-          age = 14
-          matchesPrefix = @("temporary/photo-imports/") + $legacyPrefixes
-        }
+$legacyPrefixes = @(& $GcloudCommand storage ls --recursive "$bucket/**" | ForEach-Object {
+  if ($_ -match "^$([regex]::Escape($bucket))/((?:schools/[A-Za-z0-9._-]+/student-imports/photo-import-[A-Fa-f0-9-]+/))") {
+    $matches[1]
+  }
+} | Sort-Object -Unique)
+$effectiveLifecyclePath = "artifacts/cost-controls/student-photo-$Environment-lifecycle.json"
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $effectiveLifecyclePath) | Out-Null
+[ordered]@{
+  rule = @(
+    [ordered]@{
+      action = [ordered]@{ type = "Delete" }
+      condition = [ordered]@{
+        age = 14
+        matchesPrefix = @("temporary/photo-imports/") + $legacyPrefixes
       }
-    )
-  } | ConvertTo-Json -Depth 10 | Set-Content -Path $effectiveLifecyclePath
-  Write-Host "$bucket lifecycle includes the isolated current prefix and $($legacyPrefixes.Count) legacy photo-import batch prefixes."
-  & $GcloudCommand storage buckets update $bucket "--lifecycle-file=$effectiveLifecyclePath" --quiet
-  if ($LASTEXITCODE -ne 0) { throw "Could not update lifecycle policy for $bucket." }
-}
+    }
+  )
+} | ConvertTo-Json -Depth 10 | Set-Content -Path $effectiveLifecyclePath
+Write-Host "$bucket lifecycle includes the isolated current prefix and $($legacyPrefixes.Count) legacy photo-import batch prefixes."
+& $GcloudCommand storage buckets update $bucket "--lifecycle-file=$effectiveLifecyclePath" --quiet
+if ($LASTEXITCODE -ne 0) { throw "Could not update lifecycle policy for $bucket." }
 
 & $GcloudCommand billing budgets update $budgetId `
   "--billing-account=$BillingAccount" `
