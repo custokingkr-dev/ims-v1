@@ -142,8 +142,9 @@ class SecurityTargetRendererTest(unittest.TestCase):
     def test_cloud_deploy_targets_fit_the_release_parameter_limit(self):
         # Cloud Deploy refuses `releases create` once a target has more than 50 deploy parameters, although
         # `deploy apply` accepts the target. platform-service-prod reached 51 and stopped the 2026-12-24 prod
-        # release after six services had rolled out. Dev targets are never released through Cloud Deploy.
-        for environment in ("prod","stage"):
+        # release after six services had rolled out; platform-service-dev stopped a full dev deploy the same day
+        # (push-triggered dev deploys go straight to Cloud Run, but full deploys use Cloud Deploy).
+        for environment in ("dev","prod","stage"):
             text=(ROOT/f"deploy/clouddeploy/targets-{environment}.yaml").read_text()
             for block in re.split(r"(?m)^---\s*$",text):
                 name=re.search(r"(?m)^  name: (\S+)\s*$",block)
