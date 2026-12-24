@@ -1233,7 +1233,11 @@ asked for them to be recorded. Times are IST.
    48, then release from a later commit.
 10. *Attempt 3 was re-run and approved by Claude Code, as in 8.*
 
-To bring Terraform in line, import into the prod state before the next prod apply of `infra/terraform/cicd`:
+Terraform now matches. The imports below ran against `gs://custoking-prod-terraform-state/cicd` on 2026-12-24 at 10:58
+(state backed up first). Afterwards `terraform plan` showed no change for any migration resource. The three Telegram
+resources still missing from production (`imsTelegramCredentials`, the empty `telegram-bot-prod` secret and the
+platform account's access to it) were applied from a reviewed plan at 11:20, and the prod plan is now empty. The
+commands, for reference:
 
 ```powershell
 terraform import -var-file=custoking-prod.tfvars 'google_service_account.db_migration["prod"]' projects/custoking-prod/serviceAccounts/ims-db-migration-prod@custoking-prod.iam.gserviceaccount.com
