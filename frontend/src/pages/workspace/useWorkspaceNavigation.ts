@@ -103,6 +103,7 @@ export function useWorkspaceNavigation({ role, activeModules, can, canAny, itemO
       case 'attendance': return ['attendance:read'];
       case 'timetable': return ['timetable:read'];
       case 'staff': return ['staff:read'];
+      case 'staff-logins': return ['user:create'];
       case 'classsetup': return ['school:update'];
       case 'fees': return ['fee:read', 'payment:read'];
       case 'feestructure': return ['fee_structure:read', 'fee:read'];

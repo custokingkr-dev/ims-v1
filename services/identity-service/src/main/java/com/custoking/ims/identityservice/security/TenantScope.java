@@ -40,6 +40,38 @@ public final class TenantScope {
         }
     }
 
+    /**
+     * Account administration is for Operator Superadmins and, limited to their school's staff
+     * logins, School Admins. Which accounts a School Admin may change is checked per target.
+     */
+    public static void requireAccountAdministrator() {
+        TenantContext ctx = TenantContext.get();
+        if (!ctx.isOperatorSuperAdmin() && !SchoolStaffAccounts.isSchoolAdmin(ctx.role())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "operator superadmin required");
+        }
+    }
+
+    /**
+     * Creating a school account: an Operator Superadmin may create any school role; a School Admin
+     * only an Accountant, Teacher or Viewer login, and only in their own school.
+     */
+    public static void requireSchoolAccountCreation(Long schoolId, String targetRole) {
+        TenantContext ctx = TenantContext.get();
+        if (ctx.isOperatorSuperAdmin()) {
+            return;
+        }
+        if (!SchoolStaffAccounts.isSchoolAdmin(ctx.role())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "operator superadmin required");
+        }
+        if (!SchoolStaffAccounts.isStaffRole(targetRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "School Admins can create only Accountant, Teacher and Viewer logins");
+        }
+        if (ctx.schoolId() == null || !ctx.schoolId().equals(schoolId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "cross-tenant access denied");
+        }
+    }
+
     public static void requireOperationalAccountTarget(String targetRole) {
         if (TenantContext.get().isOperatorSuperAdmin() && "SUPERADMIN".equalsIgnoreCase(targetRole)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Operator Superadmin cannot modify a Superadmin account");
