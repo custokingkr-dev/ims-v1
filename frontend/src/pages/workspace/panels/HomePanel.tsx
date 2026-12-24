@@ -357,6 +357,8 @@ function ActionInsightsSection({
   onOpenVendorDues: () => void;
   onOpenReorderSignals: () => void;
 }) {
+  // The defaulters list needs fee:read on the server; Teachers and Operators see no card they cannot open.
+  const { can } = usePermissions();
   if (!metrics || (!moduleAccess.erp && !moduleAccess.supplyOs)) return null;
 
   const { fees, photography, lifecycle, attendance, vendorDues, reorderSignals } = metrics;
@@ -379,7 +381,7 @@ function ActionInsightsSection({
       <div className="ck-command-insights-grid">
         {moduleAccess.erp && (
           <>
-        <ActionInsightCard
+        {can('fee:read') && <ActionInsightCard
           module="fees"
           title="Fee Defaulters"
           description="Students with outstanding fee balance in the active academic year."
@@ -390,7 +392,7 @@ function ActionInsightsSection({
           ]}
           ctaLabel="View Defaulters"
           onCta={onOpenFeeDefaulters}
-        />
+        />}
         <ActionInsightCard
           module="attendance"
           title="Low Attendance Sections"

@@ -749,7 +749,7 @@ Require-Text $BuildReleaseWorkflow @(
   '-MaxConcurrency 3',
   'resolve-release-images-test.ps1',
   "Scan uncached release digests once and derive gate/table/SARIF",
-  "aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6",
+  "aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1",
   "version: v0.70.0",
   "run: python3 scripts/ci/scan_release_images.py",
   "Enforce exact-digest Trivy gates and evidence",
@@ -808,7 +808,7 @@ foreach ($relative in @($releaseScanner, $releaseScannerTests)) {
   $contents[$relative] = Get-Content -Raw -LiteralPath $path
 }
 Require-Text $releaseScanner @(
-  'SCANNER_ID = "setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2"',
+  'SCANNER_ID = "setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567;cli=v0.70.0;json-v2"',
   'def scan_manifest(', 'entry.get("immutableRef")', 'entry.get("digest")',
   'image.rsplit("@", 1)[1] != digest', 'pending.setdefault(image, []).append(entry)',
   '"--format", "json"', '"--scanners", "vuln,secret"', '"--pkg-types", "os,library"',
@@ -845,7 +845,7 @@ foreach ($scanOutput in $releaseScanOutputs) {
 }
 $releaseTrivyPinCount = [regex]::Matches(
   $buildReleaseContent,
-  '(?m)^\s*uses:\s*aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514\s+#\s+v0\.2\.6\s*$'
+  '(?m)^\s*uses:\s*aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567\s+#\s+v0\.3\.1\s*$'
 ).Count
 $releaseHelperCount = [regex]::Matches($buildReleaseContent, '(?m)^\s*run:\s*python3 scripts/ci/scan_release_images\.py\s*$').Count
 $releaseContinueCount = [regex]::Matches($buildReleaseContent, '(?m)^\s*continue-on-error:\s*true\s*$').Count
@@ -894,13 +894,13 @@ Require-Text $CodeQlWorkflow @(
   "java-kotlin",
   "javascript-typescript",
   "security-extended",
-  "github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4"
+  "github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4"
 )
 Require-Text $ContainerWorkflow @(
   "scan_deployed_images.py",
   "SECURITY_SCANNER_SERVICE_ACCOUNT",
   "github-security-scanner@custoking-dev.iam.gserviceaccount.com",
-  "aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6",
+  "aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1",
   "category: deployed-images",
   "sarif_complete == 'true'"
 )
@@ -910,22 +910,22 @@ $approvedActionPins = @{
   "actions/checkout@v7"                 = "3d3c42e5aac5ba805825da76410c181273ba90b1"
   "actions/checkout@v7.0.1"             = "3d3c42e5aac5ba805825da76410c181273ba90b1"
   "actions/setup-java@v6.3.0"           = "d1374f8ac74474200d16ef8ecee22c7ae7a51880"
-  "actions/setup-node@v7"               = "949feb2413d6458794dcd2491c4babbbce0c15c1"
+  "actions/setup-node@v7"               = "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
   "actions/upload-artifact@v4"          = "ea165f8d65b6e75b540449e92b4886f43607fa02"
   "actions/upload-artifact@v7"          = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
   "actions/upload-artifact@v7.0.2"      = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
-  "aquasecurity/setup-trivy@v0.2.6"      = "3fb12ec12f41e471780db15c232d5dd185dcb514"
+  "aquasecurity/setup-trivy@v0.3.1"      = "81e514348e19b6112ce2a7e3ecbafe19c1e1f567"
   "actions/cache@v5.0.5"                = "27d5ce7f107fe9357f9df03efb73ab90386fccae"
   "aquasecurity/trivy-action@v0.36.0"    = "ed142fd0673e97e23eac54620cfb913e5ce36c25"
   "docker/build-push-action@v7"         = "c3c9e263c25d99ce0380d002d59b67737d91b0dc"
   "docker/login-action@v4"              = "dbcb813823bdd20940b903addbd779551569679f"
   "docker/setup-buildx-action@v4"       = "594f3bf4285d9ea8dc53c9a0c9c4092420091003"
-  "github/codeql-action@v4"             = "33d7b85da1a04171e211befe2c739303b9a4c066"
+  "github/codeql-action@v4"             = "819595899d1cfe1cc8699600736abce75d59edb3"
   "gitleaks/gitleaks-action@v3"         = "e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e"
   "google-github-actions/auth@v3"       = "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093"
   "google-github-actions/setup-gcloud@v3" = "aa5489c8933f4cc7a4f7d45035b3b1440c9c10db"
   "hashicorp/setup-terraform@v4.0.1"    = "dfe3c3f87815947d99a8997f908cb6525fc44e9e"
-  "sigstore/cosign-installer@v4.1.3"    = "756fe2d284c7292c4e9b62c8a28f1e5629c59532"
+  "sigstore/cosign-installer@v4.1.4"    = "881c63bd87e38389154debd8331404ce7ca8a3ab"
 }
 $actionSourceFiles = @(
   Get-ChildItem -LiteralPath (Join-Path $repoRoot ".github/workflows") -File |

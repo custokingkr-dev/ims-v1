@@ -76,7 +76,7 @@ export function withDerivedModuleGroups(moduleCodes: Iterable<string>): Set<stri
 
 export type PanelKey =
   | 'home' | 'students' | 'fees' | 'feestructure' | 'attendance' | 'timetable'
-  | 'addstudent' | 'bulkimport' | 'photoimport' | 'studentexport' | 'staff' | 'catalog' | 'orders' | 'planning' | 'classsetup'
+  | 'addstudent' | 'bulkimport' | 'photoimport' | 'studentexport' | 'staff' | 'staff-logins' | 'catalog' | 'orders' | 'planning' | 'classsetup'
   | 'ff-dashboard' | 'ff-new' | 'ff-approvals' | 'ff-orders'
   | 'sa-all-orders' | 'sa-new-order' | 'sa-invoices' | 'nb-work' | 'sa-nb-admin' | 'vendor-categories'
   | 'sa-schools' | 'sa-erp' | 'sa-revenue' | 'sa-catalog' | 'whatsapp-alerts' | 'telegram'
@@ -139,6 +139,13 @@ export const ADMIN_NAV_SECTIONS: WorkspaceNavSection[] = [
       { key: 'fees',       label: 'Fee management', icon: '₹', module: 'ERP' },
       { key: 'staff',      label: 'Staff & HR',            icon: '👥', module: 'ERP' },
       { key: 'classsetup', label: 'Class & section setup', icon: '🏫', module: 'ERP' },
+    ],
+  },
+  {
+    // Sign-in accounts, not HR records; shown whatever modules the school has.
+    title: 'School',
+    items: [
+      { key: 'staff-logins', label: 'Staff logins', icon: '🔑' },
     ],
   },
 ];
@@ -283,6 +290,7 @@ export const PANEL_TITLES: Record<PanelKey, string> = {
   photoimport: 'Student photo import',
   studentexport: 'Student details & photos',
   staff: 'Staff & HR',
+  'staff-logins': 'Staff logins',
   classsetup: 'Class & section setup',
   catalog: 'Catalog',
   orders: 'School Orders',

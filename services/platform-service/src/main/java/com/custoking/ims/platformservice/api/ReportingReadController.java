@@ -122,6 +122,9 @@ public class ReportingReadController {
             @RequestParam(defaultValue = "20") int size) {
         requireToken(token, "reporting:read");
         TenantScope.requirePermissionIfAuthenticated("report:read");
+        // Names, parents' phone numbers and amounts due are fee data. report:read alone is held by
+        // every school role (it loads the workspace), so it let Teachers and Operators read them.
+        TenantScope.requirePermission("fee:read");
         return reporting.feeDefaulters(TenantScope.resolveSchoolId(schoolId), classId, sectionId, daysOverdue, reminderStatus, page, size);
     }
 

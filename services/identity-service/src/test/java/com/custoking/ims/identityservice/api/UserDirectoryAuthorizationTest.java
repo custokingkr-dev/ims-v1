@@ -112,10 +112,10 @@ class UserDirectoryAuthorizationTest {
     // ---- updateUser ----
 
     @Test
-    void updateUser_nonSuperadmin_isForbidden() throws Exception {
+    void updateUser_nonAccountAdministrator_isForbidden() throws Exception {
         mvc.perform(patch("/api/v1/users/9")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "ADMIN")
+                        .header("X-Authenticated-Role", "TEACHER")
                         .header("X-Authenticated-School-Id", "10")
                         .header("X-Authenticated-Permissions", "user:update")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -138,10 +138,10 @@ class UserDirectoryAuthorizationTest {
     // ---- resetPassword ----
 
     @Test
-    void resetPassword_nonSuperadmin_isForbidden() throws Exception {
+    void resetPassword_nonAccountAdministrator_isForbidden() throws Exception {
         mvc.perform(post("/api/v1/users/9/password-reset")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "ADMIN")
+                        .header("X-Authenticated-Role", "TEACHER")
                         .header("X-Authenticated-School-Id", "10")
                         .header("X-Authenticated-Permissions", "user:reset_password")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -164,10 +164,10 @@ class UserDirectoryAuthorizationTest {
     // ---- disableUser ----
 
     @Test
-    void disableUser_nonSuperadmin_isForbidden() throws Exception {
+    void disableUser_nonAccountAdministrator_isForbidden() throws Exception {
         mvc.perform(post("/api/v1/users/9/disable")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "ADMIN")
+                        .header("X-Authenticated-Role", "TEACHER")
                         .header("X-Authenticated-School-Id", "10")
                         .header("X-Authenticated-Permissions", "user:disable"))
                 .andExpect(status().isForbidden());
@@ -186,10 +186,10 @@ class UserDirectoryAuthorizationTest {
     // ---- enableUser ----
 
     @Test
-    void enableUser_nonSuperadmin_isForbidden() throws Exception {
+    void enableUser_nonAccountAdministrator_isForbidden() throws Exception {
         mvc.perform(post("/api/v1/users/9/enable")
                         .header("X-Identity-Service-Token", VALID_TOKEN)
-                        .header("X-Authenticated-Role", "ADMIN")
+                        .header("X-Authenticated-Role", "TEACHER")
                         .header("X-Authenticated-School-Id", "10")
                         .header("X-Authenticated-Permissions", "user:update"))
                 .andExpect(status().isForbidden());

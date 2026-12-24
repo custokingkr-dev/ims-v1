@@ -11,6 +11,7 @@ import { OrderDetailEntry } from '../../../features/orders/workflow';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { isPlatformRole } from '../../../types/auth';
+import { gstOf, paiseToWholeRupees } from './invoiceMoney';
 
 /** How long typing pauses before the search goes to the server. */
 const SEARCH_DELAY_MS = 300;
@@ -173,6 +174,8 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
 
   // The invoice describes the order by its number; orderRef stays the CK id, the key billing joins on (design section 4.8).
   const openInvoiceFromOrder = async (orderId: string, school: string, schoolId: number | null, valuePaise: number, orderNumber?: string | null) => {
+    // Orders are priced in paise; billing's invoice ledger is whole rupees (DF-01).
+    const rate = paiseToWholeRupees(valuePaise);
     if (!canInvoice) return;
     const description = orderLabel({ orderId, orderNumber }).headline;
     setInvError(''); setInvEditing(false); setInvSaving(false);
@@ -183,8 +186,8 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
       } else {
         const today = todayIso();
         const due = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
-        const gstAmount = Math.round(valuePaise * 0.12);
-        setInvData({ orderRef: orderId, school, schoolId, description, qty: 1, rate: valuePaise, amount: valuePaise, gstAmount, total: valuePaise + gstAmount, status: 'Awaiting payment', issuedAt: today, dueAt: due });
+        const gstAmount = gstOf(rate);
+        setInvData({ orderRef: orderId, school, schoolId, description, qty: 1, rate, amount: rate, gstAmount, total: rate + gstAmount, status: 'Awaiting payment', issuedAt: today, dueAt: due });
         setInvExistingId(null);
       }
     } catch (e: any) {
@@ -192,8 +195,8 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
         // No existing invoice — open new-invoice form
         const today = todayIso();
         const due = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
-        const gstAmount = Math.round(valuePaise * 0.12);
-        setInvData({ orderRef: orderId, school, schoolId, description, qty: 1, rate: valuePaise, amount: valuePaise, gstAmount, total: valuePaise + gstAmount, status: 'Awaiting payment', issuedAt: today, dueAt: due });
+        const gstAmount = gstOf(rate);
+        setInvData({ orderRef: orderId, school, schoolId, description, qty: 1, rate, amount: rate, gstAmount, total: rate + gstAmount, status: 'Awaiting payment', issuedAt: today, dueAt: due });
         setInvExistingId(null);
       } else {
         // Non-404 error (network failure, 500, etc.) — abort to avoid duplicate-invoice risk
@@ -381,10 +384,10 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
                 <Field label="Order ref"><input value={invData.orderRef || ''} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => setInvData({ ...invData, orderRef: e.target.value })} /></Field>
                 <Field label="Description"><input value={invData.description || ''} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => setInvData({ ...invData, description: e.target.value })} /></Field>
                 <Field label="Qty">
-                  <input type="number" min="1" value={invData.qty || 1} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => { const qty = Number(e.target.value || 0); const rate = Number(invData.rate || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setInvData({ ...invData, qty, amount, gstAmount, total: amount + gstAmount }); }} />
+                  <input type="number" min="1" value={invData.qty || 1} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => { const qty = Number(e.target.value || 0); const rate = Number(invData.rate || 0); const amount = qty * rate; const gstAmount = gstOf(amount); setInvData({ ...invData, qty, amount, gstAmount, total: amount + gstAmount }); }} />
                 </Field>
-                <Field label="Rate (paise)">
-                  <input type="number" min="0" value={invData.rate || 0} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => { const rate = Number(e.target.value || 0); const qty = Number(invData.qty || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setInvData({ ...invData, rate, amount, gstAmount, total: amount + gstAmount }); }} />
+                <Field label="Rate (₹)">
+                  <input type="number" min="0" value={invData.rate || 0} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => { const rate = Number(e.target.value || 0); const qty = Number(invData.qty || 0); const amount = qty * rate; const gstAmount = gstOf(amount); setInvData({ ...invData, rate, amount, gstAmount, total: amount + gstAmount }); }} />
                 </Field>
                 <Field label="Status">
                   <select value={invData.status || 'Awaiting payment'} disabled={!canInvoice || (!invEditing && !!invExistingId)} onChange={(e) => setInvData({ ...invData, status: e.target.value })}>
@@ -396,9 +399,9 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
               </div>
               <div className="ck-card" style={{ marginTop: 16 }}>
                 <div className="ck-form-body">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>Subtotal</span><strong>₹{formatMoney(Number(invData.amount || 0) / 100)}</strong></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>GST 12%</span><strong>₹{formatMoney(Number(invData.gstAmount || 0) / 100)}</strong></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Total</span><strong>₹{formatMoney(Number(invData.total || 0) / 100)}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>Subtotal</span><strong>₹{formatMoney(Number(invData.amount || 0))}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>GST 12%</span><strong>₹{formatMoney(Number(invData.gstAmount || 0))}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Total</span><strong>₹{formatMoney(Number(invData.total || 0))}</strong></div>
                 </div>
               </div>
             </div>

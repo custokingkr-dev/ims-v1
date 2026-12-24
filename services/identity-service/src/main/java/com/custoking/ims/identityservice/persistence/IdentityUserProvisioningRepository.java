@@ -59,6 +59,18 @@ public class IdentityUserProvisioningRepository {
             userId = existing.id();
         } else {
             userId = createSchoolUser(fullName, email, temporaryPassword, normalizedRole, schoolId, branchName);
+            // Staff logins are created by School Admins, so who created which account is recorded.
+            jdbc.sql("""
+                    INSERT INTO identity.rbac_audit_log
+                        (event_type, actor_user_id, actor_email, target_user_id, role_name, school_id, created_at)
+                    VALUES ('SCHOOL_USER_PROVISIONED', :actor, :actorEmail, :user, :role, :schoolId, now())
+                    """)
+                    .param("actor", assignedBy)
+                    .param("actorEmail", body.get("assignedByEmail") == null ? null : String.valueOf(body.get("assignedByEmail")))
+                    .param("user", userId)
+                    .param("role", normalizedRole)
+                    .param("schoolId", schoolId)
+                    .update();
         }
         assignScopedRole(userId, normalizedRole, schoolId, null, assignedBy, catalogCategory);
 
@@ -283,7 +295,10 @@ public class IdentityUserProvisioningRepository {
 
     private String normalizeSchoolRole(String role) {
         String normalized = role == null ? "" : role.trim().toUpperCase(Locale.ROOT);
-        if (!normalized.equals("ADMIN") && !normalized.equals("OPERATIONS")) {
+        // Accountant, Teacher and Viewer are staff logins (SchoolStaffAccounts); who may create
+        // which role is decided by TenantScope.requireSchoolAccountCreation before this point.
+        if (!normalized.equals("ADMIN") && !normalized.equals("OPERATIONS")
+                && !com.custoking.ims.identityservice.security.SchoolStaffAccounts.isStaffRole(normalized)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported school role");
         }
         return normalized;

@@ -91,6 +91,8 @@ class IdentityTenantScopingTest {
 
     @Test
     void ownSchoolId_userPermissions_allowed() throws Exception {
+        // User 9 belongs to school 10; a user outside the caller's school answers 404.
+        when(rbac.userBelongsToSchool(9L, 10L)).thenReturn(true);
         when(rbac.effectivePermissions(eq(9L), eq(10L), isNull())).thenReturn(List.of("STUDENTS_READ"));
 
         rbacMvc.perform(get("/api/v1/rbac/users/9/permissions?schoolId=10")

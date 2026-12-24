@@ -71,6 +71,17 @@ public class RbacReadRepository {
      * ({@code catalog_category} set) grants nothing here: it confers only the fixed tracker set, which
      * {@code IdentityAuthService.loginPermissions} adds.
      */
+    /** Whether the account belongs to this school (its branch). */
+    public boolean userBelongsToSchool(Long userId, Long schoolId) {
+        if (userId == null || schoolId == null) return false;
+        return Boolean.TRUE.equals(jdbc.sql(
+                        "SELECT EXISTS (SELECT 1 FROM identity.app_users WHERE id = :userId AND branch_id = :schoolId)")
+                .param("userId", userId)
+                .param("schoolId", schoolId)
+                .query(Boolean.class)
+                .single());
+    }
+
     public List<String> effectivePermissions(Long userId, Long schoolId, Long zoneId) {
         StringBuilder sql = new StringBuilder("""
                 SELECT DISTINCT p.code

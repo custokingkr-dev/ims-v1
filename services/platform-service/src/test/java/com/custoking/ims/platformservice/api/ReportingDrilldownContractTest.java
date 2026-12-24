@@ -38,7 +38,7 @@ class ReportingDrilldownContractTest {
     private MockHttpServletRequestBuilder scoped(String path) {
         return get("/api/v1/reporting" + path).header("X-Reporting-Service-Token", "tok")
                 .header("X-Authenticated-Role", "ADMIN").header("X-Authenticated-School-Id", "10")
-                .header("X-Authenticated-Permissions", "report:read");
+                .header("X-Authenticated-Permissions", "report:read,fee:read");
     }
 
     @ParameterizedTest

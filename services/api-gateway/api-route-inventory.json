@@ -2057,7 +2057,7 @@
       "path": "/api/v1/rbac/audit",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/RbacReadController.java",
-      "line": 126
+      "line": 133
     },
     {
       "service": "identity-service",
@@ -2102,7 +2102,7 @@
       "path": "/api/v1/rbac/roles",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/RbacReadController.java",
-      "line": 138
+      "line": 145
     },
     {
       "service": "identity-service",
@@ -2111,7 +2111,7 @@
       "path": "/api/v1/rbac/roles/{roleId}",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/RbacReadController.java",
-      "line": 154
+      "line": 161
     },
     {
       "service": "identity-service",
@@ -2129,7 +2129,7 @@
       "path": "/api/v1/rbac/users/{userId}/operator-schools",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/RbacReadController.java",
-      "line": 238
+      "line": 245
     },
     {
       "service": "identity-service",
@@ -2138,7 +2138,7 @@
       "path": "/api/v1/rbac/users/{userId}/operator-schools",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/RbacReadController.java",
-      "line": 227
+      "line": 234
     },
     {
       "service": "identity-service",
@@ -2174,7 +2174,7 @@
       "path": "/api/v1/rbac/users/{userId}/roles/{assignmentId}",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/RbacReadController.java",
-      "line": 213
+      "line": 220
     },
     {
       "service": "identity-service",
@@ -2183,7 +2183,7 @@
       "path": "/api/v1/rbac/users/{userId}/roles/platform",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/RbacReadController.java",
-      "line": 169
+      "line": 176
     },
     {
       "service": "identity-service",
@@ -2192,7 +2192,7 @@
       "path": "/api/v1/rbac/users/{userId}/roles/school",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/RbacReadController.java",
-      "line": 183
+      "line": 190
     },
     {
       "service": "identity-service",
@@ -2201,7 +2201,7 @@
       "path": "/api/v1/rbac/users/{userId}/roles/zone",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/RbacReadController.java",
-      "line": 198
+      "line": 205
     },
     {
       "service": "identity-service",
@@ -2300,7 +2300,7 @@
       "path": "/api/v1/users/provisioning/platform/operator-superadmin",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/IdentityProvisioningController.java",
-      "line": 66
+      "line": 67
     },
     {
       "service": "identity-service",
@@ -2318,7 +2318,7 @@
       "path": "/api/v1/users/provisioning/zones/{zoneId}/admin",
       "classification": "canonical",
       "source": "services/identity-service/src/main/java/com/custoking/ims/identityservice/api/IdentityProvisioningController.java",
-      "line": 52
+      "line": 53
     },
     {
       "service": "identity-service",
@@ -3605,7 +3605,7 @@
       "path": "/api/v1/command-centre/actions",
       "classification": "compatibility",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/compat/ReportingPublicCompatibilityController.java",
-      "line": 140
+      "line": 142
     },
     {
       "service": "platform-service",
@@ -3614,7 +3614,7 @@
       "path": "/api/v1/command-centre/actions/{id}/accept",
       "classification": "compatibility",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/compat/ReportingPublicCompatibilityController.java",
-      "line": 150
+      "line": 152
     },
     {
       "service": "platform-service",
@@ -3623,7 +3623,7 @@
       "path": "/api/v1/command-centre/actions/{id}/dismiss",
       "classification": "compatibility",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/compat/ReportingPublicCompatibilityController.java",
-      "line": 162
+      "line": 164
     },
     {
       "service": "platform-service",
@@ -3632,7 +3632,7 @@
       "path": "/api/v1/command-centre/brief",
       "classification": "compatibility",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/compat/ReportingPublicCompatibilityController.java",
-      "line": 184
+      "line": 186
     },
     {
       "service": "platform-service",
@@ -3641,7 +3641,7 @@
       "path": "/api/v1/command-centre/feed",
       "classification": "compatibility",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/compat/ReportingPublicCompatibilityController.java",
-      "line": 174
+      "line": 176
     },
     {
       "service": "platform-service",
@@ -3650,7 +3650,7 @@
       "path": "/api/v1/command-centre/summary",
       "classification": "compatibility",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/compat/ReportingPublicCompatibilityController.java",
-      "line": 129
+      "line": 131
     },
     {
       "service": "platform-service",
@@ -3695,7 +3695,7 @@
       "path": "/api/v1/dashboard/events/class-photography/payment-status",
       "classification": "compatibility",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/compat/ReportingPublicCompatibilityController.java",
-      "line": 116
+      "line": 118
     },
     {
       "service": "platform-service",
@@ -4199,7 +4199,7 @@
       "path": "/api/v1/reporting/academic-events",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 244
+      "line": 247
     },
     {
       "service": "platform-service",
@@ -4208,7 +4208,7 @@
       "path": "/api/v1/reporting/broadcasts",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 280
+      "line": 283
     },
     {
       "service": "platform-service",
@@ -4217,7 +4217,7 @@
       "path": "/api/v1/reporting/class-photography/payment-status",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 266
+      "line": 269
     },
     {
       "service": "platform-service",
@@ -4226,7 +4226,7 @@
       "path": "/api/v1/reporting/command-center/actions",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 139
+      "line": 142
     },
     {
       "service": "platform-service",
@@ -4235,7 +4235,7 @@
       "path": "/api/v1/reporting/command-center/actions/{id}/accept",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 162
+      "line": 165
     },
     {
       "service": "platform-service",
@@ -4244,7 +4244,7 @@
       "path": "/api/v1/reporting/command-center/actions/{id}/dismiss",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 174
+      "line": 177
     },
     {
       "service": "platform-service",
@@ -4253,7 +4253,7 @@
       "path": "/api/v1/reporting/command-center/feed",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 128
+      "line": 131
     },
     {
       "service": "platform-service",
@@ -4262,7 +4262,7 @@
       "path": "/api/v1/reporting/command-center/feed",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 191
+      "line": 194
     },
     {
       "service": "platform-service",
@@ -4271,7 +4271,7 @@
       "path": "/api/v1/reporting/command-center/summary",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 150
+      "line": 153
     },
     {
       "service": "platform-service",
@@ -4289,7 +4289,7 @@
       "path": "/api/v1/reporting/event-contributions",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 255
+      "line": 258
     },
     {
       "service": "platform-service",
@@ -4298,7 +4298,7 @@
       "path": "/api/v1/reporting/event-contributions/reminder-targets",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 213
+      "line": 216
     },
     {
       "service": "platform-service",
@@ -4307,7 +4307,7 @@
       "path": "/api/v1/reporting/event-contributions/reminders",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 202
+      "line": 205
     },
     {
       "service": "platform-service",
@@ -4325,7 +4325,7 @@
       "path": "/api/v1/reporting/invoices",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 224
+      "line": 227
     },
     {
       "service": "platform-service",
@@ -4334,7 +4334,7 @@
       "path": "/api/v1/reporting/invoices/stats",
       "classification": "canonical",
       "source": "services/platform-service/src/main/java/com/custoking/ims/platformservice/api/ReportingReadController.java",
-      "line": 235
+      "line": 238
     },
     {
       "service": "platform-service",

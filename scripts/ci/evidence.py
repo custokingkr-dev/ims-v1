@@ -11,7 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from scope import classify, changed_files
+from scope import classify, changed_files, summarize
 
 ARTIFACT = 'ci-validation-evidence'
 SERVICES = {'api-gateway', 'frontend', 'identity-service', 'school-core-service',
@@ -36,6 +36,9 @@ def positive(value):
 
 def expected_results(scope, services):
     require(isinstance(services, list) and len(set(services)) == len(services) and set(services) <= SERVICES, 'INVALID_SERVICES')
+    # Jobs exchange only the summary of a classification (scope.summarize), never its file lists.
+    require(isinstance(scope, dict) and scope.get('summary_version') == 1 and
+            bool(re.fullmatch('[0-9a-f]{64}', str(scope.get('digest', '')))), 'INVALID_SCOPE')
     checks = scope['checks']
     require(all(type(checks.get(flag)) is bool for flag in JOB_FLAGS.values()), 'INVALID_SCOPE')
     return {'promotion-source-policy': True, 'detect': True, 'secret-scan': True,
@@ -50,7 +53,7 @@ def check_results(scope, services, results):
 
 def record(scope, services, results, *, repo, head, base, tree, pr_number, run_id, run_attempt, created_at):
     check_results(scope, services, results)
-    return {'version': 1, 'repository': repo, 'head_sha': head, 'base_sha': base, 'tested_tree': tree, 'pr_number': pr_number,
+    return {'version': 2, 'repository': repo, 'head_sha': head, 'base_sha': base, 'tested_tree': tree, 'pr_number': pr_number,
             'run_id': run_id, 'run_attempt': run_attempt, 'created_at': created_at,
             'scope': scope, 'services': services, 'results': results}
 
@@ -65,7 +68,7 @@ def timestamp(value):
 
 
 def validate(proof, pr, run, jobs, *, scope, services, repo, release, base, tree, branch, now):
-    require(proof.get('version') == 1 and proof.get('repository') == repo, 'PROOF_REPOSITORY')
+    require(proof.get('version') == 2 and proof.get('repository') == repo, 'PROOF_REPOSITORY')
     require(pr.get('merged') is True and pr.get('merge_commit_sha') == release and
             pr['base']['ref'] == branch and pr['base']['repo']['full_name'] == repo and
             pr['head']['repo']['full_name'] == repo, 'MERGED_PR_REQUIRED')
@@ -179,7 +182,7 @@ def reuse(release, repo, branch, scope, services, *, force=False, api=None, now=
         tree = subprocess.check_output(['git', 'rev-parse', release + '^{tree}'], text=True).strip()
         # Compare against the same base used by CI, including any intervening merge changes.
         base = subprocess.check_output(['git', 'rev-parse', release + '^1'], text=True).strip()
-        actual_scope = classify(changed_files(base, release))
+        actual_scope = summarize(classify(changed_files(base, release)))
         require(actual_scope == scope, 'CURRENT_DIFF_CHANGED')
         validate(proof, pr, run, jobs, scope=scope, services=services, repo=repo, release=release,
                  base=base, tree=tree, branch=branch, now=now or datetime.now(timezone.utc))

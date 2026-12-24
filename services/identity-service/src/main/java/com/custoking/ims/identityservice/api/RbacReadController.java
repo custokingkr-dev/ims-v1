@@ -120,6 +120,13 @@ public class RbacReadController {
         TenantScope.requireAnyPermissionIfAuthenticated(PERMISSION_READ, ROLE_READ);
         schoolId = TenantScope.resolveSchoolId(schoolId);
         zoneId = resolveZoneId(zoneId);
+        // The query keeps the caller's school and platform-wide assignments, which on its own let a
+        // school user confirm any account id and read a platform account's permissions. Outside the
+        // platform roles, only users of the caller's own school are visible.
+        TenantContext ctx = TenantContext.get();
+        if (!ctx.isOperatorSuperAdmin() && !ctx.isSuperAdmin() && !rbac.userBelongsToSchool(userId, schoolId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "user not found");
+        }
         return rbac.effectivePermissions(userId, schoolId, zoneId);
     }
 

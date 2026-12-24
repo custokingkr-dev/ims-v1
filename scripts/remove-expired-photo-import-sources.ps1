@@ -1,5 +1,6 @@
+# Each environment keeps its photos in its own project's bucket (custoking-dev-student-photos in
+# custoking-dev, custoking-prod-student-photos in custoking-prod) since the 2026 project split.
 param(
-  [string]$ProjectId = $(if ($env:GCP_PROJECT_ID) { $env:GCP_PROJECT_ID } else { throw "ProjectId is required: pass -ProjectId explicitly or set GCP_PROJECT_ID. It used to default to the pre-split project, which is being deleted." }),
   [ValidateSet("dev", "prod", "all")]
   [string]$Environment = "all",
   [int]$MinimumAgeDays = 14,
@@ -14,7 +15,7 @@ $cutoff = (Get-Date).ToUniversalTime().AddDays(-$MinimumAgeDays)
 $candidates = @()
 
 foreach ($envName in $environments) {
-  $bucket = "custoking-student-photos-$envName"
+  $bucket = "custoking-$envName-student-photos"
   $rows = & $GcloudCommand storage ls --long --recursive "gs://$bucket/**"
   if ($LASTEXITCODE -ne 0) { throw "Could not list gs://$bucket." }
   foreach ($row in $rows) {
@@ -22,7 +23,7 @@ foreach ($envName in $environments) {
     $bytes = [int64]$matches[1]
     $created = [datetime]$matches[2]
     $url = $matches[3]
-    if ($url -notmatch '^gs://custoking-student-photos-(dev|prod)/schools/[A-Za-z0-9._-]+/student-imports/photo-import-[A-Fa-f0-9-]+/') {
+    if ($url -notmatch ('^gs://' + [regex]::Escape($bucket) + '/schools/[A-Za-z0-9._-]+/student-imports/photo-import-[A-Fa-f0-9-]+/')) {
       continue
     }
     if ($created.ToUniversalTime() -gt $cutoff) { continue }
