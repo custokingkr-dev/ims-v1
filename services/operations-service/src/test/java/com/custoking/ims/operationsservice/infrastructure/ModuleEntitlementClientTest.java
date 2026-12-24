@@ -94,6 +94,55 @@ class ModuleEntitlementClientTest {
     }
 
     @Test
+    void forwardedUserContextCarriesTheSignedPrincipalCarrier() {
+        AtomicReference<String> authorization = new AtomicReference<>();
+        AtomicReference<String> carrier = new AtomicReference<>();
+        server.createContext("/api/v1/schools/5/modules/active", exchange -> {
+            authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            carrier.set(exchange.getRequestHeaders().getFirst("X-IMS-Principal-Carrier-Token"));
+            respond(exchange, 200, "[{\"moduleCode\":\"FIREFIGHTING\"}]");
+        });
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("X-Authenticated-User-Id", "31");
+        request.addHeader("X-Authenticated-Role", "ADMIN");
+        request.addHeader("X-Authenticated-School-Id", "5");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            assertThat(signedClient().activeModules(5L)).isEqualTo(Set.of("FIREFIGHTING"));
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+        assertThat(authorization.get()).isEqualTo("Bearer peer-id-token");
+        assertThat(carrier.get()).isEqualTo("Bearer peer-id-token");
+    }
+
+    @Test
+    void noCarrierWithoutAForwardedUser() {
+        AtomicReference<String> authorization = new AtomicReference<>();
+        AtomicReference<Boolean> carrierPresent = new AtomicReference<>();
+        server.createContext("/api/v1/schools/6/modules/active", exchange -> {
+            authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            carrierPresent.set(exchange.getRequestHeaders().containsKey("X-IMS-Principal-Carrier-Token"));
+            respond(exchange, 200, "[]");
+        });
+        RequestContextHolder.resetRequestAttributes();
+
+        signedClient().activeModules(6L);
+
+        assertThat(authorization.get()).isEqualTo("Bearer peer-id-token");
+        assertThat(carrierPresent.get()).isFalse();
+    }
+
+    private ModuleEntitlementClient signedClient() {
+        return new ModuleEntitlementClient(baseUrl, "tok", "never", 0, 3000, 5000) {
+            @Override
+            String cloudRunIdentityToken() {
+                return "peer-id-token";
+            }
+        };
+    }
+
+    @Test
     void notConfiguredThrows() {
         ModuleEntitlementClient unconfigured = new ModuleEntitlementClient("", "", "never", 60000, 3000, 5000);
 

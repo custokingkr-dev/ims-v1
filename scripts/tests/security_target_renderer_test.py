@@ -101,7 +101,7 @@ class SecurityTargetRendererTest(unittest.TestCase):
                     self.assertIn(f"https://custoking-{service}-{environment}-{hash}-em.a.run.app",block)
                     carrier=re.search(r"(?m)^  user_context_caller_service_accounts: (.+)$",block).group(1).strip()
                     expected=f"ims-api-gateway-{environment}@custoking-{environment}.iam.gserviceaccount.com"
-                    if service=="school-core-service": expected+=f",ims-identity-{environment}@custoking-{environment}.iam.gserviceaccount.com"
+                    if service=="school-core-service": expected+=f",ims-identity-{environment}@custoking-{environment}.iam.gserviceaccount.com,ims-operations-{environment}@custoking-{environment}.iam.gserviceaccount.com"
                     self.assertEqual(expected,carrier)
     def test_each_service_rejects_shared_role_and_another_services_dedicated_secret(self):
         for service in ROLES:

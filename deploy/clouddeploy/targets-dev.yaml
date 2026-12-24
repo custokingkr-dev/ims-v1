@@ -69,7 +69,7 @@ deployParameters:
   student_erasure_journal_epoch_sha256: "aae5c2aedd259b60e7cdff757508a4a0584bb6ab26def2e5eddd148ede7ab108"
   db_host: __DB_HOST__
   db_name: __DB_NAME__
-  user_context_caller_service_accounts: ims-api-gateway-dev@__PROJECT_ID__.iam.gserviceaccount.com,ims-identity-dev@__PROJECT_ID__.iam.gserviceaccount.com
+  user_context_caller_service_accounts: ims-api-gateway-dev@__PROJECT_ID__.iam.gserviceaccount.com,ims-identity-dev@__PROJECT_ID__.iam.gserviceaccount.com,ims-operations-dev@__PROJECT_ID__.iam.gserviceaccount.com
   runtime_db_role: ims_school_core_rt
   runtime_db_password_secret: school-core-runtime-db-password-dev
   service_oidc_audiences: https://custoking-school-core-service-dev-__PROJECT_NUMBER__.__REGION__.run.app,https://custoking-school-core-service-dev-hd4wfwk7mq-em.a.run.app
