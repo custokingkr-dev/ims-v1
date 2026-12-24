@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import api from '../../../services/api';
 import { ModuleShell, Field, PanelMessage, Stat } from '../ui';
 import { formatIsoDay, formatMoney, todayIso } from '../utils';
+import { gstOf } from './invoiceMoney';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 
@@ -109,7 +110,7 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
           <Stat label="Issued this month" value={saInvStats?.sentThisMonth ?? 0} sub={`Invoices issued · ${saInvStats?.reportingTimeZone || 'UTC'}`} pill="Current" tone="blue" />
           <Stat label="Paid" value={saInvStats?.paid ?? 0} sub="Settled invoices · all time" tone="green" />
           <Stat label="Pending" value={saInvStats?.pending ?? 0} sub="Awaiting payment · all time" pill="Action" tone="orange" />
-          <Stat label="Total invoiced" value={`₹${formatMoney(Number(saInvStats?.totalInvoiced || 0) / 100)}`} sub="Grand total billed · all time" tone="blue" />
+          <Stat label="Total invoiced" value={`₹${formatMoney(Number(saInvStats?.totalInvoiced || 0))}`} sub="Grand total billed · all time" tone="blue" />
         </div>
         <div className="ck-card">
           {saInvoicesLoading ? <PanelMessage>Loading invoices…</PanelMessage>
@@ -134,7 +135,7 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
                     </td>
                     <td>{row.school || '—'}</td>
                     <td>{row.orderRef || '—'}</td>
-                    <td className="ck-num">₹{formatMoney(Number(row.total || 0) / 100)}</td>
+                    <td className="ck-num">₹{formatMoney(Number(row.total || 0))}</td>
                     <td><span className={`ck-status ${String(row.status).toLowerCase().includes('paid') ? 'sg' : 'sam'}`}>{row.status}</span></td>
                     <td className="ck-whole">{formatIsoDay(row.issuedAt)}</td>
                     <td>
@@ -164,10 +165,10 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
                 <Field label="Order ref"><input value={saInvData.orderRef || ''} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => setSaInvData({ ...saInvData, orderRef: e.target.value })} /></Field>
                 <Field label="Description"><input value={saInvData.description || ''} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => setSaInvData({ ...saInvData, description: e.target.value })} /></Field>
                 <Field label="Qty">
-                  <input type="number" min="1" value={saInvData.qty || 1} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => { const qty = Number(e.target.value || 0); const rate = Number(saInvData.rate || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setSaInvData({ ...saInvData, qty, amount, gstAmount, total: amount + gstAmount }); }} />
+                  <input type="number" min="1" value={saInvData.qty || 1} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => { const qty = Number(e.target.value || 0); const rate = Number(saInvData.rate || 0); const amount = qty * rate; const gstAmount = gstOf(amount); setSaInvData({ ...saInvData, qty, amount, gstAmount, total: amount + gstAmount }); }} />
                 </Field>
-                <Field label="Rate (paise)">
-                  <input type="number" min="0" value={saInvData.rate || 0} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => { const rate = Number(e.target.value || 0); const qty = Number(saInvData.qty || 0); const amount = qty * rate; const gstAmount = Math.round(amount * 0.12); setSaInvData({ ...saInvData, rate, amount, gstAmount, total: amount + gstAmount }); }} />
+                <Field label="Rate (₹)">
+                  <input type="number" min="0" value={saInvData.rate || 0} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => { const rate = Number(e.target.value || 0); const qty = Number(saInvData.qty || 0); const amount = qty * rate; const gstAmount = gstOf(amount); setSaInvData({ ...saInvData, rate, amount, gstAmount, total: amount + gstAmount }); }} />
                 </Field>
                 <Field label="Status">
                   <select value={saInvData.status || 'Awaiting payment'} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => setSaInvData({ ...saInvData, status: e.target.value })}>
@@ -179,9 +180,9 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
               </div>
               <div className="ck-card" style={{ marginTop: 16 }}>
                 <div className="ck-form-body">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>Subtotal</span><strong>₹{formatMoney(Number(saInvData.amount || 0) / 100)}</strong></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>GST 12%</span><strong>₹{formatMoney(Number(saInvData.gstAmount || 0) / 100)}</strong></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Total</span><strong>₹{formatMoney(Number(saInvData.total || 0) / 100)}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>Subtotal</span><strong>₹{formatMoney(Number(saInvData.amount || 0))}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>GST 12%</span><strong>₹{formatMoney(Number(saInvData.gstAmount || 0))}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Total</span><strong>₹{formatMoney(Number(saInvData.total || 0))}</strong></div>
                 </div>
               </div>
             </div>

@@ -7,7 +7,7 @@ interface InvStats {
   sentThisMonth: number;
   paid: number;
   pending: number;
-  totalInvoiced: number; // paise
+  totalInvoiced: number; // whole rupees, like every billing invoice amount
   periodStart?: string;
   periodEndExclusive?: string;
   reportingTimeZone?: string;
@@ -72,7 +72,7 @@ export function SaRevenuePanel() {
           />
           <Stat
             label="Total invoiced (GMV)"
-            value={`₹${formatMoney(Number(stats.totalInvoiced || 0) / 100)}`}
+            value={`₹${formatMoney(Number(stats.totalInvoiced || 0))}`}
             sub="Grand total billed · all time"
             tone="blue"
           />

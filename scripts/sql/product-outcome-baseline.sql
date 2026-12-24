@@ -45,7 +45,7 @@ SELECT jsonb_build_object('section','measurement-context','fromDate', :'from_dat
   'throughDate', :'through_date'::date,'observedAt',current_timestamp,'timeZone',current_setting('TimeZone'),
   'readOnly',current_setting('transaction_read_only')='on',
   'validWindow', :'from_date'::date <= :'through_date'::date,
-  'moneyUnits','INR minor units (paise); 100 paise = INR 1. School fees and platform invoice collections remain separate.',
+  'moneyUnits','School fee amounts are INR minor units (paise); 100 paise = INR 1. Platform invoice amounts (billing) are whole rupees. The two are reported separately and never combined.',
   'scope','All rows visible to the explicitly authorized offline analytical role; current snapshots are not historical snapshots.');
 
 WITH batches AS (
