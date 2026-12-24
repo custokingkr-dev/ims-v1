@@ -115,16 +115,24 @@ public class ModuleEntitlementClient {
 
     private void applyHeaders(HttpHeaders headers) {
         headers.set("X-Tenant-School-Token", token);
-        forwardAuthenticatedContext(headers);
+        boolean forwardedPrincipal = forwardAuthenticatedContext(headers);
         String identityToken = cloudRunIdentityToken();
         if (StringUtils.hasText(identityToken)) {
             headers.setBearerAuth(identityToken);
+            // School Core admits forwarded user context only with a principal carrier signed for an allowlisted
+            // peer (MachineCallerFilter + USER_CONTEXT_CALLER_SERVICE_ACCOUNTS). Without it every uncached
+            // lookup was refused with PRINCIPAL_CARRIER_REJECTED (audit IA-05). Same pattern as identity's
+            // TenantSchoolClient and the gateway.
+            if (forwardedPrincipal) {
+                headers.set("X-IMS-Principal-Carrier-Token", "Bearer " + identityToken);
+            }
         }
     }
 
-    private void forwardAuthenticatedContext(HttpHeaders headers) {
+    /** Returns whether a user principal (id or role) was forwarded, which is when School Core needs a carrier. */
+    private boolean forwardAuthenticatedContext(HttpHeaders headers) {
         if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) {
-            return;
+            return false;
         }
         HttpServletRequest request = attrs.getRequest();
         for (String name : AUTH_CONTEXT_HEADERS) {
@@ -133,9 +141,11 @@ public class ModuleEntitlementClient {
                 headers.set(name, value);
             }
         }
+        return headers.getFirst("X-Authenticated-User-Id") != null || headers.getFirst("X-Authenticated-Role") != null;
     }
 
-    private String cloudRunIdentityToken() {
+    // Package-private so tests can supply a token without a metadata server.
+    String cloudRunIdentityToken() {
         if ("never".equals(cloudRunAuthMode)) {
             return "";
         }
