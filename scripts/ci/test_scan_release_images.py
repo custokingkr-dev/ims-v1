@@ -23,7 +23,7 @@ else:
 
 DIGEST = "sha256:" + "a" * 64
 IMAGE = "asia-south2-docker.pkg.dev/custoking-dev/custoking/custoking-identity-service@" + DIGEST
-SCANNER = "setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2"
+SCANNER = "setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567;cli=v0.70.0;json-v2"
 ROOT = Path(__file__).resolve().parents[2]
 PS = shutil.which("pwsh") or shutil.which("powershell")
 PORTABLE_PS = Path("D:/Projects/ims-wt/ci-validation-tools/powershell/pwsh.exe")

@@ -24,7 +24,7 @@ REPO = "custokingkr-dev/ims-v1"
 RUN = 48783500679
 ARTIFACT = 16524546622
 SHA = "2f602f8a12dad5f6b71aaa23332c4de5c243e6bd"
-SCANNER = "setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514;cli=v0.70.0;json-v2"
+SCANNER = "setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567;cli=v0.70.0;json-v2"
 REGISTRY = "asia-south2-docker.pkg.dev/custoking-dev/custoking"
 NOW = datetime(2026, 12, 11, 13, 10, tzinfo=timezone.utc)
 
