@@ -271,6 +271,26 @@ class CatalogOrderQuotationIntegrationTest {
     }
 
     @Test
+    void pdfIsForStaffAlwaysAndForTheSchoolOnlyOnceNotDraft() {
+        String id = placed("STANDEES");
+        staff();
+        assertThat(refusal(() -> quotations.pdf(id))).as("no quotation yet").isEqualTo(404);
+        tx(() -> { quotations.save(id, body(null)); return null; });
+        var draft = tx(() -> quotations.pdf(id));
+        assertThat(new String(draft.bytes(), 0, 4, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("%PDF");
+        assertThat(draft.name()).isNotBlank();
+
+        schoolAdmin(1);
+        assertThat(refusal(() -> quotations.pdf(id))).as("a school never gets a draft").isEqualTo(404);
+        staff();
+        tx(() -> { quotations.send(id, 1L); return null; });
+        schoolAdmin(1);
+        assertThat(tx(() -> quotations.pdf(id)).bytes()).isNotEmpty();
+        schoolAdmin(2);
+        assertThat(refusal(() -> quotations.pdf(id))).as("another school's order").isIn(403, 404);
+    }
+
+    @Test
     void schoolAdminAcceptsSentQuotation() {
         String id = placed("FLIERS");
         staff();

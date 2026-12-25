@@ -122,6 +122,7 @@ export interface CatalogClient {
   sendOrderQuotation(parameters: { id: string; }, request: OrderQuotationVersion): Promise<OrderQuotation>;
   reopenOrderQuotation(parameters: { id: string; }, request: OrderQuotationVersion): Promise<OrderQuotation>;
   acceptOrderQuotation(parameters: { id: string; }, request: OrderQuotationAccept): Promise<OrderQuotation>;
+  downloadOrderQuotation(parameters: { id: string; }): Promise<Blob>;
 }
 
 export function createCatalogClient(http: AxiosInstance): CatalogClient {
@@ -254,6 +255,10 @@ export function createCatalogClient(http: AxiosInstance): CatalogClient {
     },
     async acceptOrderQuotation(parameters: { id: string; }, request: OrderQuotationAccept) {
       const response = await http.post<OrderQuotation>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/quotation/accept`, request);
+      return response.data;
+    },
+    async downloadOrderQuotation(parameters: { id: string; }) {
+      const response = await http.get<Blob>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/quotation/download`, { responseType: 'blob' });
       return response.data;
     },
   };

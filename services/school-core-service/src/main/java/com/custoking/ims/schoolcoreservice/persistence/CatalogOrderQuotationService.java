@@ -3,15 +3,20 @@ package com.custoking.ims.schoolcoreservice.persistence;
 import com.custoking.ims.schoolcoreservice.catalog.domain.OrderNumbers;
 import com.custoking.ims.schoolcoreservice.catalog.domain.QuotationDraft;
 import com.custoking.ims.schoolcoreservice.catalog.domain.QuotationMath;
+import com.custoking.ims.schoolcoreservice.catalog.domain.QuotationPdf;
 import com.custoking.ims.schoolcoreservice.outbox.OutboxWriter;
 import com.custoking.ims.schoolcoreservice.persistence.CatalogOrderQuotationRepository.LineRow;
 import com.custoking.ims.schoolcoreservice.persistence.CatalogOrderQuotationRepository.QuotationRow;
 import com.custoking.ims.schoolcoreservice.security.TenantContext;
 import com.custoking.ims.schoolcoreservice.security.TenantScope;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigInteger;
@@ -43,6 +48,7 @@ public class CatalogOrderQuotationService {
     private final CatalogOrderFormService forms;
     private final CatalogOrderQuotationRepository quotations;
     private final OutboxWriter outbox;
+    private TransactionTemplate reads;
 
     public CatalogOrderQuotationService(JdbcClient jdbc, CatalogOrderFormService forms, CatalogOrderQuotationRepository quotations,
                                         OutboxWriter outbox) {
@@ -94,6 +100,50 @@ public class CatalogOrderQuotationService {
         result.put("prefill", staff && row == null ? prefill(order) : null);
         result.put("capabilities", capabilities);
         return result;
+    }
+
+    /** The rendered quotation and the order number (or id) its file name is made from. */
+    public record PdfFile(byte[] bytes, String name) { }
+
+    /** Configured by Spring; without a manager (unit tests that wrap each call in a transaction) the read joins the caller's. */
+    @Autowired(required = false)
+    public void configureTransactions(PlatformTransactionManager manager) {
+        this.reads = new TransactionTemplate(manager);
+        this.reads.setReadOnly(true);
+    }
+
+    /**
+     * The quotation PDF: staff at any status, school users of the order only once it is no longer a draft, and nobody when none
+     * exists (404). The data is read in a read-only transaction that closes before the document is rendered.
+     */
+    public PdfFile pdf(String orderId) {
+        if (reads != null && TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("The quotation PDF must start outside a transaction with transaction support configured");
+        }
+        QuotationPdf.QuotationDocument document = reads == null ? snapshot(orderId) : reads.execute(status -> snapshot(orderId));
+        String name = document.orderNumber() == null || document.orderNumber().isBlank() ? document.orderId() : document.orderNumber();
+        try {
+            return new PdfFile(QuotationPdf.render(document), name);
+        } catch (IllegalArgumentException unrenderable) {
+            throw bad(unrenderable.getMessage());
+        }
+    }
+
+    private QuotationPdf.QuotationDocument snapshot(String orderId) {
+        TenantScope.requirePermissionIfAuthenticated("order:read");
+        Map<String, Object> order = forms.load(orderId, false);
+        requireEligible(order);
+        QuotationRow row = quotations.find(orderId, false)
+                .filter(found -> staff() || !"DRAFT".equals(found.status()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No quotation for this order"));
+        OffsetDateTime stamp = row.sentAt() != null ? row.sentAt() : row.updatedAt() != null ? row.updatedAt() : row.createdAt();
+        return new QuotationPdf.QuotationDocument(quotations.sellerProfile(),
+                order.get("order_number") == null ? null : OrderNumbers.compact(string(order.get("order_number"))), orderId, row.status(),
+                stamp == null ? null : stamp.atZoneSameInstant(java.time.ZoneId.of("Asia/Kolkata")).toLocalDate(),
+                new QuotationPdf.Buyer(row.buyerName(), row.buyerCode(), row.billingAddress(), row.buyerGstin()),
+                quotations.lines(orderId), new QuotationMath.Totals(row.subtotalPaise(), row.discountValuePaise(), row.taxablePaise(),
+                        row.cgstPaise(), row.sgstPaise(), row.igstPaise(), row.gstTotalPaise(), row.shippingPaise(), row.grandTotalPaise()),
+                row.gstMode(), row.gstRate(), row.notes());
     }
 
     /**

@@ -19,6 +19,8 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -40,6 +42,7 @@ class CatalogOrderQuotationControllerTest {
 
     @Test void everyRouteRequiresTheServiceToken() throws Exception {
         mvc.perform(get(BASE)).andExpect(status().isUnauthorized());
+        mvc.perform(get(BASE + "/download")).andExpect(status().isUnauthorized());
         mvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
         mvc.perform(post(BASE + "/send").contentType(MediaType.APPLICATION_JSON).content("{\"version\":1}")).andExpect(status().isUnauthorized());
         mvc.perform(post(BASE + "/reopen").contentType(MediaType.APPLICATION_JSON).content("{\"version\":1}")).andExpect(status().isUnauthorized());
@@ -54,6 +57,21 @@ class CatalogOrderQuotationControllerTest {
         as("order:read");
         mvc.perform(get(BASE).header("X-Catalog-Service-Token", "test-token")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DRAFT"));
+    }
+
+    @Test void downloadNeedsOrderReadAndReturnsASanitisedPdfAttachment() throws Exception {
+        var file = new CatalogOrderQuotationService.PdfFile("%PDF-1.4 test".getBytes(), "CK/2026-27/0001 \"x\"");
+        when(quotations.pdf("CK-1")).thenReturn(file);
+        as();
+        mvc.perform(get(BASE + "/download").header("X-Catalog-Service-Token", "test-token")).andExpect(status().isForbidden());
+        verifyNoInteractions(quotations);
+        as("order:read");
+        mvc.perform(get(BASE + "/download").header("X-Catalog-Service-Token", "test-token")).andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Quotation-CK_2026-27_0001__x_.pdf\""))
+                .andExpect(content().bytes("%PDF-1.4 test".getBytes()));
+        when(quotations.pdf("CK-1")).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "No quotation for this order"));
+        mvc.perform(get(BASE + "/download").header("X-Catalog-Service-Token", "test-token")).andExpect(status().isNotFound());
     }
 
     @Test void saveSendAndReopenNeedQuotePermissionAndReturnTheRefreshedView() throws Exception {

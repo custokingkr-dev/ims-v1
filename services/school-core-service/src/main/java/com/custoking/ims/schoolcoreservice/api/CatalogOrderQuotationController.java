@@ -4,7 +4,10 @@ import com.custoking.ims.schoolcoreservice.persistence.CatalogOrderQuotationServ
 import com.custoking.ims.schoolcoreservice.security.TenantScope;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,6 +44,18 @@ public class CatalogOrderQuotationController {
                                     @PathVariable String id) {
         requireToken(token, "order:read");
         return quotations.view(id);
+    }
+
+    @GetMapping("/{id}/quotation/download")
+    public ResponseEntity<byte[]> download(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
+                                           @PathVariable String id) {
+        requireToken(token, "order:read");
+        CatalogOrderQuotationService.PdfFile file = quotations.pdf(id);
+        String name = "Quotation-" + file.name().replaceAll("[^A-Za-z0-9._-]", "_") + ".pdf";
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + name + "\"")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(file.bytes());
     }
 
     @PutMapping("/{id}/quotation")

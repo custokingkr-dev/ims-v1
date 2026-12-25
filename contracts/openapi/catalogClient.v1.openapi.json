@@ -1527,6 +1527,51 @@
           }
         }
       }
+    },
+    "/api/v1/supply/orders/{id}/quotation/download": {
+      "get": {
+        "operationId": "downloadOrderQuotation",
+        "summary": "Download the quotation as a PDF (order:read); staff at any status, school users once it is no longer a draft",
+        "tags": [
+          "Catalog orders"
+        ],
+        "x-ims-controller": "CatalogOrderQuotationController",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The quotation PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller's role or assignment does not allow this"
+          },
+          "404": {
+            "description": "Not found, or no quotation the caller may see"
+          },
+          "409": {
+            "description": "A rule refused it; the message says which"
+          }
+        }
+      }
     }
   },
   "components": {
