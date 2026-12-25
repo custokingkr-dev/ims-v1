@@ -174,6 +174,21 @@ class CatalogOrderQuotationIntegrationTest {
         assertThat(version(id)).isEqualTo(1);
     }
 
+    /** As many lines as an order may have (200), so a prefill from any valid order can be saved; the table accepts them. */
+    @Test
+    void saveHoldsAsManyLinesAsAnOrder() {
+        String id = placed("FLIERS");
+        staff();
+        var body = body(null);
+        body.put("lines", java.util.stream.IntStream.rangeClosed(1, 200)
+                .mapToObj(n -> Map.<String, Object>of("description", "Item " + n, "quantity", 1, "ratePaise", 100)).toList());
+        tx(() -> { quotations.save(id, body); return null; });
+        var quotation = map(tx(() -> quotations.view(id)).get("quotation"));
+        assertThat(list(quotation.get("lines"))).hasSize(200);
+        assertThat(number(list(quotation.get("lines")).getLast().get("lineNo"))).isEqualTo(200);
+        assertThat(number(map(quotation.get("totals")).get("subtotalPaise"))).isEqualTo(20_000);
+    }
+
     @Test
     void staleVersionIsRefused() {
         String id = placed("FLEX");

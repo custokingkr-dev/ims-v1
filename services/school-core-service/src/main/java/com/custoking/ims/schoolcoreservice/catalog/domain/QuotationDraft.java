@@ -15,7 +15,8 @@ import java.util.regex.Pattern;
 public record QuotationDraft(String buyerName, String buyerCode, String billingAddress, String buyerGstin, List<DraftLine> lines,
                              long discountBasisPoints, long discountPaise, long shippingPaise, String gstMode, int gstRate,
                              String notes) {
-    public static final int MAX_LINES = 50;
+    /** The order form's own line limit, so a prefill from any valid order can be saved. */
+    public static final int MAX_LINES = 200;
     private static final long MAX_PAISE = 1_000_000_000L;
     private static final Pattern GSTIN = Pattern.compile("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$");
 

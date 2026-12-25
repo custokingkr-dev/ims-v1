@@ -44,7 +44,7 @@ CREATE INDEX idx_order_quotations_school ON catalog.order_quotations(school_id, 
 CREATE TABLE catalog.order_quotation_lines (
     order_id VARCHAR(255) NOT NULL REFERENCES catalog.order_quotations(order_id) ON DELETE CASCADE,
     school_id BIGINT NOT NULL,
-    line_no INT NOT NULL CHECK (line_no BETWEEN 1 AND 50),
+    line_no INT NOT NULL CHECK (line_no BETWEEN 1 AND 200),
     description VARCHAR(300) NOT NULL CHECK (length(btrim(description)) > 0),
     quantity BIGINT NOT NULL CHECK (quantity BETWEEN 1 AND 1000000),
     rate_paise BIGINT NOT NULL CHECK (rate_paise BETWEEN 0 AND 1000000000),

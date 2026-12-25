@@ -53,17 +53,19 @@ class QuotationDraftTest {
     @Test void rejectsTooManyLines() {
         Map<String, Object> body = body();
         List<Object> lines = new ArrayList<>();
-        for (int i = 0; i < 51; i++) lines.add(line("Item " + i, 1, 100));
+        for (int i = 0; i < 201; i++) lines.add(line("Item " + i, 1, 100));
         body.put("lines", lines);
-        assertThatThrownBy(() -> QuotationDraft.parse(body)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("50");
+        assertThatThrownBy(() -> QuotationDraft.parse(body)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("lines can hold at most 200 lines");
     }
 
-    @Test void acceptsFiftyLines() {
+    /** As many lines as an order may have, so a prefill from any valid order can be saved. */
+    @Test void acceptsTwoHundredLines() {
         Map<String, Object> body = body();
         List<Object> lines = new ArrayList<>();
-        for (int i = 0; i < 50; i++) lines.add(line("Item " + i, 1, 100));
+        for (int i = 0; i < 200; i++) lines.add(line("Item " + i, 1, 100));
         body.put("lines", lines);
-        assertThat(QuotationDraft.parse(body).lines()).hasSize(50);
+        assertThat(QuotationDraft.parse(body).lines()).hasSize(200);
     }
 
     @Test void rejectsEmptyLines() {
