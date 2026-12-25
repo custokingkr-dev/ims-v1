@@ -22,6 +22,10 @@ public final class WorkflowMigrationPlanner {
                        List<Change> changes,List<String> blockers){
         public Plan{stages=List.copyOf(stages);changes=List.copyOf(changes);blockers=List.copyOf(blockers);}
     }
+    // QUOTATION_ACCEPTED and the QUOTATION card are deliberately absent here and from CAPABILITIES: the quotation lives in
+    // school-core keyed by order and no migration touches it, so an Operator Superadmin may move an order still at Order
+    // Details or Designing Activity onto a revision that adds the Quotation & Billing stage (design "Existing open
+    // orders"). Orders already past the insertion point stay refused by the COMPLETED_PREFIX rule.
     private static final Set<GateType> EXTERNAL=Set.of(GateType.DESIGN_FILES_PRESENT,GateType.HEAD_APPROVED,GateType.VENDORS_SELECTED,GateType.COUNTS_CONSISTENT);
     private static final Set<BlockType> CAPABILITIES=Set.of(BlockType.DESIGN_FILES,BlockType.VENDOR_SELECTION,BlockType.SEND_BACK,BlockType.HEAD_APPROVAL,BlockType.CDR_FOR_APPROVAL);
     public Plan plan(Source source,Scope targetScope,UUID targetRevisionId,Compiled target){

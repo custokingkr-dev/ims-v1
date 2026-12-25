@@ -1,0 +1,28 @@
+{
+  "order": 1,
+  "code": "QUOTATION_BILLING",
+  "title": "Quotation & Billing",
+  "description": "Share a price quotation with the school, then generate the invoice once it's accepted.",
+  "phase": "INTAKE",
+  "sla": {
+    "value": 24,
+    "unit": "HOURS"
+  },
+  "customisedOnly": false,
+  "superadminCompletes": false,
+  "icon": "Receipt",
+  "tabs": ["WORK", "ACTIVITY"],
+  "blocks": [
+    {
+      "type": "QUOTATION",
+      "title": "Quotation & Billing"
+    }
+  ],
+  "fields": {},
+  "checklists": {},
+  "gates": [
+    {
+      "type": "QUOTATION_ACCEPTED"
+    }
+  ]
+}

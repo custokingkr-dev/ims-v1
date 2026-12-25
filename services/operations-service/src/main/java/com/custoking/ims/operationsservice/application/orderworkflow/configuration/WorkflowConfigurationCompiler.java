@@ -12,6 +12,7 @@ public final class WorkflowConfigurationCompiler {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> RESERVED = Set.of("signOff","reviewRequest","orderPdfLink","approval","approvalAudit");
     private static final Set<BlockType> ORDINARY_BLOCKS = Set.of(BlockType.FIELDS,BlockType.CHECKLIST,BlockType.SIGN_OFF);
+    private static final String QUOTATION_KEY = "sys:" + WorkflowConfigurationPolicy.QUOTATION_STAGE;
     private final WorkflowConfigurationPolicy policy = new WorkflowConfigurationPolicy();
 
     public Document seed(Scope scope) {
@@ -54,6 +55,7 @@ public final class WorkflowConfigurationCompiler {
         if (JSON.writeValueAsBytes(input).length > 512 * 1024) throw bad("Draft exceeds 512 KiB");
         if (input.name() == null || input.name().isBlank() || input.name().length() > 200) throw bad("Workflow name must have 1 to 200 characters");
         if(input.introMessage()==null || input.introMessage().length()>1000)throw bad("Introduction must have at most 1000 characters");
+        // Seed steps carry the quotation stage in its eligible scopes, so there its card and gate are protected controls.
         var originals = new LinkedHashMap<String,Stage>();
         for (var s : policy.seedSteps(scope)) originals.put("sys:" + s.code(),seedStage(s));
         var keys = new HashSet<String>(); var codes = new HashSet<String>(); var identities = new HashSet<String>();
@@ -61,6 +63,9 @@ public final class WorkflowConfigurationCompiler {
         for (Stage stage : input.stages()) {
             if (stage.key() == null || !keys.add(stage.key()) || stage.spec() == null) throw bad("Missing or duplicate stage identity");
             var old = originals.get(stage.key()); var spec = stage.spec();
+            // Seeds hold the quotation stage only where the category is priced by quotation; say so instead of "unknown".
+            if (!WorkflowConfigurationPolicy.quotationStageAllowed(scope) && (QUOTATION_KEY.equals(stage.key())
+                    || WorkflowConfigurationPolicy.QUOTATION_STAGE.equals(spec.code()))) throw bad("Quotation & Billing is not available for this category");
             if (!codes.add(spec.code())) throw bad("Duplicate stage code");
             if (old == null) {
                 try { if(!UUID.fromString(stage.key()).toString().equalsIgnoreCase(stage.key()))throw new IllegalArgumentException(); }
