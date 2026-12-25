@@ -1,9 +1,21 @@
 .ck-wa { min-width: 0; }
-.ck-wa-card { padding: 16px; margin-block: 12px; border: 1px solid var(--ck-border, #e0e5e2); border-radius: 12px; overflow-wrap: anywhere; }
-.ck-wa-form { display: grid; gap: 12px; max-width: 640px; }
+.ck-wa-card { padding: 16px 18px; margin-block: 12px; background: var(--ck-bg-surface); border: 1px solid var(--ck-border, #e0e5e2); border-radius: 12px; overflow-wrap: anywhere; }
+/* Settings beside their status; one column once the two would be cramped. */
+.ck-wa-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 18px; }
+@media (max-width: 960px) { .ck-wa-layout { grid-template-columns: minmax(0, 1fr); } }
+.ck-wa-layout .ck-card-t { margin: 0; font-size: 14px; }
+.ck-wa-form { display: grid; gap: 14px; }
+.ck-wa-status { display: grid; gap: 14px; }
+.ck-wa-readiness { margin: 6px 0 0; padding-left: 18px; }
+.ck-wa-note { margin: 0; color: var(--ink2); font-size: 13px; }
+.ck-wa-audience p { margin: 0; }
+.ck-wa-audience-count { font-weight: 600; margin-bottom: 4px !important; }
 .ck-wa-form label:has(input[type=checkbox]) { display: flex; align-items: flex-start; gap: 8px; }
 .ck-wa-form input[type=checkbox] { flex: 0 0 16px; width: 16px; height: 16px; margin-top: 3px; }
 .ck-wa-form .ck-btn { justify-self: start; }
 .ck-wa-recipient { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-block: 10px; border-bottom: 1px solid var(--ck-border, #e0e5e2); }
 .ck-wa-history { margin-top: 24px; }
 .ck-topbar:has(.ck-wa-own) { flex-wrap: wrap; height: auto; min-height: 64px; padding-block: 10px; }
+/* The contacts card heads like the delivery and status cards above it. */
+.ck-wa-card > h3 { margin: 0 0 4px; font-size: 14px; font-weight: 700; }
+.ck-wa-card > p { margin: 0 0 12px; color: var(--ink2); font-size: 13px; }

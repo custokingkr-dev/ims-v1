@@ -83,6 +83,14 @@ describe('returning an order is not dressed as approving one', () => {
     expect(confirm.className).not.toMatch(/\bck-btn-g\b/);
     expect(confirm.className).toMatch(/\bck-btn-re\b/);
   });
+
+  it('names the reason field, so it can be found and filled by its label', async () => {
+    // The label was a bare <label> beside the textarea and named nothing.
+    catalogue();
+    render(<SaOrderApprovalsPanel orders={[rowFor()]} {...NOOP} rejectModalOrderId="CK-1042" />);
+    const dialog = await screen.findByRole('dialog', { name: 'Return order for revision' });
+    expect(within(dialog).getByRole('textbox', { name: 'Reason for returning (shown to school admin)' })).toBeInTheDocument();
+  });
 });
 
 describe('order numbers in approvals (section 4.8)', () => {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { billingClient } from '../../../services/billingApi';
 import { ModuleShell, PanelMessage, Stat } from '../ui';
 import { formatMoney } from '../utils';
+import { Alert } from '../../../shared/components/Alert';
 
 interface InvStats {
   sentThisMonth: number;
@@ -39,10 +40,7 @@ export function SaRevenuePanel() {
         <div className="ck-card"><PanelMessage>Loading invoice statistics…</PanelMessage></div>
       ) : error ? (
         <div className="ck-card">
-          <div className="ck-alert ck-alert-re" role="alert" style={{ margin: 16 }}>
-            <div>{error}</div>
-            <button className="ck-btn ck-btn-ghost" onClick={load}>Retry</button>
-          </div>
+          <Alert tone="danger" action={<button className="ck-btn ck-btn-ghost" onClick={load}>Retry</button>}>{error}</Alert>
         </div>
       ) : !stats ? (
         <div className="ck-card"><PanelMessage>No invoice data available.</PanelMessage></div>

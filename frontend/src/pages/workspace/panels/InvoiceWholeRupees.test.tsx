@@ -66,7 +66,7 @@ describe('invoice amounts are whole rupees on every screen', () => {
 
   it('sends a typed rate unchanged and previews the total billing will store', async () => {
     render(<SaInvoicesPanel />);
-    fireEvent.click(await screen.findByRole('button', { name: '+ Create invoice' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create invoice' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invoice' });
     fireEvent.change(within(dialog).getByLabelText('Bill to'), { target: { value: 'School Seven' } });
     fireEvent.change(within(dialog).getByLabelText('Rate (₹)'), { target: { value: '1000' } });

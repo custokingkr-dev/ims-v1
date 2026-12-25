@@ -33,13 +33,25 @@ A returning browser with a login marker restores the user through the HttpOnly r
 | Teacher | `home`, `students`, `attendance`, `timetable`. The workspace marks the timetable read-only. |
 | Viewer | `home`, `students`, `attendance`, `fees`, `orders`. Panel actions check their own permissions. |
 | Zone admin | `za-overview` (default), `za-schools`. |
-| Operator Superadmin | `photoimport`, `studentexport`, `orders` (approvals), `sa-all-orders`, `nb-work`, `sa-nb-admin`, `sa-new-order`, `sa-invoices`, `ff-dashboard`, `ff-orders`, `sa-schools`, `sa-erp`, `sa-revenue`, `sa-catalog`. Defaults to `nb-work`. |
-| Superadmin | Exactly `orders` (approvals, default), `sa-all-orders`, `nb-work`, subject to their current grants. |
+| Operator Superadmin | `photoimport`, `studentexport`, `orders` (approvals), `sa-all-orders`, `nb-work`, `sa-nb-admin`, `whatsapp-alerts`, `telegram`, `vendor-categories`, `sa-new-order`, `sa-invoices`, `ff-dashboard`, `ff-orders`, `sa-schools`, `sa-erp`, `sa-revenue`, `sa-catalog`. Defaults to `nb-work`. |
+| Superadmin | Exactly `orders` (approvals, default), `sa-all-orders`, `nb-work`, `vendor-categories`, subject to their current grants. |
 | Subpanels within school modules | `addstudent`, `bulkimport` under Students, `feestructure` under Fees. Together the menus and subpanels cover all **30** `PanelKey` values. |
 
 School bootstrap requests the reporting workspace and the school's active modules together. Any enabled child among STUDENTS, ATTENDANCE, FEES, INVOICES, PAYMENTS and REPORTS enables the ERP menu group. ORDERS or FIREFIGHTING enables Supply OS. Each permission still applies. Operational photo import and export entries belong to Operator Superadmin; school imports retain their separate gates. Platform admin initializes a platform shell locally. Zone and branchless operations accounts get a local shell with Supply OS modules. A school-bound account without a branch receives a workspace error. An unsuccessful initial request offers retry or sign-in. [Bootstrap](../../frontend/src/pages/workspace/useWorkspaceBootstrap.ts) · [School, urgent procurement and platform mounts](../../frontend/src/pages/workspace/WorkspacePanels.tsx) · [Order mounts by role](../../frontend/src/pages/workspace/SupplyOrdersPanels.tsx)
 
 Within the dashboard, changing panels removes the open order, order-list-specific filters when leaving the worklist, and an urgent draft's `request` parameter when leaving its editor. Workspace draft state lives in a provider keyed by user, branch and zone. Participating forms survive a panel change, prompt before abandoning dirty drafts, and release their store on workspace exit. Individual features also implement recovery for specific server mutations. The narrow-screen drawer traps focus, closes on Escape and restores focus. Desktop pinning and role-specific group expansion are browser preferences. [Workspace drafts](../../frontend/src/pages/workspace/WorkspaceDrafts.tsx) · [Navigation drawer](../../frontend/src/pages/workspace/useWorkspaceDrawer.ts) · [Drawer accessibility tests](../../frontend/e2e/nav-drawer-a11y.spec.ts)
+
+## Superadmin portal conventions
+
+The 25 December 2026 polish pass gave the Operator Superadmin panels shared parts instead of per-panel markup:
+
+- **Alerts.** [`Alert`](../../frontend/src/shared/components/Alert.tsx) draws a lucide icon by tone (danger, success, warning, info) and takes an optional trailing `action` such as Retry. Only danger is `role="alert"`. It replaced `ck-alert` markup whose leading ✕/✓/✦ characters stood in for icons. `ck-alert-r`, `ck-alert-error` and `ck-alert-b` had no CSS and rendered unstyled; they are now defined.
+- **Dialogs.** Prefer [`Modal`](../../frontend/src/components/Modal.tsx) (dialog semantics and focus handling). Hand-rolled dialogs use its `ModalCloseButton`, a named, drawn close control. Urgent procurement timelines share [`FfTimelineModal`](../../frontend/src/pages/workspace/panels/FfTimelineModal.tsx), which ignores a late response for a request no longer open. Vendor payment notes use a dialog, not `window.prompt`.
+- **Layout pieces.** `InvoiceTotals` in [`ui.tsx`](../../frontend/src/pages/workspace/ui.tsx) renders subtotal/GST/total as a definition list. `.ck-btn` lays out an icon and label as one row. Section headings inside a panel are `h2.section-label`. `.ck-table.ck-sticky-actions` pins a wide table's last (actions) column. `.ck-table-wrap` is `position:relative`, so visually hidden header labels cannot widen the page.
+- **Cards that lead somewhere are buttons.** Request pipeline cards and the Approve & fulfill request code are keyboard-reachable buttons. A rejected request stays a plain card.
+- **Page headers.** WhatsApp date alerts and the dedicated Vendor categories screen (`VendorCategoriesPanel asPage`) use `ModuleShell`. Inside the vendor directory, the category editor keeps its compact heading.
+
+Verified locally on 25 December 2026: 161 unit test files (1,234 tests); 89 Playwright cases across the portal audit, content resilience, panel sweep, role boundaries, WhatsApp, Telegram, accessibility contrast, responsive audit and trophy orders, using the installed Chrome. Telegram keeps its own editorial voice (kicker labels and tagline headings); only its heading sizes were aligned with the portal.
 
 ## School and zone administration
 
