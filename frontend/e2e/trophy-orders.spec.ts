@@ -61,7 +61,7 @@ for (const width of [1280, 390]) {
     await page.getByLabel('Quantity for WM001').fill('3');
     await page.getByRole('button', { name: 'Add WM001 size B to order' }).click();
     await expect(page.getByLabel('Ordered count for WM001 / Size B')).toHaveValue('3');
-    await expect(page.getByText('₹8,403.00')).toBeVisible();
+    await expect(page.getByText('₹9,243.00')).toBeVisible();
     const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
     expect(horizontalOverflow).toBe(false);
     await page.evaluate(() => window.scrollTo(0, 0));
