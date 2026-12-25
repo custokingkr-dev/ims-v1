@@ -829,17 +829,17 @@ public class OrderWorkflowService {
 
     /**
      * Completes the active stage (design D18, D19): refused with {@code GATE_UNMET} listing every unmet requirement. The
-     * next stage's clock starts now. The design-file count a gate needs is asked of the catalogue before the order is
-     * locked, and the gates are checked again under the lock.
+     * next stage's clock starts now. The design-file count and quotation acceptance the stage's gates need are asked of
+     * school-core before the order is locked, and the gates are checked again under the lock.
      */
     public OrderWorkflowView completeStep(String orderId, int step, long expectedVersion) {
-        List<Long> designFiles = designFilesFor(orderId,step);
+        PeerFacts peer = peerFactsFor(orderId,step,false);
         return mutate(orderId, work -> {
             StepRow row = work.row(step);
             StepSpec spec = work.progress.step(step);
             requireWorker(work, row, spec);
             WorkflowProgress next = work.progress.complete(step, work.role,
-                    facts(work.t,spec,row.data(),currentCdrLink(work.progress,work.byOrder),designFiles==null?0:designFiles.size(),designFiles));
+                    facts(work.t,spec,row.data(),currentCdrLink(work.progress,work.byOrder),peer.designFileCount(),peer.designFiles(),peer.accepted()));
             requireVersion(row, expectedVersion);
             requireSaved(repo.completeStep(work.t.instanceId(), step, work.userId, expectedVersion));
             Optional<StepSpec> following = next.current();
@@ -856,22 +856,57 @@ public class OrderWorkflowService {
         });
     }
 
-    /** The design files the completion of {@code step} needs counted, asked with no transaction open; null when none. */
-    private List<Long> designFilesFor(String orderId,int step){return designFilesFor(orderId,step,false);}
-    private List<Long> designFilesFor(String orderId,int step,boolean approvalOnly){
-        String order = tx.execute(status -> {
+    /**
+     * What school-core holds for one stage's gates: the order's design files when the stage gates on them, and whether its
+     * quotation is accepted when the stage gates on that; null where the stage has no such gate.
+     */
+    private record PeerFacts(List<Long> designFiles, Boolean quotationAccepted) {
+        static final PeerFacts NONE = new PeerFacts(null, null);
+        int designFileCount() { return designFiles == null ? 0 : designFiles.size(); }
+        boolean accepted() { return Boolean.TRUE.equals(quotationAccepted); }
+    }
+
+    /** The design files a configured approval of {@code step} binds to, asked with no transaction open; null when none. */
+    private List<Long> designFilesFor(String orderId,int step,boolean approvalOnly){return peerFactsFor(orderId,step,approvalOnly).designFiles();}
+
+    /**
+     * What school-core holds for the gates of {@code step}: a short transaction finds which gates the stage has, then
+     * school-core is asked with no transaction open, and only for those. {@code approvalOnly}: only the design files a
+     * configured approval binds to. An unanswered school-core is refused with 503, before anything changes.
+     */
+    private PeerFacts peerFactsFor(String orderId,int step,boolean approvalOnly){
+        record Asked(String orderId, boolean designFiles, boolean quotation) { }
+        Asked asked = tx.execute(status -> {
             Cleared cleared = access.clear(orderId, true, false);
             TrackerRow t = cleared.tracker();
             WorkflowProgress progress = progress(template(t), t, repo.steps(t.instanceId()));
-            if(!progress.onPath(step)||!progress.step(step).hasGate(GateType.DESIGN_FILES_PRESENT)||(approvalOnly&&!configuredApproval(progress.step(step))))return null;
-            return t.orderId();
+            if (!progress.onPath(step)) return null;
+            StepSpec spec = progress.step(step);
+            boolean files = spec.hasGate(GateType.DESIGN_FILES_PRESENT) && (!approvalOnly || configuredApproval(spec));
+            boolean quotation = !approvalOnly && spec.hasGate(GateType.QUOTATION_ACCEPTED);
+            return files || quotation ? new Asked(t.orderId(), files, quotation) : null;
         });
-        if (order == null) return null;
+        if (asked == null) return PeerFacts.NONE;
         try {
-            return catalog.draftImages(order).stream().map(CatalogOrderGateway.DraftImage::id).distinct().sorted().toList();
+            return askPeers(asked.orderId(), asked.designFiles(), asked.quotation());
         } catch (IllegalStateException unavailable) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The order catalogue is unavailable; try again");
         }
+    }
+
+    /**
+     * Asks school-core for the facts named; its callers hold no transaction, so a slow peer never holds a connection.
+     * Throws {@link IllegalStateException} when school-core cannot answer.
+     */
+    private PeerFacts askPeers(String orderId, boolean designFiles, boolean quotation) {
+        List<Long> files = designFiles
+                ? catalog.draftImages(orderId).stream().map(CatalogOrderGateway.DraftImage::id).distinct().sorted().toList() : null;
+        Boolean accepted = null;
+        if (quotation) {
+            CatalogOrderGateway.QuotationStatus status = catalog.quotationStatus(orderId);
+            accepted = status != null && status.accepted();
+        }
+        return new PeerFacts(files, accepted);
     }
 
     /**
@@ -1571,31 +1606,37 @@ public class OrderWorkflowService {
         boolean needsDesignFiles() {
             return progress.current().map(step -> step.hasGate(GateType.DESIGN_FILES_PRESENT)).orElse(false);
         }
+        boolean needsQuotation() {
+            return progress.current().map(step -> step.hasGate(GateType.QUOTATION_ACCEPTED)).orElse(false);
+        }
         boolean assetApproval(){return progress.current().map(s->configuredApproval(s)&&s.hasGate(GateType.DESIGN_FILES_PRESENT)).orElse(false);}
     }
 
     /**
-     * After commit: the active stage's design-file gate is evaluated against the catalogue's count (the transaction
-     * assumed none, so an unanswered catalogue leaves the conservative answer), then staff names are added.
+     * After commit: the active stage's design-file and quotation gates are evaluated against what school-core reports
+     * (the transaction assumed no files and no accepted quotation, so an unanswered school-core leaves the conservative
+     * answer), then staff names are added. School-core is asked only for the gates the active stage has.
      */
     private OrderWorkflowView finish(Assembled assembled) {
         OrderWorkflowView view = assembled.view();
         SignOffRecord candidate=assembled.assetApproval()?view.steps().stream().filter(s->s.step()==assembled.progress().current().orElseThrow().order()).map(StepView::signOff).filter(Objects::nonNull).findFirst().orElse(null):null;
         if(assembled.assetApproval())view=view.withActiveStep(assembled.progress().current().orElseThrow().order(),view.steps().stream().filter(s->s.step()==assembled.progress().current().orElseThrow().order()).findFirst().orElseThrow().unmet(),view.upcomingActions(),null);
-        if (assembled.needsDesignFiles()) {
+        if (assembled.needsDesignFiles() || assembled.needsQuotation()) {
             try {
-                var assets=catalog.draftImages(view.orderId()).stream().map(CatalogOrderGateway.DraftImage::id).distinct().sorted().toList();int count=assets.size();
+                PeerFacts peer = askPeers(view.orderId(), assembled.needsDesignFiles(), assembled.needsQuotation());
                 StepSpec active = assembled.progress().current().orElseThrow();
                 GateFacts known = assembled.activeFacts();
+                var assets = peer.designFiles();
                 boolean signed=known.signedOff()&&(!assembled.assetApproval()||Objects.equals(assembled.approvalAssets(),assets));
                 GateFacts facts = new GateFacts(known.data(), signed, known.designState(), known.approvedCdrLink(),
-                        known.currentCdrLink(), count, known.vendorSelections(), known.orderedCount(), known.categoryNames(), known.quotationAccepted());
+                        known.currentCdrLink(), peer.designFileCount(), known.vendorSelections(), known.orderedCount(), known.categoryNames(),
+                        peer.accepted());
                 List<GateFailure> unmet = Gates.unmet(active, facts);
                 List<UpcomingAction> actions = UpcomingActions.derive(assembled.progress(), assembled.lastCompletedAt(),
                         assembled.currentDueAt(), unmet, assembled.callbacks(), assembled.now(), assembled.zone());
                 view=assembled.assetApproval()?view.withActiveStep(active.order(),unmet,actions,signed?candidate:null):view.withActiveStep(active.order(),unmet,actions);
             } catch (IllegalStateException unavailable) {
-                LOG.warn("Design files of order {} not counted; the catalogue is unavailable: {}", view.orderId(), unavailable.toString());
+                LOG.warn("Gate facts of order {} not read; the order catalogue is unavailable: {}", view.orderId(), unavailable.toString());
             }
         }
         return view.withStaffNames(names.lookup(view.staffIds()));
@@ -1614,6 +1655,7 @@ public class OrderWorkflowService {
         ZoneId zone = zoneOrUtc(t.timeZone());
         String currentCdr = currentCdrLink(progress, byOrder);
         Optional<StepSpec> current = progress.current();
+        // School-core is not asked inside the transaction: no design files and no accepted quotation until finish() asks.
         GateFacts activeFacts = current.map(step -> facts(t, step, byOrder.get(step.order()).data(), currentCdr, 0)).orElse(null);
         List<GateFailure> activeUnmet = current.map(step -> Gates.unmet(step, activeFacts)).orElse(List.of());
 
@@ -1743,17 +1785,18 @@ public class OrderWorkflowService {
     }
 
     /**
-     * What a stage's gates look at; the design-file count is the caller's (asked of the catalogue outside any lock). A vendor
-     * gate that names its categories names them as the directory does now, since superadmin may rename one (D31).
+     * What a stage's gates look at; the design-file count and quotation acceptance are the caller's (asked of school-core
+     * outside any lock; without them, no files and no accepted quotation). A vendor gate that names its categories names
+     * them as the directory does now, since superadmin may rename one (D31).
      */
     private GateFacts facts(TrackerRow t, StepSpec step, Map<String, Object> data, String currentCdrLink, int designFiles) {
-        return facts(t,step,data,currentCdrLink,designFiles,null);
+        return facts(t,step,data,currentCdrLink,designFiles,null,false);
     }
-    private GateFacts facts(TrackerRow t,StepSpec step,Map<String,Object> data,String currentCdrLink,int designFiles,List<Long> assets){
+    private GateFacts facts(TrackerRow t,StepSpec step,Map<String,Object> data,String currentCdrLink,int designFiles,List<Long> assets,boolean quotationAccepted){
         boolean namesCategories = step.gates().stream()
                 .anyMatch(gate -> gate.type() == GateType.VENDORS_SELECTED && gate.categories() != null && !gate.categories().isEmpty());
         return new GateFacts(data,step.hasSignOff()&&(configuredApproval(step)?approvalValid(t,step,data,currentCdrLink,assets):StepDataRules.signedOff(data)),t.designState(),t.approvedCdrLink(),
-                currentCdrLink, designFiles, t.vendorSelections(), t.orderedCount(), namesCategories ? vendors.categoryNames() : Map.of(), false);
+                currentCdrLink, designFiles, t.vendorSelections(), t.orderedCount(), namesCategories ? vendors.categoryNames() : Map.of(), quotationAccepted);
     }
     private record ApprovalEvidence(WorkflowRuntimeResolver.Resolution resolution,String stageKey,String ruleHash,String hash,Map<String,Object> facts) { }
     private ApprovalEvidence approvalEvidence(TrackerRow t,StepSpec step,Map<String,Object> data,String cdr,List<Long> assets){
