@@ -3178,8 +3178,57 @@
       },
       "OrderQuotation": {
         "type": "object",
-        "additionalProperties": true,
-        "description": "Quotation status, version, lines, totals and capabilities for the caller"
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "orderNumber",
+          "categoryCode",
+          "applicable",
+          "quotation",
+          "prefill",
+          "capabilities"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "categoryCode": {
+            "type": "string"
+          },
+          "applicable": {
+            "type": "boolean"
+          },
+          "quotation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderQuotationRecord"
+              }
+            ]
+          },
+          "prefill": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderQuotationPrefill"
+              }
+            ]
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/OrderQuotationCapabilities"
+          }
+        },
+        "description": "The quotation as the caller may see it; capabilities say what the caller may do next"
       },
       "OrderQuotationDraft": {
         "type": "object",
@@ -3225,6 +3274,348 @@
           },
           "note": {
             "type": "string"
+          }
+        }
+      },
+      "OrderQuotationBuyer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "code",
+          "billingAddress",
+          "gstin"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "billingAddress": {
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderQuotationLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lineNo",
+          "description",
+          "quantity",
+          "ratePaise",
+          "amountPaise"
+        ],
+        "properties": {
+          "lineNo": {
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ratePaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "amountPaise": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OrderQuotationTotals": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "subtotalPaise",
+          "discountValuePaise",
+          "taxablePaise",
+          "cgstPaise",
+          "sgstPaise",
+          "igstPaise",
+          "gstTotalPaise",
+          "shippingPaise",
+          "grandTotalPaise"
+        ],
+        "properties": {
+          "subtotalPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discountValuePaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "taxablePaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cgstPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sgstPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "igstPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gstTotalPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shippingPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "grandTotalPaise": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OrderQuotationPrefill": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "buyer",
+          "lines",
+          "discountBasisPoints",
+          "discountPaise",
+          "shippingPaise",
+          "gstMode",
+          "gstRate",
+          "notes",
+          "totals"
+        ],
+        "properties": {
+          "buyer": {
+            "$ref": "#/components/schemas/OrderQuotationBuyer"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderQuotationLine"
+            }
+          },
+          "discountBasisPoints": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discountPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shippingPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gstMode": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "CGST_SGST",
+              "IGST"
+            ]
+          },
+          "gstRate": {
+            "type": "integer",
+            "enum": [
+              0,
+              5,
+              12,
+              18,
+              28
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/OrderQuotationTotals"
+          }
+        },
+        "description": "The one-time draft suggested from the order while no quotation is saved; staff only"
+      },
+      "OrderQuotationRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "version",
+          "buyer",
+          "lines",
+          "discountBasisPoints",
+          "discountPaise",
+          "shippingPaise",
+          "gstMode",
+          "gstRate",
+          "notes",
+          "totals",
+          "sentAt",
+          "sentBy",
+          "acceptedAt",
+          "acceptedBy",
+          "acceptedVia",
+          "acceptNote",
+          "updatedAt"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SENT",
+              "ACCEPTED",
+              "INVOICED"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "buyer": {
+            "$ref": "#/components/schemas/OrderQuotationBuyer"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderQuotationLine"
+            }
+          },
+          "discountBasisPoints": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discountPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shippingPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gstMode": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "CGST_SGST",
+              "IGST"
+            ]
+          },
+          "gstRate": {
+            "type": "integer",
+            "enum": [
+              0,
+              5,
+              12,
+              18,
+              28
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/OrderQuotationTotals"
+          },
+          "sentAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sentBy": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "acceptedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "acceptedBy": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "acceptedVia": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "SCHOOL",
+                  "ON_BEHALF"
+                ]
+              }
+            ]
+          },
+          "acceptNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "OrderQuotationCapabilities": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "edit",
+          "send",
+          "accept",
+          "acceptOnBehalf",
+          "reopen",
+          "download"
+        ],
+        "properties": {
+          "edit": {
+            "type": "boolean"
+          },
+          "send": {
+            "type": "boolean"
+          },
+          "accept": {
+            "type": "boolean"
+          },
+          "acceptOnBehalf": {
+            "type": "boolean"
+          },
+          "reopen": {
+            "type": "boolean"
+          },
+          "download": {
+            "type": "boolean"
           }
         }
       }

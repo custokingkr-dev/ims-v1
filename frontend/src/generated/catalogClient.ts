@@ -72,13 +72,25 @@ export type WorkflowAssignment = { "expectedDefinition": "NOTEBOOK_ORDER_TRACKER
 
 export type DesignRevisionUpload = { "requestId": string; "expectedVersion": string; "replacesAssetId"?: string; "lineKey"?: string; "assetKind": "DESIGN" | "DESIGN_DRAFT" | "PRINT_REFERENCE"; "reason": string; "file": Blob; };
 
-export type OrderQuotation = { [key: string]: unknown; };
+export type OrderQuotation = { "orderId": string; "orderNumber": string | null; "categoryCode": string; "applicable": boolean; "quotation": (null | OrderQuotationRecord); "prefill": (null | OrderQuotationPrefill); "capabilities": OrderQuotationCapabilities; };
 
 export type OrderQuotationDraft = { "version": number | null; [key: string]: unknown; };
 
 export type OrderQuotationVersion = { "version": number; };
 
 export type OrderQuotationAccept = { "version": number; "note"?: string; };
+
+export type OrderQuotationBuyer = { "name": string; "code": string; "billingAddress": string; "gstin": string; };
+
+export type OrderQuotationLine = { "lineNo": number; "description": string; "quantity": number; "ratePaise": number; "amountPaise": number; };
+
+export type OrderQuotationTotals = { "subtotalPaise": number; "discountValuePaise": number; "taxablePaise": number; "cgstPaise": number; "sgstPaise": number; "igstPaise": number; "gstTotalPaise": number; "shippingPaise": number; "grandTotalPaise": number; };
+
+export type OrderQuotationPrefill = { "buyer": OrderQuotationBuyer; "lines": Array<OrderQuotationLine>; "discountBasisPoints": number; "discountPaise": number; "shippingPaise": number; "gstMode": "NONE" | "CGST_SGST" | "IGST"; "gstRate": 0 | 5 | 12 | 18 | 28; "notes": string; "totals": OrderQuotationTotals; };
+
+export type OrderQuotationRecord = { "status": "DRAFT" | "SENT" | "ACCEPTED" | "INVOICED"; "version": number; "buyer": OrderQuotationBuyer; "lines": Array<OrderQuotationLine>; "discountBasisPoints": number; "discountPaise": number; "shippingPaise": number; "gstMode": "NONE" | "CGST_SGST" | "IGST"; "gstRate": 0 | 5 | 12 | 18 | 28; "notes": string; "totals": OrderQuotationTotals; "sentAt": string | null; "sentBy": number | null; "acceptedAt": string | null; "acceptedBy": number | null; "acceptedVia": (null | "SCHOOL" | "ON_BEHALF"); "acceptNote": string | null; "updatedAt": string | null; };
+
+export type OrderQuotationCapabilities = { "edit": boolean; "send": boolean; "accept": boolean; "acceptOnBehalf": boolean; "reopen": boolean; "download": boolean; };
 
 export interface CatalogClient {
   getOrderPage(parameters?: { schoolId?: number; status?: string; page?: number; size?: number; q?: string; }): Promise<CatalogOrderPage>;
