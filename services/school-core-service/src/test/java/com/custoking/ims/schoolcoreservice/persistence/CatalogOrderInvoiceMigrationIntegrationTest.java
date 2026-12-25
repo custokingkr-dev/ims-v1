@@ -30,6 +30,8 @@ class CatalogOrderInvoiceMigrationIntegrationTest {
         owner = JdbcClient.create(new DriverManagerDataSource(pg.getJdbcUrl(), "owner", "owner"));
         owner.sql("CREATE ROLE app_rt LOGIN PASSWORD 'app_rt' NOINHERIT NOCREATEROLE NOCREATEDB NOBYPASSRLS").update();
         owner.sql("CREATE ROLE ims_school_core_rt LOGIN PASSWORD 'ims_school_core_rt' NOINHERIT NOCREATEROLE NOCREATEDB NOBYPASSRLS").update();
+        // As in dev and prod: scripts/create-app-rt-role.sql default privileges give app_rt DML on every new table.
+        owner.sql("ALTER DEFAULT PRIVILEGES FOR ROLE owner GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_rt").update();
         for (String schema : List.of("tenant_school", "catalog")) {
             Flyway.configure().dataSource(pg.getJdbcUrl(), "owner", "owner").schemas(schema).defaultSchema(schema)
                     .locations("classpath:db/migration/" + schema).load().migrate();
@@ -133,6 +135,10 @@ class CatalogOrderInvoiceMigrationIntegrationTest {
                         .param("n", number).update()).hasMessageContaining("order invoices are frozen");
                 assertThatThrownBy(() -> client.sql("DELETE FROM catalog.order_invoices WHERE invoice_number = :n")
                         .param("n", number).update()).hasRootCauseMessage("ERROR: permission denied for table order_invoices");   // no DELETE grant at all
+                assertThatThrownBy(() -> client.sql("DELETE FROM catalog.invoice_number_counters").update())
+                        .hasRootCauseMessage("ERROR: permission denied for table invoice_number_counters");
+                assertThatThrownBy(() -> client.sql("TRUNCATE catalog.order_invoices").update())
+                        .hasRootCauseMessage("ERROR: permission denied for table order_invoices");
                 // The trigger is the second line of defence: it refuses DELETE even for the owner with RLS bypassed.
                 var ownerSession = new SingleConnectionDataSource(pg.getJdbcUrl(), "owner", "owner", true);
                 try {
@@ -188,6 +194,15 @@ class CatalogOrderInvoiceMigrationIntegrationTest {
             assertThat(client.sql(NEXT_NUMBER).param("fy", "2026-27").query(Long.class).single()).isEqualTo(1);
             assertThat(client.sql(NEXT_NUMBER).param("fy", "2026-27").query(Long.class).single()).isEqualTo(2);
             assertThat(client.sql(NEXT_NUMBER).param("fy", "2027-28").query(Long.class).single()).isEqualTo(1);
+
+            var coreRuntime = runtime("ims_school_core_rt", 1);   // the dedicated role takes the same numbers
+            try {
+                var core = JdbcClient.create(coreRuntime);
+                assertThat(core.sql(NEXT_NUMBER).param("fy", "2028-29").query(Long.class).single()).isEqualTo(1);
+                assertThat(core.sql(NEXT_NUMBER).param("fy", "2028-29").query(Long.class).single()).isEqualTo(2);
+            } finally {
+                coreRuntime.destroy();
+            }
 
             var connection = dataSource.getConnection();
             connection.setAutoCommit(false);

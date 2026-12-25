@@ -61,5 +61,8 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_rt') THEN
         GRANT SELECT, INSERT, UPDATE ON catalog.order_invoices TO app_rt;
         GRANT SELECT, INSERT, UPDATE ON catalog.invoice_number_counters TO app_rt;
+        -- The default privileges of scripts/create-app-rt-role.sql also hand app_rt DELETE on a new table: take it back.
+        -- An invoice is never deleted, and a deleted counter row would restart a year's numbers.
+        REVOKE DELETE, TRUNCATE ON catalog.order_invoices, catalog.invoice_number_counters FROM app_rt;
     END IF;
 END $$;
