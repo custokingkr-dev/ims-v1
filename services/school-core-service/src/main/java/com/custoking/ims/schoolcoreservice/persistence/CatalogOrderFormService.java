@@ -53,8 +53,9 @@ public class CatalogOrderFormService {
     /**
      * An order of a category with a workflow template (product_categories.workflow_definition, design D3), placed now,
      * follows its order workflow in operations-service instead of the approval and delivery flow (D5). A notebook order
-     * placed before the tracker existed keeps that flow (owner decision D1): see {@link #trackerManaged}. Notebooks also
-     * skip the quote; every other workflow item keeps its pricing and may still be quoted.
+     * placed before the tracker existed keeps that flow (owner decision D1): see {@link #trackerManaged}. Notebooks and the
+     * other quotation categories ({@link CatalogOrderQuotationService#eligible}) are priced through their order quotation;
+     * every other item keeps its per-line quote.
      */
     private static final String NOTEBOOKS = "NOTEBOOKS";
     /** The first step of every template, which is the status of a freshly placed workflow order. */
@@ -385,8 +386,9 @@ public class CatalogOrderFormService {
         TenantScope.requireOrderAdministrator();
         TenantScope.requirePermissionIfAuthenticated("catalog:quote");
         Map<String, Object> order = load(id, true);
+        // Notebooks and the other quotation categories are priced through their order quotation, never per line here.
+        if (CatalogOrderQuotationService.eligible(string(order.get("category")))) throw conflict("This order is priced through its quotation");
         requireV2(order);
-        if (trackerManaged(order) && isNotebook(order)) throw bad("Notebook orders on their order workflow are not quoted");
         requireVersion(order, request.get("version"));
         if (trackerManaged(order)) {
             // Design D5: the quote stays a commercial record for other items, which superadmin may save until the workflow
@@ -1284,7 +1286,7 @@ public class CatalogOrderFormService {
         }).toList();
     }
 
-    private List<Map<String, Object>> lines(String id) {
+    List<Map<String, Object>> lines(String id) {
         return jdbc.sql("""
                 SELECT id, line_no, line_key, option_selections, attributes, requested_book_count, book_count,
                     requested_page_count, page_count, applied_rules, unit_price_paise, line_total_paise
@@ -1317,7 +1319,7 @@ public class CatalogOrderFormService {
         return load(id, false);
     }
 
-    private Map<String, Object> load(String id, boolean lock) {
+    Map<String, Object> load(String id, boolean lock) {
         scope();
         Map<String, Object> order = jdbc.sql("SELECT * FROM catalog.catalog_orders WHERE id = :id" + (lock ? " FOR UPDATE" : ""))
                 .param("id", id).query().listOfRows().stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
@@ -1361,7 +1363,7 @@ public class CatalogOrderFormService {
         }
     }
 
-    private void emit(String id) {
+    void emit(String id) {
         emitOrder(load(id, false));
     }
 
@@ -1444,17 +1446,25 @@ public class CatalogOrderFormService {
     private Map<String, Object> compatibility(NormalisationResult result, Map<String, Object> definition) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("orderSelections", codes(result.orderSelections()));
-        data.put("items", result.lines().stream().map(line -> {
-            Map<String, Object> selections = map(line.get("optionSelections"));
-            String name = selections.values().stream().map(option -> string(map(option).get("label")))
-                    .filter(label -> !label.isBlank()).reduce((a, b) -> a + " / " + b)
-                    .orElse(string(map(definition.get("category")).get("label")));
-            if (Boolean.TRUE.equals(map(definition.get("category")).get("paged"))) {
-                name += " / " + line.get("pageCount") + " printed pages";
-            }
-            return Map.<String, Object>of("name", name, "qty", line.get("bookCount"));
-        }).toList());
+        data.put("items", result.lines().stream()
+                .map(line -> Map.<String, Object>of("name", lineLabel(line, definition), "qty", line.get("bookCount"))).toList());
         return data;
+    }
+
+    /**
+     * The label an order line is listed under: its chosen options' labels joined by " / " in the line's selection order (the
+     * category's label when none has one), plus " / N printed pages" for a paged category. {@code line} carries
+     * {@code optionSelections} and {@code pageCount}; {@code definition} is the order's form snapshot.
+     */
+    static String lineLabel(Map<String, Object> line, Map<String, Object> definition) {
+        Map<String, Object> selections = map(line.get("optionSelections"));
+        String name = selections.values().stream().map(option -> string(map(option).get("label")))
+                .filter(label -> !label.isBlank()).reduce((a, b) -> a + " / " + b)
+                .orElse(string(map(definition.get("category")).get("label")));
+        if (Boolean.TRUE.equals(map(definition.get("category")).get("paged"))) {
+            name += " / " + line.get("pageCount") + " printed pages";
+        }
+        return name;
     }
 
     private void rejectPrices(Map<String, Object> request) {
@@ -1569,7 +1579,7 @@ public class CatalogOrderFormService {
         return codes;
     }
 
-    private static Map<String, Object> map(Object value) {
+    static Map<String, Object> map(Object value) {
         if (value == null) return new LinkedHashMap<>();
         if (value instanceof Map<?, ?> raw) {
             Map<String, Object> result = new LinkedHashMap<>();
