@@ -193,4 +193,21 @@ class GatesTest {
         assertFalse(new Counts(1000L, -1L, 1L, 1L).complete());
         assertThrows(IllegalStateException.class, () -> new Counts(1000L, null, 1L, 1L).mismatch());
     }
+
+    @Test void quotationGateUnmetUntilAccepted() {
+        com.custoking.ims.operationsservice.application.orderworkflow.template.StepSpec step = quotationStep();
+        List<GateFailure> unmet = Gates.unmet(step, new GateFacts(Map.of(), false, null, null, null, 0, Map.of(), 0, Map.of(), false));
+        assertEquals(1, unmet.size());
+        assertEquals("QUOTATION_ACCEPTED", unmet.get(0).code());
+        assertEquals("The school has not accepted the quotation yet.", unmet.get(0).message());
+        assertTrue(Gates.unmet(step, new GateFacts(Map.of(), false, null, null, null, 0, Map.of(), 0, Map.of(), true)).isEmpty());
+    }
+
+    private static com.custoking.ims.operationsservice.application.orderworkflow.template.StepSpec quotationStep() {
+        String json = TemplateFixtures.text("minimal/MINIMAL_WORKFLOW.json")
+                .replace("\"gates\": [{\"type\": \"FIELDS_PRESENT\", \"fields\": [\"link\"]}, {\"type\": \"ALL_CHECKED\", \"checklist\": \"checks\"}]",
+                        "\"gates\": [{\"type\": \"QUOTATION_ACCEPTED\"}]");
+        return com.custoking.ims.operationsservice.application.orderworkflow.template.WorkflowTemplateLoader
+                .parse(json, "MINIMAL_WORKFLOW.json").steps().get(0);
+    }
 }

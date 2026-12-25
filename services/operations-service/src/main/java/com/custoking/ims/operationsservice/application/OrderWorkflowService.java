@@ -1589,7 +1589,7 @@ public class OrderWorkflowService {
                 GateFacts known = assembled.activeFacts();
                 boolean signed=known.signedOff()&&(!assembled.assetApproval()||Objects.equals(assembled.approvalAssets(),assets));
                 GateFacts facts = new GateFacts(known.data(), signed, known.designState(), known.approvedCdrLink(),
-                        known.currentCdrLink(), count, known.vendorSelections(), known.orderedCount(), known.categoryNames());
+                        known.currentCdrLink(), count, known.vendorSelections(), known.orderedCount(), known.categoryNames(), known.quotationAccepted());
                 List<GateFailure> unmet = Gates.unmet(active, facts);
                 List<UpcomingAction> actions = UpcomingActions.derive(assembled.progress(), assembled.lastCompletedAt(),
                         assembled.currentDueAt(), unmet, assembled.callbacks(), assembled.now(), assembled.zone());
@@ -1753,7 +1753,7 @@ public class OrderWorkflowService {
         boolean namesCategories = step.gates().stream()
                 .anyMatch(gate -> gate.type() == GateType.VENDORS_SELECTED && gate.categories() != null && !gate.categories().isEmpty());
         return new GateFacts(data,step.hasSignOff()&&(configuredApproval(step)?approvalValid(t,step,data,currentCdrLink,assets):StepDataRules.signedOff(data)),t.designState(),t.approvedCdrLink(),
-                currentCdrLink, designFiles, t.vendorSelections(), t.orderedCount(), namesCategories ? vendors.categoryNames() : Map.of());
+                currentCdrLink, designFiles, t.vendorSelections(), t.orderedCount(), namesCategories ? vendors.categoryNames() : Map.of(), false);
     }
     private record ApprovalEvidence(WorkflowRuntimeResolver.Resolution resolution,String stageKey,String ruleHash,String hash,Map<String,Object> facts) { }
     private ApprovalEvidence approvalEvidence(TrackerRow t,StepSpec step,Map<String,Object> data,String cdr,List<Long> assets){

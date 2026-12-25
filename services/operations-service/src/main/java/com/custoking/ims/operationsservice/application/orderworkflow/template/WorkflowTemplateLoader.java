@@ -73,7 +73,8 @@ public final class WorkflowTemplateLoader {
             GateType.VENDORS_SELECTED, Set.of("categories"),
             GateType.HEAD_APPROVED, Set.of(),
             GateType.SIGNED_OFF, Set.of(),
-            GateType.COUNTS_CONSISTENT, Set.of("fields", "field")));
+            GateType.COUNTS_CONSISTENT, Set.of("fields", "field"),
+            GateType.QUOTATION_ACCEPTED, Set.of()));
 
     /** The parameters each card type takes, besides {@code type} and {@code title}. */
     private static final Map<BlockType, Set<String>> BLOCK_KEYS = new EnumMap<>(BlockType.class);
@@ -503,7 +504,7 @@ public final class WorkflowTemplateLoader {
                     if (step.signOff == null) problem(path, "a SIGNED_OFF gate needs the stage to declare a signOff");
                     yield GateSpec.of(type);
                 }
-                case DESIGN_FILES_PRESENT, HEAD_APPROVED -> GateSpec.of(type);
+                case DESIGN_FILES_PRESENT, HEAD_APPROVED, QUOTATION_ACCEPTED -> GateSpec.of(type);
             };
             return problems.size() > before ? null : gate;
         }

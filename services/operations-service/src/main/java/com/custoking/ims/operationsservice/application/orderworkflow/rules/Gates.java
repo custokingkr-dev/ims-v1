@@ -62,6 +62,9 @@ public final class Gates {
                     }
                 }
                 case COUNTS_CONSISTENT -> countsConsistent(step, gate, facts, failures);
+                case QUOTATION_ACCEPTED -> {
+                    if (!facts.quotationAccepted()) failures.add(failure(gate, "The school has not accepted the quotation yet."));
+                }
             }
         }
         return List.copyOf(failures);

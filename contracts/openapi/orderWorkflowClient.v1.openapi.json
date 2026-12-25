@@ -4047,7 +4047,8 @@
           "INTERNAL_APPROVAL_GROUP",
           "SIGN_OFF",
           "SEND_BACK",
-          "LEGACY_DETAILS"
+          "LEGACY_DETAILS",
+          "QUOTATION"
         ],
         "description": "Closed set of stage cards (section 3.3)"
       },
@@ -4074,7 +4075,8 @@
           "VENDORS_SELECTED",
           "HEAD_APPROVED",
           "SIGNED_OFF",
-          "COUNTS_CONSISTENT"
+          "COUNTS_CONSISTENT",
+          "QUOTATION_ACCEPTED"
         ],
         "description": "Closed set of completion rules (D19)"
       },
