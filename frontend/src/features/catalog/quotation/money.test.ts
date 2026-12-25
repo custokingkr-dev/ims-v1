@@ -1,14 +1,15 @@
-import { readFileSync } from 'node:fs';
-import { cwd } from 'node:process';
 import { describe, expect, it } from 'vitest';
-import { computeQuotationTotals, formatRupees, parseRupeesToPaise } from './money';
+// The same file QuotationMathTest reads; a module import needs neither Node types nor a particular working directory.
+import vectors from '../../../../../contracts/fixtures/quotation-math-vectors.json';
+import { computeQuotationTotals, formatRupees, parseRupeesToPaise, type QuotationInput, type QuotationTotals } from './money';
 
-const vectors = JSON.parse(readFileSync(`${cwd()}/../contracts/fixtures/quotation-math-vectors.json`, 'utf8'));
+// JSON infers gstMode as a plain string; the cases are exactly the formula's input with a name and the expected totals.
+const cases = vectors as (QuotationInput & { name: string; expected: QuotationTotals })[];
 
 describe('quotation money', () => {
   it('matches shared vectors', () => {
-    expect(vectors).toHaveLength(5);
-    for (const v of vectors) {
+    expect(cases).toHaveLength(5);
+    for (const v of cases) {
       expect(computeQuotationTotals(v), v.name).toEqual(v.expected);
     }
   });
