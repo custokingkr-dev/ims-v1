@@ -100,15 +100,13 @@ public class CatalogOrderInvoiceService {
         LocalDate issuedOn = InvoiceNumber.indianDate(clock.instant());
         LocalDate dueOn = issuedOn.plusDays(seller.defaultDueDays());
         String financialYear = InvoiceNumber.financialYear(issuedOn);
-        long sequence = invoices.nextSequence(financialYear);
-        String number = InvoiceNumber.format(financialYear, sequence);
         UUID id = UUID.randomUUID();
         long actor = actor();
         String orderNumber = order.get("order_number") == null ? null : OrderNumbers.compact(string(order.get("order_number")));
 
         Map<String, Object> quotation = CatalogOrderQuotationService.quotationView(row, quotations.lines(orderId));
         Map<String, Object> snapshot = new LinkedHashMap<>();
-        snapshot.put("invoiceNumber", number);
+        snapshot.put("invoiceNumber", null);   // taken below, once the invoice is known to print
         snapshot.put("financialYear", financialYear);
         snapshot.put("issuedOn", issuedOn.toString());
         snapshot.put("dueOn", dueOn.toString());
@@ -125,6 +123,10 @@ public class CatalogOrderInvoiceService {
         snapshot.put("gstRate", row.gstRate());
         snapshot.put("notes", row.notes());
         snapshot.put("totals", quotation.get("totals"));
+        requirePrintable(snapshot, financialYear);
+        long sequence = invoices.nextSequence(financialYear);
+        String number = InvoiceNumber.format(financialYear, sequence);
+        snapshot.put("invoiceNumber", number);
 
         InvoiceRow invoice = new InvoiceRow(id, orderId, row.schoolId(), number, financialYear, sequence, issuedOn, dueOn,
                 json.writeValueAsString(snapshot), row.gstTotalPaise(), row.grandTotalPaise(), "AWAITING_PAYMENT", null, null, actor, null);
@@ -253,6 +255,20 @@ public class CatalogOrderInvoiceService {
         return sellerView(quotations.updateSellerProfile(values, actor(), version));
     }
 
+    /**
+     * Refuses (400, before a number is taken) an invoice the PDF fonts could not draw. The snapshot is frozen once issued, so one
+     * undrawable character, an emoji in the notes for example, would otherwise leave an invoice nobody can ever download.
+     */
+    private static void requirePrintable(Map<String, Object> snapshot, String financialYear) {
+        Map<String, Object> probe = new LinkedHashMap<>(snapshot);
+        probe.put("invoiceNumber", InvoiceNumber.format(financialYear, 1));   // the number itself is always printable
+        InvoicePdf.UnprintableField field = InvoicePdf.unprintableField(InvoicePdf.fromSnapshot(probe));
+        if (field == null) return;
+        throw bad("The invoice cannot print a character in " + field.label() + ". " + (field.seller()
+                ? "Correct the seller details, then issue the invoice again."
+                : "Reopen and edit the quotation, then accept and issue again."));
+    }
+
     /** Operator Superadmin holding {@code invoice:create}: issue, payment status and seller details. */
     public static boolean mayIssue() {
         TenantContext ctx = TenantContext.get();
@@ -326,6 +342,8 @@ public class CatalogOrderInvoiceService {
         if (value != null && !(value instanceof String)) throw new IllegalArgumentException(field + " must be text");
         String text = value == null ? "" : ((String) value).strip();
         if (text.length() > max) throw new IllegalArgumentException(field + " can be at most " + max + " characters");
+        // Every invoice issued afterwards prints these details: refuse what its fonts cannot draw.
+        if (!InvoicePdf.printable(text)) throw new IllegalArgumentException(field + " has a character the invoice cannot print");
         return text;
     }
 

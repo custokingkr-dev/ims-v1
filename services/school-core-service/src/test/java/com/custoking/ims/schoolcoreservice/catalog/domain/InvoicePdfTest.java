@@ -140,6 +140,28 @@ class InvoicePdfTest {
         assertThatThrownBy(() -> InvoicePdf.fromSnapshot(broken)).isInstanceOf(IllegalStateException.class);
     }
 
+    /** Issue checks this before an invoice is frozen: every printed field, named for the operator and marked when it is the seller's. */
+    @Test
+    void namesTheFieldItCannotPrint() {
+        assertThat(InvoicePdf.unprintableField(InvoicePdf.fromSnapshot(snapshot(seller("Custoking", "", "", "", "HDFC Bank", "Pay ₹ soon — धन्यवाद")))))
+                .as("rupee sign, dash and Indian scripts print").isNull();
+        var notes = snapshot(seller("Custoking", "", "", "", "", ""));
+        notes.put("notes", "Thanks \uD83D\uDE00");
+        assertThat(InvoicePdf.unprintableField(InvoicePdf.fromSnapshot(notes))).isEqualTo(new InvoicePdf.UnprintableField("the notes", false));
+        var line = snapshot(seller("Custoking", "", "", "", "", ""));
+        line.put("lines", List.of(Map.of("lineNo", 1, "description", "Notebooks", "quantity", 1, "ratePaise", 1, "amountPaise", 1),
+                Map.of("lineNo", 2, "description", "Party \uD83C\uDF89", "quantity", 1, "ratePaise", 1, "amountPaise", 1)));
+        assertThat(InvoicePdf.unprintableField(InvoicePdf.fromSnapshot(line))).isEqualTo(new InvoicePdf.UnprintableField("line 2", false));
+        var buyer = snapshot(seller("Custoking", "", "", "", "", ""));
+        buyer.put("buyer", Map.of("name", "School", "code", "", "billingAddress", "Road \uD83D\uDE00", "gstin", ""));
+        assertThat(InvoicePdf.unprintableField(InvoicePdf.fromSnapshot(buyer))).isEqualTo(new InvoicePdf.UnprintableField("the billing address", false));
+        var terms = snapshot(seller("Custoking", "", "", "", "", "Thanks \uD83D\uDE4F"));
+        assertThat(InvoicePdf.unprintableField(InvoicePdf.fromSnapshot(terms))).isEqualTo(new InvoicePdf.UnprintableField("the seller's terms", true));
+        assertThat(InvoicePdf.printable("")).isTrue();
+        assertThat(InvoicePdf.printable(null)).isTrue();
+        assertThat(InvoicePdf.printable("\uD83D\uDE00")).isFalse();
+    }
+
     @Test
     void refusesTextTheFontsCannotRender() {
         var snapshot = snapshot(seller("Custoking", "", "", "", "", ""));

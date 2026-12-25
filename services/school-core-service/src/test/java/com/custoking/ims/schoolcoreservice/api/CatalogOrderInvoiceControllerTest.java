@@ -149,6 +149,12 @@ class CatalogOrderInvoiceControllerTest {
         doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "This order already has an invoice")).when(invoices).issue("CK-1", 3L);
         mvc.perform(post(ISSUE).header("X-Catalog-Service-Token", TOKEN).contentType(MediaType.APPLICATION_JSON).content("{\"version\":3}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("This order already has an invoice"));
+        doThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "The invoice cannot print a character in the notes. Reopen and edit the quotation, then accept and issue again."))
+                .when(invoices).issue("CK-1", 4L);
+        mvc.perform(post(ISSUE).header("X-Catalog-Service-Token", TOKEN).contentType(MediaType.APPLICATION_JSON).content("{\"version\":4}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message")
+                        .value("The invoice cannot print a character in the notes. Reopen and edit the quotation, then accept and issue again."));
         when(invoices.pdf("CK-1")).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "No invoice for this order"));
         mvc.perform(get(DOWNLOAD).header("X-Catalog-Service-Token", TOKEN)).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("No invoice for this order"));

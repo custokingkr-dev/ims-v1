@@ -617,6 +617,71 @@ class CatalogOrderInvoiceIntegrationTest {
         assertThat(refusal(() -> invoices.stats())).isEqualTo(403);
     }
 
+    /**
+     * The snapshot is frozen, so an invoice whose text the fonts cannot draw could never be downloaded: issue refuses it before a
+     * number is taken, names the field, and says how to fix it. After the quotation is reopened and corrected it issues as 0001.
+     */
+    @Test
+    void refusesAnInvoiceItCouldNotPrint() {
+        String id = placedAt(1, "FLIERS");
+        staff();
+        var withEmoji = body(null);
+        withEmoji.put("notes", "Thank you \uD83D\uDE00");
+        tx(() -> { quotations.save(id, withEmoji); return null; });
+        tx(() -> { quotations.accept(id, 1L, null); return null; });
+        operator();
+
+        var refused = refusedWith(() -> invoices.issue(id, 2L));
+        assertThat(refused.getStatusCode().value()).isEqualTo(400);
+        assertThat(refused.getReason()).isEqualTo(
+                "The invoice cannot print a character in the notes. Reopen and edit the quotation, then accept and issue again.");
+        assertThat(invoiceCount()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM catalog.invoice_number_counters").query(Long.class).single())
+                .as("no number is used up").isZero();
+        assertThat(quotationStatus(id)).isEqualTo("ACCEPTED");
+        assertThat(jdbc.sql("SELECT count(*) FROM tenant_school.outbox_events WHERE event_type = 'catalog-order.invoice-issued.v1'")
+                .query(Long.class).single()).isZero();
+
+        // A line description is named by its line.
+        String other = placedAt(1, "FLEX");
+        staff();
+        var badLine = body(null);
+        badLine.put("lines", List.of(Map.of("description", "Flex banner", "quantity", 1, "ratePaise", 50_000),
+                Map.of("description", "Banner \uD83C\uDF89", "quantity", 2, "ratePaise", 1_000)));
+        tx(() -> { quotations.save(other, badLine); return null; });
+        tx(() -> { quotations.accept(other, 1L, null); return null; });
+        operator();
+        assertThat(refusedWith(() -> invoices.issue(other, 2L)).getReason()).startsWith("The invoice cannot print a character in line 2.");
+
+        // Reopened, corrected and accepted again, the first quotation issues with the year's first number.
+        staff();
+        tx(() -> { quotations.reopen(id, 2L); return null; });
+        tx(() -> { quotations.save(id, body(quotationVersion(id))); return null; });
+        tx(() -> { quotations.accept(id, quotationVersion(id), null); return null; });
+        operator();
+        assertThat(tx(() -> invoices.issue(id, quotationVersion(id)))).containsEntry("invoiceNumber", "CK/2026-27/0001");
+        assertThat(invoices.pdf(id).bytes()).isNotEmpty();
+    }
+
+    /** Seller details the invoice fonts cannot draw are refused when saved, naming the field, so no invoice inherits them. */
+    @Test
+    void sellerDetailsTheInvoiceCannotPrintAreRefused() {
+        operator();
+        var update = seller(1L);
+        update.put("terms", "Payment within 30 days \uD83D\uDE4F");
+        var refused = refusedWith(() -> invoices.updateSellerProfile(update));
+        assertThat(refused.getStatusCode().value()).isEqualTo(400);
+        assertThat(refused.getReason()).isEqualTo("terms has a character the invoice cannot print");
+        var name = seller(1L);
+        name.put("name", "Custoking \uD83D\uDE00");
+        assertThat(refusedWith(() -> invoices.updateSellerProfile(name)).getReason()).isEqualTo("name has a character the invoice cannot print");
+        assertThat(number(tx(() -> invoices.sellerProfile()).get("version"))).as("nothing saved").isEqualTo(1);
+        // Indian scripts and the rupee sign print, so they are accepted.
+        var indian = seller(1L);
+        indian.put("addressLine2", "पुणे, महाराष्ट्र ₹");
+        assertThat(tx(() -> invoices.updateSellerProfile(indian))).containsEntry("addressLine2", "पुणे, महाराष्ट्र ₹");
+    }
+
     // --- fixtures ---
 
     /** A quotation saved by staff (version 1) and accepted on the school's behalf (version 2). */
@@ -733,6 +798,16 @@ class CatalogOrderInvoiceIntegrationTest {
         } finally {
             reader.close();
         }
+    }
+
+    /** The refusal a call ends in; fails when the call is not refused. */
+    private static ResponseStatusException refusedWith(Runnable action) {
+        try {
+            tx(() -> { action.run(); return null; });
+        } catch (ResponseStatusException refused) {
+            return refused;
+        }
+        throw new AssertionError("expected the call to be refused");
     }
 
     /** The HTTP status a refused call carries; fails when the call is not refused. */

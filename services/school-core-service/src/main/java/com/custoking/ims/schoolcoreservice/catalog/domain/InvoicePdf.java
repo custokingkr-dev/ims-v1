@@ -64,6 +64,42 @@ public final class InvoicePdf {
                 required(snapshot, "gstMode"), (int) whole(snapshot, "gstRate"), field(snapshot, "notes"));
     }
 
+    /** A printed field the fonts cannot draw: its name for the operator, and whether it comes from the seller details. */
+    public record UnprintableField(String label, boolean seller) { }
+
+    /** Whether the invoice fonts can draw every character of {@code text}; whitespace and an empty or null text always can. */
+    public static boolean printable(String text) {
+        if (text == null || text.isEmpty()) return true;
+        try {
+            OrderExportFonts.text(text, 9, Font.NORMAL);
+            return true;
+        } catch (IllegalArgumentException undrawable) {
+            return false;
+        }
+    }
+
+    /**
+     * The first printed field of {@code doc} the fonts cannot draw, or null when the whole invoice prints. Checked before an
+     * invoice is issued: its snapshot is frozen, so one such character would leave an invoice nobody can ever download.
+     */
+    public static UnprintableField unprintableField(InvoiceDocument doc) {
+        SellerProfile seller = doc.seller();
+        String[][] sellerFields = {{"the seller's name", seller.name()}, {"the seller's address", seller.addressLine1()},
+                {"the seller's address", seller.addressLine2()}, {"the seller's state", seller.stateName()},
+                {"the seller's state code", seller.stateCode()}, {"the seller's phone", seller.contactPhone()},
+                {"the seller's email", seller.contactEmail()}, {"the seller's GSTIN", seller.gstin()}, {"the seller's PAN", seller.pan()},
+                {"the seller's bank name", seller.bankName()}, {"the seller's bank account number", seller.bankAccountNumber()},
+                {"the seller's IFSC", seller.bankIfsc()}, {"the seller's terms", seller.terms()}};
+        for (String[] field : sellerFields) if (!printable(field[1])) return new UnprintableField(field[0], true);
+        var buyer = doc.buyer();
+        String[][] quotationFields = {{"the buyer name", buyer.name()}, {"the buyer code", buyer.code()},
+                {"the billing address", buyer.billingAddress()}, {"the buyer GSTIN", buyer.gstin()}, {"the order number", doc.orderNumber()}};
+        for (String[] field : quotationFields) if (!printable(field[1])) return new UnprintableField(field[0], false);
+        for (var line : doc.lines()) if (!printable(line.description())) return new UnprintableField("line " + line.lineNo(), false);
+        if (!printable(doc.notes())) return new UnprintableField("the notes", false);
+        return null;
+    }
+
     public static byte[] render(InvoiceDocument doc) {
         try {
             return build(doc);
