@@ -35,6 +35,43 @@ class PlatformRolePolicyTest {
             assertThat(PlatformRolePolicy.allows("POST", base + "/send/extra")).isFalse();
         }
     }
+    /** Invoices are Operator Superadmin's alone: issue, download, list, statistics, payment status and seller details. */
+    @Test void superadminIsDeniedEveryInvoiceAndSellerPath() throws Exception {
+        for (String prefix : java.util.List.of("catalog", "supply")) {
+            String order = "/api/v1/" + prefix + "/orders/CK-1";
+            for (String method : new String[]{"GET", "POST", "PUT", "PATCH", "DELETE"}) {
+                assertThat(PlatformRolePolicy.allows(method, order + "/quotation/invoice")).as(method + " issue").isFalse();
+                assertThat(PlatformRolePolicy.allows(method, order + "/invoice/download")).as(method + " download").isFalse();
+                assertThat(PlatformRolePolicy.allows(method, order + "/invoice")).as(method + " invoice").isFalse();
+            }
+            // The quotation paths beside them stay open.
+            assertThat(PlatformRolePolicy.allows("GET", order + "/quotation")).isTrue();
+            assertThat(PlatformRolePolicy.allows("POST", order + "/quotation/accept")).isTrue();
+            assertThat(PlatformRolePolicy.allows("GET", order + "/quotation/download")).isTrue();
+        }
+        for (String path : new String[]{"/api/v1/supply/order-invoices", "/api/v1/supply/order-invoices/stats",
+                "/api/v1/supply/order-invoices/11111111-1111-4111-8111-111111111111/payment-status", "/api/v1/supply/invoice-seller-profile"}) {
+            for (String method : new String[]{"GET", "POST", "PUT", "PATCH", "DELETE"}) {
+                assertThat(PlatformRolePolicy.allows(method, path)).as(method + " " + path).isFalse();
+            }
+        }
+        assertThat(PlatformRolePolicy.permits("invoice:create")).isFalse();
+        assertThat(PlatformRolePolicy.permits("invoice:read")).isFalse();
+        // Before the controller: even a session holding invoice:create is turned away.
+        for (String[] action : new String[][]{{"POST", "/api/v1/supply/orders/CK-1/quotation/invoice"},
+                {"GET", "/api/v1/supply/orders/CK-1/invoice/download"}, {"GET", "/api/v1/supply/order-invoices"},
+                {"PUT", "/api/v1/supply/invoice-seller-profile"}}) {
+            var request = new MockHttpServletRequest(action[0], action[1]);
+            request.addHeader("X-Authenticated-Role", "SUPERADMIN");
+            request.addHeader("X-Authenticated-User-Id", "7");
+            request.addHeader("X-Authenticated-Permissions", SuperadminOrderTestPermissions.CSV + ",invoice:create,invoice:read");
+            var response = new MockHttpServletResponse();
+            var called = new AtomicBoolean();
+            new TenantContextFilter().doFilter(request, response, (req, res) -> called.set(true));
+            assertThat(response.getStatus()).as(action[1]).isEqualTo(403);
+            assertThat(called).as(action[1]).isFalse();
+        }
+    }
     @Test void superadminStillDeniedBilling() {
         assertThat(PlatformRolePolicy.allows("GET", "/api/v1/sa/invoices")).isFalse();
         assertThat(PlatformRolePolicy.allows("POST", "/api/v1/billing/invoices")).isFalse();

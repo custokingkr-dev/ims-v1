@@ -1,18 +1,24 @@
 package com.custoking.ims.schoolcoreservice.persistence;
 
 import com.custoking.ims.schoolcoreservice.catalog.domain.InvoiceNumber;
+import com.custoking.ims.schoolcoreservice.catalog.domain.InvoicePdf;
 import com.custoking.ims.schoolcoreservice.catalog.domain.OrderNumbers;
 import com.custoking.ims.schoolcoreservice.outbox.OutboxWriter;
 import com.custoking.ims.schoolcoreservice.persistence.CatalogOrderInvoiceRepository.InvoiceRow;
 import com.custoking.ims.schoolcoreservice.persistence.CatalogOrderQuotationRepository.QuotationRow;
 import com.custoking.ims.schoolcoreservice.persistence.CatalogOrderQuotationRepository.SellerProfile;
 import com.custoking.ims.schoolcoreservice.security.TenantContext;
+import com.custoking.ims.schoolcoreservice.security.TenantScope;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigInteger;
@@ -21,6 +27,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -51,6 +58,7 @@ public class CatalogOrderInvoiceService {
     private final OutboxWriter outbox;
     private final ObjectMapper json;
     private final Clock clock;
+    private TransactionTemplate reads;
 
     @Autowired
     public CatalogOrderInvoiceService(CatalogOrderFormService forms, CatalogOrderQuotationRepository quotations,
@@ -161,6 +169,63 @@ public class CatalogOrderInvoiceService {
         view.put("paidAt", row.paidAt() == null ? null : row.paidAt().toInstant().toString());
         view.put("paidBy", row.paidBy());
         return view;
+    }
+
+    /** Configured by Spring; {@link #pdf} refuses to run without it, as {@code CatalogOrderQuotationService.pdf} does. */
+    @Autowired(required = false)
+    public void configureTransactions(PlatformTransactionManager manager) {
+        this.reads = new TransactionTemplate(manager);
+        this.reads.setReadOnly(true);
+    }
+
+    /**
+     * The invoice PDF of an order, printed only from the snapshot frozen at issue: Operator Superadmin, or the order's own
+     * school's users who read orders (see {@link #mayDownload}); 404 while the order has none. The snapshot is read in a
+     * read-only transaction that closes before the document is rendered. The file name is the invoice number.
+     */
+    public CatalogOrderQuotationService.PdfFile pdf(String orderId) {
+        if (reads == null || TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("The invoice PDF must start outside a transaction with transaction support configured");
+        }
+        InvoicePdf.InvoiceDocument document = reads.execute(status -> document(orderId));
+        try {
+            return new CatalogOrderQuotationService.PdfFile(InvoicePdf.render(document), document.invoiceNumber());
+        } catch (IllegalArgumentException unrenderable) {
+            throw bad(unrenderable.getMessage());
+        }
+    }
+
+    private InvoicePdf.InvoiceDocument document(String orderId) {
+        TenantScope.requirePermissionIfAuthenticated("order:read");
+        Map<String, Object> order = forms.load(orderId, false);
+        if (!mayDownload(order)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only Operator Superadmin and the order's school can download its invoice");
+        }
+        InvoiceRow invoice = invoices.findByOrder(orderId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No invoice for this order"));
+        return InvoicePdf.fromSnapshot(json.readValue(invoice.snapshot(), new TypeReference<Map<String, Object>>() { }));
+    }
+
+    /**
+     * The newest invoices first, at most {@code limit} (1 to 500, as the billing invoice list), each with its order, school, dates,
+     * totals and payment status, for the Invoices screen. Operator Superadmin with {@code invoice:read}.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> list(int limit) {
+        requireReader();
+        return invoices.list(Math.max(1, Math.min(limit, 500)));
+    }
+
+    /**
+     * {@code count}, {@code totalPaise}, {@code paidPaise}, {@code awaitingPaise} over every invoice, and {@code issuedThisMonth},
+     * the invoices issued in the current calendar month in India (by this service's clock). Operator Superadmin with
+     * {@code invoice:read}.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> stats() {
+        requireReader();
+        LocalDate monthStart = InvoiceNumber.indianDate(clock.instant()).withDayOfMonth(1);
+        return invoices.stats(monthStart, monthStart.plusMonths(1));
     }
 
     /** Custoking's seller details as stored, with the version an update must carry. */

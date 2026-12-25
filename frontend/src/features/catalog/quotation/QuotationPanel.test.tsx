@@ -9,7 +9,8 @@ vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn()
 beforeEach(() => { vi.clearAllMocks(); });
 afterEach(cleanup);
 
-const NOTHING: OrderQuotationCapabilities = { edit: false, send: false, accept: false, acceptOnBehalf: false, reopen: false, download: false };
+const NOTHING: OrderQuotationCapabilities = { edit: false, send: false, accept: false, acceptOnBehalf: false, reopen: false, download: false,
+  issueInvoice: false, downloadInvoice: false, markPaid: false };
 const ZERO = { subtotalPaise: 0, discountValuePaise: 0, taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0, gstTotalPaise: 0, shippingPaise: 0, grandTotalPaise: 0 };
 // Shared vector 1 (contracts/fixtures/quotation-math-vectors.json): 100 x Rs 25.50, 10 %, CGST + SGST 18 %, Rs 500 shipping.
 const VECTOR_1 = { subtotalPaise: 255000, discountValuePaise: 25500, taxablePaise: 229500, cgstPaise: 20655, sgstPaise: 20655, igstPaise: 0, gstTotalPaise: 41310, shippingPaise: 50000, grandTotalPaise: 320810 };
@@ -25,7 +26,7 @@ function record(overrides: Partial<OrderQuotationRecord> = {}): OrderQuotationRe
 }
 
 function view(overrides: Partial<OrderQuotation> = {}, capabilities: Partial<OrderQuotationCapabilities> = {}): OrderQuotation {
-  return { orderId: 'CK-1015', orderNumber: 'FE-DPS_GUR-2611130042', categoryCode: 'FLIERS', applicable: true, quotation: null, prefill: null,
+  return { orderId: 'CK-1015', orderNumber: 'FE-DPS_GUR-2611130042', categoryCode: 'FLIERS', applicable: true, quotation: null, prefill: null, invoice: null,
     ...overrides, capabilities: { ...NOTHING, ...capabilities } };
 }
 

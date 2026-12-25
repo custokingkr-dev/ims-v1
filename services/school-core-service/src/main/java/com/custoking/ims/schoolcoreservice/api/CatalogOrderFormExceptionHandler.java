@@ -20,12 +20,13 @@ import java.util.Map;
  * body) and the user sees a generic failure instead of, for example, "No more images allowed. Contact IT.", "Workflow
  * changed; refresh and try again" or "This action is unavailable while the order is PROCESSING". Limited to the order
  * controllers: the order form, the production workflow, and the order lifecycle in {@link CatalogReadController} (create,
- * place, design approval, final approval, return, delivery and status changes) and the order quotation routes, so no other endpoint changes. A workflow
+ * place, design approval, final approval, return, delivery and status changes), the order quotation routes and the
+ * order invoice routes, so no other endpoint changes. A workflow
  * request that reaches no controller (wrong method, unknown path) gets its message from
  * {@link ProductOrderWorkflowRouteExceptionHandler} instead.
  */
 @RestControllerAdvice(assignableTypes = {CatalogOrderFormController.class, ProductOrderWorkflowController.class,
-        CatalogReadController.class, CatalogOrderQuotationController.class})
+        CatalogReadController.class, CatalogOrderQuotationController.class, CatalogOrderInvoiceController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
 public class CatalogOrderFormExceptionHandler {
 

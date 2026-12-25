@@ -58,6 +58,7 @@ class CatalogOrderInvoiceIntegrationTest {
 
     static PostgreSQLContainer<?> pg;
     static JdbcClient jdbc;
+    static DataSourceTransactionManager transactions;
     static TransactionTemplate transaction;
     static CatalogReadRepository orders;
     static CatalogOrderFormService forms;
@@ -82,7 +83,8 @@ class CatalogOrderInvoiceIntegrationTest {
             Flyway.configure().dataSource(pg.getJdbcUrl(), "owner", "owner").schemas(schema).defaultSchema(schema)
                     .locations("classpath:db/migration/" + schema).load().migrate();
         }
-        transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        transactions = new DataSourceTransactionManager(dataSource);
+        transaction = new TransactionTemplate(transactions);
         outbox = new OutboxWriter(jdbc, new ObjectMapper(), "tenant_school");
         var products = new ProductCatalogRepository(jdbc, new ObjectMapper(), outbox, true);
         forms = new CatalogOrderFormService(jdbc, products, new ProductFormRuleEngine(),
@@ -101,8 +103,10 @@ class CatalogOrderInvoiceIntegrationTest {
     }
 
     static CatalogOrderInvoiceService service(Clock clock) {
-        return new CatalogOrderInvoiceService(forms, new CatalogOrderQuotationRepository(jdbc), new CatalogOrderInvoiceRepository(jdbc),
+        var service = new CatalogOrderInvoiceService(forms, new CatalogOrderQuotationRepository(jdbc), new CatalogOrderInvoiceRepository(jdbc),
                 outbox, new ObjectMapper(), clock);
+        service.configureTransactions(transactions);
+        return service;
     }
 
     @BeforeEach
@@ -532,6 +536,87 @@ class CatalogOrderInvoiceIntegrationTest {
         assertThat(counter("2027-28")).isEqualTo(1);
     }
 
+    /** Seller details edited after issue do not reach an issued invoice: its PDF prints the details frozen at issue. */
+    @Test
+    void invoiceKeepsSellerSnapshot() throws Exception {
+        String id = accepted("FLIERS");
+        operator();
+        tx(() -> invoices.issue(id, 2L));
+        tx(() -> invoices.updateSellerProfile(seller(1L)));
+        assertThat(tx(() -> invoices.sellerProfile())).containsEntry("name", "Custoking Prints");
+
+        var file = invoices.pdf(id);
+        assertThat(file.name()).isEqualTo("CK/2026-27/0001");
+        String text = pdfText(file.bytes());
+        assertThat(text).contains("TAXINVOICE", "CK/2026-27/0001", "GSTIN:—", "PAN:—", "₹3,286.00", "SchoolA(SCA)");
+        assertThat(text).doesNotContain("CustokingPrints").doesNotContain("27ABCDE1234F1Z5").doesNotContain("HDFC");
+
+        // The school's own users may download it; Superadmin and other schools may not; an order without one is a 404.
+        schoolAdmin(1);
+        assertThat(invoices.pdf(id).bytes()).isNotEmpty();
+        TenantContext.set(new TenantContext(8L, "accounts@school.test", "ACCOUNTANT", 1L, null, Set.of(), Set.of("order:read")));
+        assertThat(invoices.pdf(id).bytes()).isNotEmpty();
+        staff();
+        assertThat(pdfRefusal(() -> invoices.pdf(id))).as("Superadmin").isEqualTo(403);
+        schoolAdmin(2);
+        assertThat(pdfRefusal(() -> invoices.pdf(id))).as("another school").isIn(403, 404);
+        String notInvoiced = accepted("FLEX");
+        schoolAdmin(1);
+        assertThat(pdfRefusal(() -> invoices.pdf(notInvoiced))).as("no invoice yet").isEqualTo(404);
+        assertThatThrownBy(() -> tx(() -> invoices.pdf(id))).as("never inside a transaction").isInstanceOf(IllegalStateException.class);
+    }
+
+    /** The Invoices screen's list (newest first, bounded) and statistics, whose month is the Indian one. */
+    @Test
+    void listsNewestFirstAndStatsUseTheIndianMonth() {
+        String a = accepted("FLIERS");
+        String b = accepted("FLEX");
+        String c = accepted("STANDEES");
+        operator();
+        // 30 November 23:30 IST twice, then 1 December 00:30 IST (still 30 November in UTC).
+        var november = service(Clock.fixed(Instant.parse("2026-11-30T18:00:00Z"), ZoneOffset.UTC));
+        var december = service(Clock.fixed(Instant.parse("2026-11-30T19:00:00Z"), ZoneOffset.UTC));
+        tx(() -> november.issue(a, 2L));
+        tx(() -> november.issue(b, 2L));
+        var newest = tx(() -> december.issue(c, 2L));
+
+        var listed = tx(() -> invoices.list(100));
+        assertThat(listed).extracting(row -> row.get("invoiceNumber"))
+                .containsExactly("CK/2026-27/0003", "CK/2026-27/0002", "CK/2026-27/0001");
+        assertThat(listed.get(0)).containsOnlyKeys("id", "invoiceNumber", "orderId", "orderNumber", "schoolId", "schoolName", "issuedOn",
+                        "dueOn", "grandTotalPaise", "gstTotalPaise", "paymentStatus", "paidAt")
+                .containsEntry("id", newest.get("id")).containsEntry("orderId", c).containsEntry("schoolName", "School A")
+                .containsEntry("issuedOn", "2026-12-01").containsEntry("dueOn", "2026-12-16").containsEntry("paymentStatus", "AWAITING_PAYMENT");
+        assertThat(listed.get(0).get("orderNumber")).isEqualTo(snapshot(c).get("orderNumber")).isNotNull();
+        assertThat(number(listed.get(0).get("schoolId"))).isEqualTo(1);
+        assertThat(number(listed.get(0).get("grandTotalPaise"))).isEqualTo(GRAND);
+        assertThat(number(listed.get(0).get("gstTotalPaise"))).isEqualTo(GST);
+        assertThat(listed.get(0).get("paidAt")).isNull();
+        assertThat(tx(() -> invoices.list(2))).extracting(row -> row.get("invoiceNumber")).containsExactly("CK/2026-27/0003", "CK/2026-27/0002");
+        assertThat(tx(() -> invoices.list(0))).as("at least one").hasSize(1);
+
+        tx(() -> invoices.setPaymentStatus(String.valueOf(newest.get("id")), "PAID"));
+        // In India it is already December, so one invoice was issued this month (in UTC it would still be November's two).
+        var stats = tx(() -> december.stats());
+        assertThat(stats).containsOnlyKeys("count", "totalPaise", "paidPaise", "awaitingPaise", "issuedThisMonth");
+        assertThat(number(stats.get("count"))).isEqualTo(3);
+        assertThat(number(stats.get("totalPaise"))).isEqualTo(3 * GRAND);
+        assertThat(number(stats.get("paidPaise"))).isEqualTo(GRAND);
+        assertThat(number(stats.get("awaitingPaise"))).isEqualTo(2 * GRAND);
+        assertThat(number(stats.get("issuedThisMonth"))).isEqualTo(1);
+        assertThat(number(tx(() -> november.stats()).get("issuedThisMonth"))).as("30 November in India").isEqualTo(2);
+
+        // Only Operator Superadmin with invoice:read sees the list and the statistics.
+        staff();
+        assertThat(refusal(() -> invoices.list(100))).as("Superadmin").isEqualTo(403);
+        assertThat(refusal(() -> invoices.stats())).as("Superadmin").isEqualTo(403);
+        schoolAdmin(1);
+        assertThat(refusal(() -> invoices.list(100))).as("the school").isEqualTo(403);
+        TenantContext.set(new TenantContext(OPERATOR, "operator@custoking.test", "OPERATOR_SUPERADMIN", null, null, Set.of(),
+                without(OperatorAdminTestPermissions.ALL, "invoice:read")));
+        assertThat(refusal(() -> invoices.stats())).isEqualTo(403);
+    }
+
     // --- fixtures ---
 
     /** A quotation saved by staff (version 1) and accepted on the school's behalf (version 2). */
@@ -625,6 +710,29 @@ class CatalogOrderInvoiceIntegrationTest {
 
     private static long quotationVersion(String id) {
         return jdbc.sql("SELECT version FROM catalog.order_quotations WHERE order_id = :id").param("id", id).query(Long.class).single();
+    }
+
+    /** As {@link #refusal}, for the PDF, which must start outside a transaction. */
+    private static int pdfRefusal(Runnable action) {
+        try {
+            action.run();
+        } catch (ResponseStatusException refused) {
+            return refused.getStatusCode().value();
+        }
+        throw new AssertionError("expected the call to be refused");
+    }
+
+    /** The PDF's text without whitespace: the shaping engine splits words with spaces when they are extracted. */
+    private static String pdfText(byte[] pdf) throws Exception {
+        var reader = new com.lowagie.text.pdf.PdfReader(pdf);
+        try {
+            var extractor = new com.lowagie.text.pdf.parser.PdfTextExtractor(reader);
+            var all = new StringBuilder();
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) all.append(extractor.getTextFromPage(page));
+            return all.toString().replace("\uFB01", "fi").replaceAll("\\s+", "");
+        } finally {
+            reader.close();
+        }
     }
 
     /** The HTTP status a refused call carries; fails when the call is not refused. */
