@@ -185,6 +185,12 @@ $iamOnlyControllerContracts['services/school-core-service/src/main/java/com/cust
     MethodMappings = @('@PostMapping("/{orderId}/design-writes/{requestId}/resolve")'); Route = '/api/v1/internal/catalog/orders/[A-Za-z0-9_-]{1,255}/design-writes/[0-9a-fA-F-]{36}/resolve'; GatewayRoute = '/api/v1/internal/catalog/orders'; Service = 'school-core-service'; CallerEnv = 'CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
 }
 
+# Quotation & Billing (PR 3): the order workflow engine reads whether an order's quotation is accepted, on the catalogue
+# engine's caller list like the other catalog-orders reads; its own controller, so its own exact contract.
+$iamOnlyControllerContracts['services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogQuotationMachineController.java'] = @{
+    MethodMappings = @('@GetMapping("/{orderId}/quotation-status")'); Route = '/api/v1/internal/catalog-orders/[A-Za-z0-9_-]{1,255}/quotation-status'; GatewayRoute = '/api/v1/internal/catalog-orders'; Service = 'school-core-service'; CallerEnv = 'CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+}
+
 $iamOnlyControllerContracts['services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java'] = @{
     MethodMappings = @('@PostMapping', '@PostMapping("/status")', '@PostMapping("/telegram-status")', '@GetMapping("/{eventId}")', '@PostMapping("/{eventId}/retry")')
     Route = '/api/v1/internal/notifications/order-date-alerts'; GatewayRoute = '/api/v1/internal/notifications/order-date-alerts'; Service = 'platform-service'

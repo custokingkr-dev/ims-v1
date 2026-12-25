@@ -5,8 +5,10 @@ import { OrderDetailEntry } from './OrderDetailEntry';
 import { OrderWorkflowPage } from './OrderWorkflowPage';
 import { clearWorkflowCaches, workflowApi } from './api';
 import { callsApi } from '../calls/api';
+import { quotationApi } from '../../catalog/quotation/api';
 import { makeRuntime, makeBillBookSummary, makeProductSummary, makeSummary, makeView, normaliseTemplate, type ViewOptions } from './testFixtures';
 import type { DesignFile, OrderWorkflowView, VendorCategoryView, VendorView, WorkflowTemplate } from './types';
+import type { OrderQuotation } from '../../../generated/catalogClient';
 
 // The real template files, as operations-service loads them: the screens must render whatever they declare.
 const { readFileSync } = await vi.importActual<{ readFileSync: (path: string, encoding: string) => string }>('node:fs');
@@ -18,6 +20,12 @@ const FE = load('FLIER_ORDER_WORKFLOW');
 const GENERAL = load('GENERAL_ITEM_ORDER_WORKFLOW');
 const BB = load('BILL_BOOK_ORDER_WORKFLOW');
 const TEMPLATES: Record<string, WorkflowTemplate> = { NOTEBOOK_ORDER_TRACKER: NB, FLIER_ORDER_WORKFLOW: FE, GENERAL_ITEM_ORDER_WORKFLOW: GENERAL, BILL_BOOK_ORDER_WORKFLOW: BB };
+// The system stage the configurator ships after Designing Activity (quotation and billing PR 3), read from its resource file.
+const QUOTATION_STAGE = normaliseTemplate({ steps: [JSON.parse(readFileSync(`${cwd()}/../services/operations-service/src/main/resources/workflow-configuration/system-stages/QUOTATION_BILLING.json`, 'utf8'))] }).steps[0];
+const withQuotationStage = (template: WorkflowTemplate): WorkflowTemplate => {
+  const at = template.steps.findIndex((step) => step.code === 'DESIGNING_ACTIVITY') + 1;
+  return { ...template, steps: [...template.steps.slice(0, at), QUOTATION_STAGE, ...template.steps.slice(at)].map((step, index) => ({ ...step, order: index + 1 })) };
+};
 
 // A stale field/card still requires current-template recovery after the specific owner refusal.
 const stalePdfTemplate = () => normaliseTemplate({ ...GENERAL, steps: GENERAL.steps.map(spec => spec.order === 1 ? {
@@ -49,6 +57,11 @@ vi.mock('./api', async (importOriginal) => {
 const readRevisionOrder = vi.hoisted(() => vi.fn());
 vi.mock('./designRevisionApi', async (importOriginal) => ({ ...await importOriginal<typeof import('./designRevisionApi')>(), readRevisionOrder }));
 vi.mock('../production/api', () => ({ productionApi: { get: vi.fn() } }));
+// The Quotation & Billing card embeds the order's quotation panel; only its transport is replaced.
+vi.mock('../../catalog/quotation/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../catalog/quotation/api')>();
+  return { ...actual, quotationApi: { get: vi.fn(), save: vi.fn(), send: vi.fn(), reopen: vi.fn(), accept: vi.fn(), download: vi.fn() } };
+});
 
 const MIB = 1024 * 1024;
 const api = vi.mocked(workflowApi);
@@ -1423,5 +1436,58 @@ describe('the order entry for staff', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The order workflow service is not available right now. Try again in a moment.');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Retry/ })); });
     expect(await heading('Step 1: Order Details')).toBeInTheDocument();
+  });
+});
+
+describe('the Quotation & Billing stage', () => {
+  const quotation = (status: 'SENT' | 'ACCEPTED'): OrderQuotation => ({
+    orderId: 'CK-1015', orderNumber: 'FE-DPS_GUR-26-11-13-0007', categoryCode: 'FLIERS', applicable: true, prefill: null,
+    quotation: { status, version: status === 'SENT' ? 2 : 3, buyer: { name: 'Delhi Public School', code: 'DPS_GUR', billingAddress: 'Gurugram, Haryana', gstin: '' },
+      lines: [{ lineNo: 1, description: 'A5 fliers, 4 colour', quantity: 100, ratePaise: 2550, amountPaise: 255000 }],
+      discountBasisPoints: 0, discountPaise: 0, shippingPaise: 0, gstMode: 'NONE', gstRate: 0, notes: '',
+      totals: { subtotalPaise: 255000, discountValuePaise: 0, taxablePaise: 255000, cgstPaise: 0, sgstPaise: 0, igstPaise: 0, gstTotalPaise: 0, shippingPaise: 0, grandTotalPaise: 255000 },
+      sentAt: '2026-12-26T05:00:00Z', sentBy: 99, acceptedAt: status === 'ACCEPTED' ? '2026-12-26T06:00:00Z' : null, acceptedBy: status === 'ACCEPTED' ? 42 : null,
+      acceptedVia: status === 'ACCEPTED' ? 'ON_BEHALF' : null, acceptNote: null, updatedAt: '2026-12-26T05:00:00Z' },
+    capabilities: { edit: false, send: false, accept: false, acceptOnBehalf: status === 'SENT', reopen: true, download: true },
+  });
+  const UNMET = { code: 'QUOTATION_ACCEPTED', message: 'The school has not accepted the quotation yet.' };
+
+  it('rendersQuotationCardAndUnmetGate', async () => {
+    const template = withQuotationStage(FE);
+    const waiting = makeView(template, { itemCode: 'FE', itemNoun: 'flier', categoryCode: 'FLIERS', orderNumber: 'FE-DPS_GUR-26-11-13-0007', active: 3, steps: { 3: { unmet: [UNMET] } } });
+    const accepted = makeView(template, { itemCode: 'FE', itemNoun: 'flier', categoryCode: 'FLIERS', orderNumber: 'FE-DPS_GUR-26-11-13-0007', active: 3 });
+    api.runtime.mockResolvedValue(makeRuntime(template, accepted));
+    vi.mocked(quotationApi.get).mockResolvedValue(quotation('SENT'));
+    vi.mocked(quotationApi.accept).mockResolvedValue(quotation('ACCEPTED'));
+    renderPage(waiting, template);
+
+    await heading('Step 3: Quotation & Billing');
+    expect(screen.getByRole('heading', { level: 4, name: 'Quotation & Billing' })).toBeInTheDocument();
+    const card = await screen.findByRole('region', { name: 'Quotation' });
+    // Its heading sits under the card's own, not above the stage's.
+    expect(within(card).getByRole('heading', { level: 5, name: 'Quotation' })).toBeInTheDocument();
+    expect(quotationApi.get).toHaveBeenCalledWith('CK-1015');
+    expect(within(card).getByText('A5 fliers, 4 colour')).toBeInTheDocument();
+    const workspace = screen.getByRole('region', { name: 'Stage workspace' });
+    expect(within(workspace).getByText('The school has not accepted the quotation yet.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Complete stage/ })).toBeDisabled();
+
+    // Accepting in the card refreshes the order, so the gate list follows the quotation without a manual reload.
+    fireEvent.click(within(card).getByRole('button', { name: "Mark accepted on school's behalf" }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Mark accepted' }));
+    await waitFor(() => expect(quotationApi.accept).toHaveBeenCalledWith('CK-1015', 2, undefined));
+    await waitFor(() => expect(api.runtime).toHaveBeenCalledWith('CK-1015'));
+    expect(await within(workspace).findByText('Everything this stage needs is in place.')).toBeInTheDocument();
+    expect(within(workspace).queryByText('The school has not accepted the quotation yet.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Complete stage/ })).toBeEnabled();
+  });
+
+  it('explains a cancelled order beside its read-only quotation', async () => {
+    const template = withQuotationStage(FE);
+    api.summary.mockResolvedValue(makeSummary({ status: 'CANCELLED' }));
+    vi.mocked(quotationApi.get).mockResolvedValue({ ...quotation('SENT'), capabilities: { edit: false, send: false, accept: false, acceptOnBehalf: false, reopen: false, download: true } });
+    renderPage(makeView(template, { itemCode: 'FE', itemNoun: 'flier', categoryCode: 'FLIERS', active: 3, steps: { 3: { unmet: [UNMET] } } }), template);
+    const card = await screen.findByRole('region', { name: 'Quotation' });
+    expect(await within(card).findByText('This order is cancelled, so its quotation can no longer change.')).toBeInTheDocument();
   });
 });

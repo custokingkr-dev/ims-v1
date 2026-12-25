@@ -21,7 +21,7 @@ class MachineProofAuditTest(unittest.TestCase):
         for path in ROOT.glob("services/*-service/src/main/java/**/MachineCallerFilter.java"):
             self.copy(path)
         names = {"OutboxRelayTriggerController.java", "AsyncWorkTriggerController.java", "PasswordResetDrainController.java", "IdentityDirectoryController.java", "TenantSchoolClient.java", "GenericNotificationReportController.java", "NotificationReportAuthority.java", "GoogleIdentityTokenVerifier.java",
-                 "OrderWorkflowMachineController.java", "CatalogTrackerMachineController.java", "OperatorDirectoryController.java",
+                 "OrderWorkflowMachineController.java", "CatalogTrackerMachineController.java", "CatalogQuotationMachineController.java", "OperatorDirectoryController.java",
                  "StaffWhatsappContactController.java", "StaffWhatsappContacts.java", "StaffWhatsappRecipientController.java", "OrderDateAlertPolicyController.java",
                  "OrderDateAlertCommandController.java", "MetaWhatsappReportController.java", "MetaWhatsappConfiguration.java",
                  "OperationalWhatsappSettingsController.java", "OperationalWhatsappAdministration.java"}
@@ -86,6 +86,10 @@ class MachineProofAuditTest(unittest.TestCase):
     def test_added_internal_method_cannot_borrow_controller_exception(self):
         self.alter("PasswordResetDrainController.java", "@PostMapping(\"/drain\")", "@PostMapping(\"/extra\") public void extra() {}\n @PostMapping(\"/drain\")")
         result = self.audit(); self.assertNotEqual(0, result.returncode); self.assertIn("mapping drifted", result.stdout)
+    def test_added_method_on_the_quotation_status_controller_fails(self):
+        self.alter("CatalogQuotationMachineController.java", '@GetMapping("/{orderId}/quotation-status")',
+                   '@GetMapping("/{orderId}/extra") public void extra() {}\n @GetMapping("/{orderId}/quotation-status")', service="school-core-service")
+        result = self.audit(); self.assertNotEqual(0, result.returncode); self.assertIn("mapping drifted", result.stdout)
     def test_added_method_on_a_multi_route_machine_controller_fails(self):
         self.alter("OperatorDirectoryController.java", '@GetMapping("/resolve")', '@GetMapping("/extra") public void extra() {}\n @GetMapping("/resolve")')
         result = self.audit(); self.assertNotEqual(0, result.returncode); self.assertIn("mapping drifted", result.stdout)
@@ -94,9 +98,11 @@ class MachineProofAuditTest(unittest.TestCase):
         resolve = '"/api/v1/internal/operator-directory/resolve")) return "OPERATOR_DIRECTORY_RESOLVE_CALLER_SERVICE_ACCOUNTS";'
         eligible = '"/api/v1/internal/operator-directory/eligible")) return "OPERATOR_DIRECTORY_ELIGIBILITY_CALLER_SERVICE_ACCOUNTS";'
         create = '"/api/v1/internal/order-workflows")) return "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS";'
+        quotation = '"/api/v1/internal/catalog-orders/[A-Za-z0-9_-]{1,255}/quotation-status")) return "CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS";'
         for label, service, edits in [
             ("resolve and eligible swapped", "identity-service", [(resolve, resolve.replace("_RESOLVE_", "_ELIGIBILITY_")), (eligible, eligible.replace("_ELIGIBILITY_", "_RESOLVE_"))]),
             ("create on the catalog list", "operations-service", [(create, create.replace("NOTEBOOK_TRACKER_", "CATALOG_TRACKER_"))]),
+            ("quotation status on the notebook list", "school-core-service", [(quotation, quotation.replace("CATALOG_TRACKER_", "NOTEBOOK_TRACKER_"))]),
         ]:
             with self.subTest(label):
                 path = next(self.root.glob("services/" + service + "/src/main/java/**/MachineCallerFilter.java")); original = path.read_text()
@@ -109,6 +115,7 @@ class MachineProofAuditTest(unittest.TestCase):
             ("operations-service", 'if(path.matches("/api/v1/internal/order-workflows/[A-Za-z0-9_-]{1,255}/design-file-access")) return "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS";'),
             ("school-core-service", 'if(path.matches("/api/v1/internal/catalog-orders/[A-Za-z0-9_-]{1,255}/draft-images")) return "CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS";'),
             ("school-core-service", 'if(path.matches("/api/v1/internal/catalog-orders/[A-Za-z0-9_-]{1,255}/tracker-status")) return "CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS";'),
+            ("school-core-service", 'if(path.matches("/api/v1/internal/catalog-orders/[A-Za-z0-9_-]{1,255}/quotation-status")) return "CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS";'),
             ("school-core-service", 'if(path.matches("/api/v1/internal/identity-directory/(schools|zones)/[0-9]+")) return "IDENTITY_DIRECTORY_CALLER_SERVICE_ACCOUNTS";'),
             ("identity-service", 'if(path.equals("/api/v1/internal/operator-directory/resolve")) return "OPERATOR_DIRECTORY_RESOLVE_CALLER_SERVICE_ACCOUNTS";'),
             ("identity-service", 'if(path.equals("/api/v1/internal/operator-directory/eligible")) return "OPERATOR_DIRECTORY_ELIGIBILITY_CALLER_SERVICE_ACCOUNTS";'),

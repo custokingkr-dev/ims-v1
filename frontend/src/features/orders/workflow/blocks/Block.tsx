@@ -6,6 +6,7 @@ import { FieldsBlock } from './FieldsBlock';
 import { LatestDesignBlock } from './LatestDesignBlock';
 import { InternalApprovalGroupBlock, IntroMessageBlock, SchoolGroupBlock } from './GroupBlocks';
 import { ItemQuantitiesBlock, SavedTitleCardsBlock, TitleCardQuantitiesBlock } from './QuantityBlocks';
+import { QuotationBlock } from './QuotationBlock';
 import { LegacyDetailsBlock, SendBackBlock, SignOffBlock } from './SignOffBlocks';
 import { VendorDirectoryBlock, VendorGroupsBlock, VendorSelectionBlock } from './VendorBlocks';
 
@@ -36,6 +37,7 @@ export function Block({ block }: { block: BlockSpec }) {
     case 'SIGN_OFF': return <SignOffBlock block={block} />;
     case 'SEND_BACK': return <SendBackBlock block={block} />;
     case 'LEGACY_DETAILS': return <LegacyDetailsBlock block={block} />;
+    case 'QUOTATION': return <QuotationBlock block={block} />;
     default: return null;
   }
 }

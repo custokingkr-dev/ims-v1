@@ -77,6 +77,14 @@ describe('AdminOrdersPanel, the school admin\'s order list', () => {
     expect(within(workflow).getAllByText('✓')).toHaveLength(2);
   });
 
+  // Quotation & Billing (PR 3): the new step code is one of the Processing codes for a row without its tracker flag.
+  it('places a row at the Quotation & Billing step under Processing', () => {
+    render(<AdminOrdersPanel {...PROPS} orders={[rowFor({ id: 'CK-6', category: 'FLIERS', status: 'QUOTATION_BILLING', trackerManaged: undefined })]} />);
+    const { workflow } = cellsOf('CK-6');
+    for (const stage of STAGES) expect(within(workflow).getByText(stage)).toBeInTheDocument();
+    expect(within(workflow).getAllByText('✓')).toHaveLength(3);
+  });
+
   it('keeps the price and the five-stage pipeline for every other category', () => {
     render(<AdminOrdersPanel {...PROPS} orders={[rowFor({ id: 'ORD-4', category: 'UNIFORMS', status: 'PROCESSING', formVersion: 1,
       trackerManaged: false, totalAmount: 5000, pricingStatus: undefined, orderData: '{"items":[{"name":"Shirt","qty":5}]}' }),

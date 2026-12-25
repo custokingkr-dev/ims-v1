@@ -64,6 +64,32 @@ public class CatalogOrderQuotationService {
     }
 
     /**
+     * Machine read for the order workflow engine (PR 3): whether this order's quotation is accepted, so the Quotation &amp;
+     * Billing stage can hold production. There is no user, so the read is explicitly privileged for this one order, as
+     * {@link CatalogOrderFormService#draftImagesForTracker} is. An order with no quotation answers a null status; only an
+     * unknown order is a 404. MachineCallerFilter admits only the engine's signed service account to the route.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> machineStatus(String orderId) {
+        jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
+        boolean exists = jdbc.sql("SELECT EXISTS (SELECT 1 FROM catalog.catalog_orders WHERE id = :id)").param("id", orderId)
+                .query(Boolean.class).single();
+        if (!exists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+        String status = jdbc.sql("SELECT status FROM catalog.order_quotations WHERE order_id = :id").param("id", orderId)
+                .query(String.class).optional().orElse(null);
+        return machineStatusView(orderId, status);
+    }
+
+    /** The machine status body: {@code accepted} is true once the school has agreed, which an invoice keeps. */
+    public static Map<String, Object> machineStatusView(String orderId, String status) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("orderId", orderId);
+        view.put("status", status);
+        view.put("accepted", "ACCEPTED".equals(status) || "INVOICED".equals(status));
+        return view;
+    }
+
+    /**
      * The quotation as the caller may see it. Staff see it at any status, and the one-time prefill while none is saved;
      * school users see it once it is no longer a draft, and never the prefill. {@code capabilities} says what the caller
      * may do next.

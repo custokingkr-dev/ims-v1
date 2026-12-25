@@ -9,6 +9,15 @@ export function isQuotationCategory(code: string | null | undefined): boolean {
   return (QUOTATION_CATEGORIES as readonly string[]).includes(String(code ?? ''));
 }
 
+/**
+ * Why an order of this status takes no quotation changes, for the panel's `orderLockedReason`. The server refuses quotation
+ * writes on a DRAFT or CANCELLED order (`CatalogOrderQuotationService.writable`); a draft shows its form instead of a quotation,
+ * so only a cancelled order needs saying.
+ */
+export function quotationLockReason(orderStatus: string | null | undefined): string | undefined {
+  return orderStatus === 'CANCELLED' ? 'This order is cancelled, so its quotation can no longer change.' : undefined;
+}
+
 /** The request keys `QuotationDraft.parse` reads; money is integer paise and the discount percentage is in basis points. */
 export type QuotationSave = {
   version: number | null;
