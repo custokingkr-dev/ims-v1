@@ -151,10 +151,11 @@ export function AdminOrdersPanel({
                 </tr>
               ) : orders.map((row: any, i: number) => {
                 const status = String(row.status).toUpperCase();
-                // A notebook order on the tracker is not priced for the school; one placed before it keeps its quote (D1).
-                // Other workflow items keep their quote (D5), so only an unpriced workflow order hides its amount.
+                // A notebook order on the tracker carries no price until its quotation is accepted, which marks it QUOTED
+                // with the agreed total; one placed before the tracker keeps its quote (D1). Other workflow items keep their
+                // quote (D5), so only an unpriced workflow order hides its amount.
                 const onTracker = row.trackerManaged === true;
-                const unpriced = onTracker && (row.pricingStatus === 'NOT_APPLICABLE' || row.category === 'NOTEBOOKS');
+                const unpriced = onTracker && row.pricingStatus !== 'QUOTED' && (row.pricingStatus === 'NOT_APPLICABLE' || row.category === 'NOTEBOOKS');
                 const label = orderLabel({ orderId: String(row.id || row.code), orderNumber: row.orderNumber });
                 return (
                   <tr key={i}>

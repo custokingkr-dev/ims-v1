@@ -114,6 +114,9 @@ class TypedProductOrderLifecycleIntegrationTest {
                 context.getBean(ProductCatalogRepository.class), new ProductFormRuleEngine(),
                 new CatalogOrderAssetStorage("", "local", assets.toString()), outbox, context.getBean(ModuleEntitlementGuard.class)));
         context.registerBean(CatalogReadRepository.class, () -> new CatalogReadRepository(jdbc, outbox));
+        context.registerBean(CatalogOrderQuotationRepository.class, () -> new CatalogOrderQuotationRepository(jdbc));
+        context.registerBean(CatalogOrderQuotationService.class, () -> new CatalogOrderQuotationService(jdbc,
+                context.getBean(CatalogOrderFormService.class), context.getBean(CatalogOrderQuotationRepository.class), outbox));
         context.refresh();
         var orders = context.getBean(CatalogReadRepository.class);
         mvc = MockMvcBuilders.standaloneSetup(
@@ -164,12 +167,7 @@ class TypedProductOrderLifecycleIntegrationTest {
 
         var placed = form(id, SUPERADMIN);
         assertThat(attributes(placed)).as(category).isEqualTo(expected);
-        var quote = new LinkedHashMap<String, Object>();
-        quote.put("version", placed.get("version"));
-        quote.put("gstPaise", 1800);
-        quote.put("lines", lines(placed).stream().map(line -> Map.of("id", line.get("id"), "unitPricePaise", 1000)).toList());
-        mvc.perform(as(put("/api/v1/supply/orders/" + id + "/quote"), SUPERADMIN).contentType("application/json")
-                .content(JSON.writeValueAsString(quote))).andExpect(status().isOk()).andExpect(jsonPath("$.pricingStatus").value("QUOTED"));
+        price(category, id, placed);
 
         mvc.perform(as(post("/api/v1/catalog/orders/" + id + "/superadmin-approve"), SUPERADMIN))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
@@ -196,12 +194,7 @@ class TypedProductOrderLifecycleIntegrationTest {
         assertThat(attributes(placed)).as(category).isEqualTo(expected);
         assertThat(String.valueOf(((Map<?, ?>) placed.get("order")).get("orderNumber"))).as(category)
                 .matches("[A-Z]{2,4}-SA_IN-\\d{6}0001");
-        var quote = new LinkedHashMap<String, Object>();
-        quote.put("version", placed.get("version"));
-        quote.put("gstPaise", 1800);
-        quote.put("lines", lines(placed).stream().map(line -> Map.of("id", line.get("id"), "unitPricePaise", 1000)).toList());
-        mvc.perform(as(put("/api/v1/supply/orders/" + id + "/quote"), SUPERADMIN).contentType("application/json")
-                .content(JSON.writeValueAsString(quote))).andExpect(status().isOk()).andExpect(jsonPath("$.pricingStatus").value("QUOTED"));
+        price(category, id, placed);
 
         for (String action : List.of("superadmin-approve", "deliver")) {
             mvc.perform(as(post("/api/v1/catalog/orders/" + id + "/" + action), SUPERADMIN)).andExpect(status().isBadRequest())
@@ -252,6 +245,38 @@ class TypedProductOrderLifecycleIntegrationTest {
                         .content(JSON.writeValueAsString(Map.of("category", category, "orderData", ProductOrderFixtures.orderData(category)))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DRAFT")).andExpect(jsonPath("$.category").value(category)));
         return String.valueOf(created.get("id"));
+    }
+
+    /**
+     * Prices a placed order. The six quotation categories refuse the old per-line quote and are priced through their
+     * quotation, saved and accepted on the school's behalf through the Spring-proxied services; every other category keeps
+     * the quote.
+     */
+    private static void price(String category, String id, Map<String, Object> placed) throws Exception {
+        var quote = new LinkedHashMap<String, Object>();
+        quote.put("version", placed.get("version"));
+        quote.put("gstPaise", 1800);
+        quote.put("lines", lines(placed).stream().map(line -> Map.of("id", line.get("id"), "unitPricePaise", 1000)).toList());
+        var quoted = mvc.perform(as(put("/api/v1/supply/orders/" + id + "/quote"), SUPERADMIN).contentType("application/json")
+                .content(JSON.writeValueAsString(quote)));
+        if (!CatalogOrderQuotationService.eligible(category)) {
+            quoted.andExpect(status().isOk()).andExpect(jsonPath("$.pricingStatus").value("QUOTED"));
+            return;
+        }
+        quoted.andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("This order is priced through its quotation"));
+        var quotations = context.getBean(CatalogOrderQuotationService.class);
+        TenantContext.set(new TenantContext(SUPERADMIN.userId(), "superadmin@example.test", SUPERADMIN.role(), null, null,
+                java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
+        try {
+            quotations.save(id, Map.of("buyerName", "School A", "gstMode", "CGST_SGST", "gstRate", 18,
+                    "lines", List.of(Map.of("description", category, "quantity", 1, "ratePaise", 1000))));
+            quotations.accept(id, 1L, null);
+        } finally {
+            TenantContext.clear();
+        }
+        var priced = form(id, SUPERADMIN);
+        assertThat(priced.get("pricingStatus")).as(category).isEqualTo("QUOTED");
+        assertThat(((Number) ((Map<?, ?>) priced.get("order")).get("totalAmount")).longValue()).as(category).isEqualTo(1180L);
     }
 
     private static Map<String, Object> form(String id, Actor actor) throws Exception {

@@ -137,3 +137,19 @@ test('Superadmin active vendor choices do not expose archived setup records thro
   assert.equal(platformRoleAllowed('SUPERADMIN', 'workflow', 'GET', '/api/v1/workflows/vendors', '?includeInactive=false&includeInactive=true'), false);
   assert.equal(platformRoleAllowed('SUPERADMIN', 'workflow', 'GET', '/api/v1/workflows/vendors', '?includeInactive=false'), true);
 });
+
+test('Superadmin may use the quotation routes and nothing wider, and billing stays denied', () => {
+  const { platformRoleAllowed } = require('./platform-role-policy');
+  for (const prefix of ['catalog', 'supply']) {
+    const base = `/api/v1/${prefix}/orders/CK-1/quotation`;
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'GET', base), true);
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'PUT', base), true);
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'GET', base + '/download'), true);
+    for (const action of ['send', 'reopen', 'accept']) assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'POST', `${base}/${action}`), true, action);
+    for (const [method, path] of [['DELETE', base], ['POST', base], ['POST', base + '/download'], ['GET', base + '/send'], ['POST', base + '/send/extra']])
+      assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', method, path), false, method + ' ' + path);
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'billing', 'GET', base), false);
+  }
+  assert.equal(platformRoleAllowed('OPERATOR_SUPERADMIN', 'catalog', 'DELETE', '/api/v1/supply/orders/CK-1/quotation'), true);
+  assert.equal(platformRoleAllowed('SUPERADMIN', 'billing', 'GET', '/api/v1/sa/invoices'), false);
+});

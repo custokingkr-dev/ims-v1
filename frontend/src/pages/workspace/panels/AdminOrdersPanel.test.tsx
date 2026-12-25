@@ -46,6 +46,14 @@ describe('AdminOrdersPanel, the school admin\'s order list', () => {
     expect(cellsOf('CK-2').amount).toHaveTextContent(/^—$/);
   });
 
+  // Quotation & Billing: accepting a notebook's quotation marks the order QUOTED with the agreed total; reopening clears it.
+  it('shows the agreed total of a notebook order on a workflow once its quotation is accepted, and a dash before', () => {
+    render(<AdminOrdersPanel {...PROPS} orders={[rowFor({ id: 'CK-1', pricingStatus: 'QUOTED', totalAmount: 320810 }),
+      rowFor({ id: 'CK-2', pricingStatus: 'PENDING_PRICING', totalAmount: 0 })]} />);
+    expect(cellsOf('CK-1').amount).toHaveTextContent('₹3,208.10');
+    expect(cellsOf('CK-2').amount).toHaveTextContent(/^—$/);
+  });
+
   it('keeps the quote of a workflow order for a priced item (D5)', () => {
     render(<AdminOrdersPanel {...PROPS} orders={[rowFor({ id: 'CK-9', category: 'FLIERS', pricingStatus: 'QUOTED', totalAmount: 250000, status: 'PRE_PRINT_QUALITY_CHECK' })]} />);
     expect(cellsOf('CK-9').amount).toHaveTextContent('₹2,500.00');

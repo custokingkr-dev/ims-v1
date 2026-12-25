@@ -11,9 +11,9 @@
   ],
   "summary": {
     "services": 5,
-    "controllers": 75,
-    "endpoints": 601,
-    "canonicalEndpoints": 473,
+    "controllers": 76,
+    "endpoints": 607,
+    "canonicalEndpoints": 479,
     "compatibilityEndpoints": 91,
     "internalEndpoints": 37,
     "diagnosticAliases": 12,
@@ -1580,6 +1580,16 @@
       ],
       "endpointCount": 30,
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java"
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogOrderQuotationController",
+      "classification": "canonical",
+      "basePaths": [
+        "/api/v1/supply/orders"
+      ],
+      "endpointCount": 6,
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java"
     },
     {
       "service": "school-core-service",
@@ -6540,6 +6550,60 @@
       "classification": "compatibility",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/compat/CatalogPublicCompatibilityController.java",
       "line": 118
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogOrderQuotationController",
+      "method": "GET",
+      "path": "/api/v1/supply/orders/{id}/quotation",
+      "classification": "canonical",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java",
+      "line": 42
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogOrderQuotationController",
+      "method": "PUT",
+      "path": "/api/v1/supply/orders/{id}/quotation",
+      "classification": "canonical",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java",
+      "line": 61
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogOrderQuotationController",
+      "method": "POST",
+      "path": "/api/v1/supply/orders/{id}/quotation/accept",
+      "classification": "canonical",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java",
+      "line": 85
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogOrderQuotationController",
+      "method": "GET",
+      "path": "/api/v1/supply/orders/{id}/quotation/download",
+      "classification": "canonical",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java",
+      "line": 49
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogOrderQuotationController",
+      "method": "POST",
+      "path": "/api/v1/supply/orders/{id}/quotation/reopen",
+      "classification": "canonical",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java",
+      "line": 77
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogOrderQuotationController",
+      "method": "POST",
+      "path": "/api/v1/supply/orders/{id}/quotation/send",
+      "classification": "canonical",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java",
+      "line": 69
     },
     {
       "service": "school-core-service",

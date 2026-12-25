@@ -14,6 +14,8 @@ import {
   schoolWorkflowStatus, selectionCodes, selectionLabel, selectionSpec, workflowStepText, type AssetKind, type FormOrderDetail,
 } from './types';
 import { matches } from './productFormRules';
+import { QuotationPanel } from './quotation/QuotationPanel';
+import { isQuotationCategory } from './quotation/api';
 import './product-form.css';
 
 /** The deep link to an order's workflow screen (design section 4.1); inside the app it navigates without a reload. */
@@ -84,7 +86,18 @@ export function ProductOrderDetail({ orderId, onBack, onChanged, onTrackerManage
   const unpriced = onTracker && (detail?.pricingStatus === 'NOT_APPLICABLE' || detail?.formDefinition.category.code === 'NOTEBOOKS');
   const quoted = !unpriced && detail?.pricingStatus === 'QUOTED';
   const final = ['APPROVED', 'CUSTOKING_APPROVED', 'DELIVERED', 'FULFILLED', 'CANCELLED', 'COMPLETED'].includes(status);
-  const canQuote = !unpriced && superadmin && can('catalog:quote') && status !== 'DRAFT' && !final;
+  // Quotation & Billing: the six quotation categories are priced by the quotation panel, whose acceptance marks the order
+  // QUOTED; the per-line quote, its price columns and its pricing badge serve every other category, unchanged.
+  const quotationCategory = isQuotationCategory(detail?.formDefinition.category.code);
+  const canQuote = !quotationCategory && !unpriced && superadmin && can('catalog:quote') && status !== 'DRAFT' && !final;
+  const showPrices = !quotationCategory && (canQuote || quoted);
+  const [quotationStatus, setQuotationStatus] = useState<string | null>(null);
+  // An order the old quote already priced has no quotation to call accepted, so the label follows the quotation itself.
+  const quotationAccepted = quotationStatus === 'ACCEPTED' || quotationStatus === 'INVOICED';
+  const quotationChanged = () => { load().catch(() => undefined); onChanged?.(); };
+  // The server refuses quotation writes on a DRAFT or CANCELLED order (CatalogOrderQuotationService.writable); a draft shows its
+  // form instead of this screen, so only a cancelled order reaches the panel locked.
+  const quotationLock = status === 'CANCELLED' ? 'This order is cancelled, so its quotation can no longer change.' : undefined;
   const label = orderLabel({ orderId, orderNumber: detail?.order.orderNumber });
   const workflowStep = detail ? workflowStepText(status, detail.order.workflowStep, prettyOrderStatus) : null;
   // Staff see the workflow's step; a school sees only Processing or Delivered (design D5).
@@ -113,7 +126,7 @@ export function ProductOrderDetail({ orderId, onBack, onChanged, onTrackerManage
     {error && <div className="ck-alert ck-alert-re" role="alert">{error}</div>}
     {notice && <div className="ck-alert ck-alert-g" role="status">{notice}</div>}
     {loading ? <p role="status">Loading order...</p> : detail && (status === 'DRAFT' ? <ProductFormBuilder key={`${orderId}-${detail.version}`} definition={detail.formDefinition} initialOrder={detail} onSaved={(next, placed) => { setDetail(next); onChanged?.(); if (placed) void load(); }} /> : <>
-      <div className="ck-product-section-head"><h2>{detail.formDefinition.category.label}</h2>{!unpriced && <span className={`ck-status ${quoted ? 'sg' : 'sam'}`}>{quoted ? 'Quoted' : 'Pending pricing'}</span>}</div>
+      <div className="ck-product-section-head"><h2>{detail.formDefinition.category.label}</h2>{!unpriced && !quotationCategory && <span className={`ck-status ${quoted ? 'sg' : 'sam'}`}>{quoted ? 'Quoted' : 'Pending pricing'}</span>}</div>
       <p>{selectionLabel(detail.orderSelections, 'CUSTOMIZATION')}{detail.order.requiredByDate ? ` | Required by ${detail.order.requiredByDate}` : ''}</p>
       {orderGroups.some((group) => selectionLabel(detail.orderSelections, group.code)) && <dl className="ck-product-order-meta">
         {orderGroups.map((group) => {
@@ -128,22 +141,23 @@ export function ProductOrderDetail({ orderId, onBack, onChanged, onTrackerManage
       {!onTracker && <p className="ck-product-muted">{customization !== 'CUSTOMIZED' ? 'No design approval required' : designApproved ? 'Design approval completed' : 'Design approval pending'}</p>}
       <div className="ck-product-table-scroll"><table className="ck-product-order-lines"><thead><tr>
         {paged ? <><th scope="col">Size</th><th scope="col">Ruling</th></> : lineGroups.map((group) => <th scope="col" key={group.code}>{group.label}</th>)}
-        <th scope="col">{paged ? 'Books' : 'Quantity'}</th>{paged && <th scope="col">Printed pages</th>}{(canQuote || quoted) && <><th scope="col">Unit price (Rs.)</th><th scope="col">Line total</th></>}</tr></thead><tbody>
+        <th scope="col">{paged ? 'Books' : 'Quantity'}</th>{paged && <th scope="col">Printed pages</th>}{showPrices && <><th scope="col">Unit price (Rs.)</th><th scope="col">Line total</th></>}</tr></thead><tbody>
         {detail.lines.map((line) => <tr key={line.id} aria-label={`Order sub item ${line.lineNo}`}>
           {paged ? <><td data-label={`Sub Item ${line.lineNo} - Size`}><span className="ck-product-sub-item">Sub Item {line.lineNo}</span>{selectionLabel(line.optionSelections, 'SIZE')}<div className="ck-product-muted">{selectionSpec(line.optionSelections, 'SIZE')}</div></td><td data-label="Ruling">{selectionLabel(line.optionSelections, 'RULING')}</td></> : lineGroups.map((group, index) => <td key={group.code} data-label={group.label}>{index === 0 && <span className="ck-product-sub-item">Sub Item {line.lineNo}</span>}{selectionLabel(line.optionSelections, group.code) || String(line.attributes?.[group.code] ?? '')}<div className="ck-product-muted">{selectionSpec(line.optionSelections, group.code)}</div></td>)}
-          <td data-label={paged ? 'Books' : 'Quantity'}>{line.bookCount}</td>{paged && <td data-label="Printed pages">{line.pageCount}{line.requestedPageCount !== line.pageCount && <div className="ck-product-muted">Requested {line.requestedPageCount}</div>}</td>}{(canQuote || quoted) && <><td data-label="Unit price (Rs.)">{canQuote ? <input aria-label={`Unit price for sub item ${line.lineNo}`} type="number" min="0" step="0.01" value={prices[line.id] ?? ''} disabled={busy} onChange={(event) => setPrices((current) => ({ ...current, [line.id]: event.target.value }))} /> : pricing(line.unitPricePaise || 0)}</td><td data-label="Line total">{line.lineTotalPaise === null ? 'Pending pricing' : pricing(line.lineTotalPaise)}</td></>}</tr>)}
+          <td data-label={paged ? 'Books' : 'Quantity'}>{line.bookCount}</td>{paged && <td data-label="Printed pages">{line.pageCount}{line.requestedPageCount !== line.pageCount && <div className="ck-product-muted">Requested {line.requestedPageCount}</div>}</td>}{showPrices && <><td data-label="Unit price (Rs.)">{canQuote ? <input aria-label={`Unit price for sub item ${line.lineNo}`} type="number" min="0" step="0.01" value={prices[line.id] ?? ''} disabled={busy} onChange={(event) => setPrices((current) => ({ ...current, [line.id]: event.target.value }))} /> : pricing(line.unitPricePaise || 0)}</td><td data-label="Line total">{line.lineTotalPaise === null ? 'Pending pricing' : pricing(line.lineTotalPaise)}</td></>}</tr>)}
       </tbody></table></div>
-      {(quoted || canQuote) && <div className="ck-product-totals"><div><span>Subtotal</span><strong>{quoted ? pricing(detail.order.subtotal) : 'Pending pricing'}</strong></div><div><span>GST amount (Rs.)</span>{canQuote ? <label className="field"><input aria-label="GST amount in rupees" type="number" min="0" step="0.01" value={gst} disabled={busy} onChange={(event) => setGst(event.target.value)} /></label> : <strong>{pricing(detail.order.gst)}</strong>}</div><div><strong>Total</strong><strong>{quoted ? pricing(detail.order.totalAmount) : 'Pending pricing'}</strong></div>
+      {showPrices && <div className="ck-product-totals"><div><span>Subtotal</span><strong>{quoted ? pricing(detail.order.subtotal) : 'Pending pricing'}</strong></div><div><span>GST amount (Rs.)</span>{canQuote ? <label className="field"><input aria-label="GST amount in rupees" type="number" min="0" step="0.01" value={gst} disabled={busy} onChange={(event) => setGst(event.target.value)} /></label> : <strong>{pricing(detail.order.gst)}</strong>}</div><div><strong>Total</strong><strong>{quoted ? pricing(detail.order.totalAmount) : 'Pending pricing'}</strong></div>
         {canQuote && <button className="ck-btn ck-btn-g" disabled={busy} onClick={() => {
           if (detail.lines.some((line) => !prices[line.id]?.trim() || !Number.isFinite(Number(prices[line.id])) || Number(prices[line.id]) < 0) || !gst.trim() || !Number.isFinite(Number(gst)) || Number(gst) < 0) { setError('Enter a non-negative price for every line and a GST amount.'); return; }
           void mutate(() => api.put(`/supply/orders/${orderId}/quote`, { version: detail.version, lines: detail.lines.map((line) => ({ id: line.id, unitPricePaise: Math.round(Number(prices[line.id]) * 100) })), gstPaise: Math.round(Number(gst) * 100) }), 'Quote saved.');
         }}><Save size={16} />Save quote</button>}
       </div>}
+      {quotationCategory && <QuotationPanel orderId={orderId} categoryCode={detail.formDefinition.category.code} onChanged={quotationChanged} onStatus={setQuotationStatus} orderLockedReason={quotationLock} />}
       <div className="ck-product-assets">{assetKinds.filter((kind) => currentAssets.some((asset) => asset.assetKind === kind) || detail.formDefinition.rules.some((rule) => rule.active !== false && rule.ruleType === 'REQUIRE_ASSET' && rule.params.assetKind === kind && detail.lines.some((line) => matches(rule.matchOptions, { ...selectionCodes(line.optionSelections), ...selectionCodes(detail.orderSelections) })))).map((kind) => <OrderAssetField assetKind={kind} key={kind} label={kind === 'DESIGN' ? 'Design artwork' : 'Pre-delivery photo'} requirement={kind === 'DESIGN' ? 'Approved artwork stays with this order' : 'Required before delivery'} orderId={orderId} asset={currentAssets.find((asset) => asset.assetKind === kind)} disabled={busy} onFile={can('order:update') && !['DELIVERED', 'FULFILLED', 'CANCELLED'].includes(status) && (kind !== 'DESIGN' || waitingDesign) ? (file) => upload(kind, file) : undefined} />)}</div>
       {detail.order.notes && <p>{detail.order.notes}</p>}
       <div className="ck-product-actions">
         {canOperate && waitingDesign && can('order:update') && <button className="ck-btn ck-btn-ghost" disabled={busy || !design} onClick={() => void mutate(() => api.post(`/catalog/orders/${orderId}/design-approved`, { assetId: design?.id }), 'Design approved.')}><Check size={16} />Approve design</button>}
-        {superadmin && can('order:approve') && readyForApproval && <><span className="ck-product-muted">{quoted ? 'Pricing complete' : 'Quote required before approval'}{customization === 'CUSTOMIZED' ? designApproved ? ' | Design approval completed' : ' | Design approval required' : ''}</span><button className="ck-btn ck-btn-g" disabled={busy || !quoted || !designApproved} onClick={() => void mutate(() => api.post(`/catalog/orders/${orderId}/superadmin-approve`), 'Order approved.')}><Check size={16} />Approve order</button></>}
+        {superadmin && can('order:approve') && readyForApproval && <><span className="ck-product-muted">{quotationCategory ? quoted ? quotationAccepted ? 'Quotation accepted' : 'Pricing complete' : 'Accepted quotation required before approval' : quoted ? 'Pricing complete' : 'Quote required before approval'}{customization === 'CUSTOMIZED' ? designApproved ? ' | Design approval completed' : ' | Design approval required' : ''}</span><button className="ck-btn ck-btn-g" disabled={busy || !quoted || !designApproved} onClick={() => void mutate(() => api.post(`/catalog/orders/${orderId}/superadmin-approve`), 'Order approved.')}><Check size={16} />Approve order</button></>}
         {!onTracker && canOperate && (can('order:fulfill') || can('order:update')) && ['APPROVED', 'CUSTOKING_APPROVED'].includes(status) && <>{missingDeliveryAsset && <span className="ck-product-muted">Pre-delivery photo required</span>}<button className="ck-btn ck-btn-g" disabled={busy || missingDeliveryAsset} onClick={() => void mutate(() => catalogClient.markDelivered({ id: orderId }), 'Order marked delivered.')}><Truck size={16} />Mark delivered</button></>}
       </div>
       {/* Design D4: the free-text production workflow is retired; staff work a workflow order on its own screen. */}

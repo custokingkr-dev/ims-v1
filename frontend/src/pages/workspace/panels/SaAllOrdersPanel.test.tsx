@@ -94,6 +94,18 @@ describe('All orders (section 4.8)', () => {
     expect(within(notebook).getAllByRole('cell')[3]).toHaveTextContent(/^—$/);
   });
 
+  // Quotation & Billing: accepting a notebook's quotation marks the order QUOTED with the agreed total; reopening clears it.
+  it('shows the agreed total of a notebook on a workflow once its quotation is accepted, and a dash before', async () => {
+    vi.mocked(catalogClient.getOrderPage).mockResolvedValue(page([
+      order('CK-3', { category: 'NOTEBOOKS', trackerManaged: true, pricingStatus: 'QUOTED', totalAmount: 320810, status: 'PRINTING_PRESS', workflowStep: null }),
+      order('CK-4', { category: 'NOTEBOOKS', trackerManaged: true, pricingStatus: 'PENDING_PRICING', totalAmount: 0, status: 'PRINTING_PRESS', workflowStep: null }),
+    ]));
+    render(<SaAllOrdersPanel onNewOrder={vi.fn()} />);
+    const accepted = await screen.findByRole('row', { name: /CK-3/ });
+    expect(within(accepted).getAllByRole('cell')[3]).toHaveTextContent('₹3,208.10');
+    expect(within(screen.getByRole('row', { name: /CK-4/ })).getAllByRole('cell')[3]).toHaveTextContent(/^—$/);
+  });
+
   it('opens a workflow order through the workflow entry, and any other placed form order as an ordinary one', async () => {
     vi.mocked(catalogClient.getOrderPage).mockResolvedValue(page([order('CK-7', { trackerManaged: true, status: 'ORDER_DETAILS' })]));
     render(<SaAllOrdersPanel onNewOrder={vi.fn()} />);

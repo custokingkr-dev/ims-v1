@@ -21,6 +21,24 @@ class PlatformRolePolicyTest {
             assertThat(PlatformRolePolicy.allows("DELETE",base+"/lines/11111111-1111-4111-8111-111111111111/design")).isFalse();
         }
     }
+    @Test void superadminMayUseQuotationRoutes() {
+        for (String prefix : java.util.List.of("catalog", "supply")) {
+            String base = "/api/v1/" + prefix + "/orders/CK-1/quotation";
+            assertThat(PlatformRolePolicy.allows("GET", base)).isTrue();
+            assertThat(PlatformRolePolicy.allows("PUT", base)).isTrue();
+            assertThat(PlatformRolePolicy.allows("GET", base + "/download")).isTrue();
+            for (String action : new String[]{"send", "reopen", "accept"}) assertThat(PlatformRolePolicy.allows("POST", base + "/" + action)).as(action).isTrue();
+            assertThat(PlatformRolePolicy.allows("DELETE", base)).isFalse();
+            assertThat(PlatformRolePolicy.allows("POST", base)).isFalse();
+            assertThat(PlatformRolePolicy.allows("POST", base + "/download")).isFalse();
+            assertThat(PlatformRolePolicy.allows("GET", base + "/send")).isFalse();
+            assertThat(PlatformRolePolicy.allows("POST", base + "/send/extra")).isFalse();
+        }
+    }
+    @Test void superadminStillDeniedBilling() {
+        assertThat(PlatformRolePolicy.allows("GET", "/api/v1/sa/invoices")).isFalse();
+        assertThat(PlatformRolePolicy.allows("POST", "/api/v1/billing/invoices")).isFalse();
+    }
     @AfterEach void clear() { TenantContext.clear(); }
 
     @Test void removedAdministrationIsDeniedBeforeTheControllerDespiteStalePermissions() throws Exception {

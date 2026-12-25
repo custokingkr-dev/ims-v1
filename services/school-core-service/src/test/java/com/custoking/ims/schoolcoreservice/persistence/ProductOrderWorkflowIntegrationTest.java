@@ -1003,7 +1003,7 @@ class ProductOrderWorkflowIntegrationTest {
     @SuppressWarnings("unchecked")
     @Test
     void aWorkflowOrderOfAnotherItemMayStillBeQuotedUntilItsWorkflowCompletes() throws Exception {
-        String id = placed("FLIERS");
+        String id = placed("BROCHURES");
         var detail = read(form(id, SUPERADMIN));
         long line = ((Number) ((List<Map<String, Object>>) detail.get("lines")).getFirst().get("id")).longValue();
         quote(id, line, ((Number) detail.get("version")).longValue()).andExpect(status().isOk())
@@ -1014,11 +1014,14 @@ class ProductOrderWorkflowIntegrationTest {
         quote(id, line, ((Number) finished.get("version")).longValue()).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("This action is unavailable while the order is COMPLETED"));
 
-        String notebook = placed("NOTEBOOKS");
-        var nb = read(form(notebook, SUPERADMIN));
-        long nbLine = ((Number) ((List<Map<String, Object>>) nb.get("lines")).getFirst().get("id")).longValue();
-        quote(notebook, nbLine, ((Number) nb.get("version")).longValue()).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Notebook orders on their order workflow are not quoted"));
+        // Notebooks and the other quotation categories are priced through their quotation, not by this quote.
+        for (String category : List.of("NOTEBOOKS", "FLIERS")) {
+            String priced = placed(category);
+            var form = read(form(priced, SUPERADMIN));
+            long first = ((Number) ((List<Map<String, Object>>) form.get("lines")).getFirst().get("id")).longValue();
+            quote(priced, first, ((Number) form.get("version")).longValue()).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("This order is priced through its quotation"));
+        }
     }
 
     @Test

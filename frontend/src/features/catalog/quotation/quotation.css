@@ -1,0 +1,71 @@
+/* The quotation panel on the order screen. It sits inside .ck-product-form, so inputs, focus rings, buttons and the
+   action row come from product-form.css; this file adds only the panel's own geometry. Flat sections divided by thin
+   rules, as the rest of the order screen (catalog DESIGN.md). */
+.ck-quotation { margin-top: var(--ck-space-6); padding-top: var(--ck-space-5); border-top: 1px solid var(--border); }
+.ck-quotation-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ck-space-3); margin-bottom: var(--ck-space-2); }
+.ck-quotation-meta, .ck-quotation-empty { margin: 0 0 var(--ck-space-4); }
+.ck-quotation .ck-alert { margin-bottom: var(--ck-space-4); }
+.ck-quotation-alert-line { margin: 0; }
+.ck-quotation-alert-line + .ck-quotation-alert-line { margin-top: var(--ck-space-1); }
+
+.ck-quotation-group { border: 0; padding: 0; margin: 0 0 var(--ck-space-5); min-width: 0; }
+.ck-quotation-group > legend, .ck-quotation-subhead { padding: 0; margin: 0 0 var(--ck-space-3); font-size: var(--ck-text-base); font-weight: 700; color: var(--ink); }
+.ck-quotation-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ck-space-4); }
+.ck-quotation-charges { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Field labels match the order form's labels rather than the portal's compact uppercase-weight label. */
+.ck-quotation .ck-field { min-width: 0; gap: var(--ck-space-2); }
+.ck-quotation .ck-field label { font-size: var(--ck-text-sm); font-weight: 500; color: var(--ink); }
+.ck-quotation textarea { resize: vertical; }
+.ck-quotation [aria-invalid="true"] { border-color: var(--ck-color-danger); }
+
+/* Lines: numbers right-aligned with tabular figures; a cell's error sits under its input. */
+.ck-quotation-lines { font-size: var(--ck-text-sm); }
+.ck-quotation-lines :is(th, td) { padding: var(--ck-space-2) var(--ck-space-3); }
+.ck-quotation-lines td { vertical-align: top; }
+.ck-quotation-lines td.ck-num { font-variant-numeric: tabular-nums; }
+.ck-quotation-lines td.ck-num input { text-align: right; font-variant-numeric: tabular-nums; }
+.ck-quotation-lines th:nth-child(1) { width: 56px; }
+.ck-quotation-lines th:nth-child(3) { width: 120px; }
+.ck-quotation-lines th:nth-child(4), .ck-quotation-lines th:nth-child(5) { width: 150px; }
+/* Text cells beside inputs start at the inputs' text line. */
+.ck-quotation-lines.is-editing td:first-child, .ck-quotation-lines.is-editing .ck-quotation-amount { padding-top: calc(var(--ck-space-2) + 10px); }
+.ck-quotation-lines .ck-quotation-remove { width: 52px; text-align: right; }
+.ck-quotation-description { overflow-wrap: anywhere; }
+.ck-quotation-error { display: block; margin-top: var(--ck-space-1); color: var(--ck-color-danger); font-size: var(--ck-text-xs); text-align: left; white-space: normal; }
+.ck-quotation-lines-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ck-space-3); margin-top: var(--ck-space-3); }
+
+.ck-quotation-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: var(--ck-space-6); align-items: start; margin-top: var(--ck-space-5); }
+.ck-quotation-totals .ck-totals { margin: 0; }
+.ck-quotation-caption { margin: var(--ck-space-2) 0 0; }
+.ck-quotation-notes { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.ck-quotation-buyer { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--ck-space-3) var(--ck-space-5); margin: 0 0 var(--ck-space-4); }
+.ck-quotation-buyer dt { color: var(--ink3); font-size: var(--ck-text-xs); }
+.ck-quotation-buyer dd { margin: var(--ck-space-1) 0 0; overflow-wrap: anywhere; }
+.ck-quotation-dialog-text { margin: 0 0 var(--ck-space-4); }
+
+.ck-quotation-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 900px) {
+  .ck-quotation-summary { grid-template-columns: 1fr; }
+  .ck-quotation-charges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* A narrow screen keeps each line's description, quantity, rate and amount readable together (the Complete Line Rule). */
+@media (max-width: 600px) {
+  .ck-quotation-lines thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ck-quotation-lines tbody { display: block; }
+  .ck-quotation-lines tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--border); padding-block: var(--ck-space-2); }
+  .ck-quotation-lines tbody tr:last-child { border-bottom: 0; }
+  .ck-quotation-lines td { display: flex; flex-direction: column; gap: var(--ck-space-1); min-width: 0; border: 0; padding: var(--ck-space-2); }
+  .ck-quotation-lines.is-editing td:first-child, .ck-quotation-lines.is-editing .ck-quotation-amount { padding-top: var(--ck-space-2); }
+  /* Row hover tints cells one by one once rows become grids, so it is left out here. */
+  .ck-table.ck-quotation-lines tbody tr:hover td { background: transparent; }
+  .ck-quotation-lines td[data-label]::before { content: attr(data-label); color: var(--ink3); font-size: var(--ck-text-xs); font-weight: 500; }
+  .ck-quotation-lines td.ck-num { text-align: left; }
+  .ck-quotation-lines td:first-child { grid-column: 1; grid-row: 1; }
+  .ck-quotation-lines .ck-quotation-description { grid-column: 1 / -1; }
+  .ck-quotation-lines td.ck-quotation-remove { grid-column: 2; grid-row: 1; width: auto; align-items: flex-end; }
+}
+@media (max-width: 520px) {
+  .ck-quotation-fields, .ck-quotation-charges { grid-template-columns: 1fr; }
+}
