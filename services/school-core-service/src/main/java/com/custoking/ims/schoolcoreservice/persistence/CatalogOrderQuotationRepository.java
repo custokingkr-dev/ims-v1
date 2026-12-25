@@ -64,13 +64,14 @@ public class CatalogOrderQuotationRepository {
     }
 
     /**
-     * Creates the quotation ({@code expectedVersion} null) or replaces a DRAFT one ({@code expectedVersion} equal to the stored
-     * version). A row that exists with a null version, a version mismatch, or a non-DRAFT status is a 409. Version starts at 1.
+     * Creates the quotation ({@code expectedVersion} null) or replaces a DRAFT or SENT one (a SENT one returns to DRAFT) ({@code expectedVersion} equal to the stored
+     * version). A row that exists with a null version, a version mismatch, or an ACCEPTED or INVOICED status is a 409. Version starts at 1.
      */
     public void upsert(String orderId, long schoolId, QuotationDraft draft, QuotationMath.Totals totals, long actor, Long expectedVersion) {
         Optional<QuotationRow> existing = find(orderId, true);
         if (existing.isEmpty()) {
             if (expectedVersion != null) throw conflict("This quotation no longer exists; reload and try again");
+            try {
             jdbc.sql("""
                     INSERT INTO catalog.order_quotations (order_id, school_id, status, version, buyer_name, buyer_code, billing_address,
                         buyer_gstin, gst_mode, gst_rate, discount_basis_points, discount_paise, shipping_paise, notes,
@@ -81,18 +82,21 @@ public class CatalogOrderQuotationRepository {
                         :actor, now(), :actor, now())""")
                     .param("id", orderId).param("school", schoolId).param("actor", actor)
                     .params(draftParams(draft, totals)).update();
+            } catch (org.springframework.dao.DuplicateKeyException raced) {
+                throw conflict("Someone else changed this quotation; reload and try again");
+            }
         } else {
             QuotationRow row = existing.get();
             requireVersion(row, expectedVersion);
-            if (!"DRAFT".equals(row.status())) throw conflict("Only a draft quotation can be edited; reopen it first");
+            if (!"DRAFT".equals(row.status()) && !"SENT".equals(row.status())) throw conflict("An accepted quotation cannot be edited; reopen it first");
             int changed = jdbc.sql("""
                     UPDATE catalog.order_quotations SET version = version + 1, buyer_name = :buyerName, buyer_code = :buyerCode,
                         billing_address = :address, buyer_gstin = :gstin, gst_mode = :mode, gst_rate = :rate,
                         discount_basis_points = :bps, discount_paise = :discount, shipping_paise = :shipping, notes = :notes,
                         subtotal_paise = :subtotal, discount_value_paise = :discountValue, taxable_paise = :taxable,
                         cgst_paise = :cgst, sgst_paise = :sgst, igst_paise = :igst, gst_total_paise = :gstTotal,
-                        grand_total_paise = :grand, updated_by = :actor, updated_at = now()
-                    WHERE order_id = :id AND version = :version AND status = 'DRAFT'""")
+                        grand_total_paise = :grand, status = 'DRAFT', sent_by = NULL, sent_at = NULL, updated_by = :actor, updated_at = now()
+                    WHERE order_id = :id AND version = :version AND status IN ('DRAFT','SENT')""")
                     .param("id", orderId).param("actor", actor).param("version", row.version())
                     .params(draftParams(draft, totals)).update();
             if (changed != 1) throw conflict("This quotation changed; reload and try again");
@@ -109,32 +113,33 @@ public class CatalogOrderQuotationRepository {
         }
     }
 
-    /** DRAFT to SENT. */
+    /** DRAFT or SENT to SENT (a re-send refreshes the sent fields). */
     public void markSent(String orderId, long actor, long expectedVersion) {
-        transition(orderId, expectedVersion, "DRAFT", """
+        transition(orderId, expectedVersion, java.util.Set.of("DRAFT", "SENT"), """
                 status = 'SENT', sent_by = :actor, sent_at = now(), accepted_by = NULL, accepted_at = NULL, accepted_via = NULL,
                 accept_note = NULL""", actor, null, null);
     }
 
-    /** SENT to ACCEPTED; {@code via} is SCHOOL or ON_BEHALF, {@code note} at most 300 characters or null. */
+    /** SENT (school) or DRAFT or SENT (staff, ON_BEHALF) to ACCEPTED; {@code via} is SCHOOL or ON_BEHALF, {@code note} at most 300 characters or null. */
     public void markAccepted(String orderId, long actor, long expectedVersion, String via, String note) {
         if (!"SCHOOL".equals(via) && !"ON_BEHALF".equals(via)) throw new IllegalArgumentException("via must be SCHOOL or ON_BEHALF");
         String trimmed = note == null || note.isBlank() ? null : note.trim();
         if (trimmed != null && trimmed.length() > 300) throw new IllegalArgumentException("note can be at most 300 characters");
-        transition(orderId, expectedVersion, "SENT", "status = 'ACCEPTED', accepted_by = :actor, accepted_at = now(), accepted_via = :via, accept_note = :note",
+        transition(orderId, expectedVersion, "ON_BEHALF".equals(via) ? java.util.Set.of("DRAFT", "SENT") : java.util.Set.of("SENT"),
+                "status = 'ACCEPTED', accepted_by = :actor, accepted_at = now(), accepted_via = :via, accept_note = :note",
                 actor, via, trimmed);
     }
 
     /** SENT or ACCEPTED back to DRAFT (an invoiced quotation cannot be reopened). */
     public void reopen(String orderId, long actor, long expectedVersion) {
-        transition(orderId, expectedVersion, null, """
+        transition(orderId, expectedVersion, java.util.Set.of("SENT", "ACCEPTED"), """
                 status = 'DRAFT', reopened_by = :actor, reopened_at = now(), sent_by = NULL, sent_at = NULL, accepted_by = NULL,
                 accepted_at = NULL, accepted_via = NULL, accept_note = NULL""", actor, null, null);
     }
 
     /** ACCEPTED to INVOICED, for the invoice issue that follows. */
     public void markInvoiced(String orderId, long actor, long expectedVersion) {
-        transition(orderId, expectedVersion, "ACCEPTED", "status = 'INVOICED'", actor, null, null);
+        transition(orderId, expectedVersion, java.util.Set.of("ACCEPTED"), "status = 'INVOICED'", actor, null, null);
     }
 
     /** 409 when the caller's version is missing or is not the stored one. */
@@ -152,12 +157,10 @@ public class CatalogOrderQuotationRepository {
                 rs.getObject("updated_at", OffsetDateTime.class))).single();
     }
 
-    private void transition(String orderId, long expectedVersion, String requiredStatus, String assignments, long actor, String via, String note) {
+    private void transition(String orderId, long expectedVersion, java.util.Set<String> allowedFrom, String assignments, long actor, String via, String note) {
         QuotationRow row = find(orderId, true).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No quotation for this order"));
         requireVersion(row, expectedVersion);
-        boolean allowed = requiredStatus != null ? requiredStatus.equals(row.status())
-                : "SENT".equals(row.status()) || "ACCEPTED".equals(row.status());
-        if (!allowed) throw conflict("This quotation is " + row.status() + " and cannot change that way");
+        if (!allowedFrom.contains(row.status())) throw conflict("This quotation is " + row.status() + " and cannot change that way");
         var statement = jdbc.sql("UPDATE catalog.order_quotations SET " + assignments
                 + ", version = version + 1, updated_by = :actor, updated_at = now() WHERE order_id = :id AND version = :version AND status = :status")
                 .param("actor", actor).param("id", orderId).param("version", row.version()).param("status", row.status());

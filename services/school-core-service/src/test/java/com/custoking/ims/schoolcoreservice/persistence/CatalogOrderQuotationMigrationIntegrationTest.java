@@ -104,12 +104,18 @@ class CatalogOrderQuotationMigrationIntegrationTest {
             assertThat(repository.lines("CK-9001").get(0).ratePaise()).isEqualTo(6000);
 
             repository.markSent("CK-9001", 7, 2);
-            assertThatThrownBy(() -> repository.markSent("CK-9001", 7, 3)).isInstanceOf(ResponseStatusException.class);
-            assertThatThrownBy(() -> repository.upsert("CK-9001", 1, edited, totals(edited), 7, 3L)).isInstanceOf(ResponseStatusException.class);
-            repository.markAccepted("CK-9001", 8, 3, "ON_BEHALF", " phoned ");
+            assertThatThrownBy(() -> repository.markSent("CK-9001", 7, 2)).isInstanceOf(ResponseStatusException.class);
+            repository.markSent("CK-9001", 7, 3);   // re-send from SENT
+            assertThat(repository.find("CK-9001", false).orElseThrow()).extracting("status", "version").containsExactly("SENT", 4L);
+            repository.upsert("CK-9001", 1, edited, totals(edited), 7, 4L);   // save from SENT returns it to DRAFT
+            var resaved = repository.find("CK-9001", false).orElseThrow();
+            assertThat(resaved).extracting("status", "version", "sentAt").containsExactly("DRAFT", 5L, null);
+            repository.markSent("CK-9001", 7, 5);
+            repository.markAccepted("CK-9001", 8, 6, "ON_BEHALF", " phoned ");
             var accepted = repository.find("CK-9001", true).orElseThrow();
-            assertThat(accepted).extracting("status", "version", "acceptedVia", "acceptNote").containsExactly("ACCEPTED", 4L, "ON_BEHALF", "phoned");
-            repository.reopen("CK-9001", 7, 4);
+            assertThat(accepted).extracting("status", "version", "acceptedVia", "acceptNote").containsExactly("ACCEPTED", 7L, "ON_BEHALF", "phoned");
+            assertThatThrownBy(() -> repository.upsert("CK-9001", 1, edited, totals(edited), 7, 7L)).isInstanceOf(ResponseStatusException.class);
+            repository.reopen("CK-9001", 7, 7);
             var reopened = repository.find("CK-9001", false).orElseThrow();
             assertThat(reopened.status()).isEqualTo("DRAFT");
             assertThat(reopened.acceptedVia()).isNull();
@@ -118,6 +124,44 @@ class CatalogOrderQuotationMigrationIntegrationTest {
             // School 1's session cannot see or write school 2's order.
             assertThat(repository.find("CK-9002", false)).isEmpty();
             assertThatThrownBy(() -> repository.upsert("CK-9002", 2, draft, totals(draft), 7, null)).isInstanceOf(RuntimeException.class);
+        } finally {
+            dataSource.destroy();
+        }
+    }
+
+    @Test void acceptRulesDependOnWhoAccepts() {
+        var dataSource = runtime(1);
+        try {
+            var repository = new CatalogOrderQuotationRepository(JdbcClient.create(dataSource));
+            order("CK-9010", 1);
+            QuotationDraft draft = draft(100);
+            repository.upsert("CK-9010", 1, draft, totals(draft), 7, null);
+            assertThatThrownBy(() -> repository.markAccepted("CK-9010", 7, 1, "SCHOOL", null)).isInstanceOf(ResponseStatusException.class);
+            repository.markAccepted("CK-9010", 7, 1, "ON_BEHALF", null);   // staff accept straight from DRAFT
+            assertThat(repository.find("CK-9010", false).orElseThrow().status()).isEqualTo("ACCEPTED");
+            order("CK-9011", 1);
+            repository.upsert("CK-9011", 1, draft, totals(draft), 7, null);
+            repository.markSent("CK-9011", 7, 1);
+            repository.markAccepted("CK-9011", 9, 2, "SCHOOL", null);
+            assertThat(repository.find("CK-9011", false).orElseThrow().acceptedVia()).isEqualTo("SCHOOL");
+        } finally {
+            dataSource.destroy();
+        }
+    }
+
+    @Test void concurrentFirstCreateGivesTheSecondA409() {
+        var dataSource = runtime(1);
+        try {
+            var repository = new CatalogOrderQuotationRepository(JdbcClient.create(dataSource));
+            order("CK-9020", 1);
+            QuotationDraft draft = draft(100);
+            repository.upsert("CK-9020", 1, draft, totals(draft), 7, null);
+            // A second connection that read "no row" before the first committed: the insert path itself must give 409.
+            var inserter = new CatalogOrderQuotationRepository(JdbcClient.create(dataSource)) {
+                @Override public java.util.Optional<QuotationRow> find(String orderId, boolean forUpdate) { return java.util.Optional.empty(); }
+            };
+            assertThatThrownBy(() -> inserter.upsert("CK-9020", 1, draft, totals(draft), 8, null))
+                    .isInstanceOf(ResponseStatusException.class).extracting(e -> ((ResponseStatusException) e).getStatusCode().value()).isEqualTo(409);
         } finally {
             dataSource.destroy();
         }
