@@ -108,5 +108,6 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_rt') THEN
         GRANT SELECT, INSERT, UPDATE, DELETE ON catalog.order_quotations, catalog.order_quotation_lines TO app_rt;
         GRANT SELECT, INSERT, UPDATE ON catalog.invoice_seller_profile TO app_rt;
+        REVOKE DELETE, TRUNCATE ON catalog.invoice_seller_profile FROM app_rt;
     END IF;
 END $$;

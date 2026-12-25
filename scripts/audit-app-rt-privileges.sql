@@ -25,6 +25,7 @@ FROM (VALUES
   ('catalog.legacy_catalog_migration_map',           'SELECT,INSERT,UPDATE,DELETE',   'catalog V8: owner-operated ledger, no RLS'),
   ('catalog.annual_plan_confirmations',              'UPDATE,DELETE',                 'catalog V24: append-only'),
   ('catalog.order_number_counters',                  'DELETE,TRUNCATE',               'catalog V37: a deleted counter repeats order numbers'),
+  ('catalog.invoice_seller_profile',                 'DELETE,TRUNCATE',               'catalog V49: the seller details row is edited, never deleted'),
   ('catalog.product_order_workflows',                'INSERT,UPDATE,DELETE,TRUNCATE', 'catalog V38: retired, read-only'),
   ('catalog.product_order_workflow_steps',           'INSERT,UPDATE,DELETE,TRUNCATE', 'catalog V38: retired, read-only'),
   ('student.guardian_legacy_parity',                 'SELECT,INSERT,UPDATE,DELETE',   'student V24: owner-only view'),

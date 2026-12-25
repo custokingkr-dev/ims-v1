@@ -33,6 +33,9 @@ class CatalogOrderQuotationMigrationIntegrationTest {
         owner = JdbcClient.create(new DriverManagerDataSource(pg.getJdbcUrl(), "owner", "owner"));
         owner.sql("CREATE ROLE app_rt LOGIN PASSWORD 'app_rt' NOINHERIT NOCREATEROLE NOCREATEDB NOBYPASSRLS").update();
         owner.sql("CREATE ROLE ims_school_core_rt LOGIN PASSWORD 'ims_school_core_rt' NOINHERIT NOCREATEROLE NOCREATEDB NOBYPASSRLS").update();
+        // scripts/create-app-rt-role.sql sets these default privileges in every environment, so a table the owner creates
+        // afterwards hands app_rt full DML unless its migration takes some back.
+        owner.sql("ALTER DEFAULT PRIVILEGES FOR ROLE owner GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_rt").update();
         for (String schema : List.of("tenant_school", "catalog")) {
             Flyway.configure().dataSource(pg.getJdbcUrl(), "owner", "owner").schemas(schema).defaultSchema(schema)
                     .locations("classpath:db/migration/" + schema).load().migrate();
@@ -183,5 +186,15 @@ class CatalogOrderQuotationMigrationIntegrationTest {
         } finally {
             dataSource.destroy();
         }
+    }
+
+    @Test void theRuntimeRoleCannotDeleteTheSellerRowEvenWithDefaultPrivileges() {
+        owner.sql("GRANT USAGE ON SCHEMA catalog TO app_rt").update();
+        var client = JdbcClient.create(new DriverManagerDataSource(pg.getJdbcUrl(), "app_rt", "app_rt"));
+        assertThatThrownBy(() -> client.sql("DELETE FROM catalog.invoice_seller_profile WHERE id = 1").update())
+                .rootCause().hasMessageContaining("permission denied for table invoice_seller_profile");
+        assertThatThrownBy(() -> client.sql("TRUNCATE catalog.invoice_seller_profile").update())
+                .rootCause().hasMessageContaining("permission denied for table invoice_seller_profile");
+        assertThat(client.sql("SELECT count(*) FROM catalog.invoice_seller_profile").query(Long.class).single()).isEqualTo(1L);
     }
 }
