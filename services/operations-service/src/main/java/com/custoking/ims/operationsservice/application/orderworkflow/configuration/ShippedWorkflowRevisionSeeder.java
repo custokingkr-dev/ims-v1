@@ -21,10 +21,12 @@ import java.util.*;
  * pinned to, so only placements from the assignment's effective time get the stage. A scope with an operator-published
  * workflow is left alone.
  *
- * <p>One startup owner transaction per scope, through the repository publish path, with no peer call. It takes the
- * scope's publication lock before reading the assignment, so starting instances and Operator Superadmin publications
- * queue behind each other; a later instance finds the assignment and stops. Any failure propagates and fails startup,
- * like a changed bootstrap revision.
+ * <p>One startup owner transaction for all scopes, like {@link WorkflowBootstrapSeeder}, through the repository publish
+ * path, with no peer call. All or nothing: the previous application revision keeps serving until this one is ready and
+ * cannot read the stage's card and gate, so a failed start must leave no assignment behind. Every scope's publication
+ * lock is taken first, always in {@link #SCOPES} order, before any assignment is read. Starting instances and Operator
+ * Superadmin publications therefore queue behind each other without a lock cycle, and a later instance finds the
+ * assignments and stops. Any failure propagates and fails startup, like a changed bootstrap revision.
  */
 @Component
 @Order(WorkflowBootstrapSeeder.ORDER+1)
@@ -43,11 +45,18 @@ public class ShippedWorkflowRevisionSeeder implements ApplicationRunner {
     private final WorkflowConfigurationCompiler compiler=new WorkflowConfigurationCompiler();
     public ShippedWorkflowRevisionSeeder(WorkflowConfigurationRepository repo,TransactionTemplate tx){this.repo=repo;this.tx=tx;}
     @Override public void run(ApplicationArguments args){seed();}
-    public void seed(){for(var scope:SCOPES)tx.executeWithoutResult(x->ship(scope));}
+    public void seed(){
+        var shipped=tx.execute(x->{
+            repo.startupOwner();for(var scope:SCOPES)repo.lockScope(scope);
+            var published=new LinkedHashMap<Scope,UUID>();for(var scope:SCOPES)ship(scope,published);return published;
+        });
+        // Only after the commit: a rolled-back start ships nothing.
+        shipped.forEach((scope,revision)->log.info("Quotation stage shipped for {}: revision {}",label(scope),revision));
+    }
     /** The same on every instance, so the creation receipt makes the draft idempotent. */
     public static UUID draftId(Scope scope){return UUID.nameUUIDFromBytes((RELEASE+"|"+scope.lockKey()).getBytes(StandardCharsets.UTF_8));}
-    private void ship(Scope scope){
-        repo.startupOwner();repo.lockScope(scope);
+    /** Runs under every scope's publication lock. */
+    private void ship(Scope scope,Map<Scope,UUID> published){
         UUID id=draftId(scope);var current=repo.assigned(scope,null);
         if(current.isPresent()){
             var assigned=current.get();
@@ -56,8 +65,7 @@ public class ShippedWorkflowRevisionSeeder implements ApplicationRunner {
             return;
         }
         var draft=repo.createOnce(id,scope,compiler.seed(scope),Protection.FULL,SYSTEM_ACTOR,requestHash(scope));
-        var published=repo.publish(draft.id(),draft.draftVersion(),null,SYSTEM_ACTOR,compiler);
-        log.info("Quotation stage shipped for {}: revision {}",label(scope),published.id());
+        published.put(scope,repo.publish(draft.id(),draft.draftVersion(),null,SYSTEM_ACTOR,compiler).id());
     }
     private static String requestHash(Scope scope){
         var request=new LinkedHashMap<String,Object>();request.put("release",RELEASE);request.put("scope",scope);

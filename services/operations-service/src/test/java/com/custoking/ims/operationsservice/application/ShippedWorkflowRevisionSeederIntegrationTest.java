@@ -165,6 +165,29 @@ class ShippedWorkflowRevisionSeederIntegrationTest {
         assertEquals(8L,rows("SELECT count(*) FROM workflow.workflow_creation_receipts"));
     }
 
+    /** A previous revision that is still serving cannot read the stage's card and gate: a failed start must leave no assignment. */
+    @Test void failureOnALaterScopeCommitsNothing(){
+        var before=ledger();var last=ShippedWorkflowRevisionSeeder.SCOPES.getLast();
+        // A data-dependent failure after every scope's rows were written, as in timing initialisation for the last scope.
+        var failing=new WorkflowConfigurationRepository(JdbcClient.create(dataSource),MAPPER,"workflow"){
+            @Override public RevisionView publish(UUID id,long expected,UUID assignment,long actor,WorkflowConfigurationCompiler compiler){
+                var published=super.publish(id,expected,assignment,actor,compiler);
+                if(published.scope().equals(last))throw new IllegalStateException("Simulated failure publishing "+last);
+                return published;
+            }
+        };
+        asNobody();var logs=capture(ShippedWorkflowRevisionSeeder.class);IllegalStateException failure;
+        try{failure=assertThrows(IllegalStateException.class,()->new ShippedWorkflowRevisionSeeder(failing,transactions).seed());}
+        finally{release(ShippedWorkflowRevisionSeeder.class,logs);}
+        assertEquals("Simulated failure publishing "+last,failure.getMessage(),"The failure propagates and fails startup");
+        assertTrue(logs.list.stream().map(ILoggingEvent::getFormattedMessage).noneMatch(m->m.startsWith("Quotation stage shipped")),"Nothing is reported shipped");
+        assertEquals(before,ledger(),"Nothing is committed for any scope");
+        assertEquals(Map.of(),assignments());
+        seed();
+        assertEquals(8,assignments().size(),"A clean start ships every scope");
+        for(var s:EXPECTED_SCOPES)assertEquals(ShippedWorkflowRevisionSeeder.draftId(s),assigned(s).orElseThrow().workflowId(),s.toString());
+    }
+
     @Test void newOrderUsesShippedRevision(){
         seed();var revision=assigned(FLIERS).orElseThrow();
         String order=place(FLIERS,revision.publishedAt().plusSeconds(1));
