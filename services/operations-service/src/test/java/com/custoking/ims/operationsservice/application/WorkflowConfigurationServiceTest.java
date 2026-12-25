@@ -54,6 +54,25 @@ class WorkflowConfigurationServiceTest {
         when(catalog.workflowConfiguration(scope.categoryCode())).thenReturn(new CatalogOrderGateway.WorkflowCapability(1,"same-db",scope.categoryCode(),scope.definitionId(),"NEW"));
         assertEquals(400,assertThrows(ResponseStatusException.class,()->service.create(scope,"Weaken",revisionId,false,UUID.randomUUID())).getStatusCode().value());verify(repo,never()).createOnce(any(),any(),any(),any(),anyLong(),anyString());
     }
+    @Test void copyIntoIneligibleCategoryDropsQuotationStage(){
+        var certificates=new Scope("GENERAL_ITEM_ORDER_WORKFLOW","CERTIFICATES",null);var reportCards=new Scope("GENERAL_ITEM_ORDER_WORKFLOW","REPORT_CARDS",null);
+        var source=copied(certificates,reportCards);
+        var keys=source.document().stages().stream().map(Stage::key).filter(key->!key.equals("sys:QUOTATION_BILLING")).toList();
+        assertTrue(source.document().stages().stream().anyMatch(stage->stage.key().equals("sys:QUOTATION_BILLING")),"the source revision has the stage");
+        assertEquals(keys,draftDocument(reportCards).stages().stream().map(Stage::key).toList(),"only the quotation stage is left behind");
+        var fliers=new Scope("FLIER_ORDER_WORKFLOW","FLIERS",null);var same=copied(fliers,fliers);
+        assertEquals(same.document().stages().stream().map(Stage::key).toList(),draftDocument(fliers).stages().stream().map(Stage::key).toList(),"an eligible copy keeps it");
+    }
+    Compiled copied(Scope from,Scope into){
+        var revisionId=UUID.randomUUID();var compiled=compiler.compile(from,compiler.seed(from));
+        when(repo.revision(revisionId)).thenReturn(new RevisionView(revisionId,id,from,Protection.FULL,1,"CFG_TEST",compiled,"a".repeat(64),null,7,false));
+        when(catalog.workflowConfiguration(into.categoryCode())).thenReturn(new CatalogOrderGateway.WorkflowCapability(1,"same-db",into.categoryCode(),into.definitionId(),"NEW"));
+        service.create(into,"Copied",revisionId,false,UUID.randomUUID());return compiled;
+    }
+    Document draftDocument(Scope scope){
+        var document=org.mockito.ArgumentCaptor.forClass(Document.class);
+        verify(repo).createOnce(any(),eq(scope),document.capture(),eq(Protection.FULL),eq(7L),anyString());return document.getValue();
+    }
     @Test void mappedCategoriesCannotRequestAMinimumProfile(){
         when(catalog.workflowConfiguration(scope.categoryCode())).thenReturn(new CatalogOrderGateway.WorkflowCapability(1,"same-db",scope.categoryCode(),scope.definitionId(),"NEW"));
         assertEquals(400,assertThrows(ResponseStatusException.class,()->service.create(scope,"New",null,true)).getStatusCode().value());verify(repo,never()).create(any(),any(),any(),anyLong());
