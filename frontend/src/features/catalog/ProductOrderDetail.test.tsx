@@ -275,6 +275,30 @@ it.each(['FLIERS', 'FLEX', 'BILLBOOKS', 'BILL_BOOKS', 'STANDEES', 'CERTIFICATES'
   expect(screen.queryByText('Pending pricing')).not.toBeInTheDocument();
 });
 
+// The server refuses every quotation write on a cancelled order (CatalogOrderQuotationService.writable); the screen says why.
+it('cancelledOrderExplainsReadOnly', async () => {
+  const detail = { ...flierOrder('CANCELLED', { trackerManaged: false }), formDefinition: { ...trophyDefinition, category: { ...trophyDefinition.category, code: 'FLIERS', label: 'Fliers' } } };
+  const record = { status: 'SENT', version: 2, buyer: { name: 'Delhi Public School', code: 'DPS_GUR', billingAddress: '', gstin: '' },
+    lines: [{ lineNo: 1, description: 'A5 fliers', quantity: 3, ratePaise: 10000, amountPaise: 30000 }], discountBasisPoints: 0, discountPaise: 0,
+    shippingPaise: 0, gstMode: 'NONE', gstRate: 0, notes: '', totals: { subtotalPaise: 30000, discountValuePaise: 0, taxablePaise: 30000, cgstPaise: 0,
+      sgstPaise: 0, igstPaise: 0, gstTotalPaise: 0, shippingPaise: 0, grandTotalPaise: 30000 },
+    sentAt: '2026-12-26T05:30:00Z', sentBy: 1, acceptedAt: null, acceptedBy: null, acceptedVia: null, acceptNote: null, updatedAt: null };
+  serve(detail, { ...NO_QUOTATION, orderId: 'CK-1015', categoryCode: 'FLIERS', quotation: record, capabilities: { ...CANNOT, download: true } });
+  render(<ProductOrderDetail orderId="CK-1015" onBack={vi.fn()} />);
+  const region = await screen.findByRole('region', { name: 'Quotation' });
+  expect(await within(region).findByText('This order is cancelled, so its quotation can no longer change.')).toBeInTheDocument();
+  expect(within(region).queryByRole('textbox')).not.toBeInTheDocument();
+  expect(within(region).getByRole('button', { name: 'Download PDF' })).toBeInTheDocument();
+});
+
+it('says nothing about a lock on an order that is still open', async () => {
+  serve({ ...flierOrder('PROCESSING', { trackerManaged: false }), formDefinition: { ...trophyDefinition, category: { ...trophyDefinition.category, code: 'FLIERS', label: 'Fliers' } } },
+    { ...NO_QUOTATION, orderId: 'CK-1015', categoryCode: 'FLIERS' });
+  render(<ProductOrderDetail orderId="CK-1015" onBack={vi.fn()} />);
+  expect(await screen.findByText('Custoking has not sent a quotation for this order yet.')).toBeInTheDocument();
+  expect(screen.queryByText(/can no longer change/)).not.toBeInTheDocument();
+});
+
 it('refreshes the order once its quotation is accepted, so approval waits for and then follows the acceptance', async () => {
   let detail: Record<string, unknown> = { ...flierOrder('PROCESSING', { trackerManaged: false }), formDefinition: { ...trophyDefinition, category: { ...trophyDefinition.category, code: 'FLIERS', label: 'Fliers' } } };
   const record = { status: 'SENT', version: 2, buyer: { name: 'Delhi Public School', code: 'DPS_GUR', billingAddress: '', gstin: '' },

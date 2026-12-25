@@ -33,6 +33,11 @@ interface Props {
   categoryCode: string;
   /** Called after every accepted write, so the host can reload what the quotation changes (the order's total and pricing). */
   onChanged?: () => void;
+  /**
+   * Why the order no longer takes quotation changes, when it does not (the server refuses every write on a cancelled order;
+   * `CatalogOrderQuotationService.writable`). Shown beside the read-only quotation, since capabilities alone cannot say why.
+   */
+  orderLockedReason?: string;
 }
 
 /**
@@ -44,7 +49,7 @@ export function QuotationPanel(props: Props) {
   return isQuotationCategory(props.categoryCode) ? <QuotationPanelBody {...props} /> : null;
 }
 
-function QuotationPanelBody({ orderId, onChanged }: Props) {
+function QuotationPanelBody({ orderId, onChanged, orderLockedReason }: Props) {
   const uid = useId();
   const [view, setView] = useState<OrderQuotation | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -209,6 +214,7 @@ function QuotationPanelBody({ orderId, onChanged }: Props) {
       {quotation?.acceptNote && <p className="ck-quotation-alert-line">Note: {quotation.acceptNote}</p>}
     </Alert>}
     {quotation?.status === 'INVOICED' && <Alert tone="info">This quotation has been invoiced, so it can no longer change.</Alert>}
+    {orderLockedReason && <Alert tone="info">{orderLockedReason}</Alert>}
 
     {editing ? <>
       <fieldset className="ck-quotation-group">

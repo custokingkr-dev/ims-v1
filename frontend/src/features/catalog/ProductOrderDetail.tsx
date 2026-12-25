@@ -92,6 +92,9 @@ export function ProductOrderDetail({ orderId, onBack, onChanged, onTrackerManage
   const canQuote = !quotationCategory && !unpriced && superadmin && can('catalog:quote') && status !== 'DRAFT' && !final;
   const showPrices = !quotationCategory && (canQuote || quoted);
   const quotationChanged = () => { load().catch(() => undefined); onChanged?.(); };
+  // The server refuses quotation writes on a DRAFT or CANCELLED order (CatalogOrderQuotationService.writable); a draft shows its
+  // form instead of this screen, so only a cancelled order reaches the panel locked.
+  const quotationLock = status === 'CANCELLED' ? 'This order is cancelled, so its quotation can no longer change.' : undefined;
   const label = orderLabel({ orderId, orderNumber: detail?.order.orderNumber });
   const workflowStep = detail ? workflowStepText(status, detail.order.workflowStep, prettyOrderStatus) : null;
   // Staff see the workflow's step; a school sees only Processing or Delivered (design D5).
@@ -146,7 +149,7 @@ export function ProductOrderDetail({ orderId, onBack, onChanged, onTrackerManage
           void mutate(() => api.put(`/supply/orders/${orderId}/quote`, { version: detail.version, lines: detail.lines.map((line) => ({ id: line.id, unitPricePaise: Math.round(Number(prices[line.id]) * 100) })), gstPaise: Math.round(Number(gst) * 100) }), 'Quote saved.');
         }}><Save size={16} />Save quote</button>}
       </div>}
-      {quotationCategory && <QuotationPanel orderId={orderId} categoryCode={detail.formDefinition.category.code} onChanged={quotationChanged} />}
+      {quotationCategory && <QuotationPanel orderId={orderId} categoryCode={detail.formDefinition.category.code} onChanged={quotationChanged} orderLockedReason={quotationLock} />}
       <div className="ck-product-assets">{assetKinds.filter((kind) => currentAssets.some((asset) => asset.assetKind === kind) || detail.formDefinition.rules.some((rule) => rule.active !== false && rule.ruleType === 'REQUIRE_ASSET' && rule.params.assetKind === kind && detail.lines.some((line) => matches(rule.matchOptions, { ...selectionCodes(line.optionSelections), ...selectionCodes(detail.orderSelections) })))).map((kind) => <OrderAssetField assetKind={kind} key={kind} label={kind === 'DESIGN' ? 'Design artwork' : 'Pre-delivery photo'} requirement={kind === 'DESIGN' ? 'Approved artwork stays with this order' : 'Required before delivery'} orderId={orderId} asset={currentAssets.find((asset) => asset.assetKind === kind)} disabled={busy} onFile={can('order:update') && !['DELIVERED', 'FULFILLED', 'CANCELLED'].includes(status) && (kind !== 'DESIGN' || waitingDesign) ? (file) => upload(kind, file) : undefined} />)}</div>
       {detail.order.notes && <p>{detail.order.notes}</p>}
       <div className="ck-product-actions">

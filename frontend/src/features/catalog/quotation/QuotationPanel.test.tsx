@@ -285,6 +285,14 @@ it('shows the server\'s field message for a refused save, and a read failure wit
   expect(await screen.findByRole('button', { name: 'Download PDF' })).toBeInTheDocument();
 });
 
+it('explains an order lock its host passes, beside the read-only quotation', async () => {
+  serve(view({ quotation: record({ status: 'SENT', sentAt: '2026-12-26T05:30:00Z' }) }, { download: true }));
+  render(<QuotationPanel orderId="CK-1015" categoryCode="FLIERS" orderLockedReason="This order is cancelled, so its quotation can no longer change." />);
+  expect(await screen.findByText('This order is cancelled, so its quotation can no longer change.')).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: 'A5 fliers, 4 colour' })).toBeInTheDocument();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+});
+
 it('renders nothing and asks for nothing for a category priced by the old quote', () => {
   const { container } = render(<QuotationPanel orderId="CK-1" categoryCode="TROPHIES" />);
   expect(container).toBeEmptyDOMElement();
