@@ -196,7 +196,7 @@ public class CatalogOrderQuotationService {
         }
         Map<String, Object> order = writableOrder(orderId);
         QuotationRow row = lockedQuotation(orderId, version);
-        if (staff && "DRAFT".equals(row.status())) requirePriced(row);
+        requirePriced(row);
         String via = staff ? "ON_BEHALF" : "SCHOOL";
         try {
             quotations.markAccepted(orderId, actor(), version, via, note);
