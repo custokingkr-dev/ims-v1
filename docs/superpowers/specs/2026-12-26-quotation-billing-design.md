@@ -1,6 +1,6 @@
 # Quotation & Billing for workflow item orders: design
 
-Date: 26 December 2026. Status: **approved by the owner in chat** ("build it on dev with those choices"), one open question noted below. Source of the requirement: the client's prototype `Custoking_Quotation_Billing_Update4.zip` (SHA-256 `66636c0a137a30b45ff783f386424b2e7c6a3314089dc66cd42198f8d226dd68`), module `highlightfix/billing*` and `README_QUOTATION_BILLING.txt`. The prototype is a single-computer Python app that stores JSON files; none of its code is reused. It is the behavioural specification.
+Date: 26 December 2026. Status: **approved by the owner in chat** ("build it on dev with those choices"; invoice numbers "use CK/2026-27/0001"). Source of the requirement: the client's prototype `Custoking_Quotation_Billing_Update4.zip` (SHA-256 `66636c0a137a30b45ff783f386424b2e7c6a3314089dc66cd42198f8d226dd68`), module `highlightfix/billing*` and `README_QUOTATION_BILLING.txt`. The prototype is a single-computer Python app that stores JSON files; none of its code is reused. It is the behavioural specification.
 
 ## Intent
 
@@ -58,7 +58,7 @@ For the stage: a new built-in version (`bootstrap-v2`) would need new physical d
 - **Billing address prefill (our call):** "city, state" from the school record, editable; GSTIN blank unless typed.
 - **Due date (our call):** issue date plus the seller profile's due days (default 15, from the prototype).
 - **Mirroring (our call):** on acceptance the order's subtotal (grand total minus GST), GST, total and `pricing_status = QUOTED` are updated so existing lists, approvals and reporting show the agreed amount; Reopen sets `PENDING_PRICING` and zero totals.
-- **Invoice number:** sequence per financial year (1 April to 31 March, Asia/Kolkata date). **Open question to the owner:** the agreed `CK/INV/2026-27/0001` has 19 characters, over the 16-character limit in CGST Rule 46(b); proposed `CK/2026-27/0001`. The format is one constant; it is settled before the invoice change merges.
+- **Invoice number:** `CK/<financial year>/<4-digit sequence>`, e.g. `CK/2026-27/0001` (15 characters, within the 16-character limit of CGST Rule 46(b)); sequence per financial year (1 April to 31 March, Asia/Kolkata date), a fifth digit only past 9,999. Owner decision in chat on 26 December 2026, replacing the prototype's 19-character `CK/INV/2026-27/0001`.
 - **Pre-existing bug fixed alongside (our call):** All orders seeds a manual invoice from the order total, which already includes GST, and adds 12 % again. The seed uses the order subtotal instead.
 
 ## Data model (school-core, catalog schema)
