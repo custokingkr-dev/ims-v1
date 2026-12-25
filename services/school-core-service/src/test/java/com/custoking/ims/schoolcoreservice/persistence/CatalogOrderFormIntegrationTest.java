@@ -137,6 +137,17 @@ class CatalogOrderFormIntegrationTest {
     }
 
     @Test
+    void trophyCatalogueCarriesTheRefreshedPricesWithoutChangingItsVariants() {
+        String spec = "SELECT o.spec_text FROM catalog.product_options o JOIN catalog.product_option_groups g ON g.id = o.group_id "
+                + "WHERE g.category_code = 'TROPHIES' AND g.code = 'VARIANT' AND o.code = :code";
+        assertThat(jdbc.sql(spec).param("code", "T_WM001_B").query(String.class).single()).isEqualTo("Trophy; catalogue Rs. 3081");
+        assertThat(jdbc.sql(spec).param("code", "T_A_3_A").query(String.class).single()).isEqualTo("Economic Trophy; catalogue Rs. 51");
+        assertThat(jdbc.sql(spec).param("code", "T_9800_A").query(String.class).single()).isEqualTo("Trophy; catalogue price on request");
+        assertThat(jdbc.sql("SELECT count(*) FROM catalog.product_options o JOIN catalog.product_option_groups g ON g.id = o.group_id "
+                + "WHERE g.category_code = 'TROPHIES' AND g.code = 'VARIANT'").query(Long.class).single()).isEqualTo(2420L);
+    }
+
+    @Test
     void trophyOrderKeepsItsCategoryAndModelSizeThroughQuoteAndDelivery() {
         var data = Map.of("orderSelections", Map.of(), "lines", List.of(
                 Map.of("selections", Map.of("VARIANT", "T_WM001_B", "AWARD_TEXT", "Award winner", "STICKER_ONLY", "NO"), "bookCount", 3, "pageCount", 99)));
