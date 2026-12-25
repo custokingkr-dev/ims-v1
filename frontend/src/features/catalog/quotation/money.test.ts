@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-// The same file QuotationMathTest reads; a module import needs neither Node types nor a particular working directory.
-import vectors from '../../../../../contracts/fixtures/quotation-math-vectors.json';
+// A copy of contracts/fixtures/quotation-math-vectors.json inside frontend/, which is all the image build has (frontend/Dockerfile
+// copies e2e/fixtures for the type check). QuotationMathTest.frontendCopyMatchesContract keeps the copy equal to the contract.
+import vectors from '../../../../e2e/fixtures/quotation-math-vectors.json';
 import { computeQuotationTotals, formatRupees, parseRupeesToPaise, type QuotationInput, type QuotationTotals } from './money';
 
 // JSON infers gstMode as a plain string; the cases are exactly the formula's input with a name and the expected totals.

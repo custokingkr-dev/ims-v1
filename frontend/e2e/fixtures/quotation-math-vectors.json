@@ -1,0 +1,32 @@
+[
+  {
+    "name": "10 percent discount, CGST+SGST 18, shipping",
+    "lines": [{"quantity": 100, "ratePaise": 2550}],
+    "discountBasisPoints": 1000, "discountPaise": 0, "gstMode": "CGST_SGST", "gstRate": 18, "shippingPaise": 50000,
+    "expected": {"subtotalPaise": 255000, "discountValuePaise": 25500, "taxablePaise": 229500, "cgstPaise": 20655, "sgstPaise": 20655, "igstPaise": 0, "gstTotalPaise": 41310, "shippingPaise": 50000, "grandTotalPaise": 320810}
+  },
+  {
+    "name": "IGST 12 on an odd subtotal",
+    "lines": [{"quantity": 3, "ratePaise": 33333}],
+    "discountBasisPoints": 0, "discountPaise": 0, "gstMode": "IGST", "gstRate": 12, "shippingPaise": 0,
+    "expected": {"subtotalPaise": 99999, "discountValuePaise": 0, "taxablePaise": 99999, "cgstPaise": 0, "sgstPaise": 0, "igstPaise": 12000, "gstTotalPaise": 12000, "shippingPaise": 0, "grandTotalPaise": 111999}
+  },
+  {
+    "name": "flat discount wins over basis points and is capped at subtotal",
+    "lines": [{"quantity": 1, "ratePaise": 10000}],
+    "discountBasisPoints": 5000, "discountPaise": 15000, "gstMode": "CGST_SGST", "gstRate": 18, "shippingPaise": 2500,
+    "expected": {"subtotalPaise": 10000, "discountValuePaise": 10000, "taxablePaise": 0, "cgstPaise": 0, "sgstPaise": 0, "igstPaise": 0, "gstTotalPaise": 0, "shippingPaise": 2500, "grandTotalPaise": 2500}
+  },
+  {
+    "name": "half-up rounding of 2.5 paise per half",
+    "lines": [{"quantity": 1, "ratePaise": 100}],
+    "discountBasisPoints": 0, "discountPaise": 0, "gstMode": "CGST_SGST", "gstRate": 5, "shippingPaise": 0,
+    "expected": {"subtotalPaise": 100, "discountValuePaise": 0, "taxablePaise": 100, "cgstPaise": 3, "sgstPaise": 3, "igstPaise": 0, "gstTotalPaise": 6, "shippingPaise": 0, "grandTotalPaise": 106}
+  },
+  {
+    "name": "NONE mode ignores the rate and rounds the discount half-up",
+    "lines": [{"quantity": 2, "ratePaise": 500}, {"quantity": 1, "ratePaise": 333}],
+    "discountBasisPoints": 1000, "discountPaise": 0, "gstMode": "NONE", "gstRate": 0, "shippingPaise": 0,
+    "expected": {"subtotalPaise": 1333, "discountValuePaise": 133, "taxablePaise": 1200, "cgstPaise": 0, "sgstPaise": 0, "igstPaise": 0, "gstTotalPaise": 0, "shippingPaise": 0, "grandTotalPaise": 1200}
+  }
+]

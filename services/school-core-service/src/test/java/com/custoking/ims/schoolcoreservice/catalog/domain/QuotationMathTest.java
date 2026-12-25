@@ -12,14 +12,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 class QuotationMathTest {
+    private static final String VECTORS = "contracts/fixtures/quotation-math-vectors.json";
+    /** The frontend's copy: the frontend image is built from frontend/ alone, so its type-checked test cannot import contracts/. */
+    private static final String FRONTEND_COPY = "frontend/e2e/fixtures/quotation-math-vectors.json";
+
+    /** The repository root, whether the test runs from it or from this module's directory. */
+    private static Path repoRoot() {
+        return Files.exists(Path.of(VECTORS)) ? Path.of("") : Path.of("../..");
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void vectorsMatch() throws IOException {
-        Path path = Path.of("contracts/fixtures/quotation-math-vectors.json");
-        if (!Files.exists(path)) path = Path.of("../../contracts/fixtures/quotation-math-vectors.json");
+        Path path = repoRoot().resolve(VECTORS);
         List<Map<String, Object>> vectors = new ObjectMapper().readValue(Files.readString(path), List.class);
         assertEquals(5, vectors.size());
         for (Map<String, Object> v : vectors) {
@@ -35,6 +44,14 @@ class QuotationMathTest {
                     num(e.get("shippingPaise")), num(e.get("grandTotalPaise")));
             assertEquals(expected, actual, (String) v.get("name"));
         }
+    }
+
+    @Test
+    void frontendCopyMatchesContract() throws IOException {
+        ObjectMapper json = new ObjectMapper();
+        JsonNode contract = json.readTree(Files.readString(repoRoot().resolve(VECTORS)));
+        JsonNode copy = json.readTree(Files.readString(repoRoot().resolve(FRONTEND_COPY)));
+        assertEquals(contract, copy, FRONTEND_COPY + " must equal " + VECTORS + "; copy the contract file over it");
     }
 
     @Test
