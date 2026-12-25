@@ -44,6 +44,13 @@
 .ck-quotation-buyer dd { margin: var(--ck-space-1) 0 0; overflow-wrap: anywhere; }
 .ck-quotation-dialog-text { margin: 0 0 var(--ck-space-4); }
 
+/* The issued invoice: its number, dates, total and payment status, above the frozen quotation it was made from. */
+.ck-quotation-invoice { margin: 0 0 var(--ck-space-5); padding-bottom: var(--ck-space-4); border-bottom: 1px solid var(--border); }
+.ck-quotation-invoice .ck-quotation-subhead { margin: 0; }
+.ck-quotation-invoice .ck-quotation-buyer { margin-bottom: 0; }
+.ck-quotation-invoice dd { font-variant-numeric: tabular-nums; }
+.ck-quotation-invoice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ck-space-3); margin-top: var(--ck-space-4); }
+
 .ck-quotation-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 900px) {

@@ -1,5 +1,5 @@
 import { catalogClient } from '../../../services/catalogApi';
-import type { OrderQuotation } from '../../../generated/catalogClient';
+import type { OrderInvoicePayment, OrderInvoiceSummary, OrderQuotation } from '../../../generated/catalogClient';
 import type { GstMode, GstRate } from './money';
 
 /** The categories priced through a quotation (school-core `CatalogOrderQuotationService.CATEGORIES`); every other keeps the old quote. */
@@ -37,7 +37,9 @@ export type QuotationSave = {
 const MODES = ['NONE', 'CGST_SGST', 'IGST'];
 const RATES = [0, 5, 12, 18, 28];
 const STATUSES = ['DRAFT', 'SENT', 'ACCEPTED', 'INVOICED'];
-const CAPABILITIES = ['edit', 'send', 'accept', 'acceptOnBehalf', 'reopen', 'download'];
+const CAPABILITIES = ['edit', 'send', 'accept', 'acceptOnBehalf', 'reopen', 'download', 'issueInvoice', 'downloadInvoice', 'markPaid'];
+export const PAYMENT_STATUSES = ['AWAITING_PAYMENT', 'PAID'] as const;
+export type PaymentStatus = OrderInvoiceSummary['paymentStatus'];
 const TOTALS = ['subtotalPaise', 'discountValuePaise', 'taxablePaise', 'cgstPaise', 'sgstPaise', 'igstPaise', 'gstTotalPaise', 'shippingPaise', 'grandTotalPaise'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -46,6 +48,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const integer = (value: unknown) => Number.isSafeInteger(value);
 const text = (value: unknown) => typeof value === 'string';
 const nullableText = (value: unknown) => value == null || typeof value === 'string';
+/** A calendar date as the server writes a `LocalDate`: 2026-12-26. */
+const calendarDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+/** The issued invoice's summary (`CatalogOrderInvoiceService.summary`). */
+function isInvoice(value: unknown): boolean {
+  return isRecord(value) && text(value.id) && value.id !== '' && text(value.invoiceNumber) && value.invoiceNumber !== ''
+    && calendarDate(value.issuedOn) && calendarDate(value.dueOn) && integer(value.grandTotalPaise)
+    && (PAYMENT_STATUSES as readonly unknown[]).includes(value.paymentStatus);
+}
 
 function isContent(value: unknown): boolean {
   return isRecord(value) && isRecord(value.buyer) && ['name', 'code', 'billingAddress', 'gstin'].every((key) => text((value.buyer as Record<string, unknown>)[key]))
@@ -62,6 +73,7 @@ export function parseOrderQuotation(value: unknown): OrderQuotation {
   const valid = isRecord(value) && text(value.orderId) && nullableText(value.orderNumber) && text(value.categoryCode)
     && isRecord(value.capabilities) && CAPABILITIES.every((key) => typeof (value.capabilities as Record<string, unknown>)[key] === 'boolean')
     && (value.prefill === null || isContent(value.prefill))
+    && (value.invoice === null || isInvoice(value.invoice))
     && (quotation === null || (isContent(quotation) && isRecord(quotation) && STATUSES.includes(String(quotation.status)) && integer(quotation.version)
       && ['sentAt', 'acceptedAt', 'acceptNote'].every((key) => nullableText(quotation[key]))
       && (quotation.acceptedVia == null || ['SCHOOL', 'ON_BEHALF'].includes(String(quotation.acceptedVia)))));
@@ -71,6 +83,14 @@ export function parseOrderQuotation(value: unknown): OrderQuotation {
 
 const read = async (answer: Promise<unknown>) => parseOrderQuotation(await answer);
 
+/** The invoice's payment answer, checked like the quotation: only its status is used, so only a known status is accepted. */
+export function parsePaymentStatus(value: unknown, invoiceId: string): PaymentStatus {
+  if (!isRecord(value) || value.id !== invoiceId || !(PAYMENT_STATUSES as readonly unknown[]).includes(value.paymentStatus)) {
+    throw new Error('The payment status could not be read. Please reload.');
+  }
+  return (value as OrderInvoicePayment).paymentStatus;
+}
+
 export const quotationApi = {
   get: (orderId: string) => read(catalogClient.getOrderQuotation({ id: orderId })),
   save: (orderId: string, body: QuotationSave) => read(catalogClient.saveOrderQuotation({ id: orderId }, body)),
@@ -78,7 +98,16 @@ export const quotationApi = {
   reopen: (orderId: string, version: number) => read(catalogClient.reopenOrderQuotation({ id: orderId }, { version })),
   accept: (orderId: string, version: number, note?: string) => read(catalogClient.acceptOrderQuotation({ id: orderId }, note ? { version, note } : { version })),
   download: (orderId: string) => catalogClient.downloadOrderQuotation({ id: orderId }),
+  issueInvoice: (orderId: string, version: number) => read(catalogClient.issueOrderInvoice({ id: orderId }, { version })),
+  downloadInvoice: (orderId: string) => catalogClient.downloadOrderInvoice({ id: orderId }),
+  setPaymentStatus: async (invoiceId: string, paymentStatus: PaymentStatus) =>
+    parsePaymentStatus(await catalogClient.setOrderInvoicePaymentStatus({ invoiceId }, { paymentStatus }), invoiceId),
 };
+
+/** The file name the server gives an invoice PDF (`CatalogOrderInvoiceController.download`), which the blob alone does not carry. */
+export function invoiceFileName(invoiceNumber: string): string {
+  return `Invoice-${invoiceNumber.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf`;
+}
 
 /** The HTTP status of a failed request, when it got an answer. */
 /**

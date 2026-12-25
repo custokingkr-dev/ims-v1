@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import api from '../../../services/api';
 import type { OrderQuotation, OrderQuotationCapabilities, OrderQuotationPrefill, OrderQuotationRecord } from '../../../generated/catalogClient';
-import { QUOTATION_CATEGORIES } from './api';
+import { parseOrderQuotation, QUOTATION_CATEGORIES } from './api';
 import { QuotationPanel } from './QuotationPanel';
 
 vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn() } }));
@@ -382,4 +382,153 @@ it('shows the Reload prompt only for a stale version, and the server\'s reason f
   vi.mocked(api.put).mockRejectedValueOnce({ response: { status: 409, data: {} } });
   fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
   await waitFor(() => expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Reload' })).toBeInTheDocument());
+});
+
+const INVOICE = { id: 'inv-7', invoiceNumber: 'CK/2026-27/0007', issuedOn: '2026-12-26', dueOn: '2027-01-10', grandTotalPaise: 320810, paymentStatus: 'AWAITING_PAYMENT' as const };
+const ACCEPTED = () => record({ status: 'ACCEPTED', acceptedAt: '2026-12-26T06:00:00Z', acceptedVia: 'SCHOOL' });
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void; let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+};
+
+it('generatesInvoiceAfterConfirm', async () => {
+  serve(view({ quotation: ACCEPTED() }, { issueInvoice: true, reopen: true, download: true }));
+  vi.mocked(api.post).mockResolvedValue({ data: view({ quotation: record({ status: 'INVOICED', version: 4, acceptedAt: '2026-12-26T06:00:00Z', acceptedVia: 'SCHOOL' }), invoice: INVOICE },
+    { download: true, downloadInvoice: true, markPaid: true }) });
+  const onChanged = vi.fn();
+  panel(onChanged);
+  fireEvent.click(await screen.findByRole('button', { name: 'Generate invoice' }));
+  const dialog = screen.getByRole('dialog', { name: 'Generate invoice' });
+  expect(dialog).toHaveTextContent('Generate the invoice? It gets the next number for this financial year, and the quotation can no longer be changed after this.');
+  // No number is promised up front: another operator may take the next one first.
+  expect(dialog).not.toHaveTextContent(/CK\/\d{4}-\d{2}\//);
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Generate invoice' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Generate invoice' })).getByRole('button', { name: 'Generate invoice' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation/invoice', { version: 3 }));
+  expect(await screen.findByText('Invoice CK/2026-27/0007 generated.')).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByText('Invoiced', { selector: '.ck-status' })).toBeInTheDocument();
+  expect(row('Invoice number')).toHaveTextContent('CK/2026-27/0007');
+  expect(row('Issued on')).toHaveTextContent('26 December 2026');
+  expect(row('Due on')).toHaveTextContent('10 January 2027');
+  expect(row('Invoice total')).toHaveTextContent('₹3,208.10');
+  expect(screen.getByText('Awaiting payment', { selector: '.ck-status' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Download invoice' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Mark paid' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Generate invoice' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Reopen for editing' })).not.toBeInTheDocument();
+  expect(onChanged).toHaveBeenCalledTimes(1);
+});
+
+it('shows the server\'s reason when an invoice is refused, and Reload for a stale version', async () => {
+  serve(view({ quotation: ACCEPTED() }, { issueInvoice: true }));
+  vi.mocked(api.post).mockRejectedValueOnce({ response: { status: 409, data: { message: 'Set up the seller GSTIN before issuing an invoice' } } });
+  panel();
+  fireEvent.click(await screen.findByRole('button', { name: 'Generate invoice' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Generate invoice' }));
+  const refused = await screen.findByRole('alert');
+  expect(refused).toHaveTextContent('Set up the seller GSTIN before issuing an invoice');
+  expect(within(refused).queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+
+  vi.mocked(api.post).mockRejectedValueOnce({ response: { status: 409, data: { message: 'This quotation changed; reload and try again', code: 'QUOTATION_VERSION_CONFLICT' } } });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate invoice' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Generate invoice' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Someone else changed this quotation. Reload to see the latest version.'));
+  expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+});
+
+it('schoolDownloadsInvoice', async () => {
+  let saved = '';
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved = this.download; });
+  URL.createObjectURL = vi.fn(() => 'blob:invoice');
+  URL.revokeObjectURL = vi.fn();
+  const invoiced = view({ quotation: record({ status: 'INVOICED' }), invoice: { ...INVOICE, paymentStatus: 'PAID' } }, { download: true, downloadInvoice: true });
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: String(url).endsWith('/invoice/download') ? new Blob(['%PDF']) : invoiced }));
+  panel();
+  expect(await screen.findByText('CK/2026-27/0007')).toBeInTheDocument();
+  expect(row('Issued on')).toHaveTextContent('26 December 2026');
+  expect(row('Due on')).toHaveTextContent('10 January 2027');
+  expect(row('Invoice total')).toHaveTextContent('₹3,208.10');
+  expect(screen.getByText('Paid', { selector: '.ck-status' })).toBeInTheDocument();
+  for (const name of ['Generate invoice', 'Mark paid', 'Mark awaiting payment', 'Reopen for editing']) {
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Download invoice' }));
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/supply/orders/CK-1015/invoice/download', { responseType: 'blob' }));
+  await waitFor(() => expect(click).toHaveBeenCalled());
+  // The server's own name for the file: Invoice- and the number with anything unsafe replaced.
+  expect(saved).toBe('Invoice-CK_2026-27_0007.pdf');
+  click.mockRestore();
+  cleanup();
+
+  // Without the download capability the summary still shows, but offers no download.
+  serve(view({ quotation: record({ status: 'INVOICED' }), invoice: INVOICE }, { download: true }));
+  panel();
+  expect(await screen.findByText('CK/2026-27/0007')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Download invoice' })).not.toBeInTheDocument();
+});
+
+it('markPaidToggles', async () => {
+  serve(view({ quotation: record({ status: 'INVOICED' }), invoice: INVOICE }, { download: true, downloadInvoice: true, markPaid: true }));
+  const paying = deferred<{ data: unknown }>();
+  vi.mocked(api.put).mockReturnValueOnce(paying.promise as never);
+  const onChanged = vi.fn();
+  panel(onChanged);
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark paid' }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/supply/order-invoices/inv-7/payment-status', { paymentStatus: 'PAID' }));
+  expect(screen.getByRole('button', { name: 'Mark paid' })).toBeDisabled();
+  paying.resolve({ data: { ...INVOICE, paymentStatus: 'PAID', orderId: 'CK-1015', paidAt: '2026-12-27T05:00:00Z', paidBy: 9 } });
+  expect(await screen.findByText('Paid', { selector: '.ck-status' })).toBeInTheDocument();
+  expect(screen.getByText('Marked as paid.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Mark paid' })).not.toBeInTheDocument();
+  expect(onChanged).toHaveBeenCalledTimes(1);
+
+  vi.mocked(api.put).mockResolvedValueOnce({ data: { ...INVOICE, orderId: 'CK-1015', paidAt: null, paidBy: null } });
+  fireEvent.click(screen.getByRole('button', { name: 'Mark awaiting payment' }));
+  await waitFor(() => expect(api.put).toHaveBeenLastCalledWith('/supply/order-invoices/inv-7/payment-status', { paymentStatus: 'AWAITING_PAYMENT' }));
+  expect(await screen.findByText('Awaiting payment', { selector: '.ck-status' })).toBeInTheDocument();
+  expect(screen.getByText('Marked as awaiting payment.')).toBeInTheDocument();
+
+  vi.mocked(api.put).mockRejectedValueOnce({ response: { status: 409, data: { message: 'The invoice is already paid' } } });
+  fireEvent.click(screen.getByRole('button', { name: 'Mark paid' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The invoice is already paid');
+  expect(within(screen.getByRole('alert')).queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+  expect(screen.getByText('Awaiting payment', { selector: '.ck-status' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Mark paid' })).toBeEnabled();
+});
+
+it('noReopenOnceInvoiced', async () => {
+  // Even if a capability said otherwise, an invoiced quotation is frozen: no reopen, no second invoice, no editing.
+  serve(view({ quotation: record({ status: 'INVOICED' }), invoice: INVOICE }, { reopen: true, issueInvoice: true, download: true, downloadInvoice: true }));
+  panel();
+  expect(await screen.findByText('This quotation has been invoiced, so it can no longer change.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Reopen for editing' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Generate invoice' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Download invoice' })).toBeEnabled();
+});
+
+it('parsesTheInvoiceSummaryStrictly', () => {
+  const good = view({ quotation: record({ status: 'INVOICED' }), invoice: INVOICE }, { downloadInvoice: true });
+  expect(parseOrderQuotation(good).invoice).toEqual(INVOICE);
+  expect(parseOrderQuotation(view()).invoice).toBeNull();
+  const bad: unknown[] = [
+    { ...good, invoice: undefined },
+    { ...good, invoice: { ...INVOICE, grandTotalPaise: '320810' } },
+    { ...good, invoice: { ...INVOICE, grandTotalPaise: 3208.1 } },
+    { ...good, invoice: { ...INVOICE, paymentStatus: 'UNPAID' } },
+    { ...good, invoice: { ...INVOICE, invoiceNumber: null } },
+    { ...good, invoice: { ...INVOICE, id: 7 } },
+    { ...good, invoice: { ...INVOICE, issuedOn: '26/12/2026' } },
+    { ...good, invoice: { ...INVOICE, dueOn: null } },
+    { ...good, capabilities: { ...good.capabilities, markPaid: undefined } },
+    { ...good, capabilities: { ...good.capabilities, issueInvoice: 'yes' } },
+  ];
+  for (const value of bad) expect(() => parseOrderQuotation(value)).toThrow('The quotation could not be read. Please reload.');
 });
