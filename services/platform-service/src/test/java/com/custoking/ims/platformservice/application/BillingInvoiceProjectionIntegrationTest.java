@@ -198,7 +198,7 @@ class BillingInvoiceProjectionIntegrationTest {
                 "student.guardian.upserted.v1", "student.guardian.unlinked.v1", "student.consent.recorded.v1",
                 "student.photo-imported.v1", "student.photo-recovered.v1",
                 "student.photo-import.cancelled.v1", "student.photo-import.completed.v1",
-                "catalog.annual-plan-confirmed.v1", "catalog-configuration.changed.v1", "catalog-order.quoted.v1",
+                "catalog.annual-plan-confirmed.v1", "catalog-configuration.changed.v1", "catalog-order.quoted.v1", "catalog-order.quotation-accepted.v1",
                 "billing.payment-recorded.v1", "certification.async-drain.v1");
         var now = OffsetDateTime.now();
         inbox.record(new ReportingEventInboxRecord("new-version", null, "billing.payment-recorded.v2", "v2",

@@ -72,6 +72,14 @@ export type WorkflowAssignment = { "expectedDefinition": "NOTEBOOK_ORDER_TRACKER
 
 export type DesignRevisionUpload = { "requestId": string; "expectedVersion": string; "replacesAssetId"?: string; "lineKey"?: string; "assetKind": "DESIGN" | "DESIGN_DRAFT" | "PRINT_REFERENCE"; "reason": string; "file": Blob; };
 
+export type OrderQuotation = { [key: string]: unknown; };
+
+export type OrderQuotationDraft = { "version": number | null; [key: string]: unknown; };
+
+export type OrderQuotationVersion = { "version": number; };
+
+export type OrderQuotationAccept = { "version": number; "note"?: string; };
+
 export interface CatalogClient {
   getOrderPage(parameters?: { schoolId?: number; status?: string; page?: number; size?: number; q?: string; }): Promise<CatalogOrderPage>;
   getOrderSummary(parameters?: { schoolId?: number; }): Promise<CatalogOrderStatistics>;
@@ -97,6 +105,11 @@ export interface CatalogClient {
   uploadOrderLineDesign(parameters: { id: string; lineKey: string; }, request: { "file": Blob; }): Promise<OrderAsset>;
   exportOrderDetails(parameters: { id: string; format: "pdf"; portalOrigin?: string; }): Promise<Blob>;
   reviseOrderDesign(parameters: { id: string; workflowRevision?: string; }, request: DesignRevisionUpload): Promise<OrderAsset>;
+  getOrderQuotation(parameters: { id: string; }): Promise<OrderQuotation>;
+  saveOrderQuotation(parameters: { id: string; }, request: OrderQuotationDraft): Promise<OrderQuotation>;
+  sendOrderQuotation(parameters: { id: string; }, request: OrderQuotationVersion): Promise<OrderQuotation>;
+  reopenOrderQuotation(parameters: { id: string; }, request: OrderQuotationVersion): Promise<OrderQuotation>;
+  acceptOrderQuotation(parameters: { id: string; }, request: OrderQuotationAccept): Promise<OrderQuotation>;
 }
 
 export function createCatalogClient(http: AxiosInstance): CatalogClient {
@@ -209,6 +222,26 @@ export function createCatalogClient(http: AxiosInstance): CatalogClient {
       form.append("reason", request.reason);
       form.append("file", request.file);
       const response = await http.post<OrderAsset>(`/catalog/orders/${encodeURIComponent(String(parameters.id))}/design-revisions`, form, { params: { workflowRevision: parameters.workflowRevision } });
+      return response.data;
+    },
+    async getOrderQuotation(parameters: { id: string; }) {
+      const response = await http.get<OrderQuotation>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/quotation`);
+      return response.data;
+    },
+    async saveOrderQuotation(parameters: { id: string; }, request: OrderQuotationDraft) {
+      const response = await http.put<OrderQuotation>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/quotation`, request);
+      return response.data;
+    },
+    async sendOrderQuotation(parameters: { id: string; }, request: OrderQuotationVersion) {
+      const response = await http.post<OrderQuotation>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/quotation/send`, request);
+      return response.data;
+    },
+    async reopenOrderQuotation(parameters: { id: string; }, request: OrderQuotationVersion) {
+      const response = await http.post<OrderQuotation>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/quotation/reopen`, request);
+      return response.data;
+    },
+    async acceptOrderQuotation(parameters: { id: string; }, request: OrderQuotationAccept) {
+      const response = await http.post<OrderQuotation>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/quotation/accept`, request);
       return response.data;
     },
   };
