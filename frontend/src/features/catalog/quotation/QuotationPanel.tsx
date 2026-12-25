@@ -5,7 +5,7 @@ import { Modal } from '../../../components/Modal';
 import { Alert } from '../../../shared/components/Alert';
 import { Field } from '../../../pages/workspace/ui';
 import { errorMessage } from '../api';
-import { httpStatus, isQuotationCategory, quotationApi } from './api';
+import { isQuotationCategory, isVersionConflict, quotationApi } from './api';
 import { checkForm, emptyForm, formFrom, GST_RATES, lineField, MAX_LINES, newLine, snapshot, type LineForm, type QuotationForm } from './form';
 import { formatRupees, type GstMode, type QuotationTotals } from './money';
 import './quotation.css';
@@ -33,6 +33,8 @@ interface Props {
   categoryCode: string;
   /** Called after every accepted write, so the host can reload what the quotation changes (the order's total and pricing). */
   onChanged?: () => void;
+  /** Called with the quotation's status each time it is shown (null while none is saved), for the host's own labels. */
+  onStatus?: (status: OrderQuotationRecord['status'] | null) => void;
   /**
    * Why the order no longer takes quotation changes, when it does not (the server refuses every write on a cancelled order;
    * `CatalogOrderQuotationService.writable`). Shown beside the read-only quotation, since capabilities alone cannot say why.
@@ -49,7 +51,7 @@ export function QuotationPanel(props: Props) {
   return isQuotationCategory(props.categoryCode) ? <QuotationPanelBody {...props} /> : null;
 }
 
-function QuotationPanelBody({ orderId, onChanged, orderLockedReason }: Props) {
+function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason }: Props) {
   const uid = useId();
   const [view, setView] = useState<OrderQuotation | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -60,17 +62,23 @@ function QuotationPanelBody({ orderId, onChanged, orderLockedReason }: Props) {
   const [downloading, setDownloading] = useState(false);
   const [failure, setFailure] = useState<{ stale: boolean; message: string } | null>(null);
   const [notice, setNotice] = useState('');
-  const [dialog, setDialog] = useState<'school' | 'onBehalf' | null>(null);
+  const [dialog, setDialog] = useState<'school' | 'onBehalf' | 'reopen' | null>(null);
   const [note, setNote] = useState('');
   const [focusLine, setFocusLine] = useState<number | null>(null);
   const generation = useRef(0);
   const changed = useRef(onChanged);
   changed.current = onChanged;
+  const reportStatus = useRef(onStatus);
+  reportStatus.current = onStatus;
+  // The last rate chosen while a GST treatment was on, so going to No GST and back does not lose it.
+  const lastTaxedRate = useRef<string | null>(null);
 
   const show = useCallback((next: OrderQuotation) => {
     const content = next.quotation ?? next.prefill;
     const nextForm = content ? formFrom(content, next.quotation === null) : emptyForm();
     setView(next); setForm(nextForm); setBaseline(snapshot(nextForm)); setTouched(new Set());
+    lastTaxedRate.current = nextForm.gstMode !== 'NONE' ? nextForm.gstRate : null;
+    reportStatus.current?.(next.quotation?.status ?? null);
   }, []);
 
   const load = useCallback(async () => {
@@ -107,7 +115,7 @@ function QuotationPanelBody({ orderId, onChanged, orderLockedReason }: Props) {
       show(next); setNotice(success); changed.current?.();
     } catch (e) {
       if (request !== generation.current) return;
-      setFailure(httpStatus(e) === 409 ? { stale: true, message: STALE } : { stale: false, message: errorMessage(e, 'The quotation could not be saved. Please try again.') });
+      setFailure(isVersionConflict(e) ? { stale: true, message: STALE } : { stale: false, message: errorMessage(e, 'The quotation could not be saved. Please try again.') });
     } finally {
       if (request === generation.current) setBusy(false);
     }
@@ -187,7 +195,12 @@ function QuotationPanelBody({ orderId, onChanged, orderLockedReason }: Props) {
     setDialog(null);
     void write(() => quotationApi.accept(orderId, version, text || undefined), '');
   };
-  const openDialog = (kind: 'school' | 'onBehalf') => { setNote(''); setDialog(kind); };
+  const reopen = () => {
+    if (version === null) return;
+    setDialog(null);
+    void write(() => quotationApi.reopen(orderId, version), 'Reopened for editing.');
+  };
+  const openDialog = (kind: 'school' | 'onBehalf' | 'reopen') => { setNote(''); setDialog(kind); };
 
   const status = quotation ? STATUS[quotation.status] : null;
   const meta = !quotation ? null
@@ -294,11 +307,19 @@ function QuotationPanelBody({ orderId, onChanged, orderLockedReason }: Props) {
               <Field label="GST treatment">
                 <select value={form.gstMode} disabled={busy} onChange={(event) => {
                   const mode = event.target.value as GstMode;
-                  update({ gstMode: mode, gstRate: mode === 'NONE' ? '0' : form.gstRate });
+                  if (mode === 'NONE') {
+                    if (form.gstMode !== 'NONE' && form.gstRate !== '') lastTaxedRate.current = form.gstRate;
+                    update({ gstMode: mode, gstRate: '0' });
+                  } else if (form.gstMode === 'NONE') {
+                    update({ gstMode: mode, gstRate: lastTaxedRate.current ?? '' }, 'gstRate');
+                  } else {
+                    update({ gstMode: mode });
+                  }
                 }}>{GST_MODES.map((mode) => <option key={mode.value} value={mode.value}>{mode.label}</option>)}</select>
               </Field>
-              <Field label="GST rate">
-                <select value={form.gstRate} disabled={busy || form.gstMode === 'NONE'} onChange={(event) => update({ gstRate: event.target.value })}>
+              <Field label="GST rate" error={checked.errors.get('gstRate')}>
+                <select value={form.gstRate} disabled={busy || form.gstMode === 'NONE'} onChange={(event) => { lastTaxedRate.current = event.target.value; update({ gstRate: event.target.value }, 'gstRate'); }}>
+                  {form.gstRate === '' && <option value="" disabled>Choose a rate</option>}
                   {GST_RATES.map((rate) => <option key={rate} value={String(rate)}>{rate}%</option>)}
                 </select>
               </Field>
@@ -341,7 +362,7 @@ function QuotationPanelBody({ orderId, onChanged, orderLockedReason }: Props) {
       {hint && <span className="ck-product-muted">{hint}</span>}
       {capabilities.download && <button type="button" className="ck-btn ck-btn-ghost" disabled={downloading} onClick={() => void download()}><Download size={16} aria-hidden="true" />Download PDF</button>}
       {capabilities.reopen && !editing && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || version === null}
-        onClick={() => version !== null && void write(() => quotationApi.reopen(orderId, version), 'Reopened for editing.')}><PencilLine size={16} aria-hidden="true" />Reopen for editing</button>}
+        onClick={() => { if (version === null) return; if (quotation?.status === 'ACCEPTED') openDialog('reopen'); else void reopen(); }}><PencilLine size={16} aria-hidden="true" />Reopen for editing</button>}
       {capabilities.acceptOnBehalf && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || dirty || version === null} onClick={() => openDialog('onBehalf')}><BadgeCheck size={16} aria-hidden="true" />Mark accepted on school's behalf</button>}
       {capabilities.send && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || dirty || version === null}
         onClick={() => version !== null && void write(() => quotationApi.send(orderId, version), 'Marked as sent to the school.')}><Send size={16} aria-hidden="true" />Mark sent to school</button>}
@@ -354,6 +375,12 @@ function QuotationPanelBody({ orderId, onChanged, orderLockedReason }: Props) {
       <button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={accept}><BadgeCheck size={16} aria-hidden="true" />Accept quotation</button>
     </>}>
       <p className="ck-quotation-dialog-text">You are accepting this quotation for a grand total of {formatRupees(grandTotal)}. Once accepted it is locked, and only Custoking can reopen it.</p>
+    </Modal>}
+    {dialog === 'reopen' && <Modal title="Reopen for editing" onClose={() => setDialog(null)} disabled={busy} footer={<>
+      <button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={() => setDialog(null)}>Cancel</button>
+      <button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={reopen}><PencilLine size={16} aria-hidden="true" />Reopen for editing</button>
+    </>}>
+      <p className="ck-quotation-dialog-text">Reopening clears the school's acceptance. The order goes back to awaiting pricing until the quotation is accepted again.</p>
     </Modal>}
     {dialog === 'onBehalf' && <Modal title="Mark accepted on the school's behalf" subtitle="Record that the school accepted this quotation outside IMS." onClose={() => setDialog(null)} disabled={busy} footer={<>
       <button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={() => setDialog(null)}>Cancel</button>

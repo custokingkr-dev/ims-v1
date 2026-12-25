@@ -117,11 +117,14 @@ export function checkForm(form: QuotationForm): CheckedForm {
   if (discountBasisPoints === null) errors.set('discountPercent', 'Enter a percentage from 0 to 100, with at most two decimals.');
   const discountPaise = rupees(form.discountRupees, errors, 'discountRupees', true);
   const shippingPaise = rupees(form.shippingRupees, errors, 'shippingRupees', true);
+  // A taxed mode starts with no rate chosen, so a quotation is never saved at 0% by leaving the default alone.
+  if (form.gstMode !== 'NONE' && !GST_RATES.some((rate) => String(rate) === form.gstRate)) errors.set('gstRate', 'Choose a GST rate.');
   const gstRate = (form.gstMode === 'NONE' ? 0 : Number(form.gstRate)) as GstRate;
 
   const firstLine = form.lines.findIndex((line) => LINE_FIELDS.some((field) => errors.has(lineField(line, field))));
   const blocked = errors.has('buyerName') ? "Enter the buyer's name to save."
     : firstLine >= 0 ? `Complete line ${firstLine + 1} to save.`
+      : errors.has('gstRate') && errors.size === 1 ? 'Choose a GST rate to save.'
       : errors.size > 0 ? 'Correct the highlighted fields to save.' : '';
   if (errors.size > 0 || discountBasisPoints === null || discountPaise === null || shippingPaise === null) {
     return { errors, body: null, totals: null, amounts, blocked };

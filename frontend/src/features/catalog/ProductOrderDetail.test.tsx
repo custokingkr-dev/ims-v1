@@ -146,7 +146,9 @@ it('keeps design approval, order approval and delivery for a notebook order plac
   serve(quoted);
   const { unmount } = render(<ProductOrderDetail orderId="ORD-42" onBack={vi.fn()} />);
   expect(await screen.findByRole('button', { name: 'Approve order' })).toBeEnabled();
-  expect(screen.getByText(/Quotation accepted/, { selector: '.ck-product-actions > .ck-product-muted' })).toBeInTheDocument();
+  // Priced by the old quote with no quotation on file: nothing was accepted, so the label says what is true.
+  expect(screen.getByText(/^Pricing complete/, { selector: '.ck-product-actions > .ck-product-muted' })).toBeInTheDocument();
+  expect(screen.queryByText(/Quotation accepted/)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Save quote' })).not.toBeInTheDocument();
   expect(await screen.findByRole('region', { name: 'Quotation' })).toBeInTheDocument();
   expect(screen.getByText('Design approval completed')).toBeInTheDocument();
@@ -297,6 +299,27 @@ it('says nothing about a lock on an order that is still open', async () => {
   render(<ProductOrderDetail orderId="CK-1015" onBack={vi.fn()} />);
   expect(await screen.findByText('Custoking has not sent a quotation for this order yet.')).toBeInTheDocument();
   expect(screen.queryByText(/can no longer change/)).not.toBeInTheDocument();
+});
+
+it('says the quotation was accepted only when an accepted or invoiced quotation exists', async () => {
+  const order = { ...savedNotebook('PROCESSING'), pricingStatus: 'QUOTED', approvedDesignAssetId: 1,
+    assets: [{ id: 1, assetKind: 'DESIGN' as const, contentType: 'image/png', sizeBytes: 100, originalFilename: 'cover.png', contentUrl: '/supply/orders/ORD-42/assets/1/content', uploadedAt: '2026-09-15T12:00:00Z' }] };
+  const record = (status: string) => ({ status, version: 3, buyer: { name: 'Delhi Public School', code: 'DPS_GUR', billingAddress: '', gstin: '' },
+    lines: [{ lineNo: 1, description: 'Notebooks', quantity: 3, ratePaise: 10000, amountPaise: 30000 }], discountBasisPoints: 0, discountPaise: 0,
+    shippingPaise: 0, gstMode: 'NONE', gstRate: 0, notes: '', totals: { subtotalPaise: 30000, discountValuePaise: 0, taxablePaise: 30000, cgstPaise: 0,
+      sgstPaise: 0, igstPaise: 0, gstTotalPaise: 0, shippingPaise: 0, grandTotalPaise: 30000 },
+    sentAt: '2026-12-26T05:30:00Z', sentBy: 1, acceptedAt: '2026-12-26T06:00:00Z', acceptedBy: 1, acceptedVia: 'ON_BEHALF', acceptNote: null, updatedAt: null });
+  const label = '.ck-product-actions > .ck-product-muted';
+  for (const status of ['ACCEPTED', 'INVOICED']) {
+    serve(order, { ...NO_QUOTATION, quotation: record(status) });
+    const { unmount } = render(<ProductOrderDetail orderId="ORD-42" onBack={vi.fn()} />);
+    expect(await screen.findByText(/^Quotation accepted/, { selector: label })).toBeInTheDocument();
+    unmount();
+  }
+  // A quotation still out with the school has not been accepted, even though the old quote priced the order.
+  serve(order, { ...NO_QUOTATION, quotation: record('SENT') });
+  render(<ProductOrderDetail orderId="ORD-42" onBack={vi.fn()} />);
+  expect(await screen.findByText(/^Pricing complete/, { selector: label })).toBeInTheDocument();
 });
 
 it('refreshes the order once its quotation is accepted, so approval waits for and then follows the acceptance', async () => {

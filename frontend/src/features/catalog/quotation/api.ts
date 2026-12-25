@@ -72,6 +72,16 @@ export const quotationApi = {
 };
 
 /** The HTTP status of a failed request, when it got an answer. */
+/**
+ * A 409 for a stale quotation version, the one conflict a reload fixes. The server marks it with a code; a 409 that carries no
+ * message at all is treated the same, since nothing else can be shown for it.
+ */
+export function isVersionConflict(error: unknown): boolean {
+  if (httpStatus(error) !== 409) return false;
+  const data = (error as { response?: { data?: { code?: unknown; message?: unknown } } })?.response?.data;
+  return data?.code === 'QUOTATION_VERSION_CONFLICT' || typeof data?.message !== 'string' || data.message.trim() === '';
+}
+
 export function httpStatus(error: unknown): number | undefined {
   const status = (error as { response?: { status?: unknown } })?.response?.status;
   return typeof status === 'number' ? status : undefined;

@@ -211,6 +211,7 @@ it('lockedAfterAcceptanceShowsReopen', async () => {
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Reopen for editing' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reopen for editing' }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation/reopen', { version: 3 }));
   expect(await screen.findByText('Reopened for editing.')).toBeInTheDocument();
   expect(screen.getByLabelText('Rate for line 1')).toHaveValue('25.50');
@@ -253,7 +254,7 @@ it('staff marks a saved draft sent, then accepted on the school\'s behalf with a
 
 it('staleSaveShowsReloadMessage', async () => {
   serve(view({ quotation: record() }, { edit: true }), view({ quotation: record({ version: 4, lines: [{ lineNo: 1, description: 'Changed elsewhere', quantity: 100, ratePaise: 2550, amountPaise: 255000 }] }) }, { edit: true }));
-  vi.mocked(api.put).mockRejectedValue({ response: { status: 409, data: { message: 'This quotation changed; reload and try again' } } });
+  vi.mocked(api.put).mockRejectedValue({ response: { status: 409, data: { message: 'This quotation changed; reload and try again', code: 'QUOTATION_VERSION_CONFLICT' } } });
   panel();
   await screen.findByLabelText('Description for line 1');
   change('Description for line 1', 'My edit');
@@ -297,4 +298,87 @@ it('renders nothing and asks for nothing for a category priced by the old quote'
   const { container } = render(<QuotationPanel orderId="CK-1" categoryCode="TROPHIES" />);
   expect(container).toBeEmptyDOMElement();
   expect(api.get).not.toHaveBeenCalled();
+});
+
+it('taxedModeNeedsAChosenRate', async () => {
+  serve(view({ prefill }, { edit: true }));
+  vi.mocked(api.put).mockResolvedValue({ data: view({ quotation: record() }, { edit: true }) });
+  panel();
+  await screen.findByLabelText('Rate for line 1');
+  change('Rate for line 1', '25.50');
+  expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+
+  // Moving off No GST leaves the rate unchosen rather than quietly at 0 %, and nothing can be saved until one is picked.
+  change('GST treatment', 'CGST_SGST');
+  const rate = screen.getByLabelText('GST rate');
+  expect(rate).toHaveValue('');
+  expect(within(rate).getByRole('option', { name: 'Choose a rate' })).toBeInTheDocument();
+  expect(screen.getByText('Choose a GST rate.')).toBeInTheDocument();
+  expect(screen.getByText('Choose a GST rate to save.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+  change('GST treatment', 'IGST');
+  expect(screen.getByLabelText('GST rate')).toHaveValue('');
+  expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+
+  // 0 % stays available as a deliberate choice.
+  change('GST rate', '0');
+  expect(screen.queryByText('Choose a GST rate.')).not.toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: 'Choose a rate' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation', expect.objectContaining({ gstMode: 'IGST', gstRate: 0 })));
+});
+
+it('restoresLastTaxedRate', async () => {
+  serve(view({ quotation: record({ gstMode: 'CGST_SGST', gstRate: 18 }) }, { edit: true }));
+  panel();
+  await screen.findByLabelText('GST rate');
+  expect(screen.getByLabelText('GST rate')).toHaveValue('18');
+  change('GST treatment', 'NONE');
+  expect(screen.getByLabelText('GST rate')).toBeDisabled();
+  change('GST treatment', 'IGST');
+  expect(screen.getByLabelText('GST rate')).toHaveValue('18');
+  change('GST rate', '12');
+  change('GST treatment', 'CGST_SGST');
+  expect(screen.getByLabelText('GST rate')).toHaveValue('12');
+  change('GST treatment', 'NONE');
+  change('GST treatment', 'IGST');
+  expect(screen.getByLabelText('GST rate')).toHaveValue('12');
+});
+
+it('reopenAcceptedAsksFirst', async () => {
+  serve(view({ quotation: record({ status: 'ACCEPTED', acceptedAt: '2026-12-26T06:00:00Z', acceptedVia: 'SCHOOL' }) }, { reopen: true }));
+  vi.mocked(api.post).mockResolvedValue({ data: view({ quotation: record({ version: 4 }) }, { edit: true }) });
+  panel();
+  fireEvent.click(await screen.findByRole('button', { name: 'Reopen for editing' }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveTextContent(/clears the school's acceptance/);
+  expect(dialog).toHaveTextContent(/awaiting pricing until the quotation is accepted again/);
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen for editing' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reopen for editing' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation/reopen', { version: 3 }));
+  expect(await screen.findByText('Reopened for editing.')).toBeInTheDocument();
+});
+
+it('shows the Reload prompt only for a stale version, and the server\'s reason for any other conflict', async () => {
+  serve(view({ quotation: record() }, { edit: true }));
+  vi.mocked(api.put).mockRejectedValueOnce({ response: { status: 409, data: { message: 'The quotation cannot change while the order is CANCELLED' } } });
+  panel();
+  fireEvent.click(await screen.findByRole('button', { name: 'Save draft' }));
+  const other = await screen.findByRole('alert');
+  expect(other).toHaveTextContent('The quotation cannot change while the order is CANCELLED');
+  expect(within(other).queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+
+  vi.mocked(api.put).mockRejectedValueOnce({ response: { status: 409, data: { message: 'This quotation changed; reload and try again', code: 'QUOTATION_VERSION_CONFLICT' } } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Someone else changed this quotation. Reload to see the latest version.'));
+  expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+
+  // A 409 that arrives with no reason at all keeps the reload prompt.
+  vi.mocked(api.put).mockRejectedValueOnce({ response: { status: 409, data: {} } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await waitFor(() => expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Reload' })).toBeInTheDocument());
 });
