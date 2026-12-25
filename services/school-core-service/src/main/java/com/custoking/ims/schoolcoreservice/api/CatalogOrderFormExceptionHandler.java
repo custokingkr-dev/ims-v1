@@ -1,5 +1,6 @@
 package com.custoking.ims.schoolcoreservice.api;
 
+import com.custoking.ims.schoolcoreservice.persistence.QuotationVersionConflictException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatusCode;
@@ -19,12 +20,12 @@ import java.util.Map;
  * body) and the user sees a generic failure instead of, for example, "No more images allowed. Contact IT.", "Workflow
  * changed; refresh and try again" or "This action is unavailable while the order is PROCESSING". Limited to the order
  * controllers: the order form, the production workflow, and the order lifecycle in {@link CatalogReadController} (create,
- * place, design approval, final approval, return, delivery and status changes), so no other endpoint changes. A workflow
+ * place, design approval, final approval, return, delivery and status changes) and the order quotation routes, so no other endpoint changes. A workflow
  * request that reaches no controller (wrong method, unknown path) gets its message from
  * {@link ProductOrderWorkflowRouteExceptionHandler} instead.
  */
 @RestControllerAdvice(assignableTypes = {CatalogOrderFormController.class, ProductOrderWorkflowController.class,
-        CatalogReadController.class})
+        CatalogReadController.class, CatalogOrderQuotationController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
 public class CatalogOrderFormExceptionHandler {
 
@@ -35,7 +36,10 @@ public class CatalogOrderFormExceptionHandler {
         if (reason == null || reason.isBlank()) {
             reason = status instanceof HttpStatus known ? known.getReasonPhrase() : "Request refused";
         }
-        return ResponseEntity.status(status).headers(exception.getHeaders()).body(Map.of("message", reason));
+        // A stale quotation version carries a code, so the screen offers a reload only for that kind of 409.
+        Map<String, String> body = exception instanceof QuotationVersionConflictException
+                ? Map.of("message", reason, "code", QuotationVersionConflictException.CODE) : Map.of("message", reason);
+        return ResponseEntity.status(status).headers(exception.getHeaders()).body(body);
     }
 
     /** A body that is not JSON of the expected shape, for example a version sent as text. */

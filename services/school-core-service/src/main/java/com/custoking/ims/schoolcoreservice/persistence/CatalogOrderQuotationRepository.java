@@ -70,7 +70,7 @@ public class CatalogOrderQuotationRepository {
     public void upsert(String orderId, long schoolId, QuotationDraft draft, QuotationMath.Totals totals, long actor, Long expectedVersion) {
         Optional<QuotationRow> existing = find(orderId, true);
         if (existing.isEmpty()) {
-            if (expectedVersion != null) throw conflict("This quotation no longer exists; reload and try again");
+            if (expectedVersion != null) throw staleVersion("This quotation no longer exists; reload and try again");
             try {
             jdbc.sql("""
                     INSERT INTO catalog.order_quotations (order_id, school_id, status, version, buyer_name, buyer_code, billing_address,
@@ -83,7 +83,7 @@ public class CatalogOrderQuotationRepository {
                     .param("id", orderId).param("school", schoolId).param("actor", actor)
                     .params(draftParams(draft, totals)).update();
             } catch (org.springframework.dao.DuplicateKeyException raced) {
-                throw conflict("Someone else changed this quotation; reload and try again");
+                throw staleVersion("Someone else changed this quotation; reload and try again");
             }
         } else {
             QuotationRow row = existing.get();
@@ -99,7 +99,7 @@ public class CatalogOrderQuotationRepository {
                     WHERE order_id = :id AND version = :version AND status IN ('DRAFT','SENT')""")
                     .param("id", orderId).param("actor", actor).param("version", row.version())
                     .params(draftParams(draft, totals)).update();
-            if (changed != 1) throw conflict("This quotation changed; reload and try again");
+            if (changed != 1) throw staleVersion("This quotation changed; reload and try again");
             jdbc.sql("DELETE FROM catalog.order_quotation_lines WHERE order_id = :id").param("id", orderId).update();
         }
         int lineNo = 0;
@@ -144,8 +144,8 @@ public class CatalogOrderQuotationRepository {
 
     /** 409 when the caller's version is missing or is not the stored one. */
     public static void requireVersion(QuotationRow row, Long expectedVersion) {
-        if (expectedVersion == null) throw conflict("This order already has a quotation; reload it before saving");
-        if (expectedVersion != row.version()) throw conflict("This quotation changed; reload and try again");
+        if (expectedVersion == null) throw staleVersion("This order already has a quotation; reload it before saving");
+        if (expectedVersion != row.version()) throw staleVersion("This quotation changed; reload and try again");
     }
 
     public SellerProfile sellerProfile() {
@@ -165,7 +165,7 @@ public class CatalogOrderQuotationRepository {
                 + ", version = version + 1, updated_by = :actor, updated_at = now() WHERE order_id = :id AND version = :version AND status = :status")
                 .param("actor", actor).param("id", orderId).param("version", row.version()).param("status", row.status());
         if (assignments.contains(":via")) statement = statement.param("via", via).param("note", note);
-        if (statement.update() != 1) throw conflict("This quotation changed; reload and try again");
+        if (statement.update() != 1) throw staleVersion("This quotation changed; reload and try again");
     }
 
     private static java.util.Map<String, Object> draftParams(QuotationDraft d, QuotationMath.Totals t) {
@@ -177,6 +177,10 @@ public class CatalogOrderQuotationRepository {
         p.put("taxable", t.taxablePaise()); p.put("cgst", t.cgstPaise()); p.put("sgst", t.sgstPaise()); p.put("igst", t.igstPaise());
         p.put("gstTotal", t.gstTotalPaise()); p.put("grand", t.grandTotalPaise());
         return p;
+    }
+
+    private static ResponseStatusException staleVersion(String message) {
+        return new QuotationVersionConflictException(message);
     }
 
     private static ResponseStatusException conflict(String message) {

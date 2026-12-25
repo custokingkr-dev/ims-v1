@@ -1,6 +1,7 @@
 package com.custoking.ims.schoolcoreservice.api;
 
 import com.custoking.ims.schoolcoreservice.persistence.CatalogOrderQuotationService;
+import com.custoking.ims.schoolcoreservice.persistence.QuotationVersionConflictException;
 import com.custoking.ims.schoolcoreservice.security.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +33,8 @@ class CatalogOrderQuotationControllerTest {
     @BeforeEach void setup() {
         quotations = mock(CatalogOrderQuotationService.class);
         when(quotations.view("CK-1")).thenReturn(Map.of("status", "DRAFT"));
-        mvc = MockMvcBuilders.standaloneSetup(new CatalogOrderQuotationController(quotations, "test-token")).build();
+        mvc = MockMvcBuilders.standaloneSetup(new CatalogOrderQuotationController(quotations, "test-token"))
+                .setControllerAdvice(new CatalogOrderFormExceptionHandler()).build();
     }
     @AfterEach void clear() { TenantContext.clear(); }
 
@@ -118,5 +120,30 @@ class CatalogOrderQuotationControllerTest {
                 .content("{}")).andExpect(status().isBadRequest());
         mvc.perform(post(BASE + "/reopen").header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":\"x\"}")).andExpect(status().isBadRequest());
+    }
+
+    @Test void refusalReasonsReachTheScreenAsAMessage() throws Exception {
+        as("catalog:quote", "order:read");
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "The quotation cannot change while the order is CANCELLED")).when(quotations).send("CK-1", 1L);
+        mvc.perform(post(BASE + "/send").header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":1}")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("The quotation cannot change while the order is CANCELLED"))
+                .andExpect(jsonPath("$.code").doesNotExist());
+        when(quotations.pdf("CK-1")).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "No quotation for this order"));
+        mvc.perform(get(BASE + "/download").header("X-Catalog-Service-Token", "test-token")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("No quotation for this order"));
+        // The controller's own handler still answers invalid input.
+        doThrow(new IllegalArgumentException("bad line")).when(quotations).save(eq("CK-1"), any());
+        mvc.perform(put(BASE).header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":1}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("bad line"));
+    }
+
+    @Test void aStaleVersionIsMarkedSoTheScreenCanTellItFromOtherConflicts() throws Exception {
+        as("catalog:quote");
+        doThrow(new QuotationVersionConflictException("This quotation changed; reload and try again")).when(quotations).send("CK-1", 1L);
+        mvc.perform(post(BASE + "/send").header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":1}")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This quotation changed; reload and try again"))
+                .andExpect(jsonPath("$.code").value("QUOTATION_VERSION_CONFLICT"));
     }
 }
