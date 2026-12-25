@@ -62,6 +62,13 @@ describe('SaOrderApprovalsPanel table', () => {
     expect(within(row).getAllByText('Notebooks')).toHaveLength(1);
   });
 
+  it('shows the agreed total of a notebook order whose quotation was accepted', async () => {
+    catalogue();
+    render(<SaOrderApprovalsPanel orders={[rowFor({ category: 'NOTEBOOKS', trackerManaged: true, pricingStatus: 'QUOTED', totalAmount: 320810 })]} {...NOOP} />);
+    const row = await screen.findByRole('row', { name: /CK-1042/ });
+    expect(within(row).getByText('₹3,208.10')).toBeInTheDocument();
+  });
+
   it('leaves the secondary line out rather than filling it with a dash', async () => {
     catalogue();
     render(<SaOrderApprovalsPanel orders={[rowFor({ estimatedDelivery: null })]} {...NOOP} />);

@@ -1,0 +1,292 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import api from '../../../services/api';
+import type { OrderQuotation, OrderQuotationCapabilities, OrderQuotationPrefill, OrderQuotationRecord } from '../../../generated/catalogClient';
+import { QUOTATION_CATEGORIES } from './api';
+import { QuotationPanel } from './QuotationPanel';
+
+vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn() } }));
+beforeEach(() => { vi.clearAllMocks(); });
+afterEach(cleanup);
+
+const NOTHING: OrderQuotationCapabilities = { edit: false, send: false, accept: false, acceptOnBehalf: false, reopen: false, download: false };
+const ZERO = { subtotalPaise: 0, discountValuePaise: 0, taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0, gstTotalPaise: 0, shippingPaise: 0, grandTotalPaise: 0 };
+// Shared vector 1 (contracts/fixtures/quotation-math-vectors.json): 100 x Rs 25.50, 10 %, CGST + SGST 18 %, Rs 500 shipping.
+const VECTOR_1 = { subtotalPaise: 255000, discountValuePaise: 25500, taxablePaise: 229500, cgstPaise: 20655, sgstPaise: 20655, igstPaise: 0, gstTotalPaise: 41310, shippingPaise: 50000, grandTotalPaise: 320810 };
+const BUYER = { name: 'Delhi Public School', code: 'DPS_GUR', billingAddress: 'Gurugram, Haryana', gstin: '' };
+
+const prefill: OrderQuotationPrefill = { buyer: BUYER, lines: [{ lineNo: 1, description: 'A5 fliers, 4 colour', quantity: 100, ratePaise: 0, amountPaise: 0 }],
+  discountBasisPoints: 0, discountPaise: 0, shippingPaise: 0, gstMode: 'NONE', gstRate: 0, notes: '', totals: ZERO };
+
+function record(overrides: Partial<OrderQuotationRecord> = {}): OrderQuotationRecord {
+  return { status: 'DRAFT', version: 3, buyer: BUYER, lines: [{ lineNo: 1, description: 'A5 fliers, 4 colour', quantity: 100, ratePaise: 2550, amountPaise: 255000 }],
+    discountBasisPoints: 1000, discountPaise: 0, shippingPaise: 50000, gstMode: 'CGST_SGST', gstRate: 18, notes: '', totals: VECTOR_1,
+    sentAt: null, sentBy: null, acceptedAt: null, acceptedBy: null, acceptedVia: null, acceptNote: null, updatedAt: '2026-12-26T05:00:00Z', ...overrides };
+}
+
+function view(overrides: Partial<OrderQuotation> = {}, capabilities: Partial<OrderQuotationCapabilities> = {}): OrderQuotation {
+  return { orderId: 'CK-1015', orderNumber: 'FE-DPS_GUR-2611130042', categoryCode: 'FLIERS', applicable: true, quotation: null, prefill: null,
+    ...overrides, capabilities: { ...NOTHING, ...capabilities } };
+}
+
+function serve(...responses: OrderQuotation[]) {
+  const queue = [...responses];
+  vi.mocked(api.get).mockImplementation(async () => ({ data: queue.length > 1 ? queue.shift() : queue[0] }));
+}
+
+const panel = (onChanged = vi.fn()) => render(<QuotationPanel orderId="CK-1015" categoryCode="FLIERS" onChanged={onChanged} />);
+const row = (label: string) => screen.getByText(label, { selector: 'dt' }).closest('div') as HTMLElement;
+const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+it('exports the quotation categories of the plan', () => {
+  expect([...QUOTATION_CATEGORIES]).toEqual(['NOTEBOOKS', 'FLIERS', 'FLEX', 'BILLBOOKS', 'BILL_BOOKS', 'STANDEES', 'CERTIFICATES']);
+});
+
+it('staffEditsAndSavesPaise', async () => {
+  serve(view({ prefill }, { edit: true }));
+  vi.mocked(api.put).mockResolvedValue({ data: view({ quotation: record({ version: 0 }) }, { edit: true, send: true, acceptOnBehalf: true, download: true }) });
+  const onChanged = vi.fn();
+  panel(onChanged);
+  expect(await screen.findByText(/These lines were filled in from the order/)).toBeInTheDocument();
+  expect(api.get).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation');
+  expect(screen.getByLabelText('Buyer name')).toHaveValue('Delhi Public School');
+  expect(screen.getByLabelText('Description for line 1')).toHaveValue('A5 fliers, 4 colour');
+  expect(screen.getByLabelText('Quantity for line 1')).toHaveValue('100');
+  // The prefill's unpriced line is left blank, never shown as a price of zero.
+  expect(screen.getByLabelText('Rate for line 1')).toHaveValue('');
+  expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+  expect(screen.getByLabelText('GST rate')).toBeDisabled();
+
+  change('Rate for line 1', '25.50');
+  change('Discount (%)', '10');
+  change('GST treatment', 'CGST_SGST');
+  expect(screen.getByLabelText('GST rate')).toBeEnabled();
+  change('GST rate', '18');
+  change('Shipping & handling (₹)', '500');
+
+  expect(row('Subtotal')).toHaveTextContent('₹2,550.00');
+  expect(row('Discount')).toHaveTextContent('-₹255.00');
+  expect(row('Taxable value')).toHaveTextContent('₹2,295.00');
+  expect(row('CGST @ 9%')).toHaveTextContent('₹206.55');
+  expect(row('SGST @ 9%')).toHaveTextContent('₹206.55');
+  expect(row('Shipping & handling')).toHaveTextContent('₹500.00');
+  expect(row('Grand total')).toHaveTextContent('₹3,208.10');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation', {
+    version: null, buyerName: 'Delhi Public School', buyerCode: 'DPS_GUR', billingAddress: 'Gurugram, Haryana', buyerGstin: '',
+    lines: [{ description: 'A5 fliers, 4 colour', quantity: 100, ratePaise: 2550 }],
+    discountBasisPoints: 1000, discountPaise: 0, shippingPaise: 50000, gstMode: 'CGST_SGST', gstRate: 18, notes: '',
+  }));
+  expect(await screen.findByText('Draft saved.')).toBeInTheDocument();
+  expect(screen.getByText('Draft', { selector: '.ck-status' })).toBeInTheDocument();
+  expect(screen.queryByText(/These lines were filled in from the order/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Rate for line 1')).toHaveValue('25.50');
+  expect(screen.getByRole('button', { name: 'Mark sent to school' })).toBeEnabled();
+  expect(onChanged).toHaveBeenCalledTimes(1);
+});
+
+it('rejectsInvalidRupeeInput', async () => {
+  serve(view({ quotation: record() }, { edit: true }));
+  panel();
+  const rate = await screen.findByLabelText('Rate for line 1');
+  expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+  for (const typed of ['12.345', '1,200', '-5', 'abc']) {
+    change('Rate for line 1', typed);
+    expect(screen.getByText('Enter rupees, such as 25 or 25.50.')).toBeInTheDocument();
+    expect(rate).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+  }
+  expect(row('Grand total')).toHaveTextContent('—');
+  change('Discount (%)', '100.5');
+  expect(screen.getByText('Enter a percentage from 0 to 100, with at most two decimals.')).toBeInTheDocument();
+  change('Discount (%)', '12.5');
+  change('Quantity for line 1', '2.5');
+  expect(screen.getByText('Enter a whole number from 1 to 10,00,000.')).toBeInTheDocument();
+  change('Quantity for line 1', '100');
+  change('Rate for line 1', '12.34');
+  expect(screen.queryByText('Enter rupees, such as 25 or 25.50.')).not.toBeInTheDocument();
+  expect(rate).not.toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+  change('GSTIN', '22aaaaa0000a1z');
+  expect(screen.getByLabelText('GSTIN')).toHaveValue('22AAAAA0000A1Z');
+  expect(screen.getByText('Enter a valid 15-character GSTIN, or leave it blank.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+  change('GSTIN', '22aaaaa0000a1z5');
+  expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+  expect(api.put).not.toHaveBeenCalled();
+});
+
+it('addAndRemoveLines', async () => {
+  serve(view({ quotation: record() }, { edit: true }));
+  vi.mocked(api.put).mockResolvedValue({ data: view({ quotation: record({ version: 4, lines: [{ lineNo: 1, description: 'Envelopes', quantity: 50, ratePaise: 200, amountPaise: 10000 }] }) }, { edit: true }) });
+  panel();
+  expect(await screen.findByRole('button', { name: 'Remove line 1' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Add line' }));
+  expect(screen.getByRole('button', { name: 'Remove line 1' })).toBeEnabled();
+  expect(screen.getByLabelText('Description for line 2')).toHaveValue('');
+  // A new line is not complete yet, so the draft cannot be saved with it.
+  expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+  change('Description for line 2', 'Envelopes');
+  change('Quantity for line 2', '50');
+  change('Rate for line 2', '2');
+  expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove line 1' }));
+  expect(screen.queryByLabelText('Description for line 2')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Description for line 1')).toHaveValue('Envelopes');
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation', expect.objectContaining({
+    version: 3, lines: [{ description: 'Envelopes', quantity: 50, ratePaise: 200 }],
+  })));
+  cleanup();
+
+  const full = Array.from({ length: 200 }, (_, index) => ({ lineNo: index + 1, description: `Line ${index + 1}`, quantity: 1, ratePaise: 100, amountPaise: 100 }));
+  serve(view({ quotation: record({ lines: full }) }, { edit: true }));
+  panel();
+  expect(await screen.findByRole('button', { name: 'Add line' })).toBeDisabled();
+  expect(screen.getByText('A quotation holds at most 200 lines.')).toBeInTheDocument();
+});
+
+it('schoolAdminSeesAcceptWhenSent', async () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  URL.createObjectURL = vi.fn(() => 'blob:quotation');
+  URL.revokeObjectURL = vi.fn();
+  const sent = view({ quotation: record({ status: 'SENT', sentAt: '2026-12-26T05:30:00Z' }) }, { accept: true, download: true });
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: String(url).endsWith('/download') ? new Blob(['%PDF']) : sent }));
+  vi.mocked(api.post).mockResolvedValue({ data: view({ quotation: record({ status: 'ACCEPTED', version: 4, acceptedAt: '2026-12-26T06:00:00Z', acceptedVia: 'SCHOOL' }) }, { download: true }) });
+  const onChanged = vi.fn();
+  panel(onChanged);
+  expect(await screen.findByText('Sent to school', { selector: '.ck-status' })).toBeInTheDocument();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: 'A5 fliers, 4 colour' })).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: '₹25.50' })).toBeInTheDocument();
+  expect(row('Grand total')).toHaveTextContent('₹3,208.10');
+  expect(screen.getByText('Delhi Public School')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation/download', { responseType: 'blob' }));
+  await waitFor(() => expect(click).toHaveBeenCalled());
+
+  fireEvent.click(screen.getByRole('button', { name: 'Accept quotation' }));
+  const dialog = screen.getByRole('dialog', { name: 'Accept quotation' });
+  expect(dialog).toHaveTextContent('₹3,208.10');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Accept quotation' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation/accept', { version: 3 }));
+  // The accepted alert is the confirmation; no second success notice repeats it.
+  expect(await screen.findByText(/Accepted by the school on 26 December 2026/)).toHaveTextContent('The quotation is locked.');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByText('Accepted', { selector: '.ck-status' })).toBeInTheDocument();
+  expect(screen.queryByText('Quotation accepted.')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Accept quotation' })).not.toBeInTheDocument();
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  click.mockRestore();
+});
+
+it('accountantSeesNoAccept', async () => {
+  serve(view({ quotation: record({ status: 'SENT', sentAt: '2026-12-26T05:30:00Z' }) }, { download: true }));
+  panel();
+  expect(await screen.findByRole('button', { name: 'Download PDF' })).toBeEnabled();
+  expect(screen.getByRole('cell', { name: 'A5 fliers, 4 colour' })).toBeInTheDocument();
+  for (const name of ['Accept quotation', "Mark accepted on school's behalf", 'Save draft', 'Mark sent to school', 'Reopen for editing']) {
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+  }
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+});
+
+it('tells a school user when no quotation has been sent yet', async () => {
+  serve(view());
+  panel();
+  expect(await screen.findByText('Custoking has not sent a quotation for this order yet.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Download PDF' })).not.toBeInTheDocument();
+});
+
+it('lockedAfterAcceptanceShowsReopen', async () => {
+  serve(view({ quotation: record({ status: 'ACCEPTED', acceptedAt: '2026-12-26T06:00:00Z', acceptedVia: 'ON_BEHALF', acceptNote: 'Confirmed by phone with the principal' }) },
+    { reopen: true, download: true }));
+  vi.mocked(api.post).mockResolvedValue({ data: view({ quotation: record({ version: 4 }) }, { edit: true, send: true, acceptOnBehalf: true, download: true }) });
+  panel();
+  expect(await screen.findByText(/Accepted on the school's behalf on 26 December 2026/)).toHaveTextContent(/locked/);
+  expect(screen.getByText(/Confirmed by phone with the principal/)).toBeInTheDocument();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen for editing' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation/reopen', { version: 3 }));
+  expect(await screen.findByText('Reopened for editing.')).toBeInTheDocument();
+  expect(screen.getByLabelText('Rate for line 1')).toHaveValue('25.50');
+  expect(screen.queryByRole('button', { name: 'Reopen for editing' })).not.toBeInTheDocument();
+
+  cleanup();
+  serve(view({ quotation: record({ status: 'INVOICED' }) }, { download: true }));
+  panel();
+  expect(await screen.findByText('This quotation has been invoiced, so it can no longer change.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Reopen for editing' })).not.toBeInTheDocument();
+});
+
+it('staff marks a saved draft sent, then accepted on the school\'s behalf with a note', async () => {
+  serve(view({ quotation: record() }, { edit: true, send: true, acceptOnBehalf: true, download: true }));
+  vi.mocked(api.post).mockImplementation(async (url) => ({ data: String(url).endsWith('/send')
+    ? view({ quotation: record({ status: 'SENT', version: 4, sentAt: '2026-12-26T05:30:00Z' }) }, { edit: true, send: true, acceptOnBehalf: true, reopen: true, download: true })
+    : view({ quotation: record({ status: 'ACCEPTED', version: 5, acceptedAt: '2026-12-26T06:00:00Z', acceptedVia: 'ON_BEHALF', acceptNote: 'By phone' }) }, { reopen: true, download: true }) }));
+  panel();
+  expect(await screen.findByRole('button', { name: 'Mark sent to school' })).toBeEnabled();
+  // Unsaved changes must be saved first: the server sends and accepts only what it has stored.
+  change('Notes', 'Delivery in two lots');
+  expect(screen.getByRole('button', { name: 'Mark sent to school' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: "Mark accepted on school's behalf" })).toBeDisabled();
+  expect(screen.getByText('Save your changes before sending or accepting.')).toBeInTheDocument();
+  change('Notes', '');
+  fireEvent.click(screen.getByRole('button', { name: 'Mark sent to school' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation/send', { version: 3 }));
+  expect(await screen.findByText('Marked as sent to the school.')).toBeInTheDocument();
+  expect(screen.getByText('Sent to school', { selector: '.ck-status' })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: "Mark accepted on school's behalf" }));
+  const dialog = screen.getByRole('dialog', { name: "Mark accepted on the school's behalf" });
+  fireEvent.change(within(dialog).getByLabelText('Note (optional)'), { target: { value: '  By phone ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Mark accepted' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation/accept', { version: 4, note: 'By phone' }));
+  expect(await screen.findByText(/Accepted on the school's behalf on 26 December 2026/)).toBeInTheDocument();
+  expect(screen.getByText('Note: By phone')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Reopen for editing' })).toBeInTheDocument();
+});
+
+it('staleSaveShowsReloadMessage', async () => {
+  serve(view({ quotation: record() }, { edit: true }), view({ quotation: record({ version: 4, lines: [{ lineNo: 1, description: 'Changed elsewhere', quantity: 100, ratePaise: 2550, amountPaise: 255000 }] }) }, { edit: true }));
+  vi.mocked(api.put).mockRejectedValue({ response: { status: 409, data: { message: 'This quotation changed; reload and try again' } } });
+  panel();
+  await screen.findByLabelText('Description for line 1');
+  change('Description for line 1', 'My edit');
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/supply/orders/CK-1015/quotation', expect.objectContaining({ version: 3 })));
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Someone else changed this quotation. Reload to see the latest version.');
+  // Nothing is overwritten: the typed edit stays until the user reloads.
+  expect(screen.getByLabelText('Description for line 1')).toHaveValue('My edit');
+  fireEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
+  await waitFor(() => expect(screen.getByLabelText('Description for line 1')).toHaveValue('Changed elsewhere'));
+  expect(api.get).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText(/Someone else changed this quotation/)).not.toBeInTheDocument();
+});
+
+it('shows the server\'s field message for a refused save, and a read failure with Retry', async () => {
+  serve(view({ quotation: record() }, { edit: true }));
+  vi.mocked(api.put).mockRejectedValue({ response: { status: 400, data: { message: 'buyerGstin is not a valid GSTIN' } } });
+  panel();
+  fireEvent.click(await screen.findByRole('button', { name: 'Save draft' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('buyerGstin is not a valid GSTIN');
+  cleanup();
+
+  vi.mocked(api.get).mockRejectedValueOnce({ response: { status: 403, data: { message: 'Forbidden' } } }).mockResolvedValue({ data: view({ quotation: record({ status: 'SENT' }) }, { download: true }) });
+  panel();
+  const failure = await screen.findByRole('alert');
+  expect(failure).toHaveTextContent('Forbidden');
+  fireEvent.click(within(failure).getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByRole('button', { name: 'Download PDF' })).toBeInTheDocument();
+});
+
+it('renders nothing and asks for nothing for a category priced by the old quote', () => {
+  const { container } = render(<QuotationPanel orderId="CK-1" categoryCode="TROPHIES" />);
+  expect(container).toBeEmptyDOMElement();
+  expect(api.get).not.toHaveBeenCalled();
+});

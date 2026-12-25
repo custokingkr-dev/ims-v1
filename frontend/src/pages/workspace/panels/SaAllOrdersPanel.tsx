@@ -293,8 +293,9 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
                       <td><OrderCell id={row.id} orderNumber={row.orderNumber} /></td>
                       <td>{row.schoolName || row.school || '—'}</td>
                       <td className="ck-whole">{categoryLabel(row.category)}</td>
-                      {/* A notebook on a workflow is never priced; other workflow items keep their quote (design D5). */}
-                      <td className="ck-num">{row.trackerManaged === true && (row.pricingStatus === 'NOT_APPLICABLE' || row.category === 'NOTEBOOKS') ? '—' : row.pricingStatus === 'PENDING_PRICING'
+                      {/* A notebook on a workflow has no price until its quotation is accepted (QUOTED, with the agreed
+                          total); other workflow items keep their quote (design D5). */}
+                      <td className="ck-num">{row.trackerManaged === true && row.pricingStatus !== 'QUOTED' && (row.pricingStatus === 'NOT_APPLICABLE' || row.category === 'NOTEBOOKS') ? '—' : row.pricingStatus === 'PENDING_PRICING'
                         ? <span className="ck-muted">Pending pricing</span>
                         : `₹${formatMoney(Number(row.totalAmount ?? 0) / 100)}`}</td>
                       <td>{row.trackerManaged === true ? <WorkflowStepCell status={row.status} step={row.workflowStep} /> : <span className={`ck-status ${String(row.status).includes('DELIVER') ? 'sg' : String(row.status).includes('APPROV') || String(row.status).includes('PROGRESS') ? 'sb2' : 'sam'}`}>{getDisplayStatus(row.status)}</span>}</td>
