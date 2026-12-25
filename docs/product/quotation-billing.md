@@ -1,0 +1,60 @@
+# Quotation and billing: quotation for workflow item orders
+
+Status: implemented on the `feat/quotation-billing` branch (PR 1 of 3). Nothing in this note is a claim about a deployed environment.
+
+## What it does
+
+A placed order in one of the six workflow item categories (notebooks, fliers, flex, bill books, standees, certificates) is priced through one GST quotation instead of the old per-line quote. Custoking staff draft the quotation from the order, mark it sent, and the school accepts it. Acceptance writes the agreed totals onto the order. The category codes that count are `NOTEBOOKS`, `FLIERS`, `FLEX`, `BILLBOOKS`, `BILL_BOOKS`, `STANDEES` and `CERTIFICATES` (the bill-book category is spelt two ways) in `CatalogOrderQuotationService.CATEGORIES`. Medals, trophies, ties and every other category keep the old per-line quote. For an eligible category the old quote endpoint refuses with 409 "This order is priced through its quotation" (`CatalogOrderFormService`), and the quotation endpoints refuse an ineligible category.
+
+A quotation exists only for a placed order: a DRAFT order has nothing to quote and a CANCELLED order is closed (`CatalogOrderQuotationService.writable`). A quotation on a cancelled order stays readable, and the screen says the order is cancelled so the quotation can no longer change (`ProductOrderDetail.tsx`, `quotationLock`). Staff are offered one-time lines prefilled from the order while no quotation is saved; schools never see the prefill.
+
+## Who can do what
+
+| Person | Can |
+| --- | --- |
+| Operator Superadmin, Superadmin (with `catalog:quote`) | Read at any status, save, send, reopen, download the PDF. With `order:approve` also accept on the school's behalf (a note of up to 300 characters is stored). |
+| School admin (role `ADMIN` or `SCHOOL_ADMIN`, with `order:approve`, of the order's own school) | Read and download once the quotation is sent, and accept a sent quotation. |
+| Accountant, Viewer | Read (and download) a quotation that has been sent. |
+
+A school never sees a DRAFT quotation. Until staff send one, the order detail page tells the school that Custoking has not sent a quotation yet (`QuotationPanel.tsx`). Nothing is sent from the system: marking a quotation sent only records it, and staff share the downloaded PDF themselves.
+
+## Status rules
+
+`DRAFT` to `SENT` to `ACCEPTED` to `INVOICED` (`catalog.order_quotations.status`, migration `V49__order_quotations.sql`).
+
+- Save is allowed from DRAFT or SENT and the result is DRAFT (a sent quotation that is edited goes back to draft). An accepted or invoiced quotation cannot be saved; reopen first.
+- Send is allowed from DRAFT or SENT (a re-send refreshes the sent fields) and needs at least one line and a total above zero.
+- The school accepts only from SENT. Staff accept from DRAFT or SENT.
+- Reopen is allowed from SENT or ACCEPTED and returns the quotation to DRAFT.
+- INVOICED is locked: it cannot be saved, sent, reopened or accepted. Nothing in this PR sets it (see below).
+- Every write carries the stored `version`; a stale or missing version is a 409 and the screen asks to reload.
+
+On accept, the totals are mirrored onto the order: subtotal, GST and total amount, with pricing status `QUOTED`. Reopening an accepted quotation returns the order to `PENDING_PRICING` with zero totals, so no list or approval shows an amount nobody agreed. An accepted quotation emits the `catalog-order.quotation-accepted.v1` outbox event.
+
+## Money rules
+
+All money is stored and computed in integer paise, rounding half up. The server formula is `QuotationMath`; the screen's live preview (`money.ts`) must agree, and both are pinned by `contracts/fixtures/quotation-math-vectors.json`.
+
+- Line amount is quantity times rate. Subtotal is the sum of line amounts.
+- Discount: a flat amount in paise wins over a percentage (in basis points); either is capped at the subtotal. Taxable is subtotal minus discount.
+- GST mode is `NONE`, `CGST_SGST` or `IGST`; the rate is 0, 5, 12, 18 or 28. `NONE` forces rate 0.
+- CGST and SGST are each round(taxable x rate / 200). IGST is round(taxable x rate / 100).
+- Shipping is added after GST and is never taxed. Grand total is taxable plus GST plus shipping.
+- Limits (`QuotationDraft`, `V49`): up to 200 lines; a description of 1 to 300 characters; a quantity of 1 to 1,000,000; each rate, flat discount and shipping amount up to 1,000,000,000 paise; discount basis points 0 to 10,000; buyer name up to 200, buyer code 50, billing address 500, notes 1,000 characters; the buyer GSTIN, when given, must be a valid 15-character GSTIN. Totals sent by a client are ignored, and a total beyond the supported amount is refused.
+
+## Transition behaviour
+
+Open orders in the six categories that were priced earlier with the old quote now show the quotation panel instead of the old quote controls. Their order totals are not changed until a quotation is accepted, so lists keep showing the old totals. A school opening such an order sees "not sent yet" on the detail page until staff send a quotation.
+
+## Not included yet
+
+- Invoices created from an accepted quotation arrive in PR 2. Until then nothing moves a quotation to INVOICED.
+- The workflow stage "Quotation & Billing", which makes an order wait for acceptance, arrives in PR 3.
+
+## Access and API
+
+Routes sit under `/api/v1/supply/orders/{id}/quotation` (the role cap also names the `/catalog/orders` form of the path): GET, PUT (save), GET `/download` (PDF), POST `/send`, `/reopen`, `/accept`. The controller is `CatalogOrderQuotationController`: reads need `order:read`, save/send/reopen need `catalog:quote`, accept needs `order:approve`. The Superadmin role cap permits these paths and permissions in `PlatformRolePolicy.java` and `services/api-gateway/platform-role-policy.js`.
+
+## Changing the money fixture
+
+`contracts/fixtures/quotation-math-vectors.json` is the contract. `frontend/e2e/fixtures/quotation-math-vectors.json` must be a byte-identical copy; `QuotationMathTest.frontendCopyMatchesContract` fails otherwise. After editing the contract, copy it over the frontend copy and run `QuotationMathTest` and `money.test.ts`.
