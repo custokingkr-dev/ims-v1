@@ -1,5 +1,5 @@
 -- Quotation and billing, step 2: one frozen GST tax invoice per catalog order, and the per-year number counter.
--- New objects only; nothing already applied is changed.
+-- New objects, and one narrower runtime privilege on V49's quotations (no DELETE); no table or column already applied changes.
 
 CREATE TABLE catalog.order_invoices (
     id UUID PRIMARY KEY,
@@ -64,5 +64,8 @@ BEGIN
         -- The default privileges of scripts/create-app-rt-role.sql also hand app_rt DELETE on a new table: take it back.
         -- An invoice is never deleted, and a deleted counter row would restart a year's numbers.
         REVOKE DELETE, TRUNCATE ON catalog.order_invoices, catalog.invoice_number_counters FROM app_rt;
+        -- V49 granted DELETE on quotations; an invoiced quotation is its invoice's source and is never deleted. Its lines keep
+        -- DELETE: saving a draft replaces them.
+        REVOKE DELETE, TRUNCATE ON catalog.order_quotations FROM app_rt;
     END IF;
 END $$;

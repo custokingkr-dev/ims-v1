@@ -157,6 +157,42 @@ class CatalogOrderInvoiceMigrationIntegrationTest {
         }
     }
 
+    /** An invoiced quotation is the invoice's source: the runtime roles may edit quotations and their lines but never delete one. */
+    @Test void runtimeRolesCannotDeleteAQuotation() {
+        for (String role : List.of("app_rt", "ims_school_core_rt")) {
+            String orderId = "CK-QDEL-" + role;
+            order(orderId, 1);
+            owner.sql("""
+                    INSERT INTO catalog.order_quotations (order_id, school_id, status, buyer_name, gst_mode, gst_rate, subtotal_paise,
+                        discount_value_paise, taxable_paise, cgst_paise, sgst_paise, igst_paise, gst_total_paise, grand_total_paise)
+                    VALUES (:o, 1, 'INVOICED', 'School One', 'NONE', 0, 100, 0, 100, 0, 0, 0, 0, 100)
+                    """).param("o", orderId).update();
+            owner.sql("""
+                    INSERT INTO catalog.order_quotation_lines (order_id, school_id, line_no, description, quantity, rate_paise, amount_paise)
+                    VALUES (:o, 1, 1, 'Fliers', 1, 100, 100)
+                    """).param("o", orderId).update();
+            var dataSource = runtime(role, 1);
+            try {
+                var client = JdbcClient.create(dataSource);
+                assertThat(client.sql("SELECT count(*) FROM catalog.order_quotations WHERE order_id = :o").param("o", orderId)
+                        .query(Long.class).single()).as(role + " sees the quotation").isEqualTo(1);
+                assertThatThrownBy(() -> client.sql("DELETE FROM catalog.order_quotations WHERE order_id = :o").param("o", orderId).update())
+                        .as(role).hasRootCauseMessage("ERROR: permission denied for table order_quotations");
+                assertThatThrownBy(() -> client.sql("TRUNCATE catalog.order_quotations").update())
+                        .as(role).hasRootCauseMessage("ERROR: permission denied for table order_quotations");
+                assertThat(client.sql("UPDATE catalog.order_quotations SET notes = 'x' WHERE order_id = :o").param("o", orderId).update())
+                        .as(role + " still updates").isEqualTo(1);
+                // Saving a draft replaces its lines, so the lines keep DELETE.
+                assertThat(client.sql("DELETE FROM catalog.order_quotation_lines WHERE order_id = :o").param("o", orderId).update())
+                        .as(role + " still replaces lines").isEqualTo(1);
+            } finally {
+                dataSource.destroy();
+            }
+            assertThat(owner.sql("SELECT count(*) FROM catalog.order_quotations WHERE order_id = :o").param("o", orderId)
+                    .query(Long.class).single()).isEqualTo(1);
+        }
+    }
+
     @Test void invoiceOutlivesOrderAndRowsAreConstrained() {
         order("CK-9103", 1);
         var dataSource = runtime("app_rt", 1);

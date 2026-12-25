@@ -75,6 +75,7 @@ FROM (VALUES
   ('catalog.invoice_seller_profile',                 'DELETE,TRUNCATE',               'catalog V49: the seller details row is edited, never deleted'),
   ('catalog.order_invoices',                         'DELETE,TRUNCATE',               'catalog V50: an issued tax invoice is never deleted'),
   ('catalog.invoice_number_counters',                'DELETE,TRUNCATE',               'catalog V50: a deleted counter repeats invoice numbers'),
+  ('catalog.order_quotations',                       'DELETE,TRUNCATE',               'catalog V50: an invoiced quotation is never deleted'),
   ('catalog.product_order_workflows',                'INSERT,UPDATE,DELETE,TRUNCATE', 'catalog V38: retired, read-only'),
   ('catalog.product_order_workflow_steps',           'INSERT,UPDATE,DELETE,TRUNCATE', 'catalog V38: retired, read-only'),
   ('student.guardian_legacy_parity',                 'SELECT,INSERT,UPDATE,DELETE',   'student V24: owner-only view'),
