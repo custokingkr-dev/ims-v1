@@ -24,8 +24,9 @@ public class WorkflowConfigurationRepository {
     public WorkflowRevisionTimingRepository timings(){return timings;}
     public void aware(){jdbc.sql("SET LOCAL app.workflow_configuration='v1'").update();}
     /** Startup-only owner transaction; SET LOCAL expires before any request obtains the connection. */
+    public void startupOwner(){aware();jdbc.sql("SET LOCAL app.bypass_rls='on'").update();}
     public void bootstrap(WorkflowConfigurationCompiler compiler){
-        aware();jdbc.sql("SET LOCAL app.bypass_rls='on'").update();
+        startupOwner();
         for(var seed:WorkflowConfigurationPolicy.bootstrapSeeds()){
             var compiled=compiler.bootstrap(seed.scope(),seed.legacy());String hash=WorkflowConfigurationCompiler.contentHash(compiled);
             scope("INSERT INTO "+table("config_revisions")+"(id,definition_id,category_code,notebook_variant,protection,revision_number,physical_definition_id,compiled,content_hash,published_at,published_by,builtin) VALUES(:id,:definition,:category,:variant,'FULL',0,:definition,CAST(:compiled AS jsonb),:hash,'1970-01-01T00:00:00Z',0,true) ON CONFLICT(id) DO NOTHING",seed.scope())
