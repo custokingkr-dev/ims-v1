@@ -189,11 +189,8 @@ public class CatalogOrderQuotationService {
     @Transactional
     public void accept(String orderId, long version, String note) {
         boolean staff = staff();
-        if (staff) {
-            TenantScope.requirePermissionIfAuthenticated("order:approve");
-        } else {
-            requireSchoolAcceptor();
-        }
+        if (!staff) requireSchoolAcceptor();
+        TenantScope.requirePermissionIfAuthenticated("order:approve");
         Map<String, Object> order = writableOrder(orderId);
         QuotationRow row = lockedQuotation(orderId, version);
         requirePriced(row);
