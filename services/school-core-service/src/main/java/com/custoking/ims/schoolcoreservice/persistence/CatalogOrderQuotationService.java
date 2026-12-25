@@ -105,7 +105,7 @@ public class CatalogOrderQuotationService {
     /** The rendered quotation and the order number (or id) its file name is made from. */
     public record PdfFile(byte[] bytes, String name) { }
 
-    /** Configured by Spring; without a manager (unit tests that wrap each call in a transaction) the read joins the caller's. */
+    /** Configured by Spring; {@link #pdf} refuses to run without it (as {@code CatalogOrderFormService.exportDetails} does), so the read can never silently lose its read-only transaction. */
     @Autowired(required = false)
     public void configureTransactions(PlatformTransactionManager manager) {
         this.reads = new TransactionTemplate(manager);
@@ -117,10 +117,10 @@ public class CatalogOrderQuotationService {
      * exists (404). The data is read in a read-only transaction that closes before the document is rendered.
      */
     public PdfFile pdf(String orderId) {
-        if (reads != null && TransactionSynchronizationManager.isActualTransactionActive()) {
+        if (reads == null || TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("The quotation PDF must start outside a transaction with transaction support configured");
         }
-        QuotationPdf.QuotationDocument document = reads == null ? snapshot(orderId) : reads.execute(status -> snapshot(orderId));
+        QuotationPdf.QuotationDocument document = reads.execute(status -> snapshot(orderId));
         String name = document.orderNumber() == null || document.orderNumber().isBlank() ? document.orderId() : document.orderNumber();
         try {
             return new PdfFile(QuotationPdf.render(document), name);

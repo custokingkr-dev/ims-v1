@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The order quotation (quotation and billing PR 1, task 3) against real PostgreSQL: the one-time prefill, server-side
@@ -273,21 +274,44 @@ class CatalogOrderQuotationIntegrationTest {
     @Test
     void pdfIsForStaffAlwaysAndForTheSchoolOnlyOnceNotDraft() {
         String id = placed("STANDEES");
+        quotations.configureTransactions(transaction.getTransactionManager());
         staff();
-        assertThat(refusal(() -> quotations.pdf(id))).as("no quotation yet").isEqualTo(404);
+        assertThat(pdfRefusal(id)).as("no quotation yet").isEqualTo(404);
         tx(() -> { quotations.save(id, body(null)); return null; });
-        var draft = tx(() -> quotations.pdf(id));
+        var draft = quotations.pdf(id);
         assertThat(new String(draft.bytes(), 0, 4, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("%PDF");
         assertThat(draft.name()).isNotBlank();
 
         schoolAdmin(1);
-        assertThat(refusal(() -> quotations.pdf(id))).as("a school never gets a draft").isEqualTo(404);
+        assertThat(pdfRefusal(id)).as("a school never gets a draft").isEqualTo(404);
         staff();
         tx(() -> { quotations.send(id, 1L); return null; });
         schoolAdmin(1);
-        assertThat(tx(() -> quotations.pdf(id)).bytes()).isNotEmpty();
+        assertThat(quotations.pdf(id).bytes()).isNotEmpty();
         schoolAdmin(2);
-        assertThat(refusal(() -> quotations.pdf(id))).as("another school's order").isIn(403, 404);
+        assertThat(pdfRefusal(id)).as("another school's order").isIn(403, 404);
+    }
+
+    @Test
+    void pdfMustStartOutsideATransactionAndNeedsTransactionSupport() {
+        String id = placed("STANDEES");
+        staff();
+        tx(() -> { quotations.save(id, body(null)); return null; });
+        var unconfigured = new CatalogOrderQuotationService(jdbc, forms, new CatalogOrderQuotationRepository(jdbc), new OutboxWriter(jdbc, new ObjectMapper(), "tenant_school"));
+        assertThatThrownBy(() -> unconfigured.pdf(id)).isInstanceOf(IllegalStateException.class);
+
+        quotations.configureTransactions(transaction.getTransactionManager());
+        assertThatThrownBy(() -> tx(() -> quotations.pdf(id))).isInstanceOf(IllegalStateException.class).hasMessageContaining("outside a transaction");
+        assertThat(quotations.pdf(id).bytes()).isNotEmpty();
+    }
+
+    private static int pdfRefusal(String id) {
+        try {
+            quotations.pdf(id);
+        } catch (ResponseStatusException refused) {
+            return refused.getStatusCode().value();
+        }
+        throw new AssertionError("expected the call to be refused");
     }
 
     @Test
