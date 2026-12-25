@@ -1,0 +1,718 @@
+package com.custoking.ims.schoolcoreservice.persistence;
+
+import com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRuleEngine;
+import com.custoking.ims.schoolcoreservice.infrastructure.CatalogOrderAssetStorage;
+import com.custoking.ims.schoolcoreservice.outbox.OutboxWriter;
+import com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions;
+import com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions;
+import com.custoking.ims.schoolcoreservice.security.TenantContext;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import org.testcontainers.DockerClientFactory;
+import org.testcontainers.containers.PostgreSQLContainer;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Order invoices issued from accepted quotations (quotation and billing PR 2, task 2) against real PostgreSQL: the frozen
+ * snapshot and its number, who may issue and see it, payment status, the seller details and their version, one invoice
+ * per order under concurrency, and numbers per Indian financial year.
+ */
+class CatalogOrderInvoiceIntegrationTest {
+    static final ObjectMapper JSON = new ObjectMapper();
+    /** The quotation fixture's totals (see {@code CatalogOrderQuotationIntegrationTest#body}). */
+    static final long GRAND = 328_600;
+    static final long GST = 48_600;
+    /** 26 December 2026, 11:30 in India: financial year 2026-27. */
+    static final Instant NOW = Instant.parse("2026-12-26T06:00:00Z");
+    static final long OPERATOR = 55L;
+
+    static PostgreSQLContainer<?> pg;
+    static JdbcClient jdbc;
+    static TransactionTemplate transaction;
+    static CatalogReadRepository orders;
+    static CatalogOrderFormService forms;
+    static CatalogOrderQuotationService quotations;
+    static CatalogOrderInvoiceService invoices;
+    static OutboxWriter outbox;
+    static String defaultTerms;
+    @TempDir static Path assets;
+
+    @BeforeAll
+    static void setup() {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable(), "Docker required");
+        pg = new PostgreSQLContainer<>("postgres:16").withUsername("owner").withPassword("owner");
+        pg.start();
+        var dataSource = new DriverManagerDataSource(pg.getJdbcUrl(), "owner", "owner");
+        jdbc = JdbcClient.create(dataSource);
+        // As in dev and prod, so the migrations' grants and the dedicated runtime ACL apply to these roles.
+        jdbc.sql("CREATE ROLE app_rt LOGIN PASSWORD 'app_rt' NOINHERIT NOCREATEROLE NOCREATEDB NOBYPASSRLS").update();
+        jdbc.sql("CREATE ROLE ims_school_core_rt LOGIN PASSWORD 'ims_school_core_rt' NOINHERIT NOCREATEROLE NOCREATEDB NOBYPASSRLS").update();
+        jdbc.sql("ALTER DEFAULT PRIVILEGES FOR ROLE owner GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_rt").update();
+        for (String schema : List.of("tenant_school", "catalog")) {
+            Flyway.configure().dataSource(pg.getJdbcUrl(), "owner", "owner").schemas(schema).defaultSchema(schema)
+                    .locations("classpath:db/migration/" + schema).load().migrate();
+        }
+        transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        outbox = new OutboxWriter(jdbc, new ObjectMapper(), "tenant_school");
+        var products = new ProductCatalogRepository(jdbc, new ObjectMapper(), outbox, true);
+        forms = new CatalogOrderFormService(jdbc, products, new ProductFormRuleEngine(),
+                new CatalogOrderAssetStorage("", "local", assets.toString()), outbox, null);
+        orders = new CatalogReadRepository(jdbc, outbox);
+        orders.configureProductForms(forms, products);
+        quotations = new CatalogOrderQuotationService(jdbc, forms, new CatalogOrderQuotationRepository(jdbc),
+                new CatalogOrderInvoiceRepository(jdbc), outbox);
+        invoices = service(Clock.fixed(NOW, ZoneOffset.UTC));
+        jdbc.sql("""
+                INSERT INTO tenant_school.schools(id, name, short_code, city, state, active, created_at)
+                VALUES (1,'School A','SCA','Pune','Maharashtra',true,now()),(2,'School B','SCB','Mysuru',NULL,true,now())
+                """).update();
+        jdbc.sql("INSERT INTO tenant_school.school_module_entitlements(school_id,module_code,enabled) VALUES (1,'ORDERS',true),(2,'ORDERS',true)").update();
+        defaultTerms = jdbc.sql("SELECT terms FROM catalog.invoice_seller_profile WHERE id = 1").query(String.class).single();
+    }
+
+    static CatalogOrderInvoiceService service(Clock clock) {
+        return new CatalogOrderInvoiceService(forms, new CatalogOrderQuotationRepository(jdbc), new CatalogOrderInvoiceRepository(jdbc),
+                outbox, new ObjectMapper(), clock);
+    }
+
+    @BeforeEach
+    void clear() {
+        tx(() -> {
+            // An issued invoice is frozen and outlives its order; the test owner (a superuser) clears them with triggers off.
+            jdbc.sql("SET LOCAL session_replication_role = replica").update();
+            jdbc.sql("DELETE FROM catalog.order_invoices").update();
+            jdbc.sql("DELETE FROM catalog.invoice_number_counters").update();
+            jdbc.sql("SET LOCAL session_replication_role = origin").update();
+            jdbc.sql("DELETE FROM catalog.catalog_orders").update();
+            jdbc.sql("DELETE FROM tenant_school.outbox_events").update();
+            jdbc.sql("""
+                    UPDATE catalog.invoice_seller_profile SET name = 'Custoking', address_line1 = '', address_line2 = '', gstin = '',
+                        pan = '', state_name = '', state_code = '', contact_phone = '', contact_email = '', bank_name = '',
+                        bank_account_number = '', bank_ifsc = '', default_due_days = 15, terms = :terms, version = 1, updated_by = NULL
+                    WHERE id = 1""").param("terms", defaultTerms).update();
+            return null;
+        });
+        schoolAdmin(1);
+    }
+
+    @AfterEach void clearContext() { TenantContext.clear(); }
+    @AfterAll static void stop() { if (pg != null) pg.stop(); }
+
+    @Test
+    void issuesFromAcceptedQuotation() {
+        String id = accepted("FLIERS");
+        operator();
+        var before = map(tx(() -> quotations.view(id)).get("capabilities"));
+        assertThat(before).containsEntry("issueInvoice", true).containsEntry("downloadInvoice", false).containsEntry("markPaid", false);
+
+        var issued = tx(() -> invoices.issue(id, 2L));
+
+        assertThat(issued).containsEntry("invoiceNumber", "CK/2026-27/0001").containsEntry("issuedOn", "2026-12-26")
+                .containsEntry("dueOn", "2027-01-10").containsEntry("paymentStatus", "AWAITING_PAYMENT");
+        assertThat(number(issued.get("grandTotalPaise"))).isEqualTo(GRAND);
+        var row = invoiceRow(id);
+        assertThat(String.valueOf(row.get("id"))).isEqualTo(issued.get("id"));
+        assertThat(row.get("invoice_number")).isEqualTo("CK/2026-27/0001");
+        assertThat(row.get("financial_year")).isEqualTo("2026-27");
+        assertThat(number(row.get("sequence_no"))).isEqualTo(1);
+        assertThat(String.valueOf(row.get("issued_on"))).isEqualTo("2026-12-26");
+        assertThat(String.valueOf(row.get("due_on"))).isEqualTo("2027-01-10");
+        assertThat(number(row.get("grand_total_paise"))).isEqualTo(GRAND);
+        assertThat(number(row.get("gst_total_paise"))).isEqualTo(GST);
+        assertThat(number(row.get("school_id"))).isEqualTo(1);
+        assertThat(number(row.get("created_by"))).isEqualTo(OPERATOR);
+        assertThat(row.get("paid_at")).isNull();
+
+        // The snapshot alone is enough to print the invoice: seller, buyer, lines, totals, GST, notes and the numbers.
+        var snapshot = snapshot(id);
+        assertThat(map(snapshot.get("seller"))).containsEntry("name", "Custoking").containsEntry("gstin", "").containsEntry("pan", "")
+                .containsEntry("bankIfsc", "").containsEntry("terms", defaultTerms).containsKeys("addressLine1", "addressLine2",
+                        "stateName", "stateCode", "contactPhone", "contactEmail", "bankName", "bankAccountNumber", "defaultDueDays");
+        assertThat(number(map(snapshot.get("seller")).get("defaultDueDays"))).isEqualTo(15);
+        assertThat(map(snapshot.get("buyer"))).containsEntry("name", "School A").containsEntry("code", "SCA")
+                .containsEntry("billingAddress", "Pune, Maharashtra").containsEntry("gstin", "");
+        var lines = list(snapshot.get("lines"));
+        assertThat(lines).hasSize(2);
+        assertThat(lines.get(0)).containsEntry("description", "Fliers A4 130 GSM");
+        assertThat(number(lines.get(0).get("quantity"))).isEqualTo(1000);
+        assertThat(number(lines.get(0).get("ratePaise"))).isEqualTo(250);
+        assertThat(number(lines.get(0).get("amountPaise"))).isEqualTo(250_000);
+        assertThat(number(lines.get(1).get("amountPaise"))).isEqualTo(50_000);
+        var totals = map(snapshot.get("totals"));
+        assertThat(totals).containsKeys("subtotalPaise", "discountValuePaise", "taxablePaise", "cgstPaise", "sgstPaise", "igstPaise",
+                "gstTotalPaise", "shippingPaise", "grandTotalPaise");
+        assertThat(number(totals.get("subtotalPaise"))).isEqualTo(300_000);
+        assertThat(number(totals.get("cgstPaise"))).isEqualTo(24_300);
+        assertThat(number(totals.get("grandTotalPaise"))).isEqualTo(GRAND);
+        assertThat(snapshot).containsEntry("gstMode", "CGST_SGST").containsEntry("notes", "Delivery in two weeks")
+                .containsEntry("orderId", id).containsEntry("invoiceNumber", "CK/2026-27/0001")
+                .containsEntry("issuedOn", "2026-12-26").containsEntry("dueOn", "2027-01-10");
+        assertThat(number(snapshot.get("gstRate"))).isEqualTo(18);
+        assertThat(number(snapshot.get("quotationVersion"))).as("the accepted version that was invoiced").isEqualTo(2);
+        assertThat(snapshot.get("orderNumber")).isNotNull();
+
+        assertThat(quotationStatus(id)).isEqualTo("INVOICED");
+        assertThat(quotationVersion(id)).isEqualTo(3);
+
+        var events = jdbc.sql("""
+                SELECT event_key, aggregate_type, aggregate_id, school_id, payload::text AS payload FROM tenant_school.outbox_events
+                WHERE event_type = 'catalog-order.invoice-issued.v1'
+                """).query().listOfRows();
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.get("event_key")).isEqualTo("CatalogOrderInvoiceIssued:" + id);
+            assertThat(event.get("aggregate_type")).isEqualTo("CatalogOrder");
+            assertThat(event.get("aggregate_id")).isEqualTo(id);
+            assertThat(number(event.get("school_id"))).isEqualTo(1);
+            var payload = JSON.readValue(String.valueOf(event.get("payload")), new TypeReference<Map<String, Object>>() {});
+            assertThat(payload).containsOnlyKeys("orderId", "schoolId", "invoiceId", "invoiceNumber", "grandTotalPaise", "gstTotalPaise", "actorId");
+            assertThat(payload).containsEntry("orderId", id).containsEntry("invoiceId", issued.get("id"))
+                    .containsEntry("invoiceNumber", "CK/2026-27/0001");
+            assertThat(number(payload.get("schoolId"))).isEqualTo(1);
+            assertThat(number(payload.get("grandTotalPaise"))).isEqualTo(GRAND);
+            assertThat(number(payload.get("gstTotalPaise"))).isEqualTo(GST);
+            assertThat(number(payload.get("actorId"))).isEqualTo(OPERATOR);
+        });
+
+        // The quotation view carries the summary, and the next steps follow from it.
+        var view = tx(() -> quotations.view(id));
+        assertThat(map(view.get("invoice"))).containsOnlyKeys("id", "invoiceNumber", "issuedOn", "dueOn", "grandTotalPaise", "paymentStatus")
+                .containsEntry("id", issued.get("id")).containsEntry("invoiceNumber", "CK/2026-27/0001")
+                .containsEntry("paymentStatus", "AWAITING_PAYMENT");
+        assertThat(map(view.get("capabilities"))).containsEntry("issueInvoice", false).containsEntry("downloadInvoice", true)
+                .containsEntry("markPaid", true).containsEntry("reopen", false).containsEntry("edit", false);
+
+        // One invoice per order: a second issue is a 409 and burns no number.
+        assertThat(refusal(() -> invoices.issue(id, 3L))).isEqualTo(409);
+        assertThat(invoiceCount()).isEqualTo(1);
+        assertThat(counter("2026-27")).isEqualTo(1);
+    }
+
+    @Test
+    void refusesUnlessAccepted() {
+        operator();
+        String none = placed("FLEX");
+        operator();
+        assertThat(refusal(() -> invoices.issue(none, 1L))).as("no quotation").isEqualTo(404);
+
+        String draft = placed("FLIERS");
+        staff();
+        tx(() -> { quotations.save(draft, body(null)); return null; });
+        operator();
+        assertThat(refusal(() -> invoices.issue(draft, 1L))).as("draft").isEqualTo(409);
+        assertThat(map(tx(() -> quotations.view(draft)).get("capabilities"))).containsEntry("issueInvoice", false);
+
+        staff();
+        tx(() -> { quotations.send(draft, 1L); return null; });
+        operator();
+        assertThat(refusal(() -> invoices.issue(draft, 2L))).as("sent").isEqualTo(409);
+        assertThat(map(tx(() -> quotations.view(draft)).get("capabilities"))).containsEntry("issueInvoice", false);
+
+        // Accepted but issued from a stale screen: 409.
+        staff();
+        tx(() -> { quotations.accept(draft, 2L, null); return null; });
+        operator();
+        assertThat(refusal(() -> invoices.issue(draft, 2L))).as("stale version").isEqualTo(409);
+
+        // Accepted on an order cancelled since: closed, 409.
+        String cancelled = accepted("STANDEES");
+        jdbc.sql("UPDATE catalog.catalog_orders SET status = 'CANCELLED' WHERE id = :id").param("id", cancelled).update();
+        operator();
+        assertThat(refusal(() -> invoices.issue(cancelled, 2L))).as("cancelled order").isEqualTo(409);
+        assertThat(map(tx(() -> quotations.view(cancelled)).get("capabilities"))).containsEntry("issueInvoice", false);
+
+        // Other categories have no quotation to invoice.
+        assertThat(refusal(() -> invoices.issue("CK-NOPE", 1L))).isEqualTo(404);
+
+        assertThat(invoiceCount()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM catalog.invoice_number_counters").query(Long.class).single())
+                .as("a refused issue burns no number").isZero();
+        assertThat(quotationStatus(draft)).isEqualTo("ACCEPTED");
+    }
+
+    /** Two Operator Superadmins press Generate invoice together: one invoice, one number; the other is refused with 409. */
+    @Test
+    void concurrentIssueCreatesOneInvoice() throws Exception {
+        String id = accepted("CERTIFICATES");
+        CountDownLatch firstIssued = new CountDownLatch(1);
+        CountDownLatch secondStarted = new CountDownLatch(1);
+
+        var threads = java.util.concurrent.Executors.newFixedThreadPool(2);
+        CompletableFuture<Object> first = CompletableFuture.supplyAsync(() -> asOperator(() -> tx(() -> {
+            var result = invoices.issue(id, 2L);
+            firstIssued.countDown();
+            // Hold this transaction open until the second one is blocked on the lock it took.
+            await(secondStarted);
+            waitForLockWaiter();
+            return result;
+        })), threads);
+        CompletableFuture<Object> second = CompletableFuture.supplyAsync(() -> asOperator(() -> {
+            await(firstIssued);
+            secondStarted.countDown();
+            return tx(() -> invoices.issue(id, 2L));
+        }), threads);
+
+        Set<Object> outcomes = new HashSet<>();
+        try {
+            for (var future : List.of(first, second)) outcomes.add(outcome(future));
+        } finally {
+            threads.shutdownNow();
+        }
+        // The loser waited for the winner's lock and then found the quotation invoiced (not the unique-key backstop).
+        assertThat(outcomes).containsExactlyInAnyOrder("issued", "409 This order already has an invoice");
+        assertThat(invoiceCount()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT count(DISTINCT invoice_number) FROM catalog.order_invoices").query(Long.class).single()).isEqualTo(1);
+        assertThat(counter("2026-27")).as("the refused issue burned no number").isEqualTo(1);
+        assertThat(quotationStatus(id)).isEqualTo("INVOICED");
+        assertThat(jdbc.sql("SELECT count(*) FROM tenant_school.outbox_events WHERE event_type = 'catalog-order.invoice-issued.v1'")
+                .query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void onlyOperatorSuperadminIssues() {
+        String id = accepted("BILLBOOKS");
+
+        // Superadmin, even holding invoice:create (identity seeds give it to SUPERADMIN), is refused: the role decides.
+        TenantContext.set(new TenantContext(99L, "superadmin@example.test", "SUPERADMIN", null, null, Set.of(),
+                with(SuperadminOrderTestPermissions.ALL, "invoice:create", "invoice:read")));
+        assertThat(refusal(() -> invoices.issue(id, 2L))).isEqualTo(403);
+        assertThat(map(tx(() -> quotations.view(id)).get("capabilities"))).containsEntry("issueInvoice", false);
+        assertThat(refusal(() -> invoices.sellerProfile())).isEqualTo(403);
+        assertThat(refusal(() -> invoices.updateSellerProfile(seller(1L)))).isEqualTo(403);
+
+        // A school admin holding invoice:create is refused too.
+        TenantContext.set(new TenantContext(7L, "admin@school.test", "ADMIN", 1L, null, Set.of(),
+                Set.of("order:read", "order:approve", "invoice:create", "invoice:read")));
+        assertThat(refusal(() -> invoices.issue(id, 2L))).isEqualTo(403);
+        assertThat(map(tx(() -> quotations.view(id)).get("capabilities"))).containsEntry("issueInvoice", false);
+
+        // Operator Superadmin without invoice:create cannot issue.
+        TenantContext.set(new TenantContext(OPERATOR, "operator@custoking.test", "OPERATOR_SUPERADMIN", null, null, Set.of(),
+                without(OperatorAdminTestPermissions.ALL, "invoice:create")));
+        assertThat(refusal(() -> invoices.issue(id, 2L))).isEqualTo(403);
+        assertThat(map(tx(() -> quotations.view(id)).get("capabilities"))).containsEntry("issueInvoice", false);
+        assertThat(invoiceCount()).isZero();
+
+        operator();
+        tx(() -> invoices.issue(id, 2L));
+        assertThat(invoiceCount()).isEqualTo(1);
+    }
+
+    @Test
+    void reopenRefusedOnceInvoiced() {
+        String id = accepted("FLIERS");
+        operator();
+        tx(() -> invoices.issue(id, 2L));
+
+        staff();
+        assertThat(refusal(() -> quotations.reopen(id, 3L))).isEqualTo(409);
+        assertThat(refusal(() -> quotations.save(id, body(3L)))).isEqualTo(409);
+        assertThat(refusal(() -> quotations.accept(id, 3L, null))).isEqualTo(409);
+        operator();
+        assertThat(refusal(() -> quotations.reopen(id, 3L))).isEqualTo(409);
+        assertThat(map(tx(() -> quotations.view(id)).get("capabilities"))).containsEntry("reopen", false).containsEntry("edit", false);
+        assertThat(quotationStatus(id)).isEqualTo("INVOICED");
+        assertThat(quotationVersion(id)).isEqualTo(3);
+        assertThat(order(id).get("total_amount")).as("the agreed total stays on the order").isEqualTo(GRAND);
+    }
+
+    /** Even by SQL as the school-core runtime role, only the payment fields of an issued invoice can change. */
+    @Test
+    void invoiceRowIsFrozen() {
+        String id = accepted("FLEX");
+        operator();
+        tx(() -> invoices.issue(id, 2L));
+
+        var runtime = new SingleConnectionDataSource(pg.getJdbcUrl(), "ims_school_core_rt", "ims_school_core_rt", true);
+        try {
+            var client = JdbcClient.create(runtime);
+            client.sql("SELECT set_config('app.current_school_id', '1', false), set_config('app.bypass_rls', 'off', false)").query().singleRow();
+            assertThat(client.sql("SELECT count(*) FROM catalog.order_invoices WHERE order_id = :id").param("id", id)
+                    .query(Long.class).single()).as("the runtime role sees the school's invoice").isEqualTo(1);
+            assertThatThrownBy(() -> client.sql("UPDATE catalog.order_invoices SET grand_total_paise = 1 WHERE order_id = :id")
+                    .param("id", id).update()).hasMessageContaining("order invoices are frozen");
+            assertThatThrownBy(() -> client.sql("UPDATE catalog.order_invoices SET snapshot = '{}'::jsonb WHERE order_id = :id")
+                    .param("id", id).update()).hasMessageContaining("order invoices are frozen");
+            assertThatThrownBy(() -> client.sql("UPDATE catalog.order_invoices SET due_on = due_on + 30 WHERE order_id = :id")
+                    .param("id", id).update()).hasMessageContaining("order invoices are frozen");
+            assertThatThrownBy(() -> client.sql("DELETE FROM catalog.order_invoices WHERE order_id = :id").param("id", id).update())
+                    .isInstanceOf(RuntimeException.class);
+            assertThat(client.sql("UPDATE catalog.order_invoices SET payment_status = 'PAID', paid_at = now(), paid_by = 1 WHERE order_id = :id")
+                    .param("id", id).update()).as("payment fields alone may change").isEqualTo(1);
+        } finally {
+            runtime.destroy();
+        }
+        var row = invoiceRow(id);
+        assertThat(number(row.get("grand_total_paise"))).isEqualTo(GRAND);
+        assertThat(String.valueOf(row.get("due_on"))).isEqualTo("2027-01-10");
+        assertThat(snapshot(id)).containsEntry("invoiceNumber", "CK/2026-27/0001");
+    }
+
+    @Test
+    void paymentStatusUpdates() {
+        String id = accepted("NOTEBOOKS");
+        operator();
+        String invoiceId = String.valueOf(tx(() -> invoices.issue(id, 2L)).get("id"));
+        Instant later = Instant.parse("2027-01-05T09:30:00Z");
+        var payments = service(Clock.fixed(later, ZoneOffset.UTC));
+
+        var paid = tx(() -> payments.setPaymentStatus(invoiceId, "PAID"));
+        assertThat(paid).containsEntry("id", invoiceId).containsEntry("paymentStatus", "PAID").containsEntry("paidAt", later.toString());
+        assertThat(number(paid.get("paidBy"))).isEqualTo(OPERATOR);
+        var row = invoiceRow(id);
+        assertThat(row.get("payment_status")).isEqualTo("PAID");
+        assertThat(((java.sql.Timestamp) row.get("paid_at")).toInstant()).isEqualTo(later);
+        assertThat(number(row.get("paid_by"))).isEqualTo(OPERATOR);
+        assertThat(map(tx(() -> quotations.view(id)).get("invoice"))).containsEntry("paymentStatus", "PAID");
+
+        // Setting the same status again changes nothing and returns the current state.
+        var again = tx(() -> service(Clock.fixed(later.plusSeconds(3600), ZoneOffset.UTC)).setPaymentStatus(invoiceId, "PAID"));
+        assertThat(again).containsEntry("paymentStatus", "PAID").containsEntry("paidAt", later.toString());
+
+        // Back to awaiting payment clears who paid and when.
+        var awaiting = tx(() -> payments.setPaymentStatus(invoiceId, "AWAITING_PAYMENT"));
+        assertThat(awaiting).containsEntry("paymentStatus", "AWAITING_PAYMENT");
+        assertThat(awaiting.get("paidAt")).isNull();
+        assertThat(awaiting.get("paidBy")).isNull();
+        row = invoiceRow(id);
+        assertThat(row.get("paid_at")).isNull();
+        assertThat(row.get("paid_by")).isNull();
+
+        assertThat(refusal(() -> payments.setPaymentStatus(invoiceId, "CANCELLED"))).isEqualTo(400);
+        assertThat(refusal(() -> payments.setPaymentStatus(invoiceId, null))).isEqualTo(400);
+        assertThat(refusal(() -> payments.setPaymentStatus("00000000-0000-0000-0000-000000000000", "PAID"))).isEqualTo(404);
+        assertThat(refusal(() -> payments.setPaymentStatus("not-a-uuid", "PAID"))).isEqualTo(404);
+
+        staff();
+        assertThat(refusal(() -> payments.setPaymentStatus(invoiceId, "PAID"))).as("Superadmin").isEqualTo(403);
+        schoolAdmin(1);
+        assertThat(refusal(() -> payments.setPaymentStatus(invoiceId, "PAID"))).as("the school").isEqualTo(403);
+        assertThat(invoiceRow(id).get("payment_status")).isEqualTo("AWAITING_PAYMENT");
+    }
+
+    @Test
+    void schoolSeesOwnInvoiceSummaryOnly() {
+        String id = accepted("FLIERS");
+        String notInvoiced = accepted("FLEX");
+        operator();
+        var issued = tx(() -> invoices.issue(id, 2L));
+
+        schoolAdmin(1);
+        var view = tx(() -> quotations.view(id));
+        assertThat(map(view.get("invoice"))).containsOnlyKeys("id", "invoiceNumber", "issuedOn", "dueOn", "grandTotalPaise", "paymentStatus")
+                .containsEntry("id", issued.get("id")).containsEntry("invoiceNumber", "CK/2026-27/0001")
+                .containsEntry("issuedOn", "2026-12-26").containsEntry("dueOn", "2027-01-10").containsEntry("paymentStatus", "AWAITING_PAYMENT");
+        assertThat(map(view.get("capabilities"))).containsEntry("downloadInvoice", true).containsEntry("issueInvoice", false)
+                .containsEntry("markPaid", false);
+        assertThat(tx(() -> quotations.view(notInvoiced)).get("invoice")).isNull();
+        assertThat(map(tx(() -> quotations.view(notInvoiced)).get("capabilities"))).containsEntry("downloadInvoice", false);
+
+        // An accountant of the school reads the order, so may download its invoice too.
+        TenantContext.set(new TenantContext(8L, "accounts@school.test", "ACCOUNTANT", 1L, null, Set.of(), Set.of("order:read")));
+        assertThat(map(tx(() -> quotations.view(id)).get("capabilities"))).containsEntry("downloadInvoice", true);
+
+        // Another school sees nothing of it.
+        schoolAdmin(2);
+        assertThat(refusal(() -> quotations.view(id))).isIn(403, 404);
+
+        // Staff other than Operator Superadmin may not download the invoice.
+        staff();
+        assertThat(map(tx(() -> quotations.view(id)).get("capabilities"))).containsEntry("downloadInvoice", false)
+                .containsEntry("markPaid", false).containsEntry("issueInvoice", false);
+    }
+
+    @Test
+    void sellerProfileVersioned() {
+        operator();
+        var initial = tx(() -> invoices.sellerProfile());
+        assertThat(initial).containsEntry("name", "Custoking").containsEntry("gstin", "").containsEntry("terms", defaultTerms);
+        assertThat(number(initial.get("defaultDueDays"))).isEqualTo(15);
+        assertThat(number(initial.get("version"))).isEqualTo(1);
+
+        String first = accepted("FLIERS");
+        operator();
+        tx(() -> invoices.issue(first, 2L));
+
+        var update = seller(1L);
+        var saved = tx(() -> invoices.updateSellerProfile(update));
+        assertThat(saved).containsEntry("name", "Custoking Prints").containsEntry("gstin", "27ABCDE1234F1Z5").containsEntry("pan", "ABCDE1234F")
+                .containsEntry("bankIfsc", "HDFC0001234").containsEntry("stateCode", "27").containsEntry("addressLine2", "");
+        assertThat(number(saved.get("version"))).isEqualTo(2);
+        assertThat(number(saved.get("defaultDueDays"))).isEqualTo(30);
+        assertThat(number(saved.get("updatedBy"))).isEqualTo(OPERATOR);
+        assertThat(tx(() -> invoices.sellerProfile())).containsEntry("name", "Custoking Prints");
+
+        // A second operator saving from the version they loaded is refused, and nothing changes.
+        var stale = seller(1L);
+        stale.put("name", "Someone else");
+        assertThat(refusal(() -> invoices.updateSellerProfile(stale))).isEqualTo(409);
+        assertThat(tx(() -> invoices.sellerProfile())).containsEntry("name", "Custoking Prints");
+
+        // Invalid values are 400s with the field's message.
+        for (var invalid : List.<Map.Entry<String, Object>>of(Map.entry("gstin", "27ABCDE1234F1X5"), Map.entry("pan", "ABCD1234F"),
+                Map.entry("bankIfsc", "HDFC1001234"), Map.entry("defaultDueDays", 0), Map.entry("defaultDueDays", 366),
+                Map.entry("defaultDueDays", "30"), Map.entry("name", ""), Map.entry("name", "x".repeat(201)),
+                Map.entry("stateCode", "275"), Map.entry("terms", "x".repeat(2001)), Map.entry("bankAccountNumber", 12345))) {
+            var body = seller(2L);
+            body.put(invalid.getKey(), invalid.getValue());
+            assertThat(refusal(() -> invoices.updateSellerProfile(body))).as(invalid.toString()).isEqualTo(400);
+        }
+        var noVersion = seller(null);
+        assertThat(refusal(() -> invoices.updateSellerProfile(noVersion))).isEqualTo(400);
+        assertThat(number(tx(() -> invoices.sellerProfile()).get("version"))).isEqualTo(2);
+
+        // The earlier invoice keeps the seller details it was issued with; the next one takes the new details and due days.
+        assertThat(map(snapshot(first).get("seller"))).containsEntry("name", "Custoking").containsEntry("gstin", "");
+        String second = accepted("FLEX");
+        operator();
+        var next = tx(() -> invoices.issue(second, 2L));
+        assertThat(next).containsEntry("dueOn", "2027-01-25");
+        assertThat(map(snapshot(second).get("seller"))).containsEntry("name", "Custoking Prints").containsEntry("gstin", "27ABCDE1234F1Z5");
+
+        // Reading the seller details needs invoice:read.
+        TenantContext.set(new TenantContext(OPERATOR, "operator@custoking.test", "OPERATOR_SUPERADMIN", null, null, Set.of(),
+                without(OperatorAdminTestPermissions.ALL, "invoice:read")));
+        assertThat(refusal(() -> invoices.sellerProfile())).isEqualTo(403);
+        TenantContext.set(new TenantContext(OPERATOR, "operator@custoking.test", "OPERATOR_SUPERADMIN", null, null, Set.of(),
+                without(OperatorAdminTestPermissions.ALL, "invoice:create")));
+        assertThat(refusal(() -> invoices.updateSellerProfile(seller(2L)))).isEqualTo(403);
+    }
+
+    /** The number follows the Indian date: 31 March 23:50 IST is the old year, 1 April 00:10 IST starts the new one at 0001. */
+    @Test
+    void numbersRestartPerFinancialYear() {
+        String a = accepted("FLIERS");
+        String b = accepted("FLEX");
+        String c = accepted("STANDEES");
+        operator();
+        var lastEvening = service(Clock.fixed(Instant.parse("2027-03-31T18:20:00Z"), ZoneOffset.UTC));
+        var firstMorning = service(Clock.fixed(Instant.parse("2027-03-31T18:40:00Z"), ZoneOffset.UTC));
+
+        var first = tx(() -> lastEvening.issue(a, 2L));
+        var second = tx(() -> lastEvening.issue(b, 2L));
+        var third = tx(() -> firstMorning.issue(c, 2L));
+
+        assertThat(first).containsEntry("invoiceNumber", "CK/2026-27/0001").containsEntry("issuedOn", "2027-03-31")
+                .containsEntry("dueOn", "2027-04-15");
+        assertThat(second).containsEntry("invoiceNumber", "CK/2026-27/0002");
+        assertThat(third).containsEntry("invoiceNumber", "CK/2027-28/0001").containsEntry("issuedOn", "2027-04-01")
+                .containsEntry("dueOn", "2027-04-16");
+        assertThat(invoiceRow(c).get("financial_year")).isEqualTo("2027-28");
+        assertThat(number(invoiceRow(c).get("sequence_no"))).isEqualTo(1);
+        assertThat(counter("2026-27")).isEqualTo(2);
+        assertThat(counter("2027-28")).isEqualTo(1);
+    }
+
+    // --- fixtures ---
+
+    /** A quotation saved by staff (version 1) and accepted on the school's behalf (version 2). */
+    private static String accepted(String category) {
+        String id = placedAt(1, category);
+        staff();
+        tx(() -> { quotations.save(id, body(null)); return null; });
+        tx(() -> { quotations.accept(id, 1L, null); return null; });
+        return id;
+    }
+
+    private static Map<String, Object> body(Long version) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("version", version);
+        body.put("buyerName", "School A");
+        body.put("buyerCode", "SCA");
+        body.put("billingAddress", "Pune, Maharashtra");
+        body.put("lines", List.of(Map.of("description", "Fliers A4 130 GSM", "quantity", 1000, "ratePaise", 250),
+                Map.of("description", "Design charge", "quantity", 1, "ratePaise", 50_000)));
+        body.put("discountBasisPoints", 1000);
+        body.put("discountPaise", 0);
+        body.put("shippingPaise", 10_000);
+        body.put("gstMode", "CGST_SGST");
+        body.put("gstRate", 18);
+        body.put("notes", "Delivery in two weeks");
+        return body;
+    }
+
+    private static Map<String, Object> seller(Long version) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("version", version);
+        body.put("name", "  Custoking Prints ");
+        body.put("addressLine1", "12 MG Road, Pune");
+        body.put("addressLine2", "");
+        body.put("gstin", "27abcde1234f1z5");
+        body.put("pan", "abcde1234f");
+        body.put("stateName", "Maharashtra");
+        body.put("stateCode", "27");
+        body.put("contactPhone", "+91 20 1234 5678");
+        body.put("contactEmail", "accounts@custoking.test");
+        body.put("bankName", "HDFC Bank");
+        body.put("bankAccountNumber", "50100012345678");
+        body.put("bankIfsc", "hdfc0001234");
+        body.put("defaultDueDays", 30);
+        body.put("terms", "Payment within 30 days.");
+        return body;
+    }
+
+    private static String placed(String category) {
+        return placedAt(1, category);
+    }
+
+    private static String placedAt(long school, String category) {
+        schoolAdmin(school);
+        return placed(category, ProductOrderFixtures.orderData(category));
+    }
+
+    /** Saved by the school's admin from the seeded form and placed by them, as the school does. */
+    private static String placed(String category, Map<String, Object> orderData) {
+        String id = tx(() -> orders.createOrder(Map.of("category", category, "orderData", orderData))).id();
+        assertThat(tx(() -> orders.placeOrder(id, 7L)).status()).as(category).isNotEqualTo("DRAFT");
+        return id;
+    }
+
+    private static Map<String, Object> order(String id) {
+        return jdbc.sql("SELECT * FROM catalog.catalog_orders WHERE id = :id").param("id", id).query().singleRow();
+    }
+
+    private static Map<String, Object> invoiceRow(String orderId) {
+        return jdbc.sql("SELECT * FROM catalog.order_invoices WHERE order_id = :id").param("id", orderId).query().singleRow();
+    }
+
+    private static Map<String, Object> snapshot(String orderId) {
+        String text = jdbc.sql("SELECT snapshot::text FROM catalog.order_invoices WHERE order_id = :id").param("id", orderId)
+                .query(String.class).single();
+        return JSON.readValue(text, new TypeReference<Map<String, Object>>() {});
+    }
+
+    private static long invoiceCount() {
+        return jdbc.sql("SELECT count(*) FROM catalog.order_invoices").query(Long.class).single();
+    }
+
+    private static long counter(String financialYear) {
+        return jdbc.sql("SELECT last_sequence FROM catalog.invoice_number_counters WHERE financial_year = :fy").param("fy", financialYear)
+                .query(Long.class).single();
+    }
+
+    private static String quotationStatus(String id) {
+        return jdbc.sql("SELECT status FROM catalog.order_quotations WHERE order_id = :id").param("id", id).query(String.class).single();
+    }
+
+    private static long quotationVersion(String id) {
+        return jdbc.sql("SELECT version FROM catalog.order_quotations WHERE order_id = :id").param("id", id).query(Long.class).single();
+    }
+
+    /** The HTTP status a refused call carries; fails when the call is not refused. */
+    private static int refusal(Runnable action) {
+        try {
+            tx(() -> { action.run(); return null; });
+        } catch (ResponseStatusException refused) {
+            return refused.getStatusCode().value();
+        }
+        throw new AssertionError("expected the call to be refused");
+    }
+
+    private static Object asOperator(Supplier<Object> work) {
+        operator();
+        try {
+            return work.get();
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
+    /** "issued" for a successful issue, the HTTP status and reason for a refusal; anything else fails the test. */
+    private static Object outcome(CompletableFuture<Object> future) throws Exception {
+        try {
+            future.get(60, TimeUnit.SECONDS);
+            return "issued";
+        } catch (java.util.concurrent.ExecutionException failed) {
+            if (failed.getCause() instanceof ResponseStatusException refused) return refused.getStatusCode().value() + " " + refused.getReason();
+            throw failed;
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(30, TimeUnit.SECONDS)) throw new AssertionError("timed out waiting for the other issue");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
+        }
+    }
+
+    /**
+     * Waits until another session is blocked on a row lock, so the second issue really overlaps the first. Polled on its own
+     * connection: inside the caller's transaction PostgreSQL would keep answering from the first activity snapshot.
+     */
+    private static void waitForLockWaiter() {
+        var probe = JdbcClient.create(new DriverManagerDataSource(pg.getJdbcUrl(), "owner", "owner"));
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (System.nanoTime() < deadline) {
+            long waiting = probe.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()")
+                    .query(Long.class).single();
+            if (waiting > 0) return;
+            try { Thread.sleep(50); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+        }
+        throw new AssertionError("the second issue never waited for the first one's lock");
+    }
+
+    private static Set<String> with(Set<String> base, String... extra) {
+        var all = new HashSet<>(base);
+        all.addAll(List.of(extra));
+        return all;
+    }
+
+    private static Set<String> without(Set<String> base, String... removed) {
+        var all = new HashSet<>(base);
+        List.of(removed).forEach(all::remove);
+        return all;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object value) { return (Map<String, Object>) value; }
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> list(Object value) { return (List<Map<String, Object>>) value; }
+    private static long number(Object value) { return ((Number) value).longValue(); }
+    private static <T> T tx(Supplier<T> operation) { return transaction.execute(status -> operation.get()); }
+
+    private static void schoolAdmin(long school) {
+        TenantContext.set(new TenantContext(7L, "admin@school.test", "ADMIN", school, null, Set.of(),
+                Set.of("order:create", "order:read", "order:update", "order:approve")));
+    }
+
+    private static void staff() {
+        TenantContext.set(new TenantContext(99L, "superadmin@example.test", "SUPERADMIN", null, null, Set.of(),
+                SuperadminOrderTestPermissions.ALL));
+    }
+
+    private static void operator() {
+        TenantContext.set(new TenantContext(OPERATOR, "operator@custoking.test", "OPERATOR_SUPERADMIN", null, null, Set.of(),
+                OperatorAdminTestPermissions.ALL));
+    }
+}
