@@ -1,4 +1,5 @@
-import { ModuleShell, PanelMessage, Stat } from '../ui';
+import { ModuleShell, PanelMessage, Stat, Field } from '../ui';
+import { RefreshCw } from 'lucide-react';
 import { formatIsoDay, formatMoney } from '../utils';
 import { useState } from 'react';
 import { ProductOrderDetail } from '../../../features/catalog/ProductOrderDetail';
@@ -7,6 +8,8 @@ import { orderHeadline, orderLabel } from '../../../features/orders/shared/order
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { isPlatformRole } from '../../../types/auth';
+import { Modal } from '../../../components/Modal';
+import { Alert } from '../../../shared/components/Alert';
 
 interface Props {
   orders: any[];
@@ -39,15 +42,12 @@ export function SaOrderApprovalsPanel({
     <ModuleShell
       title="Supply order approvals"
       subtitle="Review submitted orders, quotations and approval prerequisites"
-      actions={<button className="ck-btn ck-btn-ghost" onClick={onRefresh}>↻ Refresh</button>}
+      actions={<button className="ck-btn ck-btn-ghost" onClick={onRefresh}><RefreshCw size={15} strokeWidth={2} aria-hidden />Refresh</button>}
     >
       {notice && (
-        <div className={`ck-alert ${notice.type === 'error' ? 'ck-alert-re' : 'ck-alert-g'}`} style={{ marginBottom: 16 }}>
-          <span>{notice.type === 'error' ? '✕' : '✓'}</span>
-          <div>{notice.msg}</div>
-        </div>
+        <Alert tone={notice.type === 'error' ? 'danger' : 'success'}>{notice.msg}</Alert>
       )}
-      <div className="ck-stats ck-s4" style={{ marginBottom: 16 }}>
+      <div className="ck-stats ck-s4 ck-block-gap">
         <Stat
           label="Awaiting approval"
           value={orders.length}
@@ -66,7 +66,7 @@ export function SaOrderApprovalsPanel({
             <thead>
               <tr>
                 <th>Order</th><th>School</th><th>Category</th>
-                <th className="ck-num">Amount</th><th>Placed on</th><th style={{ textAlign: 'right' }}>Actions</th>
+                <th className="ck-num">Amount</th><th>Placed on</th><th className="ck-actions-col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -84,14 +84,15 @@ export function SaOrderApprovalsPanel({
                     {label.reference ? <div className="ts">{label.reference}</div> : null}
                     {row.estimatedDelivery ? <div className="ts">{row.estimatedDelivery}</div> : null}
                   </td>
-                  <td><div className="tb">{row.schoolName}</div></td>
+                  {/* A school name is not an atomic value: as a no-wrap .tb a long name pushed the actions out of the card. */}
+                  <td>{row.schoolName}</td>
                   <td className="ck-whole">{categoryLabel(row.category)}</td>
                   <td className="ck-num">{row.pricingStatus === 'PENDING_PRICING'
-                    ? <span style={{ color: 'var(--ink3)' }}>Pending pricing</span>
-                    : <span style={{ fontWeight: 600 }}>{`₹${formatMoney(Number(row.totalAmount ?? 0) / 100)}`}</span>}</td>
-                  <td className="ck-whole" style={{ color: 'var(--ink3)' }}>{formatIsoDay(row.placedAt || row.createdAt)}</td>
+                    ? <span className="ck-muted">Pending pricing</span>
+                    : <span className="tb">{`₹${formatMoney(Number(row.totalAmount ?? 0) / 100)}`}</span>}</td>
+                  <td className="ck-whole ck-muted">{formatIsoDay(row.placedAt || row.createdAt)}</td>
                   <td>
-                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                    <div className="ck-row-actions">
                       {Number(row.formVersion) === 2 ? <button className="ck-btn ck-btn-g" onClick={() => setSelectedOrder(row.id)}>Review order</button> : canApprove && <button className="ck-btn ck-btn-g" disabled={savingId === row.id} onClick={() => canApprove && onApprove(row.id)}>
                         {savingId === row.id ? 'Saving…' : 'Approve'}
                       </button>}
@@ -109,35 +110,30 @@ export function SaOrderApprovalsPanel({
       </div>
 
       {rejectModalOrderId && canReject && (
-        <div className="ck-modal-bg" onClick={onCloseRejectModal}>
-          <div className="ck-modal" role="dialog" aria-modal="true" aria-label="Return order for revision" onClick={(e) => e.stopPropagation()}>
-            <div className="ck-modal-h">
-              <div className="ck-modal-title">Return order for revision</div>
-              <button className="ck-modal-x" onClick={onCloseRejectModal}>×</button>
-            </div>
-            <div className="ck-modal-body">
-              <p style={{ marginBottom: 12, color: 'var(--ink2)', fontSize: 13 }}>
-                Order <strong>{orderHeadline({ orderId: rejectModalOrderId, orderNumber: orders.find((row: any) => row.id === rejectModalOrderId)?.orderNumber })}</strong> will be returned for revision and the admin will be notified.
-              </p>
-              <div className="field">
-                <label>Reason for returning (shown to school admin)</label>
-                <textarea
-                  value={rejectReason}
-                  onChange={e => onSetRejectReason(e.target.value)}
-                  placeholder="e.g. Budget exceeded, missing specification details, please revise quantity…"
-                  rows={3}
-                />
-              </div>
-            </div>
-            <div className="ck-modal-foot">
-              <button className="ck-btn ck-btn-ghost" onClick={onCloseRejectModal}>Cancel</button>
-              {/* Approve and Return are opposite outcomes and wore the same green. */}
-              <button className="ck-btn ck-btn-re" disabled={savingId === rejectModalOrderId} onClick={onReject}>
-                {savingId === rejectModalOrderId ? 'Returning…' : 'Return to admin'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <Modal
+          title="Return order for revision"
+          onClose={onCloseRejectModal}
+          footer={<>
+            <button className="ck-btn ck-btn-ghost" onClick={onCloseRejectModal}>Cancel</button>
+            {/* Approve and Return are opposite outcomes and wore the same green. */}
+            <button className="ck-btn ck-btn-re" disabled={savingId === rejectModalOrderId} onClick={onReject}>
+              {savingId === rejectModalOrderId ? 'Returning…' : 'Return to admin'}
+            </button>
+          </>}
+        >
+          <p className="ck-modal-lead">
+            Order <strong>{orderHeadline({ orderId: rejectModalOrderId, orderNumber: orders.find((row: any) => row.id === rejectModalOrderId)?.orderNumber })}</strong> will be returned for revision and the admin will be notified.
+          </p>
+          {/* The label was a bare <label> beside the textarea, so the field had no accessible name. */}
+          <Field label="Reason for returning (shown to school admin)">
+            <textarea
+              value={rejectReason}
+              onChange={e => onSetRejectReason(e.target.value)}
+              placeholder="e.g. Budget exceeded, missing specification details, please revise quantity…"
+              rows={3}
+            />
+          </Field>
+        </Modal>
       )}
     </ModuleShell>
   );

@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react';
 import { photoImportClient } from '../../../services/photoImportApi';
 import { useEffect, useState } from 'react';
 import api from '../../../services/api';
@@ -11,6 +12,8 @@ import { DEFAULT_SCHOOL_LOCALIZATION, SCHOOL_COUNTRY_PRESETS, formatSchoolCurren
 import {
   SCHOOL_ORDER_CODE_HELPER, firstFreeSchoolOrderCode, normaliseSchoolOrderCode, schoolOrderCodeError, suggestSchoolOrderCode,
 } from '../../../features/orders/vendors/codes';
+import { Alert } from '../../../shared/components/Alert';
+import { ModalCloseButton } from '../../../components/Modal';
 
 type RoleAssignmentRow = {
   userId: number;
@@ -41,11 +44,11 @@ function accountList(school: any, listField: 'adminAccounts' | 'operatorAccounts
 }
 
 function renderAccountList(accounts: AccountSummary[]) {
-  if (accounts.length === 0) return <span style={{ color: 'var(--ink3)' }}>-</span>;
+  if (accounts.length === 0) return <span className="ck-muted">—</span>;
   return (
-    <div style={{ display: 'grid', gap: 4, minWidth: 180 }}>
+    <div className="ck-account-list">
       {accounts.map((account) => (
-        <span key={`${account.userId}:${account.email}`} style={{ overflowWrap: 'anywhere', fontSize: 13 }}>
+        <span key={`${account.userId}:${account.email}`}>
           {account.email}
         </span>
       ))}
@@ -270,14 +273,14 @@ export function SaSchoolsPanel() {
 
   return (
     <>
-      <ModuleShell title="School accounts" subtitle="All schools with admin and order value stats" actions={canCreate ? <button className="ck-btn ck-btn-g" onClick={() => setSaOnboardOpen(true)}>+ Onboard school</button> : undefined}>
+      <ModuleShell title="School accounts" subtitle="All schools with admin and order value stats" actions={canCreate ? <button className="ck-btn ck-btn-g" onClick={() => setSaOnboardOpen(true)}><Plus size={15} strokeWidth={2} aria-hidden />Onboard school</button> : undefined}>
         {!saSchoolsLoading && saSchools.length > 0 && (() => {
           const activeSchools = saSchools.filter((s: any) => s.active).length;
           const totalOrders = saSchools.reduce((n: number, s: any) => n + (s.ordersYTD ?? 0), 0);
           const totalGmvPaise = saSchools.reduce((n: number, s: any) => n + Number(s.gmvYTD ?? 0), 0);
           const pendingSetup = saSchools.filter((school: any) => !setupStatus(school).ready).length;
           return (
-            <div className="ck-stats ck-s4" style={{ marginBottom: 18 }}>
+            <div className="ck-stats ck-s4 ck-block-gap">
               <Stat label="Active schools" value={activeSchools} sub={`${saSchools.length} total onboarded`} pill="Platform" tone="blue" />
               <Stat label="Orders YTD" value={totalOrders} sub="Supply orders across all schools" pill="All schools" tone="green" />
               <Stat label="Order value YTD" value={`₹${formatMoney(totalGmvPaise / 100)}`} sub="Platform GMV" pill="Gross" tone="orange" />
@@ -288,37 +291,32 @@ export function SaSchoolsPanel() {
         <div className="ck-card">
           {saSchoolsLoading ? <PanelMessage>Loading schools…</PanelMessage>
           : saSchoolsError ? (
-            <div className="ck-alert ck-alert-re" role="alert" style={{ margin: 16 }}>
-              <div>{saSchoolsError}</div>
-              <button className="ck-btn ck-btn-ghost" onClick={() => void loadSaSchools()}>Retry</button>
-            </div>
+            <Alert tone="danger" action={<button className="ck-btn ck-btn-ghost" onClick={() => void loadSaSchools()}>Retry</button>}>{saSchoolsError}</Alert>
           )
-          : <div className="ck-table-wrap"><table className="ck-table">
-            <thead><tr><th>School</th><th>Setup</th><th>Short code</th><th>Order code</th><th>City</th><th>Timezone</th><th>Classes</th><th>Sections / class</th><th>Academic start</th><th>Financial start</th><th>Admins</th><th>Operators</th><th className="ck-num">Orders YTD</th><th className="ck-num">Order Value YTD</th><th>ERP since</th><th></th></tr></thead>
+          : <div className="ck-table-wrap"><table className="ck-table ck-sticky-actions">
+            <thead><tr><th>School</th><th>Setup</th><th>Order code</th><th>Location</th><th>Structure</th><th>Year starts</th><th>Accounts</th><th className="ck-num">Year to date</th><th className="ck-actions-col">Actions</th></tr></thead>
             <tbody>
               {saSchools.length === 0
-                ? <tr><td colSpan={16}><PanelMessage>No schools found.</PanelMessage></td></tr>
+                ? <tr><td colSpan={9}><PanelMessage>No schools found.</PanelMessage></td></tr>
                 : saSchools.map((school: any) => (
                   <tr key={school.id}>
-                    <td><div className="tb">{school.name}</div><div className="ts">{school.active ? 'Active' : 'Inactive'} · {school.countryCode || 'IN'} · {school.currencyCode || 'INR'}</div></td>
+                    <td><div className="tb">{school.name}</div><div className="ts">{school.active ? 'Active' : 'Inactive'} · {school.countryCode || 'IN'} · {school.currencyCode || 'INR'}</div>{school.erpSince ? <div className="ts ck-nowrap">ERP since {school.erpSince}</div> : null}</td>
                     <td><span className={`ck-pill ${setupStatus(school).ready ? 'ck-pill-gr' : 'ck-pill-am'}`}>{setupStatus(school).ready ? 'Ready' : 'Action needed'}</span><div className="ts">Admin {setupStatus(school).hasAdmin ? 'ready' : 'missing'} · Drive {school.photoImportFolder?.status || 'unknown'}</div></td>
-                    <td>{school.shortCode || '—'}</td>
-                    <td className="ck-whole">{school.orderCode || '—'}</td>
-                    <td>{school.city || '—'}</td>
-                    <td>{school.timeZone || DEFAULT_SCHOOL_TIME_ZONE}</td>
-                    <td>{school.configuredClassCount ?? '—'}</td>
-                    <td>{school.configuredSectionCount ?? '—'}</td>
-                    <td>{academicStartLabel(school.academicYearStartMonth)}</td>
-                    <td>{financialStartLabel(school.financialYearStartMonth)}</td>
-                    <td>{renderAccountList(accountList(school, 'adminAccounts', 'adminEmail'))}</td>
-                    <td>{renderAccountList(accountList(school, 'operatorAccounts', 'operationsEmail'))}</td>
-                    <td className="ck-num">{school.ordersYTD ?? 0}</td>
-                    <td className="ck-num">{formatSchoolCurrency(Number(school.gmvYTD || 0) / 100, school)}</td>
-                    <td>{school.erpSince || '—'}</td>
+                    {/* Sixteen columns pushed Edit structure past the card's edge at 1440px; values that are
+                        read together now share a cell, the first line leading and the second in .ts. */}
+                    <td className="ck-whole"><div className="tb">{school.orderCode || '—'}</div><div className="ts">Short code {school.shortCode || '—'}</div></td>
+                    <td><div>{school.city || '—'}</div><div className="ts">{school.timeZone || DEFAULT_SCHOOL_TIME_ZONE}</div></td>
+                    <td><div className="ck-nowrap">{school.configuredClassCount ?? '—'} classes</div><div className="ts">{school.configuredSectionCount ?? '—'} sections each</div></td>
+                    <td><div>Academic {academicStartLabel(school.academicYearStartMonth)}</div><div className="ts">Financial {financialStartLabel(school.financialYearStartMonth)}</div></td>
                     <td>
-                      <div className="ck-actions-inline">
-                        {canUpdate && <button className="ck-btn ck-btn-ghost" onClick={() => openEdit(school)}>Edit structure</button>}
-                        {canProvision && school.photoImportFolder?.status !== 'READY' ? <button className="ck-btn ck-btn-ghost" onClick={() => void retryDriveProvisioning(school)}>Retry Drive</button> : null}
+                      <div className="ck-account-group"><div className="ts">Admins</div>{renderAccountList(accountList(school, 'adminAccounts', 'adminEmail'))}</div>
+                      <div className="ck-account-group"><div className="ts">Operators</div>{renderAccountList(accountList(school, 'operatorAccounts', 'operationsEmail'))}</div>
+                    </td>
+                    <td className="ck-num"><div className="tb">{formatSchoolCurrency(Number(school.gmvYTD || 0) / 100, school)}</div><div className="ts">{school.ordersYTD ?? 0} orders</div></td>
+                    <td>
+                      <div className="ck-row-actions">
+                        {canUpdate && <button className="ck-btn ck-btn-ghost ck-btn-sm" onClick={() => openEdit(school)}>Edit structure</button>}
+                        {canProvision && school.photoImportFolder?.status !== 'READY' ? <button className="ck-btn ck-btn-ghost ck-btn-sm" onClick={() => void retryDriveProvisioning(school)}>Retry Drive</button> : null}
                       </div>
                     </td>
                   </tr>
@@ -333,10 +331,10 @@ export function SaSchoolsPanel() {
           <div className="ck-modal" role="dialog" aria-modal="true" aria-label="Onboard school" onClick={(e) => e.stopPropagation()}>
             <div className="ck-modal-h">
               <div className="ck-modal-title">Onboard school</div>
-              <button className="ck-modal-x" onClick={() => setSaOnboardOpen(false)}>×</button>
+              <ModalCloseButton label="Close onboard school" onClick={() => setSaOnboardOpen(false)} />
             </div>
             <div className="ck-modal-body">
-              {saOnboardErrors._ && <div className="ck-alert ck-alert-re" style={{ marginBottom: 16 }}><span>✕</span><div>{saOnboardErrors._}</div></div>}
+              {saOnboardErrors._ && <Alert tone="danger">{saOnboardErrors._}</Alert>}
               <div className="ck-form-grid ck-fg-2">
                 <Field label="School name *"><input value={saOnboardForm.name} onChange={(e) => updateOnboardPlace({ name: e.target.value })} /></Field>
                 <Field label="Short code *"><input value={saOnboardForm.shortCode} onChange={(e) => setSaOnboardForm({ ...saOnboardForm, shortCode: e.target.value })} /></Field>
@@ -346,25 +344,23 @@ export function SaSchoolsPanel() {
                 </Field>
                 <Field label="City *"><input value={saOnboardForm.city} onChange={(e) => updateOnboardPlace({ city: e.target.value })} /></Field>
                 <Field label="State"><input value={saOnboardForm.state} onChange={(e) => updateOnboardPlace({ state: e.target.value })} /></Field>
-                <Field label="No. of classes *">
+                {/* Errors and hints go through Field so they are tied to their input (aria-describedby)
+                    and an error is announced; they were loose red text under each control. */}
+                <Field label="No. of classes *" error={saOnboardErrors.classCount} hint="Order: Nursery/Pre-Nursery/Playgroup, LKG, UKG, then 1 to 12">
                   <input type="number" min={1} max={MAX_CLASS_COUNT} value={saOnboardForm.classCount} onChange={(e) => setSaOnboardForm({ ...saOnboardForm, classCount: e.target.value })} />
-                  {saOnboardErrors.classCount ? <div className="ts" style={{ color: 'var(--re)', marginTop: 6 }}>{saOnboardErrors.classCount}</div> : <div className="ts" style={{ marginTop: 6 }}>Order: Nursery/Pre-Nursery/Playgroup, LKG, UKG, then 1 to 12</div>}
                 </Field>
-                <Field label="Sections per class *">
+                <Field label="Sections per class *" error={saOnboardErrors.sectionCount} hint={`Creates sections A to ${String.fromCharCode(64 + Math.max(1, Math.min(26, Number(saOnboardForm.sectionCount || 2))))}`}>
                   <input type="number" min={1} max={26} value={saOnboardForm.sectionCount} onChange={(e) => setSaOnboardForm({ ...saOnboardForm, sectionCount: e.target.value })} />
-                  {saOnboardErrors.sectionCount ? <div className="ts" style={{ color: 'var(--re)', marginTop: 6 }}>{saOnboardErrors.sectionCount}</div> : <div className="ts" style={{ marginTop: 6 }}>Creates sections A to {String.fromCharCode(64 + Math.max(1, Math.min(26, Number(saOnboardForm.sectionCount || 2))))}</div>}
                 </Field>
-                <Field label="Academic year starts *">
+                <Field label="Academic year starts *" error={saOnboardErrors.academicYearStartMonth}>
                   <select value={saOnboardForm.academicYearStartMonth} onChange={(e) => setSaOnboardForm({ ...saOnboardForm, academicYearStartMonth: e.target.value })}>
                     {YEAR_START_MONTHS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
-                  {saOnboardErrors.academicYearStartMonth ? <div className="ts" style={{ color: 'var(--re)', marginTop: 6 }}>{saOnboardErrors.academicYearStartMonth}</div> : null}
                 </Field>
-                <Field label="Financial year starts *">
+                <Field label="Financial year starts *" error={saOnboardErrors.financialYearStartMonth}>
                   <select value={saOnboardForm.financialYearStartMonth} onChange={(e) => setSaOnboardForm({ ...saOnboardForm, financialYearStartMonth: e.target.value })}>
                     {YEAR_START_MONTHS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
-                  {saOnboardErrors.financialYearStartMonth ? <div className="ts" style={{ color: 'var(--re)', marginTop: 6 }}>{saOnboardErrors.financialYearStartMonth}</div> : null}
                 </Field>
                 <Field label="Timezone *"><select value={saOnboardForm.timeZone} onChange={(e) => setSaOnboardForm({ ...saOnboardForm, timeZone: e.target.value })}>{SCHOOL_TIME_ZONES.map((timeZone) => <option key={timeZone} value={timeZone}>{timeZone}</option>)}</select></Field>
                 <Field label="Country *"><select value={saOnboardForm.countryCode} onChange={(e) => applyOnboardCountry(e.target.value)}>{SCHOOL_COUNTRY_PRESETS.map((country) => <option key={country.countryCode} value={country.countryCode}>{country.name}</option>)}</select></Field>
@@ -387,10 +383,10 @@ export function SaSchoolsPanel() {
           <div className="ck-modal" role="dialog" aria-modal="true" aria-label="Edit structure" onClick={(e) => e.stopPropagation()}>
             <div className="ck-modal-h">
               <div className="ck-modal-title">Edit structure — {editSchool.name}</div>
-              <button className="ck-modal-x" onClick={() => setEditSchool(null)}>×</button>
+              <ModalCloseButton label="Close edit school" onClick={() => setEditSchool(null)} />
             </div>
             <div className="ck-modal-body">
-              {editError && <div className="ck-alert ck-alert-re" style={{ marginBottom: 16 }}><span>✕</span><div>{editError}</div></div>}
+              {editError && <Alert tone="danger">{editError}</Alert>}
               <div className="ck-form-grid ck-fg-2">
                 <Field label="Order code" hint={SCHOOL_ORDER_CODE_HELPER}>
                   <input value={editForm.orderCode} autoComplete="off" onChange={(e) => setEditForm({ ...editForm, orderCode: e.target.value.toUpperCase() })} />
@@ -402,7 +398,7 @@ export function SaSchoolsPanel() {
                 <Field label="Locale *"><input value={editForm.locale} onChange={(e) => setEditForm({ ...editForm, locale: e.target.value })} /></Field>
                 <Field label="Currency *"><input value={editForm.currencyCode} maxLength={3} onChange={(e) => setEditForm({ ...editForm, currencyCode: e.target.value.toUpperCase() })} /></Field>
               </div>
-              <div className="ts" style={{ marginTop: 10 }}>Reducing a count is blocked if a removed class or section still has students.</div>
+              <p className="ts ck-modal-note">Reducing a count is blocked if a removed class or section still has students.</p>
             </div>
             <div className="ck-modal-foot">
               <button className="ck-btn ck-btn-ghost" onClick={() => setEditSchool(null)}>Cancel</button>

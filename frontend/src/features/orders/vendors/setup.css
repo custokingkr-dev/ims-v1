@@ -128,3 +128,5 @@
 @media (max-width: 640px) {
   .ck-vd-form-grid, .ck-vd-category-options { grid-template-columns: minmax(0, 1fr); }
 }
+/* The dedicated screen puts the table in a card; its loading line keeps the card's inset. */
+.ck-card > .ck-vd-loading { margin: 0; padding: 16px; }

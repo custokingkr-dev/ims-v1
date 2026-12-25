@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
-import { X, ChevronDown, PanelLeft, PanelLeftClose } from 'lucide-react';
+import { X, ChevronDown, PanelLeft, PanelLeftClose, Menu, Building2, TriangleAlert } from 'lucide-react';
 import { isItemOnlyOperator, useWorkspaceNavigation } from './workspace/useWorkspaceNavigation';
 import { useWorkspaceDrawer } from './workspace/useWorkspaceDrawer';
 import { useSupplyOrders } from './workspace/useSupplyOrders';
@@ -59,11 +59,11 @@ function WorkspaceContent() {
   // ── Render ─────────────────────────────────────────────────────────────────
   if (!workspace && workspaceError) {
     return (
-      <div className="ck-loading" style={{ padding: '48px 24px', display: 'grid', gap: '12px', textAlign: 'center' }}>
-        <div style={{ fontSize: '28px' }}>⚠️</div>
-        <div style={{ fontFamily: 'var(--ck-font-heading)', fontSize: '24px' }}>Workspace could not load</div>
-        <div style={{ color: 'var(--ck-text-secondary)' }}>{workspaceError}</div>
-        <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+      <div className="ck-loading ck-boot-error" role="alert">
+        <TriangleAlert className="ck-boot-error-icon" size={28} strokeWidth={1.8} aria-hidden />
+        <h1 className="ck-boot-error-title">Workspace could not load</h1>
+        <p className="ck-boot-error-detail">{workspaceError}</p>
+        <div className="ck-boot-error-actions">
           <button className="ck-btn ck-btn-ghost" onClick={() => refresh()}>Retry</button>
           <button className="ck-btn ck-btn-primary" onClick={() => { logout(); navigate('/login', { replace: true }); }}>
             Back to login
@@ -106,11 +106,6 @@ function WorkspaceContent() {
           <div className="ck-sb-logo">custoking</div>
           <div className="ck-school-name">{workspace.school.name}</div>
           <div className="ck-school-meta">{workspace.school.meta}</div>
-          {workspace?.school?.name && (
-            <div className="ck-sb-school-badge">
-              {workspace.school.name}
-            </div>
-          )}
           <button
             className="ck-sb-pin"
             onClick={togglePinned}
@@ -174,7 +169,7 @@ function WorkspaceContent() {
               <div className="ck-user-meta">{humaniseCode(role) || 'User'}</div>
             </div>
           </div>
-          <div className="ck-badge-row ck-user-card-details" style={{ marginTop: 10 }}>
+          <div className="ck-badge-row ck-user-card-details ck-user-card-actions">
             <button
               className="ck-btn ck-btn-ghost ck-btn-sm"
               onClick={() => { if (confirmExit()) { logout(); navigate('/login', { replace: true }); } }}
@@ -195,17 +190,15 @@ function WorkspaceContent() {
             aria-expanded={sidebarOpen}
             aria-controls="ck-sidebar-nav"
           >
-            ☰
+            <Menu size={18} strokeWidth={2} aria-hidden />
           </button>
           {!isFire && <div className="ck-topbar-title">{currentTitle}</div>}
           {(isOperations || isOperatorSuperadmin) && <span className="ck-wa-own"><Suspense fallback={null}><OwnWhatsappContactAction /></Suspense></span>}
           {isPlatformAdmin && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginRight: 'auto', marginLeft: 12, minWidth: 0 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--g)', background: 'var(--g1)', padding: '4px 10px', borderRadius: 8 }}>
-                Custoking Platform
-              </span>
-              {isOperatorSuperadmin && can('school:read') && <button className="ck-btn ck-btn-ghost" onClick={() => { if (confirmExit()) navigate('/schools'); }}>
-                🏫 Manage schools
+            <div className="ck-topbar-platform">
+              <span className="ck-platform-pill">Custoking Platform</span>
+              {isOperatorSuperadmin && can('school:read') && <button className="ck-btn ck-btn-ghost ck-btn-sm" onClick={() => { if (confirmExit()) navigate('/schools'); }}>
+                <Building2 size={14} strokeWidth={1.8} aria-hidden />Manage schools
               </button>}
               <CreateOperatorSuperadminAction />
             </div>
@@ -217,9 +210,7 @@ function WorkspaceContent() {
           {!panelAllowed && !isPlatformAdmin && (
             <ModuleShell title="Module unavailable" subtitle="This module is not enabled for this school.">
               <div className="ck-card">
-                <div style={{ padding: 24, color: 'var(--ink2)' }}>
-                  Ask the platform superadmin to enable ERP or Supply OS for this school.
-                </div>
+                <p className="ck-panel-msg">Ask the platform superadmin to enable ERP or Supply OS for this school.</p>
               </div>
             </ModuleShell>
           )}

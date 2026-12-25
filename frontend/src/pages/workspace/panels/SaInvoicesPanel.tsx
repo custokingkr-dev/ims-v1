@@ -1,11 +1,14 @@
+import { Plus } from 'lucide-react';
 import { billingClient } from '../../../services/billingApi';
 import { useEffect, useState } from 'react';
 import api from '../../../services/api';
-import { ModuleShell, Field, PanelMessage, Stat } from '../ui';
+import { ModuleShell, Field, PanelMessage, Stat, InvoiceTotals } from '../ui';
 import { formatIsoDay, formatMoney, todayIso } from '../utils';
 import { gstOf } from './invoiceMoney';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { Alert } from '../../../shared/components/Alert';
+import { ModalCloseButton } from '../../../components/Modal';
 
 interface Props {
   onBadgeChange?: (count: number) => void;
@@ -105,8 +108,8 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
 
   return (
     <>
-      <ModuleShell title="Invoices" subtitle="All platform invoices across schools" actions={canWrite ? <button className="ck-btn ck-btn-g" onClick={openBlankSaInvoice}>+ Create invoice</button> : undefined}>
-        <div className="ck-grid ck-grid-4" style={{ marginBottom: 16 }}>
+      <ModuleShell title="Invoices" subtitle="All platform invoices across schools" actions={canWrite ? <button className="ck-btn ck-btn-g" onClick={openBlankSaInvoice}><Plus size={15} strokeWidth={2} aria-hidden />Create invoice</button> : undefined}>
+        <div className="ck-grid ck-grid-4 ck-block-gap">
           <Stat label="Issued this month" value={saInvStats?.sentThisMonth ?? 0} sub={`Invoices issued · ${saInvStats?.reportingTimeZone || 'UTC'}`} pill="Current" tone="blue" />
           <Stat label="Paid" value={saInvStats?.paid ?? 0} sub="Settled invoices · all time" tone="green" />
           <Stat label="Pending" value={saInvStats?.pending ?? 0} sub="Awaiting payment · all time" pill="Action" tone="orange" />
@@ -115,10 +118,7 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
         <div className="ck-card">
           {saInvoicesLoading ? <PanelMessage>Loading invoices…</PanelMessage>
           : saInvoicesError ? (
-            <div className="ck-alert ck-alert-re" role="alert" style={{ margin: 16 }}>
-              <div>{saInvoicesError}</div>
-              <button className="ck-btn ck-btn-ghost" onClick={() => void loadSaInvoices()}>Retry</button>
-            </div>
+            <Alert tone="danger" action={<button className="ck-btn ck-btn-ghost" onClick={() => void loadSaInvoices()}>Retry</button>}>{saInvoicesError}</Alert>
           )
           : <div className="ck-table-wrap"><table className="ck-table">
             <thead><tr><th>Invoice</th><th>School</th><th>Order ref</th><th className="ck-num">Total</th><th>Status</th><th>Issued</th><th /></tr></thead>
@@ -155,10 +155,10 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
           <div className="ck-modal" role="dialog" aria-modal="true" aria-label="Invoice" onClick={(e) => e.stopPropagation()}>
             <div className="ck-modal-h">
               <div className="ck-modal-title">Invoice</div>
-              <button className="ck-modal-x" onClick={closeModal}>×</button>
+              <ModalCloseButton label="Close invoice" onClick={closeModal} />
             </div>
             <div className="ck-modal-body">
-              {saInvError && <div className="ck-alert ck-alert-re" style={{ marginBottom: 16 }}><span>✕</span><div>{saInvError}</div></div>}
+              {saInvError && <Alert tone="danger">{saInvError}</Alert>}
               <div className="ck-form-grid ck-fg-2">
                 <Field label="Invoice number"><input value={saInvExistingId || 'Draft'} disabled /></Field>
                 <Field label="Bill to"><input value={saInvData.school || ''} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => setSaInvData({ ...saInvData, school: e.target.value })} /></Field>
@@ -178,13 +178,7 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
                 </Field>
                 <Field label="Due date"><input type="date" value={saInvData.dueAt || ''} disabled={!canWrite || (!saInvEditing && !!saInvExistingId)} onChange={(e) => setSaInvData({ ...saInvData, dueAt: e.target.value })} /></Field>
               </div>
-              <div className="ck-card" style={{ marginTop: 16 }}>
-                <div className="ck-form-body">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>Subtotal</span><strong>₹{formatMoney(Number(saInvData.amount || 0))}</strong></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>GST 12%</span><strong>₹{formatMoney(Number(saInvData.gstAmount || 0))}</strong></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Total</span><strong>₹{formatMoney(Number(saInvData.total || 0))}</strong></div>
-                </div>
-              </div>
+              <InvoiceTotals subtotal={saInvData.amount} gst={saInvData.gstAmount} total={saInvData.total} />
             </div>
             <div className="ck-modal-foot">
               {canWrite && saInvExistingId && !saInvEditing ? <button className="ck-btn ck-btn-ghost" onClick={() => setSaInvEditing(true)}>Edit invoice</button> : null}

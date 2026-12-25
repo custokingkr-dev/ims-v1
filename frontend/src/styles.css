@@ -225,14 +225,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px 
 .ck-school-name { margin-top: 6px; font-size: var(--ck-text-xs); font-weight: 700; }
 .ck-school-meta { font-size: var(--ck-text-xs); color: var(--ink3); }
 /* collapsed: show monogram, hide wordmark/name/badge */
-.ck-sb-logo, .ck-school-name, .ck-school-meta, .ck-sb-school-badge { opacity: 0; transition: opacity var(--ck-duration-fast) var(--ck-ease-out); }
+.ck-sb-logo, .ck-school-name, .ck-school-meta { opacity: 0; transition: opacity var(--ck-duration-fast) var(--ck-ease-out); }
 .ck-sidebar:is(:hover, .pinned, :has(:focus-visible)) .ck-sb-logo, .ck-sidebar:is(:hover, .pinned, :has(:focus-visible)) .ck-school-name,
-.ck-sidebar:is(:hover, .pinned, :has(:focus-visible)) .ck-school-meta, .ck-sidebar:is(:hover, .pinned, :has(:focus-visible)) .ck-sb-school-badge { opacity: 1; }
+.ck-sidebar:is(:hover, .pinned, :has(:focus-visible)) .ck-school-meta { opacity: 1; }
 .ck-sidebar:is(:hover, .pinned, :has(:focus-visible)) .ck-sb-monogram { display: none; }
 .ck-sidebar:not(:hover):not(.pinned):not(:has(:focus-visible)) .ck-sb-logo,
 .ck-sidebar:not(:hover):not(.pinned):not(:has(:focus-visible)) .ck-school-name,
-.ck-sidebar:not(:hover):not(.pinned):not(:has(:focus-visible)) .ck-school-meta,
-.ck-sidebar:not(:hover):not(.pinned):not(:has(:focus-visible)) .ck-sb-school-badge { height: 0; margin: 0; overflow: hidden; }
+.ck-sidebar:not(:hover):not(.pinned):not(:has(:focus-visible)) .ck-school-meta { height: 0; margin: 0; overflow: hidden; }
 
 /* The one scroll region of the rail. `min-height: 0` is what lets a flex
    child shrink below its content and scroll instead of pushing the user card
@@ -308,6 +307,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px 
 
 .ck-user-meta { font-size:var(--ck-text-xs); color:var(--ink3); }
 .ck-badge-row { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 12px; }
+.ck-badge-row.ck-user-card-actions { margin-top:10px; }
 .ck-topbar { position:sticky; top:0; z-index:20; background:rgba(247,246,243,.94); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); padding:11px 26px; display:flex; gap:10px; align-items:center; }
 /* Was `font: 400 17px var(--ck-font-heading)`. 17px sits between --ck-text-md
    (16, "default body") and --ck-text-lg (18); lg is the one that keeps this a
@@ -329,6 +329,16 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px 
 }
 .ck-content { padding:26px; }
 .ck-loading { min-height:100vh; display:grid; place-items:center; font-size:18px; }
+.ck-boot-error { padding:48px 24px; gap:12px; place-content:center; text-align:center; }
+.ck-boot-error-icon { justify-self:center; color:var(--am); }
+.ck-boot-error-title { margin:0; font:400 24px/1.2 var(--ck-font-heading); }
+.ck-boot-error-detail { margin:0; color:var(--ck-text-secondary); font-size:var(--ck-text-sm); max-width:52ch; }
+.ck-boot-error-actions { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+/* Platform context and its actions share the topbar row; they wrap before the title is squeezed. */
+.ck-topbar-platform { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-right:auto; margin-left:12px; min-width:0; }
+.ck-platform-pill { font-size:12px; font-weight:700; color:var(--g); background:var(--g1); padding:4px 10px; border-radius:8px; white-space:nowrap; }
+/* On a phone the sidebar already names the platform; the pill only forced the topbar onto two rows. */
+@media (max-width: 640px) { .ck-platform-pill { display:none; } }
 .ck-ph { margin-bottom:22px; display:flex; justify-content:space-between; gap:16px; align-items:flex-start; }
 .ck-ph-l h1 { margin:0 0 4px; font:400 26px/1.15 var(--ck-font-heading); }
 .ck-ph-l p { margin:0; color:var(--ink2); }
@@ -338,6 +348,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px 
 .ck-card-a { color:var(--g); font-size:12px; }
 .ck-alert { display:flex; gap:10px; padding:11px 14px; border-radius:8px; margin-bottom:16px; align-items:flex-start; }
 .ck-alert strong { display:block; margin-bottom:2px; }
+.ck-alert > .ck-alert-icon { flex-shrink:0; margin-top:2px; }
+/* The message takes the width, so a trailing action such as Retry sits on the alert's right edge. */
+.ck-alert-body { flex:1; min-width:0; }
+.ck-alert > .ck-btn { flex-shrink:0; align-self:center; }
+/* An alert standing in for a card's content keeps the card's inset instead of touching its edges. */
+.ck-card > .ck-alert { margin:16px; }
+/* A guidance note closing a panel, after its content rather than before it. */
+.ck-alert.ck-alert-after { margin:18px 0 0; }
 /* That block rule is right for an alert whose bold opens a label line ("Custoking note:"), and
    wrong for bold used mid-sentence, which it shatters into one block per fragment — leaving,
    on Approve & fulfill, a two-sentence instruction as seven lines with the closing full stop
@@ -383,7 +401,9 @@ button.ck-stat { cursor:pointer; }
 .ck-table th, .ck-table td { padding:10px 16px; border-bottom:1px solid var(--border); font-size:13px; text-align:left; vertical-align:top; }
 .ck-table th { font-size:10px; font-weight:700; text-transform:uppercase; color:var(--ink3); letter-spacing:.05em; background:var(--ck-bg-surface-raised); }
 .ck-table tbody tr:last-child td { border-bottom:none; }
-.ck-table-wrap { width:100%; overflow-x:auto; }
+/* position:relative makes the scroller the containing block of a visually hidden (absolute)
+   header label; without it the label escaped the scroll and widened the page by a few pixels. */
+.ck-table-wrap { position:relative; width:100%; overflow-x:auto; }
 
 /* Waiting and having nothing to show are the same two moments in every panel. They were written
    four different ways — padding 16 against padding 24, left against centre, default ink against
@@ -393,6 +413,11 @@ button.ck-stat { cursor:pointer; }
 /* Row action buttons. display:flex used to sit on the <td> itself, which takes the cell out of
    the table's column algorithm — the buttons then overhung the card's right edge. */
 .ck-row-actions { display:flex; gap:8px; align-items:center; justify-content:flex-end; }
+.ck-table th.ck-actions-col { text-align:right; }
+/* A wide table keeps its row actions in view: the last column stays on the scroller's right
+   edge while the rest scrolls under it (School accounts scrolls below ~1440px). */
+.ck-table.ck-sticky-actions th:last-child, .ck-table.ck-sticky-actions td:last-child { position:sticky; right:0; z-index:1; background:var(--ck-bg-surface); box-shadow:-1px 0 0 var(--border); }
+.ck-table.ck-sticky-actions th:last-child { background:var(--ck-bg-surface-raised); }
 
 /* A money column is read by comparing magnitudes, which needs the digits in a grid. Left-aligned
    proportional figures lined ₹1,40,000.00 up with ₹62,400.00 on the rupee sign and nothing else. */
@@ -651,7 +676,11 @@ button.ck-stat { cursor:pointer; }
 .ck-field { display:flex; flex-direction:column; gap:4px; }
 .ck-field label { font-size:11.5px; font-weight:700; color:var(--ink2); }
 .ck-actions-inline { display:flex; gap:10px; flex-wrap:wrap; }
-.ck-btn { border:none; border-radius:999px; padding:9px 15px; cursor:pointer; font-weight:600; transition:filter .15s,opacity .15s; }
+.ck-actions-inline.ck-actions-after { margin-top:16px; }
+/* An icon and its label are one row: the SMS screens set this locally, every other icon button
+   ran its icon into the text, sitting on the text baseline rather than its centre. */
+.ck-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; border:none; border-radius:999px; padding:9px 15px; cursor:pointer; font-weight:600; transition:filter .15s,opacity .15s; }
+.ck-btn > svg { flex-shrink:0; }
 .ck-btn:hover:not(:disabled) { filter:brightness(1.08); }
 .ck-btn:disabled { opacity:.5; cursor:not-allowed; }
 .ck-btn-g  { background:var(--g);  color:var(--ck-text-inverse); }
@@ -728,6 +757,55 @@ button.ck-stat { cursor:pointer; }
 .pc-title { font-weight:700; font-size:13px; margin-bottom:4px; }
 .pc-meta { font-size:11px; color:var(--ink3); }
 .pc-amount { font-weight:700; color:var(--g); margin-top:6px; }
+/* The portal's section heading is .section-label (pinned by SaPanelTypography). As a real <h2>
+   it gives screen readers somewhere to land; these reset the heading's own margins, and the
+   4px inset that ERP activity set inline on every one keeps it optically in line with the cards. */
+h2.section-label { margin:0 0 8px; padding-left:4px; }
+.ck-section-block { margin-bottom:20px; }
+.ck-block-gap { margin-bottom:16px; }
+/* The dashboard's three disclosures wrote the same inline summary style; the marker stays native. */
+.ck-disclosure > summary { cursor:pointer; padding:12px 0; font-weight:600; }
+.ck-disclosure > summary:focus-visible { outline:2px solid var(--g); outline-offset:2px; border-radius:4px; }
+.ck-disclosure.ck-disclosure-gap { margin-bottom:20px; }
+.ck-totals { display:grid; gap:8px; margin:16px 0 0; padding:14px 18px; border:1px solid var(--border); border-radius:12px; background:var(--ck-bg-surface-raised); }
+.ck-totals > div { display:flex; justify-content:space-between; gap:12px; }
+.ck-totals dt { color:var(--ink2); }
+.ck-totals dd { margin:0; font-weight:700; font-variant-numeric:tabular-nums; }
+.ck-totals > .is-total { padding-top:8px; border-top:1px solid var(--border); }
+.ck-totals > .is-total dt { color:var(--ink); font-weight:600; }
+.ck-export-card { max-width:820px; }
+.ck-export-body { display:grid; gap:18px; }
+.ck-inline-status { display:flex; align-items:center; gap:8px; color:var(--ink2); }
+.ck-export-help { margin:0; line-height:1.6; }
+/* The selected school's three counts as one divided row, not three cards inside a card. The
+   label comes first in the markup, as a definition list requires; the number leads visually. */
+.ck-export-facts { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:1px; margin:0; background:var(--border); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+.ck-export-facts > div { display:grid; gap:4px; padding:14px 16px; background:var(--ck-bg-surface); color:var(--ink3); }
+.ck-export-facts dd { order:1; margin:0; font:400 24px/1.1 var(--ck-font-heading); color:var(--ink); font-variant-numeric:tabular-nums; }
+.ck-export-facts dt { order:2; font-size:12px; color:var(--ink3); }
+.ck-alert.ck-alert-flush { margin-bottom:0; }
+/* Column heads carry their stage colour through two custom properties instead of per-render
+   inline styles; Draft keeps the neutral default. */
+.ck-pipe-label { margin:0; font-size:12px; font-weight:700; color:var(--pipe-ink, var(--ink2)); }
+.ck-pipe-count { min-width:22px; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; background:var(--pipe-bg, var(--ck-status-neutral-bg)); color:var(--pipe-ink, var(--ink2)); }
+.ck-pipe-col.tone-am { --pipe-ink:var(--am); --pipe-bg:var(--am1); }
+.ck-pipe-col.tone-b { --pipe-ink:var(--b); --pipe-bg:var(--b1); }
+.ck-pipe-col.tone-g { --pipe-ink:var(--g); --pipe-bg:var(--g1); }
+.ck-pipe-col.tone-re { --pipe-ink:var(--re); --pipe-bg:var(--re1); }
+/* A card that leads somewhere is a <button>; it keeps the card's look and reads as one. */
+.ck-pipe-card { display:block; width:100%; text-align:left; font:inherit; color:inherit; }
+.ck-pipe-card > span { display:block; }
+.ck-pipe-card.is-action { cursor:pointer; transition:border-color .15s, box-shadow .15s; }
+.ck-pipe-card.is-action:hover { border-color:var(--border2); box-shadow:0 2px 8px rgba(0,0,0,.06); }
+.ck-pipe-card.is-action:focus-visible { outline:2px solid var(--g); outline-offset:2px; }
+.ck-pipe-card > .pc-pill { display:inline-flex; margin-top:6px; }
+.ck-pipe-card > .pc-hint { margin-top:4px; font-size:11px; color:var(--ink3); }
+.ck-pipe-card > .pc-flag { display:flex; align-items:center; gap:4px; margin-top:4px; font-size:11px; font-weight:700; color:var(--g); }
+.ck-pipe-empty { margin:0; padding:10px 8px; font-size:12px; color:var(--ink3); }
+.ck-ff-loading-title { width:200px; margin:22px 0 12px; }
+.ck-ff-loading-col { height:160px; }
+.ck-skeleton.ck-w-60 { width:60%; }
+.ck-skeleton.ck-w-40 { width:40%; }
 .ck-step-bar { display:flex; background:var(--ck-bg-surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; margin-bottom:20px; }
 .ck-step { flex:1; display:flex; gap:10px; padding:12px 14px; align-items:center; border-right:1px solid var(--border); background:var(--ck-bg-surface); }
 .ck-step:last-child { border-right:none; }
@@ -777,14 +855,18 @@ button.ck-stat { cursor:pointer; }
   .ck-staff-detail-head { grid-template-columns:auto minmax(0,1fr); }
   .ck-staff-detail-head .ck-status { grid-column:2; justify-self:start; }
 }
-.ck-alert-re { background:var(--re1); border:1px solid var(--ck-color-danger-border); color:var(--re); }
+/* -r and -error were in use on Approve & fulfill, New request, Students and the bulk import with
+   no rule behind them, so those alerts rendered as bare unstyled text. They are the danger alert
+   under other names; -b, equally undefined, is the info alert. */
+.ck-alert-re, .ck-alert-r, .ck-alert-error { background:var(--re1); border:1px solid var(--ck-color-danger-border); color:var(--re); }
+.ck-alert-b { background:var(--b1); border:1px solid var(--ck-color-accent-border); color:var(--b); }
 /* Secondary and muted text keep their neutral grey when they land inside an alert, which
    measured 4.35:1 and 4.38:1 on the danger ground. On a coloured surface the quieter text
    is tinted from that surface's own hue rather than greyed: this reads as subdued and
    clears 6.5:1. */
-.ck-alert-re .ts,
-.ck-alert-re .ck-btn-ghost { color:var(--ck-text-on-danger-soft); }
-.ck-alert-re .ck-btn-ghost { border-color:var(--ck-color-danger-border); }
+.ck-alert-re .ts, .ck-alert-r .ts, .ck-alert-error .ts,
+.ck-alert-re .ck-btn-ghost, .ck-alert-r .ck-btn-ghost, .ck-alert-error .ck-btn-ghost { color:var(--ck-text-on-danger-soft); }
+.ck-alert-re .ck-btn-ghost, .ck-alert-r .ck-btn-ghost, .ck-alert-error .ck-btn-ghost { border-color:var(--ck-color-danger-border); }
 .ck-student-cell { display:flex; align-items:center; gap:12px; }
 .ck-student-delete-inline { padding:3px 8px; font-size:11px; color:var(--re); border-color:var(--ck-color-danger-border); }
 .ck-student-avatar { width:42px; height:42px; border-radius:8px; object-fit:contain; object-position:center; border:1px solid var(--border); background:var(--ck-status-neutral-bg); flex-shrink:0; }
@@ -818,7 +900,18 @@ button.ck-stat { cursor:pointer; }
 .ck-modal-h, .ck-modal-foot { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .ck-modal-foot { border-bottom: none; border-top: 1px solid var(--border); justify-content: flex-end; background: var(--ck-bg-surface-raised); }
 .ck-modal-title { font: 400 20px var(--ck-font-heading); }
-.ck-modal-x { border: none; background: transparent; font-size: 26px; line-height: 1; cursor: pointer; color: var(--ink3); }
+/* Was a 26px "×" character: its box was the glyph's, so the hit area was about 14px wide and
+   sat on the text baseline. A drawn icon in a fixed square gives it a real target. */
+.ck-modal-x { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border: none; border-radius: 8px; background: transparent; cursor: pointer; color: var(--ink3); font-size: 22px; line-height: 1; }
+.ck-modal-x:hover:not(:disabled) { background: var(--ck-status-neutral-bg); color: var(--ink); }
+.ck-modal-x:disabled { cursor: not-allowed; opacity: .5; }
+.ck-modal-sub { margin-top: 2px; font-size: 12px; color: var(--ink3); }
+.ck-modal-lead { margin: 0 0 12px; color: var(--ink2); font-size: 13px; }
+.ck-modal-note { margin: 10px 0 0; }
+.ck-account-list { display: grid; gap: 4px; min-width: 150px; }
+.ck-nowrap { white-space: nowrap; }
+.ck-account-list > span { overflow-wrap: anywhere; font-size: 13px; }
+.ck-account-group + .ck-account-group { margin-top: 6px; }
 .ck-modal-body { padding: 20px; max-height: 72vh; overflow: auto; }
 .ck-student-modal-grid { display: grid; gap: 16px; }
 .ck-student-modal-hero { display: flex; align-items: center; gap: 14px; }
@@ -1955,8 +2048,8 @@ button.ck-stat { cursor:pointer; }
 .ck-command-crit-dot { width:7px; height:7px; border-radius:50%; background:var(--re); animation:ck-blink .9s infinite; }
 
 /* ── Critical alert strip ────────────────────────────────────────── */
-.ck-command-critical { display:flex; align-items:center; gap:14px; padding:14px 18px; border-radius:8px; background:var(--re1); border:1px solid var(--ck-color-danger-border); border-left:3px solid var(--re); margin-bottom:20px; flex-wrap:wrap; }
-.ck-command-critical-icon { font-size:18px; flex-shrink:0; }
+.ck-command-critical { display:flex; align-items:center; gap:14px; padding:14px 18px; border-radius:8px; background:var(--re1); border:1px solid var(--ck-color-danger-border); margin-bottom:20px; flex-wrap:wrap; }
+.ck-command-critical-icon { flex-shrink:0; color:var(--re); }
 .ck-command-critical-body { flex:1; min-width:0; }
 .ck-command-critical-label { font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--re); margin-bottom:4px; }
 .ck-command-critical-title { font-size:15px; font-weight:700; color:var(--ink); margin-bottom:3px; }
@@ -2051,7 +2144,7 @@ button.ck-stat { cursor:pointer; }
 .ck-command-acard-title { margin:0 0 6px; font-size:18px; font-weight:700; line-height:1.25; letter-spacing:0; }
 .ck-command-acard-why { margin:0; color:var(--ink2); font-size:13.5px; line-height:1.55; }
 .ck-command-acard-meta { display:flex; gap:14px; margin-top:11px; flex-wrap:wrap; align-items:center; }
-.ck-command-acard-impact { font-size:12.5px; font-weight:700; }
+.ck-command-acard-impact { display:inline-flex; align-items:center; gap:3px; font-size:12.5px; font-weight:700; }
 .ck-command-acard-impact.fees         { color:var(--g); }
 .ck-command-acard-impact.students     { color:var(--b); }
 .ck-command-acard-impact.supply       { color:var(--pu); }
@@ -2082,7 +2175,7 @@ button.ck-stat { cursor:pointer; }
 
 /* Empty queue */
 .ck-command-queue-empty { background:var(--white); border:1px dashed var(--border2); border-radius:8px; padding:44px; text-align:center; color:var(--ink3); }
-.ck-command-queue-empty-icon { font-size:28px; margin-bottom:8px; color:var(--g); }
+.ck-command-queue-empty-icon { display:block; margin:0 auto 8px; color:var(--g); }
 
 /* ── Broadcast Channel ───────────────────────────────────────────── */
 .ck-command-broadcast { background:var(--white); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
@@ -2182,11 +2275,16 @@ button.ck-stat { cursor:pointer; }
 
 /* ── Toast ───────────────────────────────────────────────────────── */
 .ck-command-toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%); background:var(--white); border-radius:8px; padding:13px 22px; display:flex; align-items:center; gap:11px; box-shadow:var(--shadow); animation:ck-toast-in .35s cubic-bezier(.2,.8,.2,1); z-index:100; max-width:min(480px,calc(100vw - 24px)); white-space:normal; }
-.ck-command-toast.ok   { border:1px solid var(--g2);  border-left:3px solid var(--g); }
-.ck-command-toast.fail { border:1px solid var(--border2); border-left:3px solid var(--ink3); }
+/* A 3px left bar is decoration the rest of the system does not use; the tinted border and the
+   leading icon carry the tone. An error toast is red, not the neutral grey of a dismissal. */
+.ck-command-toast.ok   { border:1px solid var(--g2); }
+.ck-command-toast.fail { border:1px solid var(--border2); }
+.ck-command-toast.error { border:1px solid var(--ck-color-danger-border); }
 .ck-command-toast-icon { font-size:17px; }
 .ck-command-toast-icon.ok   { color:var(--g); }
 .ck-command-toast-icon.fail { color:var(--ink3); }
+.ck-command-toast-icon.error { color:var(--re); }
+.ck-command-toast > svg { flex-shrink:0; }
 .ck-command-toast-text { font-size:14px; font-weight:600; }
 
 .ck-dashboard-loading { display:grid; gap:16px; }
@@ -2514,15 +2612,8 @@ button.ck-stat { cursor:pointer; }
 .ck-section-divider::before, .ck-section-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 .ck-section-divider span { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink3); white-space: nowrap; }
 
-/* ── Urgency strips (firefighting module) ───────────────────────────── */
-.ck-urgency-strip { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
-.ck-urgency-strip.critical { background: var(--re1); border: 1px solid var(--ck-color-danger-border); border-left: 3px solid var(--re); color: var(--re); }
-.ck-urgency-strip.high     { background: var(--or1); border: 1px solid var(--ck-color-warning-border); border-left: 3px solid var(--or); color: var(--or); }
-.ck-urgency-strip.medium   { background: var(--am1); border: 1px solid var(--ck-color-warning-border); border-left: 3px solid var(--am); color: var(--am); }
-.ck-urgency-strip.low      { background: var(--g1);  border: 1px solid var(--g2); border-left: 3px solid var(--g); color: var(--g); }
-
 /* ── Timeline component ──────────────────────────────────────────────── */
-.ck-timeline { display: flex; flex-direction: column; gap: 0; }
+.ck-timeline { display: flex; flex-direction: column; gap: 0; list-style: none; margin: 0; padding: 0; }
 .ck-timeline-item { display: flex; gap: 14px; padding-bottom: 20px; position: relative; }
 .ck-timeline-item:last-child { padding-bottom: 0; }
 .ck-timeline-left { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
@@ -2531,6 +2622,7 @@ button.ck-stat { cursor:pointer; }
 .ck-timeline-dot.active { background: var(--or); outline-color: var(--ck-color-warning-border); }
 .ck-timeline-dot.danger { background: var(--re); outline-color: var(--ck-color-danger-border); }
 .ck-timeline-line { width: 1px; flex: 1; background: var(--border); margin-top: 4px; }
+.ck-timeline-line.done { background: var(--g2); }
 .ck-timeline-item:last-child .ck-timeline-line { display: none; }
 .ck-timeline-body  { flex: 1; min-width: 0; }
 .ck-timeline-title { font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.3; }

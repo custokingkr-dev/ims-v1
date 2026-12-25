@@ -6,6 +6,7 @@ import {
   CalendarDays, AlertCircle, Plus, ClipboardCheck, Truck,
   ClipboardList, FilePlus, Receipt, Building2, BarChart2,
   TrendingUp, Globe, Package2, School, Images, FileDown, Workflow, Settings2, Send,
+  BellRing, Tags, KeyRound,
 } from 'lucide-react';
 
 const PANEL_ICONS: Record<string, ComponentType<LucideProps>> = {
@@ -30,6 +31,11 @@ const PANEL_ICONS: Record<string, ComponentType<LucideProps>> = {
   'sa-all-orders': ClipboardList,
   'nb-work':       Workflow,
   'telegram':      Send,
+  // These three had no entry and no fallback glyph, so their nav rows rendered with an
+  // empty icon slot and labels out of line with every other row.
+  'whatsapp-alerts':   BellRing,
+  'vendor-categories': Tags,
+  'staff-logins':      KeyRound,
   'sa-nb-admin':   Settings2,
   'sa-new-order':  FilePlus,
   'sa-invoices':   Receipt,

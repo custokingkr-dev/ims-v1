@@ -152,6 +152,18 @@ export function OrderSummaryPanel({
  * The one way this portal says "waiting" or "nothing here". Both moments used to be written
  * inline, differently, in every panel that had them.
  */
+/** Subtotal, GST and total under an invoice form. Invoices and All orders each hand-rolled these
+ *  three rows as inline-styled flex divs; a definition list keeps each label with its amount. */
+export function InvoiceTotals({ subtotal, gst, total }: { subtotal: unknown; gst: unknown; total: unknown }) {
+  return (
+    <dl className="ck-totals">
+      <div><dt>Subtotal</dt><dd>₹{formatMoney(Number(subtotal || 0))}</dd></div>
+      <div><dt>GST 12%</dt><dd>₹{formatMoney(Number(gst || 0))}</dd></div>
+      <div className="is-total"><dt>Total</dt><dd>₹{formatMoney(Number(total || 0))}</dd></div>
+    </dl>
+  );
+}
+
 export function PanelMessage({ children }: { children: ReactNode }) {
   return <div className="ck-panel-msg">{children}</div>;
 }
