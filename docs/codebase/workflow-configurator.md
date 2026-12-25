@@ -83,6 +83,26 @@ Notes, calls and activity retain revision/stable-stage provenance. `WorkflowHist
 
 Peer state can still change after the preflight: this is not a distributed transaction. The preview states owner-local guarantees; unavailable evidence is never treated as approval.
 
+## Quotation & Billing stage
+
+A configured stage, not a hard-coded gate, holds production on six item categories until the school accepts the quotation (rules: [quotation and billing](../product/quotation-billing.md)). Nothing here claims a deployed environment.
+
+- Stage: `system-stages/QUOTATION_BILLING.json` under `services/operations-service/src/main/resources/workflow-configuration/`, read by `WorkflowConfigurationPolicy.quotationStage`. It is separate from the immutable `bootstrap-v1` snapshots. Gate and block: `GateType.QUOTATION_ACCEPTED`, `BlockType.QUOTATION`; fact: `GateFacts.quotationAccepted`; see [operations](operations.md#quotation--billing-gate).
+- Eligibility: `WorkflowConfigurationPolicy.quotationStageAllowed(scope)` is true for NOTEBOOKS (notebook family), FLIERS, FLEX, BILLBOOKS and BILL_BOOKS (bill-book family), STANDEES and CERTIFICATES (general family).
+- Seeds: `seedSteps` inserts the stage after DESIGNING_ACTIVITY, or after ORDER_DETAILS for a non-customised (wholesale) notebook (`quotationAnchor`). The compiler refuses the stage for an ineligible category ("Quotation & Billing is not available for this category"); copying a revision into an ineligible category drops the stage and keeps the rest (`WorkflowConfigurationService.create`).
+- Migration: `WorkflowMigrationPlanner` does not treat the gate or card as external, so an Operator Superadmin can move an order still at Order Details or Designing Activity onto a revision that adds the stage with the existing reviewed migration. Orders already past the insertion point stay refused. Existing open orders otherwise keep their pinned workflows.
+- Frontend: `frontend/src/features/orders/workflow/blocks/QuotationBlock.tsx` renders `QuotationPanel` inside the stage card and calls the workflow `reload` after a change, so the gate is re-read. The layout preview shows a description instead of reading a quotation.
+
+### Shipped revisions
+
+`ShippedWorkflowRevisionSeeder` (an `ApplicationRunner` ordered right after `WorkflowBootstrapSeeder`; property `workflow.shipped-revisions.enabled`, default true) publishes a configured revision containing the stage for each of eight scopes that has no assignment yet: NOTEBOOK customised, NOTEBOOK standard, FLIER/FLIERS, FLEX/FLEX, BILL_BOOK/BILLBOOKS, BILL_BOOK/BILL_BOOKS, GENERAL/STANDEES and GENERAL/CERTIFICATES. All eight go in one startup transaction as actor 0 through `createOnce` and `publish`, with a deterministic draft id per scope (`draftId`) so every instance is idempotent. A scope that already has an operator-published workflow is left alone and logged. A failure fails startup and leaves nothing published.
+
+Operational notes:
+
+1. **Shipped assignments are append-only.** Rolling operations-service back below this change would leave those eight scopes assigned to revisions that contain the QUOTATION block and QUOTATION_ACCEPTED gate, which older code cannot read. The forward fix is to publish a revision without the stage in the configurator, not a rollback.
+2. **Rollout window.** While the previous operations revision still serves after the seeder commits (seconds on a successful deploy), its tracker creation for these categories fails and is retried by school-core's tracker-creation queue. After a deploy, check that the backlog drains and there are no dead letters.
+3. **Startup lock.** The first start holds all eight scope publication locks for about a second; configurator publications for those scopes queue behind it.
+
 ## Verification and refresh
 
 One fresh whole-branch review completed; the single consolidated fix pass reproduced its material findings and added targeted regression checks. Local full cut: Operations 825; catalogue 1319 (one Windows symlink-capability skip); frontend 1114/142 files; production build; browser 187. Last minimum-copy correction: 39 affected lifecycle/compiler/SQL checks. Final browser rerun and isolated frontend process both exited0. Exact-head Linux CI passed Operations 827, catalogue 1319 with zero skips, frontend 1114/build/187 browser cases and all required static/security/ACL gates. Digest-bound automatic deployment and hosted evidence are linked in the release note; do not infer results beyond their observed scope.
