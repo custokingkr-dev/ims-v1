@@ -189,6 +189,45 @@ class CatalogOrderQuotationIntegrationTest {
         assertThat(number(map(quotation.get("totals")).get("subtotalPaise"))).isEqualTo(20_000);
     }
 
+    /**
+     * A quotation that totals nothing can be saved but not sent, nor accepted by staff straight from draft: a zero rate,
+     * and a full discount with no shipping, both reach zero.
+     */
+    @Test
+    void zeroTotalCannotBeSentOrAcceptedFromDraft() {
+        String id = placed("FLIERS");
+        staff();
+        var unpriced = body(null);
+        unpriced.put("lines", List.of(Map.of("description", "Sample fliers", "quantity", 10, "ratePaise", 0)));
+        unpriced.put("shippingPaise", 0);
+        tx(() -> { quotations.save(id, unpriced); return null; });
+        var view = tx(() -> quotations.view(id));
+        assertThat(number(map(map(view.get("quotation")).get("totals")).get("grandTotalPaise"))).isZero();
+        assertThat(map(view.get("capabilities"))).containsEntry("edit", true).containsEntry("send", false)
+                .containsEntry("acceptOnBehalf", false);
+        assertThat(refusal(() -> quotations.send(id, 1L))).isEqualTo(409);
+        assertThat(reason(() -> quotations.send(id, 1L)))
+                .isEqualTo("Add at least one line and a total above zero before the quotation is sent or accepted");
+        assertThat(refusal(() -> quotations.accept(id, 1L, null))).isEqualTo(409);
+
+        var discounted = body(1L);
+        discounted.put("discountBasisPoints", 10_000);
+        discounted.put("shippingPaise", 0);
+        tx(() -> { quotations.save(id, discounted); return null; });
+        var discountedView = tx(() -> quotations.view(id));
+        assertThat(number(map(map(discountedView.get("quotation")).get("totals")).get("grandTotalPaise"))).isZero();
+        assertThat(map(discountedView.get("capabilities"))).containsEntry("send", false).containsEntry("acceptOnBehalf", false);
+        assertThat(refusal(() -> quotations.send(id, 2L))).isEqualTo(409);
+        assertThat(refusal(() -> quotations.accept(id, 2L, null))).isEqualTo(409);
+        assertThat(status(id)).isEqualTo("DRAFT");
+        assertThat(version(id)).isEqualTo(2);
+        assertThat(order(id).get("pricing_status")).isEqualTo("PENDING_PRICING");
+
+        // Priced again, it can be sent.
+        tx(() -> { quotations.save(id, body(2L)); return null; });
+        assertThat(map(tx(() -> quotations.view(id)).get("capabilities"))).containsEntry("send", true).containsEntry("acceptOnBehalf", true);
+    }
+
     @Test
     void staleVersionIsRefused() {
         String id = placed("FLEX");
