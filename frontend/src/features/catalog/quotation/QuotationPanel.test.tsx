@@ -530,7 +530,6 @@ it('parsesTheInvoiceSummaryStrictly', () => {
   expect(parseOrderQuotation(good).invoice).toEqual(INVOICE);
   expect(parseOrderQuotation(view()).invoice).toBeNull();
   const bad: unknown[] = [
-    { ...good, invoice: undefined },
     { ...good, invoice: { ...INVOICE, grandTotalPaise: '320810' } },
     { ...good, invoice: { ...INVOICE, grandTotalPaise: 3208.1 } },
     { ...good, invoice: { ...INVOICE, paymentStatus: 'UNPAID' } },
@@ -538,8 +537,47 @@ it('parsesTheInvoiceSummaryStrictly', () => {
     { ...good, invoice: { ...INVOICE, id: 7 } },
     { ...good, invoice: { ...INVOICE, issuedOn: '26/12/2026' } },
     { ...good, invoice: { ...INVOICE, dueOn: null } },
-    { ...good, capabilities: { ...good.capabilities, markPaid: undefined } },
+    { ...good, invoice: 'none' },
+    { ...good, capabilities: { ...good.capabilities, markPaid: null } },
     { ...good, capabilities: { ...good.capabilities, issueInvoice: 'yes' } },
   ];
   for (const value of bad) expect(() => parseOrderQuotation(value)).toThrow('The quotation could not be read. Please reload.');
+});
+
+/** A quotation as a school-core from before invoices sends it: no `invoice` and none of the three invoice capabilities. */
+function beforeInvoices(current: OrderQuotation): Record<string, unknown> {
+  const capabilities: Record<string, unknown> = { ...current.capabilities };
+  for (const key of ['issueInvoice', 'downloadInvoice', 'markPaid']) delete capabilities[key];
+  const older: Record<string, unknown> = { ...current, capabilities };
+  delete older.invoice;
+  return older;
+}
+
+it('readsAQuotationFromBeforeInvoices', async () => {
+  // The frontend is released before school-core, so for a while it reads quotations from before invoices.
+  const older = beforeInvoices(view({ quotation: ACCEPTED() }, { reopen: true, download: true }));
+  expect(older).not.toHaveProperty('invoice');
+  expect(older.capabilities).not.toHaveProperty('issueInvoice');
+  const parsed = parseOrderQuotation(older);
+  expect(parsed.invoice).toBeNull();
+  expect(parsed.capabilities).toEqual({ ...NOTHING, reopen: true, download: true });
+  expect(parsed.quotation?.status).toBe('ACCEPTED');
+
+  // Absent is allowed; a malformed value, and a missing capability from before invoices, are still refused.
+  const capabilities = older.capabilities as Record<string, unknown>;
+  const bad: unknown[] = [
+    { ...older, invoice: { ...INVOICE, paymentStatus: 'UNPAID' } },
+    { ...older, capabilities: { ...capabilities, downloadInvoice: 'no' } },
+    { ...older, capabilities: { ...capabilities, markPaid: null } },
+    { ...older, capabilities: { ...capabilities, reopen: undefined } },
+  ];
+  for (const value of bad) expect(() => parseOrderQuotation(value)).toThrow('The quotation could not be read. Please reload.');
+
+  // The panel shows it as an accepted quotation, not an invoiced one: Reopen is offered, Generate invoice is not.
+  serve(older as unknown as OrderQuotation);
+  panel();
+  expect(await screen.findByText(/Accepted by the school on 26 December 2026/)).toHaveTextContent(/locked/);
+  expect(screen.getByRole('button', { name: 'Reopen for editing' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Generate invoice' })).not.toBeInTheDocument();
+  expect(screen.queryByText('This quotation has been invoiced, so it can no longer change.')).not.toBeInTheDocument();
 });
