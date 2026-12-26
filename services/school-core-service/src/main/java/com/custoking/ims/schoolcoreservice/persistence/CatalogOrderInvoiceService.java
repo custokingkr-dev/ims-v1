@@ -239,7 +239,8 @@ public class CatalogOrderInvoiceService {
 
     /**
      * Replaces the seller details ({@code version} the stored one; stale is a 409). Text is trimmed and kept as given: an empty
-     * field stays empty, nothing is filled in. GSTIN, PAN and IFSC are upper-cased and must be valid when given.
+     * field stays empty, nothing is filled in. GSTIN, PAN and IFSC are upper-cased and must be valid when given. Details an invoice
+     * could not print, a character its fonts cannot draw or terms too tall for its page, are refused before anything is saved.
      */
     @Transactional
     public Map<String, Object> updateSellerProfile(Map<String, Object> body) {
@@ -252,21 +253,49 @@ public class CatalogOrderInvoiceService {
         } catch (IllegalArgumentException invalid) {
             throw bad(invalid.getMessage());
         }
+        requireSellerFits(values);
         return sellerView(quotations.updateSellerProfile(values, actor(), version));
     }
 
     /**
-     * Refuses (400, before a number is taken) an invoice the PDF fonts could not draw. The snapshot is frozen once issued, so one
-     * undrawable character, an emoji in the notes for example, would otherwise leave an invoice nobody can ever download.
+     * Refuses (400, before a number is taken) an invoice whose PDF could not be laid out. The snapshot is frozen once issued, so one
+     * undrawable character (an emoji in the notes, say) or one field taller than a page (seller terms or notes of more than about
+     * 59 lines) would otherwise leave an invoice nobody can ever download. The fonts are checked first, so the field can be named;
+     * then the invoice is rendered, and the seller's terms or the notes are named when leaving that one out makes it fit.
      */
     private static void requirePrintable(Map<String, Object> snapshot, String financialYear) {
         Map<String, Object> probe = new LinkedHashMap<>(snapshot);
         probe.put("invoiceNumber", InvoiceNumber.format(financialYear, 1));   // the number itself is always printable
-        InvoicePdf.UnprintableField field = InvoicePdf.unprintableField(InvoicePdf.fromSnapshot(probe));
-        if (field == null) return;
-        throw bad("The invoice cannot print a character in " + field.label() + ". " + (field.seller()
-                ? "Correct the seller details, then issue the invoice again."
-                : "Reopen and edit the quotation, then accept and issue again."));
+        InvoicePdf.InvoiceDocument document = InvoicePdf.fromSnapshot(probe);
+        InvoicePdf.UnprintableField field = InvoicePdf.unprintableField(document);
+        if (field != null) {
+            throw bad("The invoice cannot print a character in " + field.label() + ". " + (field.seller()
+                    ? "Correct the seller details, then issue the invoice again."
+                    : "Reopen and edit the quotation, then accept and issue again."));
+        }
+        if (InvoicePdf.fits(document)) return;
+        if (InvoicePdf.fits(InvoicePdf.withTerms(document, ""))) {
+            throw bad("The invoice would not fit a field on the PDF page (the seller's terms). "
+                    + "Shorten the seller's terms, then issue the invoice again.");
+        }
+        if (InvoicePdf.fits(InvoicePdf.withNotes(document, ""))) {
+            throw bad("The invoice would not fit a field on the PDF page (the notes). "
+                    + "Reopen and edit the quotation, then accept and issue again.");
+        }
+        throw bad("The invoice would not fit a field on the PDF page (notes or terms). "
+                + "Reopen and edit the quotation, or shorten the seller's terms, then issue again.");
+    }
+
+    /**
+     * Refuses (400, before anything is saved) seller details too tall for an invoice's PDF page, checked on a stand-in invoice: every
+     * invoice issued afterwards prints them, and an issued invoice is frozen. Terms of more than about 59 lines are the usual cause.
+     */
+    private static void requireSellerFits(SellerProfile seller) {
+        InvoicePdf.InvoiceDocument sample = InvoicePdf.sample(seller);
+        if (InvoicePdf.fits(sample)) return;
+        throw bad(InvoicePdf.fits(InvoicePdf.withTerms(sample, ""))
+                ? "terms do not fit on the invoice PDF page; use fewer or shorter lines"
+                : "The seller details do not fit on the invoice PDF page; use fewer or shorter lines");
     }
 
     /** Operator Superadmin holding {@code invoice:create}: issue, payment status and seller details. */

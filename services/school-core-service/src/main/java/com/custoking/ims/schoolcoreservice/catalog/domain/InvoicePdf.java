@@ -100,6 +100,47 @@ public final class InvoicePdf {
         return null;
     }
 
+    /**
+     * Whether {@code doc} lays out as a PDF. Once {@link #unprintableField} passes, what is left to refuse it is a field taller than
+     * a page: one cell may be at most the A4 height less 144 pt, about 59 lines at 9 pt (long seller terms or notes, one item per
+     * line). Checked before an invoice is issued, as {@link #unprintableField} is, because its snapshot is frozen.
+     */
+    public static boolean fits(InvoiceDocument doc) {
+        try {
+            render(doc);
+            return true;
+        } catch (IllegalArgumentException tooLarge) {
+            return false;
+        }
+    }
+
+    /** {@code doc} with other seller terms, to tell whether the terms are what keeps it from fitting the page. */
+    public static InvoiceDocument withTerms(InvoiceDocument doc, String terms) {
+        SellerProfile s = doc.seller();
+        var seller = new SellerProfile(s.name(), s.addressLine1(), s.addressLine2(), s.gstin(), s.pan(), s.stateName(), s.stateCode(),
+                s.contactPhone(), s.contactEmail(), s.bankName(), s.bankAccountNumber(), s.bankIfsc(), s.defaultDueDays(), terms,
+                s.version(), s.updatedBy(), s.updatedAt());
+        return new InvoiceDocument(doc.invoiceNumber(), doc.issuedOn(), doc.dueOn(), doc.orderNumber(), doc.orderId(), seller,
+                doc.buyer(), doc.lines(), doc.totals(), doc.gstMode(), doc.gstRate(), doc.notes());
+    }
+
+    /** {@code doc} with other notes, to tell whether the notes are what keeps it from fitting the page. */
+    public static InvoiceDocument withNotes(InvoiceDocument doc, String notes) {
+        return new InvoiceDocument(doc.invoiceNumber(), doc.issuedOn(), doc.dueOn(), doc.orderNumber(), doc.orderId(), doc.seller(),
+                doc.buyer(), doc.lines(), doc.totals(), doc.gstMode(), doc.gstRate(), notes);
+    }
+
+    /**
+     * An invoice printing {@code seller} with a one-line stand-in quotation, to check seller details when they are saved: every
+     * invoice issued afterwards prints them, and the seller's part of the page is laid out the same whatever the quotation.
+     */
+    public static InvoiceDocument sample(SellerProfile seller) {
+        LocalDate issuedOn = LocalDate.of(2026, 4, 1);
+        return new InvoiceDocument(InvoiceNumber.format("2026-27", 1), issuedOn, issuedOn.plusDays(seller.defaultDueDays()), "", "sample",
+                seller, new QuotationPdf.Buyer("Buyer", "", "", ""), List.of(new LineRow("sample", 0, 1, "Item", 1, 100, 100)),
+                new QuotationMath.Totals(100, 0, 100, 9, 9, 0, 18, 0, 118), "CGST_SGST", 18, "");
+    }
+
     public static byte[] render(InvoiceDocument doc) {
         try {
             return build(doc);

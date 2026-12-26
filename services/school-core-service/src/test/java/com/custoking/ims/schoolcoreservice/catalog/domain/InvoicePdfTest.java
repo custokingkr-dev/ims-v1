@@ -162,6 +162,20 @@ class InvoicePdfTest {
         assertThat(InvoicePdf.printable("\uD83D\uDE00")).isFalse();
     }
 
+    /** Issue and the seller details check this too: a printable field taller than a page cannot be laid out, whichever it is. */
+    @Test
+    void aFieldTallerThanAPageDoesNotFit() {
+        String tall = String.join("\n", java.util.Collections.nCopies(70, "One term per line."));
+        var doc = InvoicePdf.fromSnapshot(snapshot(seller("Custoking", "", "", "", "", tall)));
+        assertThat(InvoicePdf.unprintableField(doc)).as("every character prints").isNull();
+        assertThat(InvoicePdf.fits(doc)).isFalse();
+        assertThatThrownBy(() -> InvoicePdf.render(doc)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(InvoicePdf.fits(InvoicePdf.withTerms(doc, ""))).as("the terms were the cause").isTrue();
+        assertThat(InvoicePdf.fits(InvoicePdf.withNotes(InvoicePdf.withTerms(doc, ""), tall))).as("as tall in the notes").isFalse();
+        assertThat(InvoicePdf.fits(InvoicePdf.sample(doc.seller()))).as("the stand-in invoice the seller details are saved against").isFalse();
+        assertThat(InvoicePdf.fits(InvoicePdf.sample(InvoicePdf.withTerms(doc, "Pay on time.").seller()))).isTrue();
+    }
+
     @Test
     void refusesTextTheFontsCannotRender() {
         var snapshot = snapshot(seller("Custoking", "", "", "", "", ""));

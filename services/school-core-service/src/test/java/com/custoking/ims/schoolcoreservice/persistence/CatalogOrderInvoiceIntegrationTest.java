@@ -682,7 +682,77 @@ class CatalogOrderInvoiceIntegrationTest {
         assertThat(tx(() -> invoices.updateSellerProfile(indian))).containsEntry("addressLine2", "पुणे, महाराष्ट्र ₹");
     }
 
+    /**
+     * A field taller than a PDF page would also leave a frozen invoice nobody can download, so issue renders the invoice before a
+     * number is taken and refuses it, naming the field when leaving out the seller's terms or the notes makes it fit. The terms are
+     * written straight into the table (as details saved before the save-time check could be), since saving them is now refused.
+     */
+    @Test
+    void refusesAnInvoiceThatWouldNotFitThePage() {
+        String id = accepted("FLIERS");
+        jdbc.sql("UPDATE catalog.invoice_seller_profile SET terms = :terms WHERE id = 1").param("terms", manyLines("Term", 70)).update();
+        operator();
+
+        var refused = refusedWith(() -> invoices.issue(id, 2L));
+        assertThat(refused.getStatusCode().value()).isEqualTo(400);
+        assertThat(refused.getReason()).isEqualTo("The invoice would not fit a field on the PDF page (the seller's terms). "
+                + "Shorten the seller's terms, then issue the invoice again.");
+        assertThat(invoiceCount()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM catalog.invoice_number_counters").query(Long.class).single())
+                .as("no number is used up").isZero();
+        assertThat(quotationStatus(id)).isEqualTo("ACCEPTED");
+        assertThat(jdbc.sql("SELECT count(*) FROM tenant_school.outbox_events WHERE event_type = 'catalog-order.invoice-issued.v1'")
+                .query(Long.class).single()).isZero();
+
+        // Notes of as many lines: with the long terms as well neither alone is the cause; with the terms shortened, the notes are.
+        String other = placedAt(1, "FLEX");
+        staff();
+        var longNotes = body(null);
+        longNotes.put("notes", manyLines("Note", 70));
+        tx(() -> { quotations.save(other, longNotes); return null; });
+        tx(() -> { quotations.accept(other, 1L, null); return null; });
+        operator();
+        assertThat(refusedWith(() -> invoices.issue(other, 2L)).getReason()).isEqualTo("The invoice would not fit a field on the PDF page "
+                + "(notes or terms). Reopen and edit the quotation, or shorten the seller's terms, then issue again.");
+        jdbc.sql("UPDATE catalog.invoice_seller_profile SET terms = :terms WHERE id = 1").param("terms", defaultTerms).update();
+        assertThat(refusedWith(() -> invoices.issue(other, 2L)).getReason()).isEqualTo("The invoice would not fit a field on the PDF page "
+                + "(the notes). Reopen and edit the quotation, then accept and issue again.");
+        assertThat(invoiceCount()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM catalog.invoice_number_counters").query(Long.class).single()).isZero();
+
+        // With the terms shortened, the first quotation issues with the year's first number, and its PDF downloads.
+        assertThat(tx(() -> invoices.issue(id, 2L))).containsEntry("invoiceNumber", "CK/2026-27/0001");
+        assertThat(invoices.pdf(id).bytes()).isNotEmpty();
+    }
+
+    /** Seller terms too tall for the invoice's PDF page are refused when saved, so no invoice issued afterwards inherits them. */
+    @Test
+    void sellerTermsThatCannotFitAreRefused() {
+        operator();
+        var update = seller(1L);
+        update.put("terms", manyLines("Term", 70));
+        var refused = refusedWith(() -> invoices.updateSellerProfile(update));
+        assertThat(refused.getStatusCode().value()).isEqualTo(400);
+        assertThat(refused.getReason()).isEqualTo("terms do not fit on the invoice PDF page; use fewer or shorter lines");
+        var stored = tx(() -> invoices.sellerProfile());
+        assertThat(number(stored.get("version"))).as("nothing saved").isEqualTo(1);
+        assertThat(stored).containsEntry("name", "Custoking").containsEntry("terms", defaultTerms);
+
+        // Terms that fit the page, one per line, are saved.
+        update.put("terms", manyLines("Term", 20));
+        var saved = tx(() -> invoices.updateSellerProfile(update));
+        assertThat(saved).containsEntry("terms", manyLines("Term", 20));
+        assertThat(number(saved.get("version"))).isEqualTo(2);
+    }
+
     // --- fixtures ---
+
+    /** "Term 1." to "Term 70." for {@code manyLines("Term", 70)}: one printed line each, so 70 are more than a PDF page holds. */
+    private static String manyLines(String word, int count) {
+        var text = new StringBuilder();
+        for (int line = 1; line <= count; line++) text.append(line > 1 ? "\n" : "").append(word).append(' ').append(line).append('.');
+        return text.toString();
+    }
 
     /** A quotation saved by staff (version 1) and accepted on the school's behalf (version 2). */
     private static String accepted(String category) {
