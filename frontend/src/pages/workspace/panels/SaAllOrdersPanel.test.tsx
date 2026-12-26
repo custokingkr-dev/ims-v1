@@ -5,7 +5,7 @@ import { catalogClient } from '../../../services/catalogApi';
 import { SaAllOrdersPanel } from './SaAllOrdersPanel';
 
 vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
-vi.mock('../../../services/catalogApi', () => ({ catalogClient: { getOrderPage: vi.fn(), getOrderSummary: vi.fn(), updateOrderStatus: vi.fn(), markDelivered: vi.fn() } }));
+vi.mock('../../../services/catalogApi', () => ({ catalogClient: { getOrderPage: vi.fn(), getOrderSummary: vi.fn(), updateOrderStatus: vi.fn(), markDelivered: vi.fn(), listOrderInvoices: vi.fn(), getOrderInvoiceStats: vi.fn() } }));
 vi.mock('../../../features/catalog/useCategoryLabel', () => ({ useCategoryLabel: () => (code?: string | null) => String(code ?? '') }));
 vi.mock('../../../features/orders/workflow', () => ({
   OrderDetailEntry: ({ orderId, trackerManaged }: { orderId: string; trackerManaged: boolean }) => <p>order {orderId} on a workflow: {String(trackerManaged)}</p>,
@@ -115,7 +115,7 @@ describe('All orders (section 4.8)', () => {
 
   it('describes an invoice by the order number and keeps the CK id as its order reference', async () => {
     vi.mocked(catalogClient.getOrderPage).mockResolvedValue(page([
-      order('CK-1015', { formVersion: 1, status: 'APPROVED', orderNumber: 'NB-DPS_GUR-26-11-13-0042', category: 'NOTEBOOKS' }),
+      order('CK-1015', { formVersion: 1, status: 'APPROVED', orderNumber: 'NB-DPS_GUR-26-11-13-0042', category: 'TROPHIES' }),
     ]));
     vi.mocked(api.get).mockRejectedValue({ response: { status: 404 } });
     vi.mocked(api.post).mockResolvedValue({ data: { id: 'INV-1', orderRef: 'CK-1015', description: 'NB-DPS_GUR-26-11-13-0042' } });
@@ -127,5 +127,56 @@ describe('All orders (section 4.8)', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/billing/sa/invoices', expect.objectContaining({
       orderRef: 'CK-1015', description: 'NB-DPS_GUR-2611130042',
     })));
+  });
+});
+
+describe('All orders and order invoices', () => {
+  it('manualInvoiceSeedsFromSubtotal', async () => {
+    // Billing adds its GST on top, so the seed is the pre-GST subtotal: ₹1,000, not the ₹1,180 total.
+    vi.mocked(catalogClient.getOrderPage).mockResolvedValue(page([
+      order('CK-2001', { formVersion: 1, status: 'APPROVED', category: 'TROPHIES', subtotal: 100000, gst: 18000, totalAmount: 118000 }),
+    ]));
+    vi.mocked(catalogClient.listOrderInvoices).mockResolvedValue([] as never);
+    vi.mocked(api.get).mockRejectedValue({ response: { status: 404 } });
+    render(<SaAllOrdersPanel onNewOrder={vi.fn()} />);
+    fireEvent.click(within(await screen.findByRole('row', { name: /CK-2001/ })).getByRole('button', { name: 'Invoice' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invoice' });
+    expect(within(dialog).getByLabelText('Rate (₹)')).toHaveValue(1000);
+    expect(within(dialog).getByLabelText('Rate (₹)')).not.toHaveValue(1180);
+    expect(within(dialog).getByText('₹1,120.00')).toBeInTheDocument();
+  });
+
+  it('eligibleOrderHidesManualInvoice', async () => {
+    vi.mocked(catalogClient.getOrderPage).mockResolvedValue(page([
+      order('CK-3001', { formVersion: 1, status: 'APPROVED', category: 'FLIERS' }),
+      order('CK-3002', { formVersion: 2, status: 'APPROVED', category: 'NOTEBOOKS' }),
+      order('CK-3003', { formVersion: 1, status: 'APPROVED', category: 'TROPHIES' }),
+    ]));
+    vi.mocked(catalogClient.listOrderInvoices).mockResolvedValue([{ id: 'oi-1', invoiceNumber: 'CK/2026-27/0007', orderId: 'CK-3002', orderNumber: null,
+      schoolId: 7, schoolName: 'Delhi Public School', issuedOn: '2026-12-20', dueOn: '2027-01-04', grandTotalPaise: 59000, gstTotalPaise: 9000,
+      paymentStatus: 'AWAITING_PAYMENT', paidAt: null }] as never);
+    vi.mocked(api.get).mockResolvedValue({ data: order('CK-3001', { formVersion: 1, status: 'APPROVED', category: 'FLIERS' }) });
+    render(<SaAllOrdersPanel onNewOrder={vi.fn()} />);
+
+    // Eligible without an invoice yet: the way to its quotation, never the manual invoice.
+    const fliers = await screen.findByRole('row', { name: /CK-3001/ });
+    expect(within(fliers).queryByRole('button', { name: 'Invoice' })).toBeNull();
+    expect(within(fliers).getByRole('button', { name: 'Quotation' })).toBeInTheDocument();
+    // Eligible and invoiced: its invoice number.
+    const notebooks = await screen.findByRole('row', { name: /CK-3002/ });
+    expect(await within(notebooks).findByRole('button', { name: 'Invoice CK/2026-27/0007' })).toHaveTextContent('CK/2026-27/0007');
+    expect(within(notebooks).queryByRole('button', { name: 'Quotation' })).toBeNull();
+    // Other categories keep the manual invoice.
+    const trophies = screen.getByRole('row', { name: /CK-3003/ });
+    expect(within(trophies).getByRole('button', { name: 'Invoice' })).toBeInTheDocument();
+
+    // The order detail of an eligible order offers no manual invoice either.
+    fireEvent.click(within(fliers).getByRole('button', { name: 'View' }));
+    const detail = await screen.findByRole('dialog', { name: 'Order detail' });
+    expect(within(detail).queryByRole('button', { name: 'Generate invoice' })).toBeNull();
+
+    fireEvent.click(within(detail).getByRole('button', { name: 'Close order details' }));
+    fireEvent.click(within(screen.getByRole('row', { name: /CK-3001/ })).getByRole('button', { name: 'Quotation' }));
+    expect(await screen.findByText('order CK-3001 on a workflow: false')).toBeInTheDocument();
   });
 });

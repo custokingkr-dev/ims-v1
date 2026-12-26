@@ -14,7 +14,7 @@ import { gstOf, paiseToWholeRupees } from './invoiceMoney';
 const auth = vi.hoisted(() => ({ user: { role: 'OPERATOR_SUPERADMIN', permissions: [] as string[] } }));
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn() } }));
-vi.mock('../../../services/catalogApi', () => ({ catalogClient: { getOrderPage: vi.fn(), getOrderSummary: vi.fn(), updateOrderStatus: vi.fn(), markDelivered: vi.fn() } }));
+vi.mock('../../../services/catalogApi', () => ({ catalogClient: { getOrderPage: vi.fn(), getOrderSummary: vi.fn(), updateOrderStatus: vi.fn(), markDelivered: vi.fn(), listOrderInvoices: vi.fn(), getOrderInvoiceStats: vi.fn() } }));
 vi.mock('../../../features/catalog/useCategoryLabel', () => ({ useCategoryLabel: () => (code: string) => code }));
 
 const stored = { id: 'INV-1', school: 'School Seven', description: 'Fliers', orderRef: 'CK-7', qty: 1, rate: 1000, amount: 1000,
@@ -79,7 +79,7 @@ describe('invoice amounts are whole rupees on every screen', () => {
   it('turns an order priced at 50,000 paise into a ₹500 invoice, not ₹50,000', async () => {
     vi.mocked(api.get).mockRejectedValue({ response: { status: 404 } });
     vi.mocked(catalogClient.getOrderSummary).mockResolvedValue({ totalOrders: 1 } as never);
-    vi.mocked(catalogClient.getOrderPage).mockResolvedValue({ content: [{ id: 'CK-7', schoolId: 7, schoolName: 'School Seven', category: 'FLIERS',
+    vi.mocked(catalogClient.getOrderPage).mockResolvedValue({ content: [{ id: 'CK-7', schoolId: 7, schoolName: 'School Seven', category: 'TROPHIES',
       formVersion: 1, status: 'APPROVED', pricingStatus: 'QUOTED', totalAmount: 50000, placedAt: '2026-12-01' }], page: 0, size: 200, totalElements: 1, totalPages: 1 } as never);
     render(<SaAllOrdersPanel onNewOrder={vi.fn()} />);
     const row = await screen.findByRole('row', { name: /CK-7/ });

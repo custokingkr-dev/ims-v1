@@ -14,3 +14,21 @@ export function gstOf(amountRupees: number): number {
 export function paiseToWholeRupees(paise: number): number {
   return Math.round(Number(paise || 0) / 100);
 }
+
+/**
+ * The pre-GST amount a manual invoice is seeded from, in whole rupees. An order's total already
+ * includes its GST, and billing adds 12 % on top, so seeding from the total charged GST twice.
+ * An order row without a stored subtotal falls back to its total less its GST.
+ */
+export function orderSubtotalWholeRupees(order: { subtotal?: unknown; gst?: unknown; totalAmount?: unknown }): number {
+  const subtotal = order.subtotal;
+  if (subtotal !== null && subtotal !== undefined && subtotal !== '' && Number.isFinite(Number(subtotal))) {
+    return paiseToWholeRupees(Number(subtotal));
+  }
+  return paiseToWholeRupees(Math.max(0, Number(order.totalAmount || 0) - Number(order.gst || 0)));
+}
+
+/** Two ledgers in one rupee figure: billing's whole rupees plus an order invoice's paise. */
+export function mergedRupees(legacyWholeRupees: number, orderPaise: number): number {
+  return Number(legacyWholeRupees || 0) + Number(orderPaise || 0) / 100;
+}
