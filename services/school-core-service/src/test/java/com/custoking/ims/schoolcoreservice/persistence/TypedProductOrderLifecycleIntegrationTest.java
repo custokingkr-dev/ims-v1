@@ -116,7 +116,8 @@ class TypedProductOrderLifecycleIntegrationTest {
         context.registerBean(CatalogReadRepository.class, () -> new CatalogReadRepository(jdbc, outbox));
         context.registerBean(CatalogOrderQuotationRepository.class, () -> new CatalogOrderQuotationRepository(jdbc));
         context.registerBean(CatalogOrderQuotationService.class, () -> new CatalogOrderQuotationService(jdbc,
-                context.getBean(CatalogOrderFormService.class), context.getBean(CatalogOrderQuotationRepository.class), outbox));
+                context.getBean(CatalogOrderFormService.class), context.getBean(CatalogOrderQuotationRepository.class),
+                new CatalogOrderInvoiceRepository(jdbc), outbox));
         context.refresh();
         var orders = context.getBean(CatalogReadRepository.class);
         mvc = MockMvcBuilders.standaloneSetup(

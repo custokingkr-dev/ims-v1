@@ -47,14 +47,16 @@ public class CatalogOrderQuotationService {
     private final JdbcClient jdbc;
     private final CatalogOrderFormService forms;
     private final CatalogOrderQuotationRepository quotations;
+    private final CatalogOrderInvoiceRepository invoices;
     private final OutboxWriter outbox;
     private TransactionTemplate reads;
 
     public CatalogOrderQuotationService(JdbcClient jdbc, CatalogOrderFormService forms, CatalogOrderQuotationRepository quotations,
-                                        OutboxWriter outbox) {
+                                        CatalogOrderInvoiceRepository invoices, OutboxWriter outbox) {
         this.jdbc = jdbc;
         this.forms = forms;
         this.quotations = quotations;
+        this.invoices = invoices;
         this.outbox = outbox;
     }
 
@@ -91,8 +93,8 @@ public class CatalogOrderQuotationService {
 
     /**
      * The quotation as the caller may see it. Staff see it at any status, and the one-time prefill while none is saved;
-     * school users see it once it is no longer a draft, and never the prefill. {@code capabilities} says what the caller
-     * may do next.
+     * school users see it once it is no longer a draft, and never the prefill. {@code invoice} is the order's invoice summary
+     * once one is issued (see {@link CatalogOrderInvoiceService}), else null. {@code capabilities} says what the caller may do next.
      */
     @Transactional(readOnly = true)
     public Map<String, Object> view(String orderId) {
@@ -108,6 +110,7 @@ public class CatalogOrderQuotationService {
         String status = row == null ? null : row.status();
         boolean open = "DRAFT".equals(status) || "SENT".equals(status);
         boolean priced = row != null && !lines.isEmpty() && row.grandTotalPaise() > 0;
+        Optional<CatalogOrderInvoiceRepository.InvoiceRow> invoice = visible ? invoices.findByOrder(orderId) : Optional.empty();
 
         Map<String, Object> capabilities = new LinkedHashMap<>();
         capabilities.put("edit", staff && writable && (row == null || open));
@@ -116,6 +119,9 @@ public class CatalogOrderQuotationService {
         capabilities.put("acceptOnBehalf", staff && permitted("order:approve") && writable && open && priced);
         capabilities.put("reopen", staff && writable && ("SENT".equals(status) || "ACCEPTED".equals(status)));
         capabilities.put("download", visible);
+        capabilities.put("issueInvoice", CatalogOrderInvoiceService.mayIssue() && writable && "ACCEPTED".equals(status) && invoice.isEmpty());
+        capabilities.put("downloadInvoice", invoice.isPresent() && CatalogOrderInvoiceService.mayDownload(order));
+        capabilities.put("markPaid", invoice.isPresent() && CatalogOrderInvoiceService.mayIssue());
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("orderId", orderId);
@@ -124,6 +130,7 @@ public class CatalogOrderQuotationService {
         result.put("applicable", true);
         result.put("quotation", visible ? quotationView(row, lines) : null);
         result.put("prefill", staff && row == null ? prefill(order) : null);
+        result.put("invoice", invoice.map(CatalogOrderInvoiceService::summary).orElse(null));
         result.put("capabilities", capabilities);
         return result;
     }
@@ -348,7 +355,8 @@ public class CatalogOrderQuotationService {
         return copy;
     }
 
-    private static Map<String, Object> quotationView(QuotationRow row, List<LineRow> lines) {
+    /** The quotation's view; the invoice snapshot takes its buyer, lines and totals from it, so both use the same field names. */
+    static Map<String, Object> quotationView(QuotationRow row, List<LineRow> lines) {
         Map<String, Object> buyer = new LinkedHashMap<>();
         buyer.put("name", row.buyerName());
         buyer.put("code", row.buyerCode());
@@ -411,7 +419,7 @@ public class CatalogOrderQuotationService {
     }
 
     /** A placed order that is not cancelled: a draft has nothing to quote yet and a cancelled order is closed. */
-    private static boolean writable(Map<String, Object> order) {
+    static boolean writable(Map<String, Object> order) {
         String status = string(order.get("status"));
         return !"DRAFT".equals(status) && !"CANCELLED".equals(status);
     }

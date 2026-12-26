@@ -12,7 +12,7 @@ import { SaOrderApprovalsPanel } from './SaOrderApprovalsPanel';
 const auth = vi.hoisted(() => ({ user: { role: 'OPERATOR_SUPERADMIN', permissions: [] as string[] } }));
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn() } }));
-vi.mock('../../../services/catalogApi', () => ({ catalogClient: { getOrderPage: vi.fn(), getOrderSummary: vi.fn(), updateOrderStatus: vi.fn(), markDelivered: vi.fn() } }));
+vi.mock('../../../services/catalogApi', () => ({ catalogClient: { getOrderPage: vi.fn(), getOrderSummary: vi.fn(), updateOrderStatus: vi.fn(), markDelivered: vi.fn(), listOrderInvoices: vi.fn(), getOrderInvoiceStats: vi.fn() } }));
 vi.mock('../../../api/dashboardCommandCenterApi', () => ({ markFirefightingVendorPaid: vi.fn() }));
 vi.mock('../../../features/catalog/useCategoryLabel', () => ({ useCategoryLabel: () => (code: string) => code }));
 const order = { id: 'CK-7', schoolId: 7, schoolName: 'School Seven', category: 'FLIERS', formVersion: 1, status: 'APPROVED', totalAmount: 50000 };

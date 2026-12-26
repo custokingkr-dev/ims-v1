@@ -14,10 +14,11 @@ import java.util.Locale;
 /**
  * The quotation as an A4 PDF: the seller, the buyer, the lines and the server-computed totals, in the fonts and cell
  * helper of the order-details export. Money is {@code ₹} with Indian digit grouping and two decimals, as on screen.
+ * {@link InvoicePdf} lays out the tax invoice with the same colours, cells and money format.
  */
 public final class QuotationPdf {
-    private static final Color INK = new Color(24, 56, 46), MUTED = new Color(90, 108, 100), PAPER = new Color(244, 247, 245), LINE = new Color(220, 229, 223);
-    private static final float WIDTH = PageSize.A4.getWidth() - 80;
+    static final Color INK = new Color(24, 56, 46), MUTED = new Color(90, 108, 100), PAPER = new Color(244, 247, 245), LINE = new Color(220, 229, 223);
+    static final float WIDTH = PageSize.A4.getWidth() - 80;
     private static final String NOTICE = "This is a quotation, not a tax invoice.";
     private QuotationPdf() { }
 
@@ -132,7 +133,7 @@ public final class QuotationPdf {
     }
 
     /** "9" for 18, "2.5" for 5: half of the GST rate, without a trailing ".0". */
-    private static String halfRate(int rate) {
+    static String halfRate(int rate) {
         return rate % 2 == 0 ? Integer.toString(rate / 2) : (rate / 2) + ".5";
     }
 
@@ -142,14 +143,14 @@ public final class QuotationPdf {
         return state;
     }
 
-    private static void sum(PdfPTable table, float width, String label, String amount, boolean strong) throws DocumentException {
+    static void sum(PdfPTable table, float width, String label, String amount, boolean strong) throws DocumentException {
         int style = strong ? Font.BOLD : Font.NORMAL;
         Color background = strong ? PAPER : null;
         table.addCell(styled(label, width * 3 / 4.4f, 10, style, INK, background, Element.ALIGN_LEFT));
         table.addCell(styled(amount, width * 1.4f / 4.4f, 10, style, INK, background, Element.ALIGN_RIGHT));
     }
 
-    private static PdfPCell block(String heading, float width, String... lines) throws DocumentException {
+    static PdfPCell block(String heading, float width, String... lines) throws DocumentException {
         var inner = table(1);
         inner.addCell(plain(heading, width - 8, 8, Font.BOLD, MUTED, Element.ALIGN_LEFT));
         for (int i = 0; i < lines.length; i++) if (present(lines[i]))
@@ -157,19 +158,19 @@ public final class QuotationPdf {
         var outer = new PdfPCell(inner); outer.setBorderColor(LINE); outer.setPadding(2); outer.setBackgroundColor(PAPER); return outer;
     }
 
-    private static PdfPTable table(int columns) { var table = new PdfPTable(columns); table.setWidthPercentage(100); table.setSplitRows(false); return table; }
-    private static PdfPCell plain(String content, float width, float size, int style, Color colour, int align) throws DocumentException {
+    static PdfPTable table(int columns) { var table = new PdfPTable(columns); table.setWidthPercentage(100); table.setSplitRows(false); return table; }
+    static PdfPCell plain(String content, float width, float size, int style, Color colour, int align) throws DocumentException {
         var cell = styled(content, width, size, style, colour, null, align); cell.setBorder(Rectangle.NO_BORDER); return cell;
     }
-    private static PdfPCell styled(String content, float width, float size, int style, Color colour, Color background, int align) throws DocumentException {
+    static PdfPCell styled(String content, float width, float size, int style, Color colour, Color background, int align) throws DocumentException {
         var cell = OrderExportFonts.cell(content, text(content, size, style, colour), width, size, align); cell.setBorderColor(LINE);
         if (background != null) cell.setBackgroundColor(background); return cell;
     }
-    private static Phrase text(String content, float size, int style, Color colour) {
+    static Phrase text(String content, float size, int style, Color colour) {
         var phrase = OrderExportFonts.text(content, size, style);
         for (var element : phrase.getChunks()) if (element instanceof Chunk chunk) chunk.getFont().setColor(colour);
         return phrase;
     }
-    private static boolean blank(String value) { return value == null || value.isBlank(); }
-    private static boolean present(String value) { return !blank(value); }
+    static boolean blank(String value) { return value == null || value.isBlank(); }
+    static boolean present(String value) { return !blank(value); }
 }

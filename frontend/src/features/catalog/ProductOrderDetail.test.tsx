@@ -16,8 +16,9 @@ const legacy = (...args: Parameters<typeof savedNotebook>) => {
   const detail = savedNotebook(...args);
   return { ...detail, formDefinition: { ...detail.formDefinition, category: { ...detail.formDefinition.category, code: 'UNIFORMS' } } };
 };
-const CANNOT = { edit: false, send: false, accept: false, acceptOnBehalf: false, reopen: false, download: false };
-const NO_QUOTATION = { orderId: 'ORD-42', orderNumber: null, categoryCode: 'NOTEBOOKS', applicable: true, quotation: null, prefill: null, capabilities: CANNOT };
+const CANNOT = { edit: false, send: false, accept: false, acceptOnBehalf: false, reopen: false, download: false,
+  issueInvoice: false, downloadInvoice: false, markPaid: false };
+const NO_QUOTATION = { orderId: 'ORD-42', orderNumber: null, categoryCode: 'NOTEBOOKS', applicable: true, quotation: null, prefill: null, invoice: null, capabilities: CANNOT };
 /**
  * Serves the order (a value, or a function for an order that changes during the test), the quotation the six quotation
  * categories ask for, and artwork content.

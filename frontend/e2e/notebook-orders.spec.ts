@@ -53,24 +53,32 @@ function savedOrder(form: FormDefinition, input: FormInput): FormOrderDetail {
 }
 const ZERO_TOTALS = { subtotalPaise: 0, discountValuePaise: 0, taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0, gstTotalPaise: 0, shippingPaise: 0, grandTotalPaise: 0 };
 type NotebookState = { detail: FormOrderDetail | null; quotation: OrderQuotationRecord | null };
-/** The order's quotation as school-core's view() shapes it: staff see any status and the one-time prefill, a school only a sent one. */
-function quotationView(state: NotebookState, staff: boolean): OrderQuotation {
+/**
+ * The order's quotation as school-core's view() shapes it: staff see any status and the one-time prefill, a school only a sent one.
+ * Nothing here issues an invoice, so `invoice` stays null and the invoice capabilities follow CatalogOrderQuotationService.view:
+ * only an Operator Superadmin may issue, and only for an accepted quotation without one; download and payment need an invoice.
+ */
+function quotationView(state: NotebookState, staff: boolean, operator: boolean): OrderQuotation {
   const record = state.quotation;
   const visible = !!record && (staff || record.status !== 'DRAFT');
   const open = !record || record.status === 'DRAFT' || record.status === 'SENT';
   const priced = !!record && record.lines.length > 0 && record.totals.grandTotalPaise > 0;
+  const invoice = null;
   return {
     orderId: 'CK-1001', orderNumber: null, categoryCode: 'NOTEBOOKS', applicable: true, quotation: visible ? record : null,
     prefill: staff && !record ? { buyer: { name: 'Green Valley School', code: 'GVS', billingAddress: 'Pune, Maharashtra', gstin: '' },
       lines: state.detail!.lines.map((line, index) => ({ lineNo: index + 1, description: 'Long / Single rule', quantity: line.bookCount, ratePaise: 0, amountPaise: 0 })),
       discountBasisPoints: 0, discountPaise: 0, shippingPaise: 0, gstMode: 'NONE', gstRate: 0, notes: '', totals: ZERO_TOTALS } : null,
+    invoice,
     capabilities: { edit: staff && open, send: staff && !!record && open && priced, accept: !staff && record?.status === 'SENT',
-      acceptOnBehalf: staff && !!record && open && priced, reopen: staff && (record?.status === 'SENT' || record?.status === 'ACCEPTED'), download: visible },
+      acceptOnBehalf: staff && !!record && open && priced, reopen: staff && (record?.status === 'SENT' || record?.status === 'ACCEPTED'), download: visible,
+      issueInvoice: operator && record?.status === 'ACCEPTED' && invoice === null, downloadInvoice: invoice !== null, markPaid: operator && invoice !== null },
   };
 }
 async function setup(page: Page, role: 'ADMIN' | 'SUPERADMIN' | 'OPERATOR_SUPERADMIN' = 'ADMIN', placed = false) {
   const state = { form: structuredClone(definition), detail: null as FormOrderDetail | null, quotation: null as OrderQuotationRecord | null, creates: 0, placements: 0, quotationSaves: [] as Record<string, unknown>[], patches: [] as Record<string, unknown>[] };
   const staff = role !== 'ADMIN';
+  const operator = role === 'OPERATOR_SUPERADMIN';
   if (placed) {
     state.detail = savedOrder(state.form, { orderSelections: { CUSTOMIZATION: 'NON_CUSTOMIZED' }, lines: [{ selections: { SIZE: 'LONG', RULING: 'SINGLE_RULE' }, bookCount: 100, pageCount: 198 }] });
     state.detail.order.status = 'PROCESSING';
@@ -103,7 +111,7 @@ async function setup(page: Page, role: 'ADMIN' | 'SUPERADMIN' | 'OPERATOR_SUPERA
     } else if (path.endsWith('/assets/1/content')) { await route.fulfill({ status: 200, contentType: 'image/png', body: png }); return;
     } else if (path === '/catalog/orders/CK-1001/place') {
       state.placements++; state.detail!.order.status = state.detail!.assets.length ? 'DESIGN_APPROVAL' : 'PROCESSING'; state.detail!.version++; body = state.detail!.order;
-    } else if (path === '/supply/orders/CK-1001/quotation' && method === 'GET') body = quotationView(state, staff);
+    } else if (path === '/supply/orders/CK-1001/quotation' && method === 'GET') body = quotationView(state, staff, operator);
     else if (path === '/supply/orders/CK-1001/quotation' && method === 'PUT') {
       // Totals are the server's: computed here from the lines, never read from the request.
       const draft = route.request().postDataJSON(); state.quotationSaves.push(draft);
@@ -115,7 +123,7 @@ async function setup(page: Page, role: 'ADMIN' | 'SUPERADMIN' | 'OPERATOR_SUPERA
         discountBasisPoints: draft.discountBasisPoints, discountPaise: draft.discountPaise, shippingPaise: draft.shippingPaise, gstMode: draft.gstMode,
         gstRate: draft.gstRate, notes: draft.notes, totals, sentAt: null, sentBy: null, acceptedAt: null, acceptedBy: null, acceptedVia: null, acceptNote: null,
         updatedAt: '2026-12-26T05:00:00Z' };
-      body = quotationView(state, staff);
+      body = quotationView(state, staff, operator);
     } else if (path === '/supply/orders/CK-1001/quotation/accept') {
       // Acceptance mirrors the agreed amount onto the order, which is what final approval waits for.
       const request = route.request().postDataJSON(); expect(request.version).toBe(state.quotation!.version);
@@ -123,7 +131,7 @@ async function setup(page: Page, role: 'ADMIN' | 'SUPERADMIN' | 'OPERATOR_SUPERA
         acceptedVia: staff ? 'ON_BEHALF' : 'SCHOOL', acceptNote: request.note ?? null };
       const { gstTotalPaise, grandTotalPaise } = state.quotation.totals;
       Object.assign(state.detail!.order, { subtotal: grandTotalPaise - gstTotalPaise, gst: gstTotalPaise, totalAmount: grandTotalPaise, pricingStatus: 'QUOTED' });
-      state.detail!.pricingStatus = 'QUOTED'; state.detail!.version++; body = quotationView(state, staff);
+      state.detail!.pricingStatus = 'QUOTED'; state.detail!.version++; body = quotationView(state, staff, operator);
     } else if (path === '/catalog/orders/CK-1001/superadmin-approve') {
       expect(state.detail!.pricingStatus).toBe('QUOTED'); state.detail!.order.status = 'APPROVED'; state.detail!.version++; body = state.detail!.order;
     } else if (path === '/supply/orders/CK-1001/form') body = state.detail;

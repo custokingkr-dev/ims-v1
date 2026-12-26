@@ -12,7 +12,9 @@ import { OrderDetailEntry } from '../../../features/orders/workflow';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { isPlatformRole } from '../../../types/auth';
-import { gstOf, paiseToWholeRupees } from './invoiceMoney';
+import { gstOf, orderSubtotalWholeRupees } from './invoiceMoney';
+import { isQuotationCategory } from '../../../features/catalog/quotation/api';
+import { ORDER_INVOICE_LIMIT, attempt, orderInvoiceRows, orderInvoiceStats, orderListCapped } from './invoiceLedgers';
 import { Alert } from '../../../shared/components/Alert';
 import { ModalCloseButton } from '../../../components/Modal';
 
@@ -50,7 +52,8 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
   const canReadInvoice = canManage && user?.role === 'OPERATOR_SUPERADMIN' && can('invoice:read');
   const canInvoice = canReadInvoice && can('invoice:create');
   // A placed form order opens in its own screen; an order an order workflow runs opens as that workflow there.
-  const [formOrder, setFormOrder] = useState<{ id: string; trackerManaged: boolean } | null>(null);
+  // `quotation` opens a quotation-category order on its quotation, where its invoice is (design: one way to issue order invoices).
+  const [formOrder, setFormOrder] = useState<{ id: string; trackerManaged: boolean; quotation?: boolean } | null>(null);
   const categoryLabel = useCategoryLabel();
 
   const [orders, setOrders] = useState<any[]>([]);
@@ -77,12 +80,30 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
   const [invExistingId, setInvExistingId] = useState<string | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
+  // An order priced by quotation is invoiced from its accepted quotation; its number is looked up here by order id.
+  const [orderInvoiceNumbers, setOrderInvoiceNumbers] = useState<Record<string, string>>({});
+  // The statistics' count, when it is more than the list returned: older numbers are then not shown.
+  const [orderInvoicesBeyondList, setOrderInvoicesBeyondList] = useState<{ loaded: number; total: number } | null>(null);
 
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast]);
+
+  const loadOrderInvoiceNumbers = async () => {
+    if (!canReadInvoice) return;
+    const [list, stats] = await Promise.allSettled([
+      attempt(() => catalogClient.listOrderInvoices({ limit: ORDER_INVOICE_LIMIT })), attempt(() => catalogClient.getOrderInvoiceStats()),
+    ]);
+    // Without the list an eligible order still links to its quotation, where the invoice is shown.
+    const rows = list.status === 'fulfilled' ? orderInvoiceRows(list.value) : [];
+    setOrderInvoiceNumbers(Object.fromEntries(rows.map((r) => [r.orderId, r.invoiceNumber])));
+    const counted = stats.status === 'fulfilled' ? orderInvoiceStats(stats.value) : null;
+    setOrderInvoicesBeyondList(list.status === 'fulfilled' && counted && orderListCapped(rows.length, counted)
+      ? { loaded: rows.length, total: counted.count } : null);
+  };
+  useEffect(() => { void loadOrderInvoiceNumbers(); }, [canReadInvoice]);
 
   const load = async (q = query) => {
     setLoading(true); setError('');
@@ -176,9 +197,10 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
   };
 
   // The invoice describes the order by its number; orderRef stays the CK id, the key billing joins on (design section 4.8).
-  const openInvoiceFromOrder = async (orderId: string, school: string, schoolId: number | null, valuePaise: number, orderNumber?: string | null) => {
-    // Orders are priced in paise; billing's invoice ledger is whole rupees (DF-01).
-    const rate = paiseToWholeRupees(valuePaise);
+  const openInvoiceFromOrder = async (orderId: string, school: string, schoolId: number | null, order: { subtotal?: unknown; gst?: unknown; totalAmount?: unknown }, orderNumber?: string | null) => {
+    // Orders are priced in paise; billing's invoice ledger is whole rupees (DF-01). Billing adds its GST on top,
+    // so the seed is the order's pre-GST subtotal, not its GST-inclusive total.
+    const rate = orderSubtotalWholeRupees(order);
     if (!canInvoice) return;
     const description = orderLabel({ orderId, orderNumber }).headline;
     setInvError(''); setInvEditing(false); setInvSaving(false);
@@ -241,7 +263,8 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
     }
   };
 
-  if (formOrder) return <OrderDetailEntry orderId={formOrder.id} trackerManaged={formOrder.trackerManaged} onBack={() => setFormOrder(null)} onChanged={() => void load()} />;
+  // The order screen is where an eligible order's invoice is issued, so its number is looked up again on the way back.
+  if (formOrder) return <OrderDetailEntry orderId={formOrder.id} trackerManaged={formOrder.trackerManaged} initialView={formOrder.quotation ? 'quotation' : undefined} onBack={() => { setFormOrder(null); void loadOrderInvoiceNumbers(); }} onChanged={() => { void load(); void loadOrderInvoiceNumbers(); }} />;
   return (
     <>
       <ModuleShell title="All orders" subtitle="All catalog orders across all schools" actions={canCreate ? <button className="ck-btn ck-btn-g" onClick={onNewOrder}><Plus size={15} strokeWidth={2} aria-hidden />New order request</button> : undefined}>
@@ -274,6 +297,9 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
         </div>
         {truncated && (
           <Alert tone="warning">Showing the first {orders.length} orders — some older orders are not displayed. Refine the filters to narrow the list.</Alert>
+        )}
+        {orderInvoicesBeyondList && (
+          <Alert tone="info">Invoice numbers are shown for the latest {orderInvoicesBeyondList.loaded} of {orderInvoicesBeyondList.total} order invoices. An older one may show Quotation instead, which still opens the order and its invoice.</Alert>
         )}
         <div className="ck-card">
           {loading ? <PanelMessage>Loading orders…</PanelMessage>
@@ -309,9 +335,16 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
                               {canFulfill && String(row.status).toUpperCase() === 'APPROVED' && (
                                 <button className="ck-btn ck-btn-g" onClick={() => markDelivered(row.id)}>Mark delivered</button>
                               )}
-                              {canInvoice && <button className="ck-btn ck-btn-ghost" onClick={() => openInvoiceFromOrder(row.id, row.schoolName || row.school || '—', row.schoolId ?? null, Number(row.totalAmount || 0), row.orderNumber)}>Invoice</button>}
+                              {/* A legacy-form order has no quotation (its screen is the legacy detail), so whatever its
+                                  category it keeps the manual invoice. */}
+                              {canInvoice && <button className="ck-btn ck-btn-ghost" onClick={() => openInvoiceFromOrder(row.id, row.schoolName || row.school || '—', row.schoolId ?? null, row, row.orderNumber)}>Invoice</button>}
                             </>
                           ))}
+                        {/* A form order of a quotation category is invoiced only from its accepted quotation: its number once
+                            issued, else the way there; both open the order on its quotation. */}
+                        {canReadInvoice && Number(row.formVersion) === 2 && isQuotationCategory(row.category) && (orderInvoiceNumbers[row.id]
+                          ? <button className="ck-btn ck-btn-ghost" aria-label={`Invoice ${orderInvoiceNumbers[row.id]}`} onClick={() => setFormOrder({ id: row.id, trackerManaged: row.trackerManaged === true, quotation: true })}>{orderInvoiceNumbers[row.id]}</button>
+                          : <button className="ck-btn ck-btn-ghost" onClick={() => setFormOrder({ id: row.id, trackerManaged: row.trackerManaged === true, quotation: true })}>Quotation</button>)}
                       </div></td>
                     </tr>
                   ))}
@@ -363,7 +396,8 @@ export function SaAllOrdersPanel({ onNewOrder, canManage = true }: Props) {
               )}
             </div>
             <div className="ck-modal-foot">
-              {canInvoice && <button className="ck-btn ck-btn-ghost" onClick={() => detailOrder && openInvoiceFromOrder(detailOrder.id, detailOrder.schoolName || '—', detailOrder.schoolId ?? null, Number(detailOrder.totalAmount || 0), detailOrder.orderNumber)}>Generate invoice</button>}
+              {/* Only a legacy-form order reaches this dialog (a form order opens its own screen), so it keeps the manual invoice. */}
+              {canInvoice && <button className="ck-btn ck-btn-ghost" onClick={() => detailOrder && openInvoiceFromOrder(detailOrder.id, detailOrder.schoolName || '—', detailOrder.schoolId ?? null, detailOrder, detailOrder.orderNumber)}>Generate invoice</button>}
               {canUpdate && <button className="ck-btn ck-btn-g" disabled={statusSaving} onClick={saveStatus}>{statusSaving ? 'Saving…' : 'Update status'}</button>}
             </div>
           </div>

@@ -1572,6 +1572,317 @@
           }
         }
       }
+    },
+    "/api/v1/supply/orders/{id}/quotation/invoice": {
+      "post": {
+        "operationId": "issueOrderInvoice",
+        "summary": "Operator Superadmin: issue the tax invoice from the accepted quotation (invoice:create); version is the quotation's",
+        "tags": [
+          "Catalog orders"
+        ],
+        "x-ims-controller": "CatalogOrderInvoiceController",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderQuotationVersion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The quotation as the caller may see it, with the issued invoice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderQuotation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; the message says what to change"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller's role or assignment does not allow this"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "A rule refused it; the message says which"
+          }
+        }
+      }
+    },
+    "/api/v1/supply/orders/{id}/invoice/download": {
+      "get": {
+        "operationId": "downloadOrderInvoice",
+        "summary": "Download the order's tax invoice as a PDF (order:read); Operator Superadmin and the order's own school",
+        "tags": [
+          "Catalog orders"
+        ],
+        "x-ims-controller": "CatalogOrderInvoiceController",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invoice PDF, printed from the details frozen when it was issued",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller's role or assignment does not allow this"
+          },
+          "404": {
+            "description": "Not found, or the order has no invoice"
+          },
+          "409": {
+            "description": "A rule refused it; the message says which"
+          }
+        }
+      }
+    },
+    "/api/v1/supply/order-invoices": {
+      "get": {
+        "operationId": "listOrderInvoices",
+        "summary": "Operator Superadmin: order invoices, newest first (invoice:read)",
+        "tags": [
+          "Catalog orders"
+        ],
+        "x-ims-controller": "CatalogOrderInvoiceController",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "At most this many (1 to 500, default 100)",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order invoices, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderInvoiceListItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller's role or assignment does not allow this"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/supply/order-invoices/stats": {
+      "get": {
+        "operationId": "getOrderInvoiceStats",
+        "summary": "Operator Superadmin: order invoice statistics (invoice:read); the month is the calendar month in India",
+        "tags": [
+          "Catalog orders"
+        ],
+        "x-ims-controller": "CatalogOrderInvoiceController",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Totals over every order invoice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderInvoiceStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller's role or assignment does not allow this"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/supply/order-invoices/{invoiceId}/payment-status": {
+      "put": {
+        "operationId": "setOrderInvoicePaymentStatus",
+        "summary": "Operator Superadmin: mark the invoice awaiting payment or paid (invoice:create)",
+        "tags": [
+          "Catalog orders"
+        ],
+        "x-ims-controller": "CatalogOrderInvoiceController",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderInvoicePaymentStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The invoice with its payment status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderInvoicePayment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; the message says what to change"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller's role or assignment does not allow this"
+          },
+          "404": {
+            "description": "Invoice not found"
+          }
+        }
+      }
+    },
+    "/api/v1/supply/invoice-seller-profile": {
+      "get": {
+        "operationId": "getInvoiceSellerProfile",
+        "summary": "Operator Superadmin: Custoking's seller details for invoices (invoice:read)",
+        "tags": [
+          "Catalog orders"
+        ],
+        "x-ims-controller": "CatalogOrderInvoiceController",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The seller details and their version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceSellerProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller's role or assignment does not allow this"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateInvoiceSellerProfile",
+        "summary": "Operator Superadmin: replace the seller details (invoice:create); a stale version is refused. Issued invoices keep the details they were issued with",
+        "tags": [
+          "Catalog orders"
+        ],
+        "x-ims-controller": "CatalogOrderInvoiceController",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceSellerProfileUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved seller details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceSellerProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; the message says what to change"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The caller's role or assignment does not allow this"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "A rule refused it; the message says which"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3231,6 +3542,7 @@
           "applicable",
           "quotation",
           "prefill",
+          "invoice",
           "capabilities"
         ],
         "properties": {
@@ -3266,6 +3578,16 @@
               },
               {
                 "$ref": "#/components/schemas/OrderQuotationPrefill"
+              }
+            ]
+          },
+          "invoice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderInvoiceSummary"
               }
             ]
           },
@@ -3641,7 +3963,10 @@
           "accept",
           "acceptOnBehalf",
           "reopen",
-          "download"
+          "download",
+          "issueInvoice",
+          "downloadInvoice",
+          "markPaid"
         ],
         "properties": {
           "edit": {
@@ -3661,8 +3986,393 @@
           },
           "download": {
             "type": "boolean"
+          },
+          "issueInvoice": {
+            "type": "boolean"
+          },
+          "downloadInvoice": {
+            "type": "boolean"
+          },
+          "markPaid": {
+            "type": "boolean"
           }
         }
+      },
+      "OrderInvoiceSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "invoiceNumber",
+          "issuedOn",
+          "dueOn",
+          "grandTotalPaise",
+          "paymentStatus"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "issuedOn": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string"
+          },
+          "grandTotalPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "AWAITING_PAYMENT",
+              "PAID"
+            ]
+          }
+        },
+        "description": "The order's issued invoice: number CK/<financial year>/<sequence>, issue and due dates (YYYY-MM-DD, India), grand total in paise"
+      },
+      "OrderInvoicePayment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "invoiceNumber",
+          "issuedOn",
+          "dueOn",
+          "grandTotalPaise",
+          "paymentStatus",
+          "orderId",
+          "paidAt",
+          "paidBy"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "issuedOn": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string"
+          },
+          "grandTotalPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "AWAITING_PAYMENT",
+              "PAID"
+            ]
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paidBy": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "description": "The invoice after a payment status change; paidAt and paidBy are set only while it is PAID"
+      },
+      "OrderInvoicePaymentStatusRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "paymentStatus"
+        ],
+        "properties": {
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "AWAITING_PAYMENT",
+              "PAID"
+            ]
+          }
+        },
+        "description": "The payment status to set"
+      },
+      "OrderInvoiceListItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "invoiceNumber",
+          "orderId",
+          "orderNumber",
+          "schoolId",
+          "schoolName",
+          "issuedOn",
+          "dueOn",
+          "grandTotalPaise",
+          "gstTotalPaise",
+          "paymentStatus",
+          "paidAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schoolId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "schoolName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuedOn": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string"
+          },
+          "grandTotalPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gstTotalPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "AWAITING_PAYMENT",
+              "PAID"
+            ]
+          },
+          "paidAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "One order invoice on the Invoices screen; money in paise, dates YYYY-MM-DD in India"
+      },
+      "OrderInvoiceStats": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "count",
+          "totalPaise",
+          "paidPaise",
+          "awaitingPaise",
+          "issuedThisMonth"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paidPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "awaitingPaise": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issuedThisMonth": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "Every order invoice: how many, their grand total and its paid and awaiting parts in paise, and how many were issued this calendar month in India"
+      },
+      "InvoiceSellerProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "addressLine1",
+          "addressLine2",
+          "gstin",
+          "pan",
+          "stateName",
+          "stateCode",
+          "contactPhone",
+          "contactEmail",
+          "bankName",
+          "bankAccountNumber",
+          "bankIfsc",
+          "defaultDueDays",
+          "terms",
+          "version",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "addressLine1": {
+            "type": "string"
+          },
+          "addressLine2": {
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string"
+          },
+          "pan": {
+            "type": "string"
+          },
+          "stateName": {
+            "type": "string"
+          },
+          "stateCode": {
+            "type": "string"
+          },
+          "contactPhone": {
+            "type": "string"
+          },
+          "contactEmail": {
+            "type": "string"
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "bankAccountNumber": {
+            "type": "string"
+          },
+          "bankIfsc": {
+            "type": "string"
+          },
+          "defaultDueDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "terms": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedBy": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "Custoking's seller details as stored; empty text is printed as a dash (GSTIN, PAN) or left out"
+      },
+      "InvoiceSellerProfileUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "name",
+          "addressLine1",
+          "addressLine2",
+          "gstin",
+          "pan",
+          "stateName",
+          "stateCode",
+          "contactPhone",
+          "contactEmail",
+          "bankName",
+          "bankAccountNumber",
+          "bankIfsc",
+          "defaultDueDays",
+          "terms"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "addressLine1": {
+            "type": "string"
+          },
+          "addressLine2": {
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string"
+          },
+          "pan": {
+            "type": "string"
+          },
+          "stateName": {
+            "type": "string"
+          },
+          "stateCode": {
+            "type": "string"
+          },
+          "contactPhone": {
+            "type": "string"
+          },
+          "contactEmail": {
+            "type": "string"
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "bankAccountNumber": {
+            "type": "string"
+          },
+          "bankIfsc": {
+            "type": "string"
+          },
+          "defaultDueDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "terms": {
+            "type": "string"
+          }
+        },
+        "description": "The seller details in full with the version they were read at. Text is trimmed; GSTIN, PAN and IFSC are upper-cased and checked when given; defaultDueDays is 1 to 365"
       }
     }
   },

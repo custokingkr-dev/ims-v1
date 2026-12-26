@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { BadgeCheck, Download, PencilLine, Plus, Save, Send, X } from 'lucide-react';
-import type { OrderQuotation, OrderQuotationRecord } from '../../../generated/catalogClient';
+import { BadgeCheck, Banknote, Download, FileText, PencilLine, Plus, Save, Send, Undo2, X } from 'lucide-react';
+import type { OrderInvoiceSummary, OrderQuotation, OrderQuotationRecord } from '../../../generated/catalogClient';
 import { Modal } from '../../../components/Modal';
 import { Alert } from '../../../shared/components/Alert';
 import { Field } from '../../../pages/workspace/ui';
 import { errorMessage } from '../api';
-import { isQuotationCategory, isVersionConflict, quotationApi } from './api';
+import { invoiceFileName, isQuotationCategory, isVersionConflict, quotationApi, type PaymentStatus } from './api';
 import { checkForm, emptyForm, formFrom, GST_RATES, lineField, MAX_LINES, newLine, snapshot, type LineForm, type QuotationForm } from './form';
 import { formatRupees, type GstMode, type QuotationTotals } from './money';
 import './quotation.css';
@@ -17,7 +17,12 @@ const GST_MODES: { value: GstMode; label: string }[] = [
 const STATUS: Record<OrderQuotationRecord['status'], { label: string; tone: string }> = {
   DRAFT: { label: 'Draft', tone: 'sgr' }, SENT: { label: 'Sent to school', tone: 'sb2' }, ACCEPTED: { label: 'Accepted', tone: 'sg' }, INVOICED: { label: 'Invoiced', tone: 'sg' },
 };
+const PAYMENT: Record<PaymentStatus, { label: string; tone: string }> = {
+  AWAITING_PAYMENT: { label: 'Awaiting payment', tone: 'sam' }, PAID: { label: 'Paid', tone: 'sg' },
+};
 const dayFormat = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' });
+// An invoice's dates are calendar dates (2026-12-26) already in India's calendar, so they are read and shown as UTC midnight.
+const calendarFormat = new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 const count = new Intl.NumberFormat('en-IN');
 
 /** An instant as its India date ("26 December 2026"), or null. */
@@ -27,6 +32,11 @@ function day(instant: string | null | undefined): string | null {
   return Number.isFinite(date.getTime()) ? dayFormat.format(date) : null;
 }
 const on = (instant: string | null | undefined) => { const text = day(instant); return text ? ` on ${text}` : ''; };
+/** A calendar date ("2026-12-26") as "26 December 2026"; the raw text if it is not one. */
+function calendarDay(date: string): string {
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
+  return parsed && Number.isFinite(parsed.getTime()) ? calendarFormat.format(parsed) : date;
+}
 
 interface Props {
   orderId: string;
@@ -63,10 +73,10 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
   const [baseline, setBaseline] = useState('');
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [downloading, setDownloading] = useState(false);
+  const [downloading, setDownloading] = useState<'quotation' | 'invoice' | null>(null);
   const [failure, setFailure] = useState<{ stale: boolean; message: string } | null>(null);
   const [notice, setNotice] = useState('');
-  const [dialog, setDialog] = useState<'school' | 'onBehalf' | 'reopen' | null>(null);
+  const [dialog, setDialog] = useState<'school' | 'onBehalf' | 'reopen' | 'invoice' | null>(null);
   const [note, setNote] = useState('');
   const [focusLine, setFocusLine] = useState<number | null>(null);
   const generation = useRef(0);
@@ -110,37 +120,62 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
 
   const checked = useMemo(() => (form ? checkForm(form) : null), [form]);
 
-  const write = async (operation: () => Promise<OrderQuotation>, success: string) => {
+  const write = async (operation: () => Promise<OrderQuotation>, success: string | ((next: OrderQuotation) => string),
+    fallback = 'The quotation could not be saved. Please try again.') => {
     const request = ++generation.current;
     setBusy(true); setFailure(null); setNotice('');
     try {
       const next = await operation();
       if (request !== generation.current) return;
-      show(next); setNotice(success); changed.current?.();
+      show(next); setNotice(typeof success === 'function' ? success(next) : success); changed.current?.();
     } catch (e) {
       if (request !== generation.current) return;
-      setFailure(isVersionConflict(e) ? { stale: true, message: STALE } : { stale: false, message: errorMessage(e, 'The quotation could not be saved. Please try again.') });
+      setFailure(isVersionConflict(e) ? { stale: true, message: STALE } : { stale: false, message: errorMessage(e, fallback) });
     } finally {
       if (request === generation.current) setBusy(false);
     }
   };
 
-  const download = async () => {
-    if (!view) return;
-    setDownloading(true); setFailure(null);
+  // The payment answer is the invoice's, not the quotation's, so only the summary's status changes.
+  const setPayment = async (invoice: OrderInvoiceSummary, paymentStatus: PaymentStatus) => {
+    const request = ++generation.current;
+    setBusy(true); setFailure(null); setNotice('');
     try {
-      const data = await quotationApi.download(orderId);
+      const status = await quotationApi.setPaymentStatus(invoice.id, paymentStatus);
+      if (request !== generation.current) return;
+      setView((current) => (current?.invoice?.id === invoice.id ? { ...current, invoice: { ...current.invoice, paymentStatus: status } } : current));
+      setNotice(status === 'PAID' ? 'Marked as paid.' : 'Marked as awaiting payment.'); changed.current?.();
+    } catch (e) {
+      if (request !== generation.current) return;
+      setFailure({ stale: false, message: errorMessage(e, 'The payment status could not be changed. Please try again.') });
+    } finally {
+      if (request === generation.current) setBusy(false);
+    }
+  };
+
+  const savePdf = async (kind: 'quotation' | 'invoice', fetch: () => Promise<Blob>, name: string) => {
+    setDownloading(kind); setFailure(null);
+    try {
+      const data = await fetch();
       const url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `Quotation-${(view.orderNumber || orderId).replace(/[^A-Za-z0-9._-]/g, '_')}.pdf`;
+      anchor.download = name;
       document.body.append(anchor); anchor.click(); anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      setFailure({ stale: false, message: 'The PDF could not be downloaded. Please try again.' });
+      setFailure({ stale: false, message: kind === 'invoice' ? 'The invoice could not be downloaded. Please try again.' : 'The PDF could not be downloaded. Please try again.' });
     } finally {
-      setDownloading(false);
+      setDownloading(null);
     }
+  };
+  const download = () => {
+    if (!view) return;
+    void savePdf('quotation', () => quotationApi.download(orderId), `Quotation-${(view.orderNumber || orderId).replace(/[^A-Za-z0-9._-]/g, '_')}.pdf`);
+  };
+  const downloadInvoice = () => {
+    if (!view?.invoice) return;
+    void savePdf('invoice', () => quotationApi.downloadInvoice(orderId), invoiceFileName(view.invoice.invoiceNumber));
   };
 
   if (loadError) {
@@ -204,7 +239,13 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
     setDialog(null);
     void write(() => quotationApi.reopen(orderId, version), 'Reopened for editing.');
   };
-  const openDialog = (kind: 'school' | 'onBehalf' | 'reopen') => { setNote(''); setDialog(kind); };
+  const issueInvoice = () => {
+    if (version === null) return;
+    setDialog(null);
+    void write(() => quotationApi.issueInvoice(orderId, version),
+      (next) => (next.invoice ? `Invoice ${next.invoice.invoiceNumber} generated.` : 'Invoice generated.'), 'The invoice could not be generated. Please try again.');
+  };
+  const openDialog = (kind: 'school' | 'onBehalf' | 'reopen' | 'invoice') => { setNote(''); setDialog(kind); };
 
   const status = quotation ? STATUS[quotation.status] : null;
   const meta = !quotation ? null
@@ -215,7 +256,13 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
   const hint = editing && !checked.body ? checked.blocked
     : editing && dirty && (capabilities.send || capabilities.acceptOnBehalf) ? 'Save your changes before sending or accepting.'
       : capabilities.accept ? 'Accepting confirms this price. Only Custoking can reopen it afterwards.' : '';
-  const actions = capabilities.download || capabilities.accept || editing || capabilities.reopen;
+  const invoice = view.invoice;
+  // Once invoiced the quotation is frozen for good: nothing reopens it, whatever a capability says.
+  const invoiced = quotation?.status === 'INVOICED' || invoice !== null;
+  const reopenable = capabilities.reopen && !editing && !invoiced;
+  const issuable = capabilities.issueInvoice && quotation?.status === 'ACCEPTED' && !invoice;
+  const actions = capabilities.download || capabilities.accept || editing || reopenable || issuable;
+  const payment = invoice ? PAYMENT[invoice.paymentStatus] : null;
 
   return <section className="ck-quotation" aria-labelledby={`${uid}-heading`}>
     <div className="ck-quotation-head">
@@ -232,6 +279,25 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
     </Alert>}
     {quotation?.status === 'INVOICED' && <Alert tone="info">This quotation has been invoiced, so it can no longer change.</Alert>}
     {orderLockedReason && <Alert tone="info">{orderLockedReason}</Alert>}
+
+    {invoice && payment && <section className="ck-quotation-invoice" aria-labelledby={`${uid}-invoice`}>
+      <div className="ck-quotation-head">
+        <Subheading id={`${uid}-invoice`} className="ck-quotation-subhead">Invoice</Subheading>
+        <span className={`ck-status ${payment.tone}`}>{payment.label}</span>
+      </div>
+      <dl className="ck-quotation-buyer">
+        <div><dt>Invoice number</dt><dd>{invoice.invoiceNumber}</dd></div>
+        <div><dt>Issued on</dt><dd>{calendarDay(invoice.issuedOn)}</dd></div>
+        <div><dt>Due on</dt><dd>{calendarDay(invoice.dueOn)}</dd></div>
+        <div><dt>Invoice total</dt><dd>{formatRupees(invoice.grandTotalPaise)}</dd></div>
+      </dl>
+      {(capabilities.downloadInvoice || capabilities.markPaid) && <div className="ck-quotation-invoice-actions">
+        {capabilities.downloadInvoice && <button type="button" className="ck-btn ck-btn-ghost" disabled={downloading === 'invoice'} onClick={downloadInvoice}><Download size={16} aria-hidden="true" />Download invoice</button>}
+        {capabilities.markPaid && (invoice.paymentStatus === 'PAID'
+          ? <button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={() => void setPayment(invoice, 'AWAITING_PAYMENT')}><Undo2 size={16} aria-hidden="true" />Mark awaiting payment</button>
+          : <button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={() => void setPayment(invoice, 'PAID')}><Banknote size={16} aria-hidden="true" />Mark paid</button>)}
+      </div>}
+    </section>}
 
     {editing ? <>
       <fieldset className="ck-quotation-group">
@@ -364,14 +430,15 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
 
     {actions && <div className="ck-product-actions ck-quotation-actions">
       {hint && <span className="ck-product-muted">{hint}</span>}
-      {capabilities.download && <button type="button" className="ck-btn ck-btn-ghost" disabled={downloading} onClick={() => void download()}><Download size={16} aria-hidden="true" />Download PDF</button>}
-      {capabilities.reopen && !editing && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || version === null}
+      {capabilities.download && <button type="button" className="ck-btn ck-btn-ghost" disabled={downloading === 'quotation'} onClick={download}><Download size={16} aria-hidden="true" />Download PDF</button>}
+      {reopenable && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || version === null}
         onClick={() => { if (version === null) return; if (quotation?.status === 'ACCEPTED') openDialog('reopen'); else void reopen(); }}><PencilLine size={16} aria-hidden="true" />Reopen for editing</button>}
       {capabilities.acceptOnBehalf && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || dirty || version === null} onClick={() => openDialog('onBehalf')}><BadgeCheck size={16} aria-hidden="true" />Mark accepted on school's behalf</button>}
       {capabilities.send && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || dirty || version === null}
         onClick={() => version !== null && void write(() => quotationApi.send(orderId, version), 'Marked as sent to the school.')}><Send size={16} aria-hidden="true" />Mark sent to school</button>}
       {editing && <button type="button" className="ck-btn ck-btn-g" disabled={busy || !checked.body} onClick={save}><Save size={16} aria-hidden="true" />Save draft</button>}
       {capabilities.accept && <button type="button" className="ck-btn ck-btn-g" disabled={busy || version === null} onClick={() => openDialog('school')}><BadgeCheck size={16} aria-hidden="true" />Accept quotation</button>}
+      {issuable && <button type="button" className="ck-btn ck-btn-g" disabled={busy || version === null} onClick={() => openDialog('invoice')}><FileText size={16} aria-hidden="true" />Generate invoice</button>}
     </div>}
 
     {dialog === 'school' && <Modal title="Accept quotation" onClose={() => setDialog(null)} disabled={busy} footer={<>
@@ -379,6 +446,12 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
       <button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={accept}><BadgeCheck size={16} aria-hidden="true" />Accept quotation</button>
     </>}>
       <p className="ck-quotation-dialog-text">You are accepting this quotation for a grand total of {formatRupees(grandTotal)}. Once accepted it is locked, and only Custoking can reopen it.</p>
+    </Modal>}
+    {dialog === 'invoice' && <Modal title="Generate invoice" onClose={() => setDialog(null)} disabled={busy} footer={<>
+      <button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={() => setDialog(null)}>Cancel</button>
+      <button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={issueInvoice}><FileText size={16} aria-hidden="true" />Generate invoice</button>
+    </>}>
+      <p className="ck-quotation-dialog-text">Generate the invoice? It gets the next number for this financial year, and the quotation can no longer be changed after this.</p>
     </Modal>}
     {dialog === 'reopen' && <Modal title="Reopen for editing" onClose={() => setDialog(null)} disabled={busy} footer={<>
       <button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={() => setDialog(null)}>Cancel</button>

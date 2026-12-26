@@ -1,5 +1,5 @@
 import { catalogClient } from '../../../services/catalogApi';
-import type { OrderQuotation } from '../../../generated/catalogClient';
+import type { OrderInvoicePayment, OrderInvoiceSummary, OrderQuotation } from '../../../generated/catalogClient';
 import type { GstMode, GstRate } from './money';
 
 /** The categories priced through a quotation (school-core `CatalogOrderQuotationService.CATEGORIES`); every other keeps the old quote. */
@@ -38,6 +38,13 @@ const MODES = ['NONE', 'CGST_SGST', 'IGST'];
 const RATES = [0, 5, 12, 18, 28];
 const STATUSES = ['DRAFT', 'SENT', 'ACCEPTED', 'INVOICED'];
 const CAPABILITIES = ['edit', 'send', 'accept', 'acceptOnBehalf', 'reopen', 'download'];
+/**
+ * Capabilities a school-core from before invoices (quotation and billing PR 1) does not send. The frontend can be deployed first
+ * (`scripts/invoke-direct-cloudrun-release.ps1` releases it before school-core), so an absent one means "not allowed".
+ */
+const INVOICE_CAPABILITIES = ['issueInvoice', 'downloadInvoice', 'markPaid'];
+export const PAYMENT_STATUSES = ['AWAITING_PAYMENT', 'PAID'] as const;
+export type PaymentStatus = OrderInvoiceSummary['paymentStatus'];
 const TOTALS = ['subtotalPaise', 'discountValuePaise', 'taxablePaise', 'cgstPaise', 'sgstPaise', 'igstPaise', 'gstTotalPaise', 'shippingPaise', 'grandTotalPaise'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -46,6 +53,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const integer = (value: unknown) => Number.isSafeInteger(value);
 const text = (value: unknown) => typeof value === 'string';
 const nullableText = (value: unknown) => value == null || typeof value === 'string';
+/** A calendar date as the server writes a `LocalDate`: 2026-12-26. */
+const calendarDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+/** The issued invoice's summary (`CatalogOrderInvoiceService.summary`). */
+function isInvoice(value: unknown): boolean {
+  return isRecord(value) && text(value.id) && value.id !== '' && text(value.invoiceNumber) && value.invoiceNumber !== ''
+    && calendarDate(value.issuedOn) && calendarDate(value.dueOn) && integer(value.grandTotalPaise)
+    && (PAYMENT_STATUSES as readonly unknown[]).includes(value.paymentStatus);
+}
 
 function isContent(value: unknown): boolean {
   return isRecord(value) && isRecord(value.buyer) && ['name', 'code', 'billingAddress', 'gstin'].every((key) => text((value.buyer as Record<string, unknown>)[key]))
@@ -56,20 +72,42 @@ function isContent(value: unknown): boolean {
     && isRecord(value.totals) && TOTALS.every((key) => integer((value.totals as Record<string, unknown>)[key]));
 }
 
-/** The quotation as the server sends it, checked rather than trusted: a malformed answer is an error, never a guessed screen. */
+const asRecord = (value: unknown): Record<string, unknown> | undefined => (isRecord(value) ? value : undefined);
+const unreadable = () => new Error('The quotation could not be read. Please reload.');
+
+/**
+ * The quotation as the server sends it, checked rather than trusted: a malformed answer is an error, never a guessed screen. A
+ * school-core from before invoices sends no `invoice` and none of the invoice capabilities; those read as no invoice and not
+ * allowed, while a value that is sent must still be well formed.
+ */
 export function parseOrderQuotation(value: unknown): OrderQuotation {
-  const quotation = isRecord(value) ? value.quotation : undefined;
-  const valid = isRecord(value) && text(value.orderId) && nullableText(value.orderNumber) && text(value.categoryCode)
-    && isRecord(value.capabilities) && CAPABILITIES.every((key) => typeof (value.capabilities as Record<string, unknown>)[key] === 'boolean')
-    && (value.prefill === null || isContent(value.prefill))
+  const record = asRecord(value);
+  const capabilities = asRecord(record?.capabilities);
+  if (!record || !capabilities) throw unreadable();
+  const quotation = record.quotation;
+  const valid = text(record.orderId) && nullableText(record.orderNumber) && text(record.categoryCode)
+    && CAPABILITIES.every((key) => typeof capabilities[key] === 'boolean')
+    && INVOICE_CAPABILITIES.every((key) => capabilities[key] === undefined || typeof capabilities[key] === 'boolean')
+    && (record.prefill === null || isContent(record.prefill))
+    && (record.invoice === undefined || record.invoice === null || isInvoice(record.invoice))
     && (quotation === null || (isContent(quotation) && isRecord(quotation) && STATUSES.includes(String(quotation.status)) && integer(quotation.version)
       && ['sentAt', 'acceptedAt', 'acceptNote'].every((key) => nullableText(quotation[key]))
       && (quotation.acceptedVia == null || ['SCHOOL', 'ON_BEHALF'].includes(String(quotation.acceptedVia)))));
-  if (!valid) throw new Error('The quotation could not be read. Please reload.');
-  return value as unknown as OrderQuotation;
+  if (!valid) throw unreadable();
+  const parsed = record as unknown as OrderQuotation;
+  return { ...parsed, invoice: parsed.invoice ?? null, capabilities: { ...parsed.capabilities,
+    issueInvoice: capabilities.issueInvoice === true, downloadInvoice: capabilities.downloadInvoice === true, markPaid: capabilities.markPaid === true } };
 }
 
 const read = async (answer: Promise<unknown>) => parseOrderQuotation(await answer);
+
+/** The invoice's payment answer, checked like the quotation: only its status is used, so only a known status is accepted. */
+export function parsePaymentStatus(value: unknown, invoiceId: string): PaymentStatus {
+  if (!isRecord(value) || value.id !== invoiceId || !(PAYMENT_STATUSES as readonly unknown[]).includes(value.paymentStatus)) {
+    throw new Error('The payment status could not be read. Please reload.');
+  }
+  return (value as OrderInvoicePayment).paymentStatus;
+}
 
 export const quotationApi = {
   get: (orderId: string) => read(catalogClient.getOrderQuotation({ id: orderId })),
@@ -78,7 +116,16 @@ export const quotationApi = {
   reopen: (orderId: string, version: number) => read(catalogClient.reopenOrderQuotation({ id: orderId }, { version })),
   accept: (orderId: string, version: number, note?: string) => read(catalogClient.acceptOrderQuotation({ id: orderId }, note ? { version, note } : { version })),
   download: (orderId: string) => catalogClient.downloadOrderQuotation({ id: orderId }),
+  issueInvoice: (orderId: string, version: number) => read(catalogClient.issueOrderInvoice({ id: orderId }, { version })),
+  downloadInvoice: (orderId: string) => catalogClient.downloadOrderInvoice({ id: orderId }),
+  setPaymentStatus: async (invoiceId: string, paymentStatus: PaymentStatus) =>
+    parsePaymentStatus(await catalogClient.setOrderInvoicePaymentStatus({ invoiceId }, { paymentStatus }), invoiceId),
 };
+
+/** The file name the server gives an invoice PDF (`CatalogOrderInvoiceController.download`), which the blob alone does not carry. */
+export function invoiceFileName(invoiceNumber: string): string {
+  return `Invoice-${invoiceNumber.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf`;
+}
 
 /** The HTTP status of a failed request, when it got an answer. */
 /**

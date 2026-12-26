@@ -70,7 +70,7 @@ class CatalogOrderQuotationIntegrationTest {
                 new CatalogOrderAssetStorage("", "local", assets.toString()), outbox, null);
         orders = new CatalogReadRepository(jdbc, outbox);
         orders.configureProductForms(forms, products);
-        quotations = new CatalogOrderQuotationService(jdbc, forms, new CatalogOrderQuotationRepository(jdbc), outbox);
+        quotations = new CatalogOrderQuotationService(jdbc, forms, new CatalogOrderQuotationRepository(jdbc), new CatalogOrderInvoiceRepository(jdbc), outbox);
         jdbc.sql("""
                 INSERT INTO tenant_school.schools(id, name, short_code, city, state, active, created_at)
                 VALUES (1,'School A','SCA','Pune','Maharashtra',true,now()),(2,'School B','SCB','Mysuru',NULL,true,now())
@@ -297,7 +297,7 @@ class CatalogOrderQuotationIntegrationTest {
         String id = placed("STANDEES");
         staff();
         tx(() -> { quotations.save(id, body(null)); return null; });
-        var unconfigured = new CatalogOrderQuotationService(jdbc, forms, new CatalogOrderQuotationRepository(jdbc), new OutboxWriter(jdbc, new ObjectMapper(), "tenant_school"));
+        var unconfigured = new CatalogOrderQuotationService(jdbc, forms, new CatalogOrderQuotationRepository(jdbc), new CatalogOrderInvoiceRepository(jdbc), new OutboxWriter(jdbc, new ObjectMapper(), "tenant_school"));
         assertThatThrownBy(() -> unconfigured.pdf(id)).isInstanceOf(IllegalStateException.class);
 
         quotations.configureTransactions(transaction.getTransactionManager());

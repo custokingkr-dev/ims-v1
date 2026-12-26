@@ -24,7 +24,7 @@ interface Notice { text: string; unmet: GateFailure[] }
  * server's template, and the sidebar widgets. The server decides everything that may be done (each step's `can` and
  * `unmet`); this page only shows it and sends what the user does.
  */
-export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQuote, backLabel = 'Order workflows' }: {
+export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQuote, viewQuoteLabel = 'View tie quote', backLabel = 'Order workflows' }: {
   orderId: string;
   initial?: WorkflowRuntime | OrderWorkflowView;
   onBack: () => void;
@@ -32,6 +32,8 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
   onChanged?: () => void;
   /** Opens the existing commercial record when the entry host authorizes it. */
   onViewQuote?: () => void;
+  /** The commercial record's name: a tie's quote, or a quotation category's quotation. */
+  viewQuoteLabel?: string;
   backLabel?: string;
 }) {
   const { user } = useAuth();
@@ -249,7 +251,7 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
           <li aria-current="page">{headline}</li>
         </ol>
       </nav>
-      {onViewQuote && <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" onClick={onViewQuote}>View tie quote</button>}
+      {onViewQuote && <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" onClick={onViewQuote}>{viewQuoteLabel}</button>}
       <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" disabled={busy} onClick={refresh}>
         <RefreshCw size={14} aria-hidden="true" /> Refresh
       </button>

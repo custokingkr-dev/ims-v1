@@ -4,6 +4,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { isPlatformRole } from '../../../types/auth';
 import { ProductOrderDetail } from '../../catalog/ProductOrderDetail';
+import { isQuotationCategory } from '../../catalog/quotation/api';
 import { isNotFound, workflowApi, workflowError } from './api';
 import { productionApi, type ProductionOrder } from '../production/api';
 import { ProductionWorkspace } from '../production/ProductionWorkspace';
@@ -27,10 +28,15 @@ const failure = (error: unknown): EntryState => ({ kind: 'error', message: workf
  * order keeps the ordinary order detail and the workflow service is never asked about it. Only superadmin and operators see
  * workflows; school users always get the order detail.
  */
-export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, backLabel = 'Back to orders' }: {
+export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, backLabel = 'Back to orders', initialView }: {
   orderId: string; trackerManaged: boolean; onBack: () => void; onChanged?: () => void;
   /** The back button's words, naming the list the order was opened from. */
   backLabel?: string;
+  /**
+   * `quotation` opens a quotation-category order on its quotation (where its invoice is downloaded and marked paid) rather
+   * than on its workflow, for staff allowed to view it; the workflow stays one click away.
+   */
+  initialView?: 'quotation';
 }) {
   const { user } = useAuth();
   const { can } = usePermissions();
@@ -43,10 +49,15 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [quoteOrderId, setQuoteOrderId] = useState<string | null>(null);
-  const canViewTieQuote = isPlatformRole(user?.role) && can('catalog:quote')
-    && (state.kind === 'workflow' && state.runtime.view.orderId === orderId && state.runtime.view.categoryCode === 'TIES'
-      || state.kind === 'production' && state.order.orderId === orderId && state.order.categoryCode === 'TIES');
+  const [quoteOrderId, setQuoteOrderId] = useState<string | null>(initialView === 'quotation' ? orderId : null);
+  // Another order, or another starting view, starts from that view: a selected commercial screen never carries over.
+  useEffect(() => { setQuoteOrderId(initialView === 'quotation' ? orderId : null); }, [orderId, initialView]);
+  // The commercial record of a workflow order: a tie's quote, or the quotation of a quotation category (with its invoice).
+  const loadedCategory = state.kind === 'workflow' && state.runtime.view.orderId === orderId ? state.runtime.view.categoryCode
+    : state.kind === 'production' && state.order.orderId === orderId ? state.order.categoryCode : null;
+  const quoteKind = loadedCategory === 'TIES' ? 'tie' : isQuotationCategory(loadedCategory) ? 'quotation' : null;
+  const canViewQuote = isPlatformRole(user?.role) && can('catalog:quote') && quoteKind !== null;
+  const viewQuoteLabel = quoteKind === 'quotation' ? 'View quotation' : 'View tie quote';
 
   useEffect(() => {
     if (!onWorkflow) return undefined;
@@ -85,14 +96,15 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
   if (state.kind === 'loading') return <p className="ck-wf-muted" role="status">Loading order…</p>;
   if (state.kind === 'production' && state.order.orderId !== orderId) return <p role="status">Loading order...</p>;
   if (state.kind === 'production') {
-    if (canViewTieQuote && quoteOrderId === orderId) return <ProductOrderDetail orderId={orderId} onBack={onBack} onChanged={onChanged} onOpenWorkflow={() => setQuoteOrderId(null)} />;
-    return <ProductionWorkspace key={orderId} initial={state.order} onUpdated={order => setState({ kind: 'production', order })} onBack={onBack} onChanged={onChanged} backLabel={backLabel} onViewQuote={canViewTieQuote ? () => setQuoteOrderId(orderId) : undefined} />;
+    if (canViewQuote && quoteOrderId === orderId) return <ProductOrderDetail orderId={orderId} onBack={onBack} onChanged={onChanged} onOpenWorkflow={() => setQuoteOrderId(null)} />;
+    return <ProductionWorkspace key={orderId} initial={state.order} onUpdated={order => setState({ kind: 'production', order })} onBack={onBack} onChanged={onChanged} backLabel={backLabel}
+      onViewQuote={canViewQuote ? () => setQuoteOrderId(orderId) : undefined} viewQuoteLabel={viewQuoteLabel} />;
   }
   if (state.kind === 'workflow') {
-    if (canViewTieQuote && quoteOrderId === orderId) return <ProductOrderDetail orderId={orderId} onBack={onBack} onChanged={onChanged}
+    if (canViewQuote && quoteOrderId === orderId) return <ProductOrderDetail orderId={orderId} onBack={onBack} onChanged={onChanged}
       onOpenWorkflow={() => setQuoteOrderId(null)} />;
     return <OrderWorkflowPage orderId={orderId} initial={state.runtime} onBack={onBack} onChanged={onChanged} backLabel={backLabel}
-      onViewQuote={canViewTieQuote ? () => setQuoteOrderId(orderId) : undefined} />;
+      onViewQuote={canViewQuote ? () => setQuoteOrderId(orderId) : undefined} viewQuoteLabel={viewQuoteLabel} />;
   }
   if (state.kind === 'error') {
     return (

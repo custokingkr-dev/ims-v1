@@ -157,6 +157,27 @@ public class CatalogOrderQuotationRepository {
                 rs.getObject("updated_at", OffsetDateTime.class))).single();
     }
 
+    /**
+     * Replaces the seller details ({@code values}' version, updatedBy and updatedAt are ignored) when {@code expectedVersion} is
+     * the stored version, and returns the stored row; otherwise 409. The row's policy admits the write only with platform bypass.
+     */
+    public SellerProfile updateSellerProfile(SellerProfile values, long actor, long expectedVersion) {
+        int changed = jdbc.sql("""
+                UPDATE catalog.invoice_seller_profile SET name = :name, address_line1 = :address1, address_line2 = :address2,
+                    gstin = :gstin, pan = :pan, state_name = :stateName, state_code = :stateCode, contact_phone = :phone,
+                    contact_email = :email, bank_name = :bankName, bank_account_number = :account, bank_ifsc = :ifsc,
+                    default_due_days = :dueDays, terms = :terms, version = version + 1, updated_by = :actor, updated_at = now()
+                WHERE id = 1 AND version = :version""")
+                .param("name", values.name()).param("address1", values.addressLine1()).param("address2", values.addressLine2())
+                .param("gstin", values.gstin()).param("pan", values.pan()).param("stateName", values.stateName())
+                .param("stateCode", values.stateCode()).param("phone", values.contactPhone()).param("email", values.contactEmail())
+                .param("bankName", values.bankName()).param("account", values.bankAccountNumber()).param("ifsc", values.bankIfsc())
+                .param("dueDays", values.defaultDueDays()).param("terms", values.terms()).param("actor", actor)
+                .param("version", expectedVersion).update();
+        if (changed != 1) throw conflict("The seller details changed; reload and try again");
+        return sellerProfile();
+    }
+
     private void transition(String orderId, long expectedVersion, java.util.Set<String> allowedFrom, String assignments, long actor, String via, String note) {
         QuotationRow row = find(orderId, true).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No quotation for this order"));
         requireVersion(row, expectedVersion);
