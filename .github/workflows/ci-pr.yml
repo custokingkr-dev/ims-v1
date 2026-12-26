@@ -66,6 +66,8 @@ jobs:
         run: node scripts/generate-openapi-typescript-client.js --check
       - name: Test browser contract generation and canonical routing
         run: node --test scripts/tests/generate-api-route-inventory.test.js scripts/tests/generate-openapi-typescript-client.test.js services/api-gateway/api-contract.test.js
+      - name: Test design uploads fit through frontend nginx and the gateway
+        run: node --test scripts/tests/design_upload_limits.test.js
       - name: Audit offline service boundaries
         shell: pwsh
         run: |
