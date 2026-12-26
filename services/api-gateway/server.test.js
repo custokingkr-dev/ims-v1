@@ -947,6 +947,22 @@ test('verifyJwtLocally rejects alg none and alg RS256', () => {
   assert.equal(verifyJwtLocally(rs, JWT_SECRET, NOW), null);
 });
 
+test('verifyJwtLocally accepts the one-element audience array identity issues', () => {
+  // Identity's tokens carry "aud":["ims-api"]; only comparing a plain string refused every real token.
+  const token = signJwt({ ...enrichedClaims, aud: ['ims-api'] }, JWT_SECRET, { alg: 'HS256' });
+  const claims = verifyJwtLocally(token, JWT_SECRET, NOW);
+  assert.equal(claims?.uid, 42);
+});
+
+test('verifyJwtLocally rejects another audience, an extra audience or none', () => {
+  for (const aud of [['ims-identity-refresh'], ['ims-api', 'other'], [], 'other', undefined]) {
+    const detail = {};
+    const token = signJwt({ ...enrichedClaims, aud }, JWT_SECRET, { alg: 'HS256' });
+    assert.equal(verifyJwtLocally(token, JWT_SECRET, NOW, detail), null, JSON.stringify(aud));
+    assert.equal(detail.reason, 'token_binding_rejected', JSON.stringify(aud));
+  }
+});
+
 test('verifyJwtLocally rejects a malformed token', () => {
   assert.equal(verifyJwtLocally('a.b', JWT_SECRET, NOW), null);
   assert.equal(verifyJwtLocally('not-a-token', JWT_SECRET, NOW), null);
