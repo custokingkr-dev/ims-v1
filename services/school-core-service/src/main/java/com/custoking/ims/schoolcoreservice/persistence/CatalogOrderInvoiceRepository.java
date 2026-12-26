@@ -2,6 +2,7 @@ package com.custoking.ims.schoolcoreservice.persistence;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -28,8 +29,14 @@ public class CatalogOrderInvoiceRepository {
         this.jdbc = jdbc;
     }
 
-    /** The next sequence of this financial year (1 for the first invoice of the year), taken in the caller's transaction. */
+    /**
+     * The next sequence of this financial year (1 for the first invoice of the year), taken in the caller's transaction. Refused
+     * outside one: the counter would then commit on its own, and an issue that failed afterwards would burn the number.
+     */
     public long nextSequence(String financialYear) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("An invoice number must be taken inside the issuing transaction");
+        }
         return jdbc.sql("""
                 INSERT INTO catalog.invoice_number_counters (financial_year, last_sequence) VALUES (:fy, 1)
                 ON CONFLICT (financial_year) DO UPDATE SET last_sequence = catalog.invoice_number_counters.last_sequence + 1

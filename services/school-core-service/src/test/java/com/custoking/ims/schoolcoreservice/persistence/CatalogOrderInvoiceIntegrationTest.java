@@ -745,6 +745,16 @@ class CatalogOrderInvoiceIntegrationTest {
         assertThat(number(saved.get("version"))).isEqualTo(2);
     }
 
+    /** The number counter commits with the issue or not at all, so taking a number outside a transaction is refused. */
+    @Test
+    void invoiceNumbersAreTakenOnlyInsideATransaction() {
+        var repository = new CatalogOrderInvoiceRepository(jdbc);
+        assertThatThrownBy(() -> repository.nextSequence("2026-27")).isInstanceOf(IllegalStateException.class)
+                .hasMessage("An invoice number must be taken inside the issuing transaction");
+        assertThat(jdbc.sql("SELECT count(*) FROM catalog.invoice_number_counters").query(Long.class).single()).isZero();
+        assertThat(tx(() -> repository.nextSequence("2026-27"))).isEqualTo(1);
+    }
+
     // --- fixtures ---
 
     /** "Term 1." to "Term 70." for {@code manyLines("Term", 70)}: one printed line each, so 70 are more than a PDF page holds. */
