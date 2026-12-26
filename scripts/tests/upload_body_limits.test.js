@@ -27,9 +27,9 @@ const gatewayPattern = (name) => {
   assert.ok(match, `transport.js has no ${name} path pattern`);
   return new RegExp(match[1]);
 };
-const workbookBytes = () => {
-  const match = /const NOTEBOOK_WORKBOOK_MAX_BODY_BYTES = (\d+) \* 1024 \* 1024;/.exec(gateway);
-  assert.ok(match, 'transport.js has no workbook body limit');
+const constantBytes = (name) => () => {
+  const match = new RegExp(`const ${name} = (\\d+) \\* 1024 \\* 1024;`).exec(gateway);
+  assert.ok(match, `transport.js has no ${name}`);
   return Number(match[1]) * MB;
 };
 const designBytes = () => {
@@ -53,10 +53,14 @@ const SAMPLE_PATHS = [
   '/api/v1/catalog/orders/ORD-1/x/workbook-preview',
   '/api/v1/catalog/workbook-preview',
   '/api/v1/students/import',
+  '/api/v1/students/import/upload-preview',
+  '/api/v1/students/import/upload-preview/x',
+  '/api/v1/students/imports/preview',
 ];
 const UPLOADS = [
   { name: 'design', gatewayRule: 'isDesignUpload', example: SAMPLE_PATHS[0], bytes: designBytes },
-  { name: 'workbook', gatewayRule: 'isWorkbookUpload', example: SAMPLE_PATHS[7], bytes: workbookBytes },
+  { name: 'workbook', gatewayRule: 'isWorkbookUpload', example: SAMPLE_PATHS[7], bytes: constantBytes('NOTEBOOK_WORKBOOK_MAX_BODY_BYTES') },
+  { name: 'student import', gatewayRule: 'isStudentImportUpload', example: SAMPLE_PATHS[12], bytes: constantBytes('STUDENT_IMPORT_MAX_BODY_BYTES') },
 ];
 
 for (const upload of UPLOADS) {

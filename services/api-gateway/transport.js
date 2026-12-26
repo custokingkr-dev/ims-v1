@@ -7,10 +7,18 @@ const { applyDeprecationHeaders } = require('./api-contract');
 const { platformRoleAllowed } = require('./platform-role-policy');
 const { META_REPORT_MAX_BYTES, META_VERIFY_HEADER, isCanonicalMetaReport } = require('./provider-report-policy');
 const NOTEBOOK_WORKBOOK_MAX_BODY_BYTES = 11 * 1024 * 1024;
+// school-core and the import screen accept a 10 MB student file; its parsed rows travel with it.
+const STUDENT_IMPORT_MAX_BODY_BYTES = 11 * 1024 * 1024;
 
 function isWorkbookUpload(req, pathname) {
   return req.method === 'POST'
     && /^\/api\/v1\/(?:catalog|supply)\/orders\/(?:[^/]+\/)?workbook-preview$/.test(pathname)
+    && String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
+}
+
+function isStudentImportUpload(req, pathname) {
+  return req.method === 'POST'
+    && /^\/api\/v1\/students\/import\/upload-preview$/.test(pathname)
     && String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
 }
 
@@ -70,6 +78,7 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
     const reportLimit = meta && req.method === 'POST' ? META_REPORT_MAX_BYTES : report ? 32768 : null;
     const designDraftUpload = isDesignUpload(req, parsed.pathname);
     const notebookWorkbookUpload = isWorkbookUpload(req, parsed.pathname);
+    const studentImportUpload = isStudentImportUpload(req, parsed.pathname);
     if (reportLimit !== null && Number(req.headers['content-length']) > reportLimit) {
       return sendJson(res, 413, { error: 'Provider report is too large' });
     }
@@ -81,6 +90,7 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
       ...(verificationToken ? { verificationToken } : {}),
       ...(designDraftUpload ? { maxBodyBytes: 27 * 1024 * 1024 } : {}),
       ...(notebookWorkbookUpload ? { maxBodyBytes: NOTEBOOK_WORKBOOK_MAX_BODY_BYTES } : {}),
+      ...(studentImportUpload ? { maxBodyBytes: STUDENT_IMPORT_MAX_BODY_BYTES } : {}),
     });
   }
 
@@ -281,6 +291,7 @@ function createProxyTransport({ upstreams, tokenHeaders, serviceTokens, CLOUD_RU
     const rawPath = String(req.url || '').split('?')[0];
     const limit = req.method === 'POST' && isCanonicalMetaReport(rawPath, req.method, rawPath) ? META_REPORT_MAX_BYTES
       : isWorkbookUpload(req, rawPath) ? NOTEBOOK_WORKBOOK_MAX_BODY_BYTES
+      : isStudentImportUpload(req, rawPath) ? STUDENT_IMPORT_MAX_BODY_BYTES
       : isDesignUpload(req, rawPath) ? 27 * 1024 * 1024 : MAX_BODY_BYTES;
     if (!limit || limit <= 0) return false;
     const length = Number(req.headers['content-length']);
