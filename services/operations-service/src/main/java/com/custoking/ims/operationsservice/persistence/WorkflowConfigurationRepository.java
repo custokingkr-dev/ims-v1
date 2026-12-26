@@ -49,11 +49,21 @@ public class WorkflowConfigurationRepository {
         audit(id,null,"CREATED",actor,Map.of("draftVersion",0));return get(id,false);
     }
     public DraftView creation(UUID id,long actor,String requestHash){
-        aware();jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))").param("key","workflow-create|"+id).query((r,n)->0).single();
+        aware();lockCreation(id);
         return jdbc.sql("SELECT actor_id,request_hash FROM "+table("creation_receipts")+" WHERE id=:id").param("id",id).query((r,n)->{
             if(r.getLong("actor_id")!=actor||!requestHash.equals(r.getString("request_hash")))throw conflict("Creation operation belongs to a different request");return true;
         }).optional().isPresent()?get(id,false):null;
     }
+    /**
+     * Whether the creation operation already belongs to a different actor or request: the case {@link #creation} refuses
+     * with 409, answered without throwing. It takes the same lock, so the answer holds for the rest of the transaction.
+     */
+    public boolean foreignCreation(UUID id,long actor,String requestHash){
+        aware();lockCreation(id);
+        return jdbc.sql("SELECT actor_id,request_hash FROM "+table("creation_receipts")+" WHERE id=:id").param("id",id)
+                .query((r,n)->r.getLong("actor_id")!=actor||!requestHash.equals(r.getString("request_hash"))).optional().orElse(false);
+    }
+    private void lockCreation(UUID id){jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))").param("key","workflow-create|"+id).query((r,n)->0).single();}
     public DraftView createOnce(UUID id,Scope scope,Document document,Protection protection,long actor,String requestHash){
         var existing=creation(id,actor,requestHash);if(existing!=null)return existing;
         var draft=create(id,scope,document,protection,actor);

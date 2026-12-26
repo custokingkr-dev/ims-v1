@@ -19,7 +19,7 @@ import java.util.*;
  * Ships the Quotation &amp; Billing stage to new orders. For each scope priced by quotation that has no assignment yet, it
  * publishes the compiled seed, which already holds the stage, as system actor 0. Orders keep the revision they are
  * pinned to, so only placements from the assignment's effective time get the stage. A scope with an operator-published
- * workflow is left alone.
+ * workflow is left alone, and so is a scope whose shipped draft id another creation request already holds.
  *
  * <p>One startup owner transaction for all scopes, like {@link WorkflowBootstrapSeeder}, through the repository publish
  * path, with no peer call. All or nothing: the previous application revision keeps serving until this one is ready and
@@ -61,10 +61,17 @@ public class ShippedWorkflowRevisionSeeder implements ApplicationRunner {
         if(current.isPresent()){
             var assigned=current.get();
             if(!id.equals(assigned.workflowId())||assigned.publishedBy()!=SYSTEM_ACTOR)
-                log.info("Quotation stage not shipped for {}: an operator-published workflow is assigned",label(scope));
+                log.warn("Quotation stage not shipped for {}: an operator-published workflow is assigned",label(scope));
             return;
         }
-        var draft=repo.createOnce(id,scope,compiler.seed(scope),Protection.FULL,SYSTEM_ACTOR,requestHash(scope));
+        String hash=requestHash(scope);
+        // A create request chooses its own operation id, and this one can be computed from the source. createOnce would refuse
+        // a taken id with a 409 inside this transaction and fail startup, so a taken id is checked first and the scope skipped.
+        if(repo.foreignCreation(id,SYSTEM_ACTOR,hash)){
+            log.warn("Quotation stage not shipped for {}: workflow id {} belongs to another creation request, so the shipped stage was not installed there; an Operator Superadmin should publish a workflow for it",label(scope),id);
+            return;
+        }
+        var draft=repo.createOnce(id,scope,compiler.seed(scope),Protection.FULL,SYSTEM_ACTOR,hash);
         published.put(scope,repo.publish(draft.id(),draft.draftVersion(),null,SYSTEM_ACTOR,compiler).id());
     }
     private static String requestHash(Scope scope){

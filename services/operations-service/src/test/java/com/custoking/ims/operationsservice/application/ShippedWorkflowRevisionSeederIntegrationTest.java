@@ -6,6 +6,7 @@ import com.custoking.ims.operationsservice.application.orderworkflow.template.*;
 import com.custoking.ims.operationsservice.persistence.*;
 import com.custoking.ims.operationsservice.security.TenantAwareDataSource;
 import com.custoking.ims.operationsservice.security.TenantContext;
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.*;
@@ -144,8 +145,34 @@ class ShippedWorkflowRevisionSeederIntegrationTest {
         for(var s:EXPECTED_SCOPES)if(!s.equals(FLIERS))assertEquals(ShippedWorkflowRevisionSeeder.draftId(s),assigned(s).orElseThrow().workflowId(),s.toString());
         assertEquals(List.of("Quotation stage not shipped for FLIER_ORDER_WORKFLOW/FLIERS/STANDARD: an operator-published workflow is assigned"),
                 logs.list.stream().map(ILoggingEvent::getFormattedMessage).filter(m->m.contains("not shipped")).toList());
+        assertEquals(List.of(Level.WARN),logs.list.stream().filter(e->e.getFormattedMessage().contains("not shipped")).map(ILoggingEvent::getLevel).toList(),
+                "Production is not gated there");
         seed();
         assertEquals(operators.id(),assigned(FLIERS).orElseThrow().id(),"A later start leaves it alone too");
+    }
+
+    /** A create request chooses its own operation id, and the shipped one can be computed from the public source. */
+    @Test void foreignDraftWithTheShippedIdIsSkipped(){
+        var taken=ShippedWorkflowRevisionSeeder.draftId(FLIERS);
+        asSetup();transactions.execute(x->configs.createOnce(taken,FLIERS,compiler.seed(FLIERS),Protection.FULL,SUPER,"a".repeat(64)));
+        TenantContext.clear();
+        var logs=capture(ShippedWorkflowRevisionSeeder.class);
+        try{assertDoesNotThrow(this::seed,"A taken id does not fail startup");}finally{release(ShippedWorkflowRevisionSeeder.class,logs);}
+        assertTrue(assigned(FLIERS).isEmpty(),"Nothing is shipped where the id is taken");
+        assertEquals(0L,rows("SELECT count(*) FROM workflow.workflow_config_assignments"+SCOPE,FLIERS));
+        assertEquals(List.of(SUPER,0L),owner.sql("SELECT r.actor_id,d.draft_version FROM workflow.workflow_creation_receipts r JOIN workflow.workflow_config_drafts d ON d.id=r.id WHERE r.id=:id")
+                .param("id",taken).query((r,n)->List.of(r.getLong(1),r.getLong(2))).single(),"Their draft and receipt are untouched");
+        for(var s:EXPECTED_SCOPES)if(!s.equals(FLIERS)){
+            var revision=assigned(s).orElseThrow(()->new AssertionError("Nothing assigned to "+s));
+            assertEquals(ShippedWorkflowRevisionSeeder.draftId(s),revision.workflowId(),s.toString());assertEquals(0L,revision.publishedBy(),s.toString());
+        }
+        assertEquals(7L,rows("SELECT count(*) FROM workflow.workflow_config_assignments"));
+        var skipped=logs.list.stream().filter(e->e.getFormattedMessage().contains("not shipped")).toList();
+        assertEquals(List.of("Quotation stage not shipped for FLIER_ORDER_WORKFLOW/FLIERS/STANDARD: workflow id "+taken+" belongs to another creation request, so the shipped stage was not installed there; an Operator Superadmin should publish a workflow for it"),
+                skipped.stream().map(ILoggingEvent::getFormattedMessage).toList());
+        assertEquals(List.of(Level.WARN),skipped.stream().map(ILoggingEvent::getLevel).toList());
+        assertDoesNotThrow(this::seed,"A later start skips it too");
+        assertTrue(assigned(FLIERS).isEmpty());assertEquals(7L,rows("SELECT count(*) FROM workflow.workflow_config_assignments"));
     }
 
     @Test void concurrentSeedingPublishesOnce()throws Exception{
