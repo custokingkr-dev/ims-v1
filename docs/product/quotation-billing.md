@@ -1,6 +1,6 @@
 # Quotation and billing: quotation for workflow item orders
 
-Status: implemented on the `feat/quotation-billing` branch (PR 1 of 3); the workflow stage was added on `feat/quotation-stage` (PR 3 of 3). Nothing in this note is a claim about a deployed environment.
+Status: implemented on the `feat/quotation-billing` branch (PR 1 of 3); the workflow stage was added on `feat/quotation-stage` (PR 3 of 3); order invoices are PR 2 (`feat/quotation-invoices`). Nothing in this note is a claim about a deployed environment.
 
 ## What it does
 
@@ -26,7 +26,7 @@ A school never sees a DRAFT quotation. Until staff send one, the order detail pa
 - Send is allowed from DRAFT or SENT (a re-send refreshes the sent fields) and needs at least one line and a total above zero.
 - The school accepts only from SENT. Staff accept from DRAFT or SENT.
 - Reopen is allowed from SENT or ACCEPTED and returns the quotation to DRAFT.
-- INVOICED is locked: it cannot be saved, sent, reopened or accepted. Nothing in this PR sets it (see below).
+- INVOICED is locked: it cannot be saved, sent, reopened or accepted. Issuing the invoice sets it (see Order invoices).
 - Every write carries the stored `version`; a stale or missing version is a 409 and the screen asks to reload.
 
 On accept, the totals are mirrored onto the order: subtotal, GST and total amount, with pricing status `QUOTED`. Reopening an accepted quotation returns the order to `PENDING_PRICING` with zero totals, so no list or approval shows an amount nobody agreed. An accepted quotation emits the `catalog-order.quotation-accepted.v1` outbox event.
@@ -46,9 +46,19 @@ All money is stored and computed in integer paise, rounding half up. The server 
 
 Open orders in the six categories that were priced earlier with the old quote now show the quotation panel instead of the old quote controls. Their order totals are not changed until a quotation is accepted, so lists keep showing the old totals. A school opening such an order sees "not sent yet" on the detail page until staff send a quotation.
 
-## Not included yet
+## Order invoices (PR 2)
 
-- Invoices created from an accepted quotation arrive in PR 2. Until then nothing moves a quotation to INVOICED.
+An Operator Superadmin turns an ACCEPTED quotation into one frozen GST tax invoice. Issuing sets the quotation INVOICED in the same transaction (`CatalogOrderInvoiceService`). Nothing is sent to anyone: the invoice is only recorded, and staff share the downloaded PDF themselves.
+
+- **Who.** Only an Operator Superadmin holding `invoice:create` issues an invoice, sets its payment status, or edits the seller details; `invoice:read` lists. Superadmin is denied: the gateway and school-core role caps allow the quotation paths only up to `download`, so the invoice paths are not allowed, and the service refuses it too. An Operator Superadmin, or a school user of the order who can read orders, may download that order's invoice PDF; other staff may not.
+- **Number.** `CK/<financial year>/<sequence>`, e.g. `CK/2026-27/0001` (`InvoiceNumber`). The financial year (April to March) comes from the issue date in Asia/Kolkata. The sequence has four digits, gets wider past 9,999, restarts each financial year and is never reused. It comes from a per-year counter row (`catalog.invoice_number_counters`) locked inside the issuing transaction, so concurrent issues queue; a refused issue burns no number. Existing billing-service invoices keep their own numbers.
+- **One invoice per order**, issued only from ACCEPTED (an already invoiced order answers 409). The invoice stores a snapshot of seller details, buyer, lines and totals. The PDF (`InvoicePdf`, titled TAX INVOICE) is printed only from that snapshot, so later edits to the quotation or the seller details never change an issued invoice. The due date is the issue date plus the seller's default due days (1 to 365, 15 by default). Text the PDF fonts cannot draw is refused before a number is taken.
+- **Frozen.** A database trigger lets only `payment_status`, `paid_at` and `paid_by` change after issue. Invoices are never deleted (a tax record): runtime roles lose DELETE and TRUNCATE on `order_invoices`, `invoice_number_counters` and `order_quotations` (V50, `scripts/create-app-rt-role.sql`, `scripts/audit-app-rt-privileges.sql`). Payment status is `AWAITING_PAYMENT` or `PAID`.
+- **Seller details.** One versioned profile row (`catalog.invoice_seller_profile`). The V49 seed row holds only defaults: name "Custoking", 15 due days and standard terms. Address, GSTIN, PAN, state and state code, phone, e-mail and bank details are empty, so an Operator Superadmin must enter them (Invoices screen, "Invoice details") before the first invoice.
+- **Screens.** The quotation panel offers Generate invoice (with a confirmation, and no preview of the next number), Download invoice, and Mark paid or Mark awaiting payment. The Invoices screen shows two ledgers with a Source column, `Order invoice` or `Manual`; each loads independently, the merged stats say when one side failed, and the order list is limited to 500 with a "partial" note beyond that. Revenue merges both totals (the order ledger only for an Operator Superadmin). In All orders, a form version 2 order in a quotation category shows its invoice number, or a Quotation link; legacy form version 1 orders and other categories keep the manual invoice, now seeded from the order subtotal (the earlier double GST on that seed is fixed). The workflow and production order screens show "View quotation" for quotation categories to staff with a platform role and `catalog:quote`.
+- **Event.** `catalog-order.invoice-issued.v1` goes to the outbox and is registered in Platform as inbox-only (no projection).
+
+Existing manual billing-service invoices are untouched.
 
 ## The workflow stage (PR 3)
 
@@ -61,7 +71,7 @@ A configured workflow stage, "Quotation & Billing", makes production wait until 
 
 ## Access and API
 
-Routes sit under `/api/v1/supply/orders/{id}/quotation` (the role cap also names the `/catalog/orders` form of the path): GET, PUT (save), GET `/download` (PDF), POST `/send`, `/reopen`, `/accept`. The controller is `CatalogOrderQuotationController`: reads need `order:read`, save/send/reopen need `catalog:quote`, accept needs `order:approve`. The Superadmin role cap permits these paths and permissions in `PlatformRolePolicy.java` and `services/api-gateway/platform-role-policy.js`.
+Invoice routes are listed in the school-core guide. Quotation routes sit under `/api/v1/supply/orders/{id}/quotation` (the role cap also names the `/catalog/orders` form of the path): GET, PUT (save), GET `/download` (PDF), POST `/send`, `/reopen`, `/accept`. The controller is `CatalogOrderQuotationController`: reads need `order:read`, save/send/reopen need `catalog:quote`, accept needs `order:approve`. The Superadmin role cap permits these paths and permissions in `PlatformRolePolicy.java` and `services/api-gateway/platform-role-policy.js`.
 
 ## Changing the money fixture
 
