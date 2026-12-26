@@ -39,7 +39,7 @@ jobs:
           fi
       # This identity needs Run Viewer in both projects and repository Reader in both
       # allowlisted registries. Never substitute a release/prod deployment account.
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
           workload_identity_provider: projects/1087017280590/locations/global/workloadIdentityPools/github-pool/providers/github-provider
           service_account: ${{ vars.SECURITY_SCANNER_SERVICE_ACCOUNT }}
@@ -74,7 +74,7 @@ jobs:
       # cannot overwrite a complete code-scanning analysis with a partial inventory.
       - name: Upload complete deployed-image SARIF
         if: always() && steps.scan.outputs.sarif_complete == 'true'
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: deployed-image-scan/deployed-images.sarif
           category: deployed-images
