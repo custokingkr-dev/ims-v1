@@ -60,7 +60,8 @@ vi.mock('../production/api', () => ({ productionApi: { get: vi.fn() } }));
 // The Quotation & Billing card embeds the order's quotation panel; only its transport is replaced.
 vi.mock('../../catalog/quotation/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../catalog/quotation/api')>();
-  return { ...actual, quotationApi: { get: vi.fn(), save: vi.fn(), send: vi.fn(), reopen: vi.fn(), accept: vi.fn(), download: vi.fn() } };
+  return { ...actual, quotationApi: { get: vi.fn(), save: vi.fn(), send: vi.fn(), reopen: vi.fn(), accept: vi.fn(), download: vi.fn(),
+    issueInvoice: vi.fn(), downloadInvoice: vi.fn(), setPaymentStatus: vi.fn() } };
 });
 
 const MIB = 1024 * 1024;
@@ -1441,14 +1442,15 @@ describe('the order entry for staff', () => {
 
 describe('the Quotation & Billing stage', () => {
   const quotation = (status: 'SENT' | 'ACCEPTED'): OrderQuotation => ({
-    orderId: 'CK-1015', orderNumber: 'FE-DPS_GUR-26-11-13-0007', categoryCode: 'FLIERS', applicable: true, prefill: null,
+    orderId: 'CK-1015', orderNumber: 'FE-DPS_GUR-26-11-13-0007', categoryCode: 'FLIERS', applicable: true, prefill: null, invoice: null,
     quotation: { status, version: status === 'SENT' ? 2 : 3, buyer: { name: 'Delhi Public School', code: 'DPS_GUR', billingAddress: 'Gurugram, Haryana', gstin: '' },
       lines: [{ lineNo: 1, description: 'A5 fliers, 4 colour', quantity: 100, ratePaise: 2550, amountPaise: 255000 }],
       discountBasisPoints: 0, discountPaise: 0, shippingPaise: 0, gstMode: 'NONE', gstRate: 0, notes: '',
       totals: { subtotalPaise: 255000, discountValuePaise: 0, taxablePaise: 255000, cgstPaise: 0, sgstPaise: 0, igstPaise: 0, gstTotalPaise: 0, shippingPaise: 0, grandTotalPaise: 255000 },
       sentAt: '2026-12-26T05:00:00Z', sentBy: 99, acceptedAt: status === 'ACCEPTED' ? '2026-12-26T06:00:00Z' : null, acceptedBy: status === 'ACCEPTED' ? 42 : null,
       acceptedVia: status === 'ACCEPTED' ? 'ON_BEHALF' : null, acceptNote: null, updatedAt: '2026-12-26T05:00:00Z' },
-    capabilities: { edit: false, send: false, accept: false, acceptOnBehalf: status === 'SENT', reopen: true, download: true },
+    capabilities: { edit: false, send: false, accept: false, acceptOnBehalf: status === 'SENT', reopen: true, download: true,
+      issueInvoice: false, downloadInvoice: false, markPaid: false },
   });
   const UNMET = { code: 'QUOTATION_ACCEPTED', message: 'The school has not accepted the quotation yet.' };
 
@@ -1485,7 +1487,8 @@ describe('the Quotation & Billing stage', () => {
   it('explains a cancelled order beside its read-only quotation', async () => {
     const template = withQuotationStage(FE);
     api.summary.mockResolvedValue(makeSummary({ status: 'CANCELLED' }));
-    vi.mocked(quotationApi.get).mockResolvedValue({ ...quotation('SENT'), capabilities: { edit: false, send: false, accept: false, acceptOnBehalf: false, reopen: false, download: true } });
+    vi.mocked(quotationApi.get).mockResolvedValue({ ...quotation('SENT'), capabilities: { edit: false, send: false, accept: false, acceptOnBehalf: false, reopen: false, download: true,
+      issueInvoice: false, downloadInvoice: false, markPaid: false } });
     renderPage(makeView(template, { itemCode: 'FE', itemNoun: 'flier', categoryCode: 'FLIERS', active: 3, steps: { 3: { unmet: [UNMET] } } }), template);
     const card = await screen.findByRole('region', { name: 'Quotation' });
     expect(await within(card).findByText('This order is cancelled, so its quotation can no longer change.')).toBeInTheDocument();
