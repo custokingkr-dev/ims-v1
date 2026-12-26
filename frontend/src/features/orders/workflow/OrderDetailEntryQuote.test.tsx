@@ -83,6 +83,44 @@ describe('managed tie commercial access', () => {
     expect(screen.queryByRole('button', { name: 'View tie quote' })).not.toBeInTheDocument();
   });
 
+  it('quotationCategoryOffersViewQuotation', async () => {
+    // A quotation category's workflow order reaches its quotation (and the invoice it carries) the way a tie reaches its quote.
+    auth.user.role = 'OPERATOR_SUPERADMIN';
+    const { detail } = setup('FLIERS', 'CK-FLIERS');
+    detail.formDefinition = { ...tieDefinition, category: { ...tieDefinition.category, code: 'FLIERS', label: 'Fliers' } };
+    render(<OrderDetailEntry orderId="CK-FLIERS" trackerManaged onBack={vi.fn()} />);
+    await screen.findByRole('heading', { name: 'Step 5: Production Planning' });
+    expect(screen.queryByRole('button', { name: 'View tie quote' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'View quotation' }));
+    expect(await screen.findByRole('region', { name: 'Quotation' })).toBeInTheDocument();
+    // The per-line tie quote never serves a quotation category.
+    expect(screen.queryByRole('button', { name: 'Save quote' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /Open order workflow/ }));
+    expect(await screen.findByRole('heading', { name: 'Step 5: Production Planning' })).toBeInTheDocument();
+  });
+
+  it('offers no quotation entry without catalog:quote', async () => {
+    auth.user.role = 'OPERATOR_SUPERADMIN';
+    auth.user.permissions = [];
+    setup('FLIERS', 'CK-FLIERS');
+    render(<OrderDetailEntry orderId="CK-FLIERS" trackerManaged onBack={vi.fn()} />);
+    await screen.findByRole('heading', { name: 'Step 5: Production Planning' });
+    expect(screen.queryByRole('button', { name: 'View quotation' })).not.toBeInTheDocument();
+  });
+
+  it('opens a quotation-category order on its quotation when the caller asks, even from a stale row', async () => {
+    // Invoices "View order" passes trackerManaged={false}: the order screen reports the workflow, and the quotation still opens.
+    auth.user.role = 'OPERATOR_SUPERADMIN';
+    const { detail } = setup('FLIERS', 'CK-FLIERS');
+    detail.formDefinition = { ...tieDefinition, category: { ...tieDefinition.category, code: 'FLIERS', label: 'Fliers' } };
+    render(<OrderDetailEntry orderId="CK-FLIERS" trackerManaged={false} initialView="quotation" backLabel="Back to invoices" onBack={vi.fn()} />);
+    // The way back to the workflow is a button only on the quotation view reached through the workflow.
+    fireEvent.click(await screen.findByRole('button', { name: /Open order workflow/ }));
+    expect(await screen.findByRole('heading', { name: 'Step 5: Production Planning' })).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/workflows/item-orders/CK-FLIERS/runtime');
+    expect(screen.getByRole('button', { name: 'View quotation' })).toBeInTheDocument();
+  });
+
   it('does not carry a selected tie quote screen into another order', async () => {
     setup();
     const { rerender } = render(<OrderDetailEntry orderId="CK-TIES" trackerManaged onBack={vi.fn()} />);

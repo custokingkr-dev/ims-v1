@@ -15,7 +15,8 @@ vi.mock('../../../services/catalogApi', () => ({ catalogClient: {
   listOrderInvoices: vi.fn(), getOrderInvoiceStats: vi.fn(), getInvoiceSellerProfile: vi.fn(), updateInvoiceSellerProfile: vi.fn(),
 } }));
 vi.mock('../../../features/orders/workflow', () => ({
-  OrderDetailEntry: ({ orderId, backLabel }: { orderId: string; backLabel?: string }) => <p>order {orderId} detail ({backLabel})</p>,
+  OrderDetailEntry: ({ orderId, backLabel, initialView }: { orderId: string; backLabel?: string; initialView?: string }) =>
+    <p>order {orderId} detail ({backLabel}, view: {initialView ?? 'default'})</p>,
 }));
 
 const manual = { id: 'INV-1', school: 'School Seven', description: '', orderRef: 'CK-7', qty: 1, rate: 1000, amount: 1000,
@@ -40,6 +41,7 @@ const stat = (label: string) => screen.getByText(label).closest('.ck-stat') as H
 
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.user.role = 'OPERATOR_SUPERADMIN';
   manualLedger();
   vi.mocked(catalogClient.listOrderInvoices).mockResolvedValue([orderInvoice] as never);
   vi.mocked(catalogClient.getOrderInvoiceStats).mockResolvedValue(orderStats as never);
@@ -62,9 +64,65 @@ describe('Invoices screen with order invoices', () => {
     expect(bodyRows[0]).toBe(orderRow);
     expect(bodyRows[1]).toBe(manualRow);
 
-    // An order invoice opens on its order, where the quotation panel downloads it and marks it paid.
+    expect(catalogClient.listOrderInvoices).toHaveBeenCalledWith({ limit: 500 });
+  });
+
+  it('viewOrderOpensTheQuotation', async () => {
+    // An order invoice opens on its order's quotation, where the quotation panel downloads it and marks it paid.
+    render(<SaInvoicesPanel />);
+    const orderRow = await screen.findByRole('row', { name: /CK\/2026-27\/0001/ });
     fireEvent.click(within(orderRow).getByRole('button', { name: 'View order' }));
-    expect(await screen.findByText('order CK-9 detail (Back to invoices)')).toBeInTheDocument();
+    expect(await screen.findByText('order CK-9 detail (Back to invoices, view: quotation)')).toBeInTheDocument();
+  });
+
+  it('bothLedgersFailingShowsEachAlert', async () => {
+    manualLedger(false);
+    vi.mocked(catalogClient.listOrderInvoices).mockRejectedValueOnce(failure('Order invoices are unavailable.'));
+    render(<SaInvoicesPanel />);
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0]).toHaveTextContent('Manual invoices did not load: Billing is unavailable.');
+    expect(alerts[1]).toHaveTextContent('Order invoices did not load: Order invoices are unavailable.');
+    expect(screen.queryByRole('table')).toBeNull();
+    // Each Retry reloads its own ledger.
+    fireEvent.click(within(alerts[1]).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('row', { name: /CK\/2026-27\/0001/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('orderCountsSayWhenCapped', async () => {
+    // The list holds the latest 500 order invoices; past that Paid and Pending count only those and say so.
+    vi.mocked(catalogClient.getOrderInvoiceStats).mockResolvedValue({ ...orderStats, count: 612 } as never);
+    render(<SaInvoicesPanel />);
+    await screen.findByRole('row', { name: /CK\/2026-27\/0001/ });
+    expect(within(stat('Paid')).getByText('Partial: latest 1 of 612 order invoices counted')).toBeInTheDocument();
+    expect(within(stat('Pending')).getByText('Partial: latest 1 of 612 order invoices counted')).toBeInTheDocument();
+    expect(screen.getByText('Showing the latest 1 of 612 order invoices.')).toBeInTheDocument();
+    cleanup();
+
+    render(<SaRevenuePanel />);
+    await screen.findByText('Total invoiced (GMV)');
+    expect(within(stat('Paid')).getByText('Partial: latest 1 of 612 order invoices counted')).toBeInTheDocument();
+    expect(catalogClient.listOrderInvoices).toHaveBeenLastCalledWith({ limit: 500 });
+  });
+
+  it('revenueAsksOrderLedgerOnlyForOperatorSuperadmin', async () => {
+    auth.user.role = 'SUPERADMIN';
+    render(<SaRevenuePanel />);
+    expect(await screen.findByText('₹1,120.00')).toBeInTheDocument();
+    expect(catalogClient.getOrderInvoiceStats).not.toHaveBeenCalled();
+    expect(catalogClient.listOrderInvoices).not.toHaveBeenCalled();
+    expect(screen.queryByText(/These totals are partial/)).toBeNull();
+    expect(screen.queryByText(/Partial:/)).toBeNull();
+    cleanup();
+
+    // Billing failing is then the whole story: one alert with its reason and a Retry.
+    manualLedger(false);
+    render(<SaRevenuePanel />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Billing is unavailable.');
+    expect(within(alert).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(catalogClient.getOrderInvoiceStats).not.toHaveBeenCalled();
   });
 
   it('oneLedgerFailingStillShowsTheOther', async () => {

@@ -4,6 +4,8 @@ import api from '../../../services/api';
 import { SaRevenuePanel } from './SaRevenuePanel';
 
 vi.mock('../../../services/api', () => ({ default: { get: vi.fn() } }));
+// The panel asks for order invoices only for Operator Superadmin, so it reads the signed-in role.
+vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: 'OPERATOR_SUPERADMIN', permissions: ['invoice:read'] } }) }));
 afterEach(() => { vi.clearAllMocks(); cleanup(); });
 
 // /sa/invoices/stats is a deprecated compatibility alias; the canonical route is billing's own.

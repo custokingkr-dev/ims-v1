@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { billingClient } from '../../../services/billingApi';
 import { catalogClient } from '../../../services/catalogApi';
 import type { OrderInvoiceListItem, OrderInvoiceStats } from '../../../generated/catalogClient';
+import { useAuth } from '../../../contexts/AuthContext';
 import { ModuleShell, PanelMessage, Stat } from '../ui';
 import { formatMoney } from '../utils';
 import { Alert } from '../../../shared/components/Alert';
 import { mergedRupees } from './invoiceMoney';
-import { attempt, orderInvoiceRows, orderInvoiceStats, partialSub, reasonOf } from './SaInvoicesPanel';
+import { ORDER_INVOICE_LIMIT, attempt, countSub, orderInvoiceRows, orderInvoiceStats, partialSub, reasonOf } from './invoiceLedgers';
 
 interface InvStats {
   sentThisMonth: number;
@@ -23,6 +24,10 @@ interface InvStats {
  * school-core's order invoices (paise). Either may fail on its own; the figures then say they are partial.
  */
 export function SaRevenuePanel() {
+  const { user } = useAuth();
+  // Only Operator Superadmin may read order invoices; anyone else is denied the routes, so they are never asked and
+  // the billing figures stand alone without a standing "partial" notice.
+  const readsOrderLedger = user?.role === 'OPERATOR_SUPERADMIN';
   const [stats, setStats] = useState<InvStats | null>(null);
   const [orderStats, setOrderStats] = useState<OrderInvoiceStats | null>(null);
   const [orderRows, setOrderRows] = useState<OrderInvoiceListItem[]>([]);
@@ -37,8 +42,8 @@ export function SaRevenuePanel() {
     // The canonical billing route; /sa/invoices/stats is a deprecated compatibility alias.
     const [manual, order, list] = await Promise.allSettled([
       attempt(() => billingClient.getInvoiceStatistics()),
-      attempt(() => catalogClient.getOrderInvoiceStats()),
-      attempt(() => catalogClient.listOrderInvoices()),
+      readsOrderLedger ? attempt(() => catalogClient.getOrderInvoiceStats()) : Promise.resolve(null),
+      readsOrderLedger ? attempt(() => catalogClient.listOrderInvoices({ limit: ORDER_INVOICE_LIMIT })) : Promise.resolve([]),
     ]);
     setStats(manual.status === 'fulfilled' ? (manual.value as InvStats) ?? null : null);
     setError(reasonOf(manual, 'Failed to load invoice statistics.'));
@@ -54,6 +59,8 @@ export function SaRevenuePanel() {
   const manualFailed = Boolean(error);
   const orderFailed = Boolean(orderError);
   const orderCountsFailed = Boolean(orderListError);
+  // Nothing to show: billing failed and the order ledger failed too, or is not this user's to read.
+  const nothingLoaded = manualFailed && (!readsOrderLedger || orderFailed);
   const orderPaid = orderRows.filter((r) => r.paymentStatus === 'PAID').length;
   const orderAwaiting = orderRows.length - orderPaid;
   const retry = <button className="ck-btn ck-btn-ghost" onClick={() => void load()}>Retry</button>;
@@ -64,9 +71,9 @@ export function SaRevenuePanel() {
     <ModuleShell title="Invoice analytics" subtitle="Platform invoice counts and billed value. GMV does not measure revenue, cash collected, or profit.">
       {loading ? (
         <div className="ck-card"><PanelMessage>Loading invoice statistics…</PanelMessage></div>
-      ) : manualFailed && orderFailed ? (
+      ) : nothingLoaded ? (
         <div className="ck-card">
-          <Alert tone="danger" action={retry}>{error === orderError ? error : partialReason}</Alert>
+          <Alert tone="danger" action={retry}>{!readsOrderLedger || error === orderError ? error : partialReason}</Alert>
         </div>
       ) : !stats && !orderStats ? (
         <div className="ck-card"><PanelMessage>No invoice data available.</PanelMessage></div>
@@ -88,13 +95,13 @@ export function SaRevenuePanel() {
             <Stat
               label="Paid"
               value={Number(stats?.paid ?? 0) + orderPaid}
-              sub={partialSub(manualFailed, orderCountsFailed, 'Settled invoices · all time')}
+              sub={countSub(manualFailed, orderCountsFailed, orderRows.length, orderStats?.count, 'Settled invoices · all time')}
               tone="green"
             />
             <Stat
               label="Pending"
               value={Number(stats?.pending ?? 0) + orderAwaiting}
-              sub={partialSub(manualFailed, orderCountsFailed, 'Awaiting payment · all time')}
+              sub={countSub(manualFailed, orderCountsFailed, orderRows.length, orderStats?.count, 'Awaiting payment · all time')}
               pill="Action"
               tone="orange"
             />

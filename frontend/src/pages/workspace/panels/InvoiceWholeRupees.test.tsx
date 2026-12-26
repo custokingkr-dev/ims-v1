@@ -5,7 +5,7 @@ import { catalogClient } from '../../../services/catalogApi';
 import { SaAllOrdersPanel } from './SaAllOrdersPanel';
 import { SaInvoicesPanel } from './SaInvoicesPanel';
 import { SaRevenuePanel } from './SaRevenuePanel';
-import { gstOf, paiseToWholeRupees } from './invoiceMoney';
+import { gstOf, orderSubtotalWholeRupees, paiseToWholeRupees } from './invoiceMoney';
 
 // DF-01: billing's invoice ledger is whole rupees (billing V9), while orders are priced in paise.
 // These screens used to divide every invoice amount by 100 and label the rate "paise", so a
@@ -45,6 +45,18 @@ describe('invoice money helpers', () => {
     expect(paiseToWholeRupees(12350)).toBe(124);
     expect(paiseToWholeRupees(0)).toBe(0);
   });
+
+  it('zeroSubtotalFallsBackToTotalLessGst', () => {
+    // A row written with only a total stores a zero subtotal; seeding ₹0 would bill nothing.
+    expect(orderSubtotalWholeRupees({ subtotal: 0, gst: 18000, totalAmount: 118000 })).toBe(1000);
+    expect(orderSubtotalWholeRupees({ subtotal: 0, gst: 0, totalAmount: 50000 })).toBe(500);
+    // Never below zero, and a genuinely unpriced order stays at zero.
+    expect(orderSubtotalWholeRupees({ subtotal: 0, gst: 90000, totalAmount: 50000 })).toBe(0);
+    expect(orderSubtotalWholeRupees({ subtotal: 0, gst: 0, totalAmount: 0 })).toBe(0);
+    // A stored subtotal is used as it is; a missing one falls back the same way.
+    expect(orderSubtotalWholeRupees({ subtotal: 100000, gst: 18000, totalAmount: 118000 })).toBe(1000);
+    expect(orderSubtotalWholeRupees({ gst: 18000, totalAmount: 118000 })).toBe(1000);
+  });
 });
 
 describe('invoice amounts are whole rupees on every screen', () => {
@@ -79,7 +91,7 @@ describe('invoice amounts are whole rupees on every screen', () => {
   it('turns an order priced at 50,000 paise into a ₹500 invoice, not ₹50,000', async () => {
     vi.mocked(api.get).mockRejectedValue({ response: { status: 404 } });
     vi.mocked(catalogClient.getOrderSummary).mockResolvedValue({ totalOrders: 1 } as never);
-    vi.mocked(catalogClient.getOrderPage).mockResolvedValue({ content: [{ id: 'CK-7', schoolId: 7, schoolName: 'School Seven', category: 'TROPHIES',
+    vi.mocked(catalogClient.getOrderPage).mockResolvedValue({ content: [{ id: 'CK-7', schoolId: 7, schoolName: 'School Seven', category: 'FLIERS',
       formVersion: 1, status: 'APPROVED', pricingStatus: 'QUOTED', totalAmount: 50000, placedAt: '2026-12-01' }], page: 0, size: 200, totalElements: 1, totalPages: 1 } as never);
     render(<SaAllOrdersPanel onNewOrder={vi.fn()} />);
     const row = await screen.findByRole('row', { name: /CK-7/ });

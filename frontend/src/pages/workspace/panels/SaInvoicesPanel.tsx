@@ -7,6 +7,7 @@ import api from '../../../services/api';
 import { ModuleShell, Field, PanelMessage, Stat, InvoiceTotals } from '../ui';
 import { formatIsoDay, formatMoney, todayIso } from '../utils';
 import { gstOf, mergedRupees } from './invoiceMoney';
+import { ORDER_INVOICE_LIMIT, attempt, countSub, orderInvoiceRows, orderInvoiceStats, orderListCapped, partialSub, reasonOf } from './invoiceLedgers';
 import { InvoiceDetailsForm } from './InvoiceDetailsForm';
 import { orderLabel } from '../../../features/orders/shared/orderLabel';
 import { OrderDetailEntry } from '../../../features/orders/workflow';
@@ -17,28 +18,6 @@ import { ModalCloseButton } from '../../../components/Modal';
 
 interface Props {
   onBadgeChange?: (count: number) => void;
-}
-
-/** Runs a request so that even a synchronous throw becomes a rejection, keeping one ledger's failure from stopping the other. */
-export const attempt = <T,>(request: () => Promise<T>): Promise<T> => Promise.resolve().then(request);
-export const reasonOf = (result: PromiseSettledResult<unknown>, fallback: string): string =>
-  result.status === 'rejected' ? ((result.reason as any)?.response?.data?.message || fallback) : '';
-
-/** Order invoices from school-core; a row without its number is not one and is dropped. */
-export function orderInvoiceRows(data: unknown): OrderInvoiceListItem[] {
-  return Array.isArray(data) ? data.filter((r: any) => typeof r?.invoiceNumber === 'string' && typeof r?.orderId === 'string') : [];
-}
-
-export function orderInvoiceStats(data: unknown): OrderInvoiceStats | null {
-  return data && typeof data === 'object' && !Array.isArray(data) ? data as OrderInvoiceStats : null;
-}
-
-/** The sub-line of a merged figure: which ledger, if any, it is missing. */
-export function partialSub(manualFailed: boolean, orderFailed: boolean, sub: string): string {
-  if (manualFailed && orderFailed) return 'Did not load';
-  if (manualFailed) return 'Partial: manual invoices did not load';
-  if (orderFailed) return 'Partial: order invoices did not load';
-  return sub;
 }
 
 /** One row of the merged list, from either ledger; legacy amounts are whole rupees, order invoice amounts paise. */
@@ -70,8 +49,10 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
   const [saInvoicesError, setSaInvoicesError] = useState('');
   const [saInvStats, setSaInvStats] = useState<any>(null);
   const [saInvStatsError, setSaInvStatsError] = useState('');
+  // Only Operator Superadmin may read order invoices; anyone else is denied the routes, so they are never asked.
+  const readsOrderLedger = user?.role === 'OPERATOR_SUPERADMIN';
   const [orderInvoices, setOrderInvoices] = useState<OrderInvoiceListItem[]>([]);
-  const [orderInvoicesLoading, setOrderInvoicesLoading] = useState(true);
+  const [orderInvoicesLoading, setOrderInvoicesLoading] = useState(readsOrderLedger);
   const [orderInvoicesError, setOrderInvoicesError] = useState('');
   const [orderStats, setOrderStats] = useState<OrderInvoiceStats | null>(null);
   const [orderStatsError, setOrderStatsError] = useState('');
@@ -103,8 +84,11 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
   };
 
   const loadOrderInvoices = async () => {
+    if (!readsOrderLedger) { setOrderInvoicesLoading(false); return; }
     setOrderInvoicesLoading(true); setOrderInvoicesError(''); setOrderStatsError('');
-    const [list, stats] = await Promise.allSettled([attempt(() => catalogClient.listOrderInvoices()), attempt(() => catalogClient.getOrderInvoiceStats())]);
+    const [list, stats] = await Promise.allSettled([
+      attempt(() => catalogClient.listOrderInvoices({ limit: ORDER_INVOICE_LIMIT })), attempt(() => catalogClient.getOrderInvoiceStats()),
+    ]);
     setOrderInvoices(list.status === 'fulfilled' ? orderInvoiceRows(list.value) : []);
     setOrderInvoicesError(reasonOf(list, 'Failed to load order invoices.'));
     setOrderStats(stats.status === 'fulfilled' ? orderInvoiceStats(stats.value) : null);
@@ -142,6 +126,8 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
   const manualStatsFailed = Boolean(saInvStatsError);
   const orderStatsFailed = Boolean(orderStatsError);
   const orderListFailed = Boolean(orderInvoicesError);
+  // The list holds the latest ORDER_INVOICE_LIMIT order invoices; past that, Paid and Pending say they are partial.
+  const orderCapped = !orderListFailed && orderListCapped(orderInvoices.length, orderStats);
   const issuedThisMonth = Number(saInvStats?.sentThisMonth || 0) + Number(orderStats?.issuedThisMonth || 0);
   const paidCount = Number(saInvStats?.paid || 0) + orderPaid;
   const pendingCount = Number(saInvStats?.pending || 0) + orderAwaiting;
@@ -200,11 +186,10 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
 
   // An order invoice is shown, downloaded and marked paid on its order, in the quotation panel.
   if (openOrderId) {
-    return <OrderDetailEntry orderId={openOrderId} trackerManaged={false} backLabel="Back to invoices" onBack={() => { setOpenOrderId(null); void loadOrderInvoices(); }} onChanged={() => void loadOrderInvoices()} />;
+    return <OrderDetailEntry orderId={openOrderId} trackerManaged={false} initialView="quotation" backLabel="Back to invoices" onBack={() => { setOpenOrderId(null); void loadOrderInvoices(); }} onChanged={() => void loadOrderInvoices()} />;
   }
 
   const bothFailed = Boolean(saInvoicesError && orderInvoicesError);
-  const bothReason = saInvoicesError === orderInvoicesError ? saInvoicesError : `Manual invoices: ${saInvoicesError} Order invoices: ${orderInvoicesError}`;
 
   return (
     <>
@@ -220,24 +205,25 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
       >
         <div className="ck-grid ck-grid-4 ck-block-gap">
           <Stat label="Issued this month" value={manualStatsFailed && orderStatsFailed ? '—' : issuedThisMonth} sub={partialSub(manualStatsFailed, orderStatsFailed, `Invoices issued · ${saInvStats?.reportingTimeZone || 'UTC'}`)} pill="Current" tone="blue" />
-          <Stat label="Paid" value={manualStatsFailed && orderListFailed ? '—' : paidCount} sub={partialSub(manualStatsFailed, orderListFailed, 'Settled invoices · all time')} tone="green" />
-          <Stat label="Pending" value={manualStatsFailed && orderListFailed ? '—' : pendingCount} sub={partialSub(manualStatsFailed, orderListFailed, 'Awaiting payment · all time')} pill="Action" tone="orange" />
+          <Stat label="Paid" value={manualStatsFailed && orderListFailed ? '—' : paidCount} sub={countSub(manualStatsFailed, orderListFailed, orderInvoices.length, orderStats?.count, 'Settled invoices · all time')} tone="green" />
+          <Stat label="Pending" value={manualStatsFailed && orderListFailed ? '—' : pendingCount} sub={countSub(manualStatsFailed, orderListFailed, orderInvoices.length, orderStats?.count, 'Awaiting payment · all time')} pill="Action" tone="orange" />
           <Stat label="Total invoiced" value={manualStatsFailed && orderStatsFailed ? '—' : `₹${formatMoney(totalRupees)}`} sub={partialSub(manualStatsFailed, orderStatsFailed, 'Grand total billed · all time')} tone="blue" />
         </div>
         <div className="ck-card">
           {saInvoicesLoading && orderInvoicesLoading ? <PanelMessage>Loading invoices…</PanelMessage>
-          : bothFailed ? (
-            <Alert tone="danger" action={<button className="ck-btn ck-btn-ghost" onClick={() => void loadSaInvoices()}>Retry</button>}>{bothReason}</Alert>
-          )
           : (
             <>
+              {/* Each ledger that failed says so with its own reason and Retry; with both down there is no list to show. */}
               {saInvoicesError && (
                 <Alert tone="danger" action={<button className="ck-btn ck-btn-ghost" onClick={() => void loadManual()}>Retry</button>}>Manual invoices did not load: {saInvoicesError}</Alert>
               )}
               {orderInvoicesError && (
                 <Alert tone="danger" action={<button className="ck-btn ck-btn-ghost" onClick={() => void loadOrderInvoices()}>Retry</button>}>Order invoices did not load: {orderInvoicesError}</Alert>
               )}
-              <div className="ck-table-wrap"><table className="ck-table">
+              {orderCapped && (
+                <Alert tone="info">Showing the latest {orderInvoices.length} of {orderStats?.count} order invoices.</Alert>
+              )}
+              {!bothFailed && <div className="ck-table-wrap"><table className="ck-table">
                 <thead><tr><th>Invoice</th><th>Source</th><th>School</th><th>Order ref</th><th className="ck-num">Total</th><th>Status</th><th>Issued</th><th /></tr></thead>
                 <tbody>
                   {rows.length === 0
@@ -266,7 +252,7 @@ export function SaInvoicesPanel({ onBadgeChange }: Props) {
                       </tr>
                     ))}
                 </tbody>
-              </table></div>
+              </table></div>}
             </>
           )}
         </div>
