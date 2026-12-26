@@ -5,7 +5,8 @@ import {configurationApi} from './api';
 import {newStage} from './model';
 import {useState} from 'react';
 import {WorkspaceDraftProvider} from '../../../pages/workspace/WorkspaceDrafts';
-import type {CompiledWorkflow,WorkflowDraft,WorkflowRevision,WorkflowScope} from './api';
+import type {CompiledWorkflow,WorkflowDraft,WorkflowRevision,WorkflowScope,WorkflowStage} from './api';
+import {normaliseTemplate} from '../workflow/testFixtures';
 vi.mock('./api',async importOriginal=>{const actual=await importOriginal<typeof import('./api')>();return {...actual,configurationApi:Object.fromEntries(Object.keys(actual.configurationApi).map(name=>[name,vi.fn()]))};});
 vi.mock('../../../contexts/AuthContext',()=>({useAuth:()=>({user:{userId:42}})}));
 const owner=vi.mocked(configurationApi);
@@ -63,4 +64,35 @@ it('rereads category assignment after an activation response is lost',async()=>{
  const extra={...categories[0],code:'NEW_CONFIG',label:'New Config',workflowDefinition:null,orderCode:'NC'};drafts.NEW_CONFIG={...drafts.BELTS,id:'NEW_CONFIG',scope:{...drafts.BELTS.scope,categoryCode:'NEW_CONFIG'}};
  const fresh={...extra,workflowDefinition:'GENERAL_ITEM_ORDER_WORKFLOW' as const};owner.categories.mockResolvedValueOnce([extra] as never).mockResolvedValueOnce([extra] as never).mockResolvedValue([fresh] as never);owner.list.mockResolvedValue([drafts.NEW_CONFIG]);owner.draft.mockResolvedValue(drafts.NEW_CONFIG);owner.assignCategory.mockRejectedValue(new Error('Lost activation response'));
  render(<WorkflowConfigurator/>);await screen.findByRole('textbox',{name:'Workflow name'});fireEvent.click(screen.getByRole('button',{name:'Enable workflow'}));await screen.findByText(/Category workflow enabled/);expect(owner.assignCategory).toHaveBeenCalledTimes(1);expect(owner.categories).toHaveBeenCalledTimes(3);expect(screen.queryByRole('button',{name:'Enable workflow'})).not.toBeInTheDocument();
+});
+// The shipped system stage, as operations-service loads it (quotation and billing PR 3).
+const {readFileSync}=await vi.importActual<{readFileSync:(path:string,encoding:string)=>string}>('node:fs');
+const {cwd}=await vi.importActual<{cwd:()=>string}>('node:process');
+const QUOTATION_SPEC=normaliseTemplate({steps:[JSON.parse(readFileSync(`${cwd()}/../services/operations-service/src/main/resources/workflow-configuration/system-stages/QUOTATION_BILLING.json`,'utf8'))]}).steps[0];
+it('offersQuotationStage',async()=>{
+ const sys=(code:string,title:string,order:number):WorkflowStage=>{const stage=newStage(title,'INTAKE');return {...stage,key:`sys:${code}`,spec:{...stage.spec,code,order}};};
+ const fliers={code:'FLIERS',label:'Fliers',active:true,sortOrder:1,workflowDefinition:'FLIER_ORDER_WORKFLOW' as const,orderCode:'FE',itemNoun:'flier'};
+ owner.categories.mockResolvedValue([{...fliers,emoji:'',description:'',orderType:'One-time',formEnabled:true}]);
+ const scope:WorkflowScope={definitionId:'FLIER_ORDER_WORKFLOW',categoryCode:'FLIERS',customised:null};
+ const stages=[sys('ORDER_DETAILS','Order details',1),sys('DESIGNING_ACTIVITY','Designing Activity',2),sys('CDR_CONVERSION','CDR Conversion',4)];
+ drafts.FLIERS={id:'FLIERS',scope,protection:'FULL',draftVersion:3,document:{name:'Fliers run',introMessage:'',stages},assignedRevisionId:'old-revision',updatedAt:'2026-12-14T04:00:00Z',updatedBy:1};
+ const quotation:WorkflowStage={key:'sys:QUOTATION_BILLING',spec:{...QUOTATION_SPEC,order:3},fieldOrder:[],checklistOrder:[],checklistItemKeys:{},requiredFields:[],approval:null};
+ owner.palette.mockImplementation(async requested=>({scope:requested,stages:[stages[0],stages[1],quotation,stages[2]],requiredStageKeys:stages.map(stage=>stage.key),approvalRoles:['ASSIGNED_OPERATOR','OPERATOR_SUPERADMIN','SUPERADMIN'],maxStages:30,maxFields:50,maxChecklistItems:100}));
+ render(<WorkflowConfigurator/>);await waitFor(()=>expect(screen.getByRole('textbox',{name:'Workflow name'})).toHaveValue('Fliers run'));
+ const restore=screen.getByRole('combobox',{name:'Restore system stage'});
+ expect(within(restore).getByRole('option',{name:'Quotation & Billing'})).toBeInTheDocument();
+ fireEvent.change(restore,{target:{value:'sys:QUOTATION_BILLING'}});fireEvent.click(screen.getByRole('button',{name:'Restore stage'}));
+ fireEvent.click(screen.getByRole('button',{name:'Save draft'}));
+ // It goes back where the palette places it, after Designing Activity, with its card and gate intact.
+ await waitFor(()=>expect(owner.save).toHaveBeenCalledWith('FLIERS',3,expect.objectContaining({stages:[
+  expect.objectContaining({key:'sys:ORDER_DETAILS'}),expect.objectContaining({key:'sys:DESIGNING_ACTIVITY'}),
+  expect.objectContaining({key:'sys:QUOTATION_BILLING',spec:expect.objectContaining({title:'Quotation & Billing',icon:'Receipt',
+   blocks:[expect.objectContaining({type:'QUOTATION',title:'Quotation & Billing'})],gates:[expect.objectContaining({type:'QUOTATION_ACCEPTED'})]})}),
+  expect.objectContaining({key:'sys:CDR_CONVERSION'})]})));
+ // The layout preview has no order, so the card says what it holds instead of reading a quotation.
+ fireEvent.click(screen.getByRole('button',{name:'Preview draft'}));const preview=await screen.findByRole('dialog',{name:'Workflow preview'});
+ fireEvent.change(within(preview).getByRole('combobox',{name:'Preview stage'}),{target:{value:'3'}});
+ expect(within(preview).getByRole('heading',{name:'Step 3: Quotation & Billing'})).toBeInTheDocument();
+ expect(within(preview).getByText(/The order's quotation appears here/)).toBeInTheDocument();
+ expect(within(preview).queryByRole('region',{name:'Quotation'})).not.toBeInTheDocument();
 });

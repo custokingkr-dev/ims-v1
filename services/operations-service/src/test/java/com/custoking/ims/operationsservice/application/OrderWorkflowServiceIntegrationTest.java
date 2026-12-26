@@ -23,7 +23,10 @@ import com.custoking.ims.operationsservice.application.orderworkflow.rules.Sla;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.UpcomingActions;
 import com.custoking.ims.operationsservice.application.orderworkflow.rules.WorkflowRuleViolation;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.ChecklistSpec;
+import com.custoking.ims.operationsservice.application.orderworkflow.template.BlockSpec;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.BlockType;
+import com.custoking.ims.operationsservice.application.orderworkflow.template.Phase;
+import com.custoking.ims.operationsservice.application.orderworkflow.template.Tab;
 import com.custoking.ims.operationsservice.api.OrderWorkflowController;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.ClasspathWorkflowTemplates;
 import com.custoking.ims.operationsservice.application.orderworkflow.template.FieldSpec;
@@ -137,6 +140,9 @@ class OrderWorkflowServiceIntegrationTest {
     static volatile boolean catalogGone = false;
     /** Runs once, inside the next status push, before it reaches the catalogue: lets a test act while a push is in flight. */
     static final AtomicReference<Runnable> DURING_PUSH = new AtomicReference<>();
+    /** School-core's quotation status by order (none until a test sets one); accepted, as school-core reports it, once ACCEPTED or INVOICED. */
+    static final Map<String, String> QUOTATIONS = new ConcurrentHashMap<>();
+    static final List<Boolean> QUOTATION_FETCH_IN_TRANSACTION = new CopyOnWriteArrayList<>();
     static CatalogOrderGateway catalog;
 
     /** The vendor directory as the workflow sees it (WP3 implements it over the database). */
@@ -220,6 +226,12 @@ class OrderWorkflowServiceIntegrationTest {
                 if (catalogDown) throw new IllegalStateException("catalogue is down");
                 return DRAFT_IDS.stream().map(id -> new DraftImage(id, "application/pdf", "design-" + id + ".pdf")).toList();
             }
+            @Override public QuotationStatus quotationStatus(String orderId) {
+                QUOTATION_FETCH_IN_TRANSACTION.add(TransactionSynchronizationManager.isActualTransactionActive());
+                if (catalogDown) throw new IllegalStateException("catalogue is down");
+                String status = QUOTATIONS.get(orderId);
+                return new QuotationStatus(status, "ACCEPTED".equals(status) || "INVOICED".equals(status));
+            }
             @Override public void pushStatus(String orderId, String status, long trackerVersion, WorkflowStep step) {
                 Runnable during = DURING_PUSH.getAndSet(null);
                 if (during != null) during.run();
@@ -267,6 +279,8 @@ class OrderWorkflowServiceIntegrationTest {
         PUSHED_VERSIONS.clear();
         PUSHED_STEPS.clear();
         DRAFT_FETCH_IN_TRANSACTION.clear();
+        QUOTATIONS.clear();
+        QUOTATION_FETCH_IN_TRANSACTION.clear();
         RESOLVED_IN_TRANSACTION.clear();
         CALLBACKS.clear();
         STAFF.clear();
@@ -1796,6 +1810,191 @@ class OrderWorkflowServiceIntegrationTest {
         // An unanswered catalogue leaves the conservative answer and the view still loads.
         catalogDown = true;
         assertEquals(1, step(as(() -> asSuper(), () -> service.view(order)), 2).unmet().size());
+    }
+
+    // ==== the Quotation & Billing stage (quotation gate fed by school-core) ==============================================
+
+    static final GateFailure QUOTATION_UNMET = new GateFailure("QUOTATION_ACCEPTED", "The school has not accepted the quotation yet.");
+
+    /**
+     * The flier workflow with the Quotation & Billing stage right after Designing Activity, as the shipped stage spec
+     * places it. The flier definition has nine stage rows, so the stages after it move up one and Delivery & Invoicing is
+     * left out: every stage still fits the definition's rows.
+     */
+    static WorkflowTemplate quotationFlier(WorkflowTemplate flier) {
+        List<StepSpec> steps = new ArrayList<>(flier.steps().subList(0, 2));
+        steps.add(new StepSpec(3, "QUOTATION_BILLING", "Quotation & Billing",
+                "Share a price quotation with the school, then generate the invoice once it's accepted.", Phase.INTAKE, Sla.hours(24),
+                false, "Receipt", List.of(Tab.WORK, Tab.ACTIVITY),
+                List.of(new BlockSpec(BlockType.QUOTATION, "Quotation & Billing", null, null, null, null, null)),
+                Map.of(), Map.of(), List.of(GateSpec.of(GateType.QUOTATION_ACCEPTED)), null, false));
+        for (StepSpec step : flier.steps().subList(2, flier.steps().size() - 1)) {
+            steps.add(new StepSpec(step.order() + 1, step.code(), step.title(), step.description(), step.phase(), step.defaultSla(),
+                    step.customisedOnly(), step.icon(), step.tabs(), step.blocks(), step.fields(), step.checklists(), step.gates(),
+                    step.signOff(), step.superadminCompletes()));
+        }
+        return new WorkflowTemplate(flier.definitionId(), flier.title(), flier.introMessage(), steps);
+    }
+
+    /**
+     * Runs {@code body} with the shared service and templates replaced by ones whose flier workflow carries the Quotation
+     * & Billing stage (Order Details 1, Designing Activity 2, Quotation & Billing 3, CDR Conversion 4, Head Approval 5).
+     */
+    static void withQuotationStage(Runnable body) {
+        OrderWorkflowService shared = service;
+        WorkflowTemplates installed = TEMPLATES;
+        WorkflowTemplate quoted = quotationFlier(installed.get(FE));
+        TEMPLATES = new WorkflowTemplates() {
+            @Override public WorkflowTemplate get(String definitionId) { return FE.equals(definitionId) ? quoted : installed.get(definitionId); }
+            @Override public java.util.Collection<WorkflowTemplate> all() {
+                return installed.all().stream().map(template -> FE.equals(template.definitionId()) ? quoted : template).toList();
+            }
+        };
+        service = serviceWith(new StaffNames(ids -> Map.of(), CLOCK));
+        try {
+            body.run();
+        } finally {
+            TenantContext.clear();
+            service = shared;
+            TEMPLATES = installed;
+        }
+    }
+
+    @Test
+    void quotationStageBlocksUntilAccepted() {
+        withQuotationStage(() -> {
+            String order = create(FE, true, 10L, OP_A);
+            advance(order, 2);
+            asOperator(OP_A, 10L);
+            assertEquals("QUOTATION_BILLING", service.view(order).status());
+            QUOTATION_FETCH_IN_TRANSACTION.clear();
+            for (String status : java.util.Arrays.asList(null, "DRAFT", "SENT")) {
+                if (status == null) QUOTATIONS.remove(order); else QUOTATIONS.put(order, status);
+                WorkflowRuleViolation refused = assertThrows(WorkflowRuleViolation.class, () -> complete(order, 3));
+                assertEquals(WorkflowRuleViolation.GATE_UNMET, refused.code(), "quotation " + status);
+                assertEquals(409, refused.httpStatus());
+                assertEquals(List.of(QUOTATION_UNMET), refused.unmet(), "quotation " + status);
+            }
+            assertEquals(3, service.view(order).progress().currentStep(), "the order stays on Quotation & Billing");
+
+            QUOTATIONS.put(order, "ACCEPTED");
+            OrderWorkflowView done = complete(order, 3);
+            assertEquals("COMPLETED", step(done, 3).status());
+            assertEquals(4, done.progress().currentStep());
+            assertEquals("ACTIVE", step(done, 4).status(), "CDR Conversion activates");
+            assertEquals(order + ":CDR_CONVERSION", PUSHED.get(PUSHED.size() - 1));
+            assertFalse(QUOTATION_FETCH_IN_TRANSACTION.isEmpty());
+            assertTrue(QUOTATION_FETCH_IN_TRANSACTION.stream().noneMatch(Boolean::booleanValue), "school-core is asked with no transaction open");
+            TenantContext.clear();
+
+            // An invoiced quotation was accepted first: it passes too.
+            String invoiced = create(FE, true, 10L, OP_A);
+            advance(invoiced, 2);
+            QUOTATIONS.put(invoiced, "INVOICED");
+            assertEquals(4, as(() -> asOperator(OP_A, 10L), () -> complete(invoiced, 3)).progress().currentStep());
+        });
+    }
+
+    @Test
+    void completeReturns503WhenSchoolCoreUnavailable() {
+        withQuotationStage(() -> {
+            String order = create(FE, true, 10L, OP_A);
+            advance(order, 2);
+            QUOTATIONS.put(order, "ACCEPTED");
+            asOperator(OP_A, 10L);
+            long loaded = version(order, 3);
+            List<String> before = actions(order);
+            catalogDown = true;
+            PUSHED.clear();
+            assertEquals(503, http(() -> service.completeStep(order, 3, loaded)));
+            catalogDown = false;
+            OrderWorkflowView after = service.view(order);
+            assertEquals(3, after.progress().currentStep(), "no stage moves");
+            assertEquals("ACTIVE", step(after, 3).status());
+            assertEquals(loaded, step(after, 3).version(), "the stage is unchanged");
+            assertEquals("LOCKED", step(after, 4).status());
+            assertEquals(before, actions(order), "nothing is recorded");
+            assertTrue(PUSHED.isEmpty(), "no status moves");
+            // Once school-core answers, the same loaded version completes.
+            assertEquals(4, service.completeStep(order, 3, loaded).progress().currentStep());
+        });
+    }
+
+    @Test
+    void readViewRefreshesQuotationGateAfterCommit() {
+        withQuotationStage(() -> {
+            String order = create(FE, true, 10L, OP_A);
+            String designing = create(FE, true, 10L, OP_A);
+            advance(order, 2);
+            advance(designing, 1);
+            QUOTATIONS.put(order, "SENT");
+            QUOTATION_FETCH_IN_TRANSACTION.clear();
+            OrderWorkflowView pending = as(() -> asSuper(), () -> service.view(order));
+            assertEquals(List.of(QUOTATION_UNMET), step(pending, 3).unmet());
+            assertTrue(pending.upcomingActions().stream().anyMatch(action -> action.kind() == UpcomingActions.Kind.UNMET_GATE
+                    && action.title().equals(QUOTATION_UNMET.message())), pending.upcomingActions().toString());
+
+            QUOTATIONS.put(order, "ACCEPTED");
+            OrderWorkflowView accepted = as(() -> asSuper(), () -> service.view(order));
+            assertEquals(List.of(), step(accepted, 3).unmet(), "the unmet list empties once the school accepts");
+            assertTrue(accepted.upcomingActions().stream().noneMatch(action -> action.kind() == UpcomingActions.Kind.UNMET_GATE));
+            assertEquals(List.of(false, false), QUOTATION_FETCH_IN_TRANSACTION, "asked once per view, after the read committed");
+
+            // A view on a stage without the gate does not ask school-core for the quotation.
+            QUOTATION_FETCH_IN_TRANSACTION.clear();
+            as(() -> asSuper(), () -> service.view(designing));
+            assertTrue(QUOTATION_FETCH_IN_TRANSACTION.isEmpty());
+            // An unanswered school-core leaves the gate unmet and the view still loads.
+            catalogDown = true;
+            assertEquals(List.of(QUOTATION_UNMET), step(as(() -> asSuper(), () -> service.view(order)), 3).unmet());
+        });
+    }
+
+    @Test
+    void reopenedDesignRelocksQuotationStage() {
+        withQuotationStage(() -> {
+            String order = create(FE, true, 10L, OP_A);
+            QUOTATIONS.put(order, "ACCEPTED");
+            advance(order, 4);
+            asSetup();
+            assertEquals(5, service.view(order).progress().currentStep(), "at Head Approval");
+            OrderWorkflowView back = service.requestDesignChanges(order, "The logo is the old one", version(order, 5));
+            assertEquals(2, back.progress().currentStep(), "Designing Activity reopens");
+            assertEquals("LOCKED", step(back, 3).status(), "the quotation stage relocks");
+            assertEquals(List.of(), step(back, 3).unmet(), "a locked stage lists nothing");
+            TenantContext.clear();
+
+            // The changed design is quoted again and the school has not accepted the new quotation yet.
+            QUOTATIONS.put(order, "SENT");
+            advance(order, 2);
+            asOperator(OP_A, 10L);
+            assertEquals(List.of("QUOTATION_ACCEPTED"), unmet(order, 3), "completing it again needs the gate again");
+            QUOTATIONS.put(order, "ACCEPTED");
+            assertEquals(4, complete(order, 3).progress().currentStep());
+        });
+    }
+
+    @Test
+    void designFilesGateUnchanged() {
+        withQuotationStage(() -> {
+            String order = create(FE, true, 10L, OP_A);
+            advance(order, 1);
+            asOperator(OP_A, 10L);
+            DRAFT_IDS.clear();
+            QUOTATION_FETCH_IN_TRANSACTION.clear();
+            DRAFT_FETCH_IN_TRANSACTION.clear();
+            assertEquals(List.of("DESIGN_FILES_PRESENT"), unmet(order, 2));
+            assertEquals(List.of(new GateFailure("DESIGN_FILES_PRESENT", "Upload at least one design file")), step(service.view(order), 2).unmet());
+            long loaded = version(order, 2);
+            catalogDown = true;
+            assertEquals(503, http(() -> service.completeStep(order, 2, loaded)));
+            catalogDown = false;
+            DRAFT_IDS.add(501L);
+            assertEquals(3, service.completeStep(order, 2, loaded).progress().currentStep());
+            assertTrue(DRAFT_FETCH_IN_TRANSACTION.stream().noneMatch(Boolean::booleanValue), "counted with no transaction open");
+            assertTrue(QUOTATION_FETCH_IN_TRANSACTION.stream().noneMatch(Boolean::booleanValue));
+            assertEquals(1, QUOTATION_FETCH_IN_TRANSACTION.size(), "only the view that ends on Quotation & Billing asks for the quotation");
+        });
     }
 
     // ==== templates and time slots (D2, D23) =============================================================================

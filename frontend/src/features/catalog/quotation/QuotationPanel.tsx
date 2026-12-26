@@ -40,6 +40,8 @@ interface Props {
    * `CatalogOrderQuotationService.writable`). Shown beside the read-only quotation, since capabilities alone cannot say why.
    */
   orderLockedReason?: string;
+  /** The level of the panel's "Quotation" heading, so it sits under its host's own headings (2 on the order screen). */
+  headingLevel?: 2 | 3 | 4 | 5;
 }
 
 /**
@@ -51,8 +53,10 @@ export function QuotationPanel(props: Props) {
   return isQuotationCategory(props.categoryCode) ? <QuotationPanelBody {...props} /> : null;
 }
 
-function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason }: Props) {
+function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, headingLevel = 2 }: Props) {
   const uid = useId();
+  const Heading = `h${headingLevel}` as const;
+  const Subheading = `h${headingLevel + 1}` as 'h3' | 'h4' | 'h5' | 'h6';
   const [view, setView] = useState<OrderQuotation | null>(null);
   const [loadError, setLoadError] = useState('');
   const [form, setForm] = useState<QuotationForm | null>(null);
@@ -141,13 +145,13 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason }:
 
   if (loadError) {
     return <section className="ck-quotation" aria-labelledby={`${uid}-heading`}>
-      <div className="ck-quotation-head"><h2 id={`${uid}-heading`}>Quotation</h2></div>
+      <div className="ck-quotation-head"><Heading id={`${uid}-heading`}>Quotation</Heading></div>
       <Alert tone="danger" action={<button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" onClick={() => void load()}>Retry</button>}>{loadError}</Alert>
     </section>;
   }
   if (!view || !form || !checked) {
     return <section className="ck-quotation" aria-labelledby={`${uid}-heading`}>
-      <div className="ck-quotation-head"><h2 id={`${uid}-heading`}>Quotation</h2></div>
+      <div className="ck-quotation-head"><Heading id={`${uid}-heading`}>Quotation</Heading></div>
       <p className="ck-product-muted" role="status">Loading quotation…</p>
     </section>;
   }
@@ -215,7 +219,7 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason }:
 
   return <section className="ck-quotation" aria-labelledby={`${uid}-heading`}>
     <div className="ck-quotation-head">
-      <h2 id={`${uid}-heading`}>Quotation</h2>
+      <Heading id={`${uid}-heading`}>Quotation</Heading>
       {status && <span className={`ck-status ${status.tone}`}>{status.label}</span>}
     </div>
     {meta && <p className="ck-product-muted ck-quotation-meta">{meta}</p>}
@@ -353,7 +357,7 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason }:
         </tr>)}</tbody>
       </table></div>
       <div className="ck-quotation-summary">
-        <div>{quotation.notes && <><h3 className="ck-quotation-subhead">Notes</h3><p className="ck-quotation-notes">{quotation.notes}</p></>}</div>
+        <div>{quotation.notes && <><Subheading className="ck-quotation-subhead">Notes</Subheading><p className="ck-quotation-notes">{quotation.notes}</p></>}</div>
         <TotalsList totals={quotation.totals} gstMode={quotation.gstMode} gstRate={quotation.gstRate} />
       </div>
     </> : <p className="ck-product-muted ck-quotation-empty">{view.prefill ? 'No quotation has been saved for this order.' : 'Custoking has not sent a quotation for this order yet.'}</p>}

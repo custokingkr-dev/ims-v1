@@ -43,6 +43,7 @@ export const DEFAULT_TITLES: Partial<Record<BlockType, string>> = {
   SIGN_OFF: 'Sign-off',
   SEND_BACK: 'School verification',
   LEGACY_DETAILS: 'Earlier details recorded on this stage',
+  QUOTATION: 'Quotation & Billing',
 };
 
 export function blockTitle(block: BlockSpec, fallback?: string): string | null {

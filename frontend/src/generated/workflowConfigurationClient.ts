@@ -8,7 +8,7 @@ export type ApprovalRule = { "approverRole": string; "commentRequired": boolean;
 
 export type BlockSpec = { "type": BlockType; "title": string | null; "fields": Array<string> | null; "checklist": string | null; "save": string | null; "categories": Array<string> | null; "suggestedByItem": { [key: string]: Array<string>; } | null; };
 
-export type BlockType = "ORDER_PDF_LINK" | "LATEST_DESIGN" | "INTRO_MESSAGE" | "SCHOOL_GROUP" | "DESIGN_FILES" | "FIELDS" | "CHECKLIST" | "CDR_FOR_APPROVAL" | "HEAD_APPROVAL" | "ORDER_FOLDER" | "TITLE_CARD_QUANTITIES" | "SAVED_TITLE_CARDS" | "ITEM_QUANTITIES" | "VENDOR_DIRECTORY" | "VENDOR_SELECTION" | "VENDOR_GROUPS" | "INTERNAL_APPROVAL_GROUP" | "SIGN_OFF" | "SEND_BACK" | "LEGACY_DETAILS";
+export type BlockType = "ORDER_PDF_LINK" | "LATEST_DESIGN" | "INTRO_MESSAGE" | "SCHOOL_GROUP" | "DESIGN_FILES" | "FIELDS" | "CHECKLIST" | "CDR_FOR_APPROVAL" | "HEAD_APPROVAL" | "ORDER_FOLDER" | "TITLE_CARD_QUANTITIES" | "SAVED_TITLE_CARDS" | "ITEM_QUANTITIES" | "VENDOR_DIRECTORY" | "VENDOR_SELECTION" | "VENDOR_GROUPS" | "INTERNAL_APPROVAL_GROUP" | "SIGN_OFF" | "SEND_BACK" | "LEGACY_DETAILS" | "QUOTATION";
 
 export type CallbackMapping = { "callId": number; "contact": string; "stageKey": string | null; "fromStep": number | null; "fromTitle": string | null; "toStep": number | null; "toTitle": string | null; "dueAt": string | null; };
 
@@ -22,7 +22,7 @@ export type FieldSpec = { "kind": FieldKind; "label": string; "placeholder": str
 
 export type GateSpec = { "type": GateType; "fields": Array<string> | null; "field": string | null; "values": Array<string> | null; "checklist": string | null; "except": Array<number> | null; "categories": Array<string> | null; };
 
-export type GateType = "FIELDS_PRESENT" | "ALL_CHECKED" | "CHOICE_IN" | "DESIGN_FILES_PRESENT" | "VENDORS_SELECTED" | "HEAD_APPROVED" | "SIGNED_OFF" | "COUNTS_CONSISTENT";
+export type GateType = "FIELDS_PRESENT" | "ALL_CHECKED" | "CHOICE_IN" | "DESIGN_FILES_PRESENT" | "VENDORS_SELECTED" | "HEAD_APPROVED" | "SIGNED_OFF" | "COUNTS_CONSISTENT" | "QUOTATION_ACCEPTED";
 
 export type MigrationCandidate = { "orderId": string; "orderNumber": string | null; "schoolId": number; "schoolName": string | null; "revisionId": string | null; "currentStep": number; "currentTitle": string | null; "trackerVersion": number; };
 

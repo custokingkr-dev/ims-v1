@@ -1,6 +1,6 @@
 # Quotation and billing: quotation for workflow item orders
 
-Status: implemented on the `feat/quotation-billing` branch (PR 1 of 3). Nothing in this note is a claim about a deployed environment.
+Status: implemented on the `feat/quotation-billing` branch (PR 1 of 3); the workflow stage was added on `feat/quotation-stage` (PR 3 of 3). Nothing in this note is a claim about a deployed environment.
 
 ## What it does
 
@@ -49,7 +49,15 @@ Open orders in the six categories that were priced earlier with the old quote no
 ## Not included yet
 
 - Invoices created from an accepted quotation arrive in PR 2. Until then nothing moves a quotation to INVOICED.
-- The workflow stage "Quotation & Billing", which makes an order wait for acceptance, arrives in PR 3.
+
+## The workflow stage (PR 3)
+
+A configured workflow stage, "Quotation & Billing", makes production wait until the school has accepted the quotation. It sits after Designing Activity (after Order Details for wholesale notebooks), and its gate "The school has not accepted the quotation yet." clears when the quotation is ACCEPTED or INVOICED. Operations reads that from school-core (`GET /api/v1/internal/catalog-orders/{orderId}/quotation-status`, machine callers only); if school-core cannot answer, the stage action returns 503 rather than passing. The stage card shows the same quotation panel as the order screen (`QuotationBlock.tsx`). It applies to the six categories above, not to medals, trophies, ties or any other. Tracing: [configurator](../codebase/workflow-configurator.md#quotation--billing-stage), [operations](../codebase/operations.md#quotation--billing-gate).
+
+- Orders already open keep their pinned workflow and do not get the stage. An Operator Superadmin can move an order still at Order Details or Designing Activity onto a revision with the stage using the existing reviewed migration.
+- New placements get the stage from revisions that `ShippedWorkflowRevisionSeeder` publishes at operations startup for eight scopes that have no assignment yet. A scope with an operator-published workflow is left alone, and so is a scope whose shipped draft id another create request already holds; both are logged as WARN, and in the second case an Operator Superadmin should publish a workflow for that scope.
+- Roll forward only. Once an operations revision with this change has started successfully, rolling back below it is not supported: older code cannot read the shipped revisions and drafts, so it cannot publish a replacement for these scopes or read orders placed on a shipped revision. If a rollback is unavoidable, first publish a revision without the stage for each of the eight scopes on the current code, and accept that orders placed on shipped revisions return 500 until operations is rolled forward.
+- While the previous operations revision still serves after the seeder commits (seconds), tracker creation for these categories fails and is retried by school-core's queue; after a deploy check that the backlog drains with no dead letters. The first start holds the eight scope locks for about a second; configurator publications, open-order migrations and timing edits for these scopes wait behind it, and placing an order in these categories may wait about a second on the first start after a deploy.
 
 ## Access and API
 

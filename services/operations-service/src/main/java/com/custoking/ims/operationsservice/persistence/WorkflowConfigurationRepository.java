@@ -24,8 +24,9 @@ public class WorkflowConfigurationRepository {
     public WorkflowRevisionTimingRepository timings(){return timings;}
     public void aware(){jdbc.sql("SET LOCAL app.workflow_configuration='v1'").update();}
     /** Startup-only owner transaction; SET LOCAL expires before any request obtains the connection. */
+    public void startupOwner(){aware();jdbc.sql("SET LOCAL app.bypass_rls='on'").update();}
     public void bootstrap(WorkflowConfigurationCompiler compiler){
-        aware();jdbc.sql("SET LOCAL app.bypass_rls='on'").update();
+        startupOwner();
         for(var seed:WorkflowConfigurationPolicy.bootstrapSeeds()){
             var compiled=compiler.bootstrap(seed.scope(),seed.legacy());String hash=WorkflowConfigurationCompiler.contentHash(compiled);
             scope("INSERT INTO "+table("config_revisions")+"(id,definition_id,category_code,notebook_variant,protection,revision_number,physical_definition_id,compiled,content_hash,published_at,published_by,builtin) VALUES(:id,:definition,:category,:variant,'FULL',0,:definition,CAST(:compiled AS jsonb),:hash,'1970-01-01T00:00:00Z',0,true) ON CONFLICT(id) DO NOTHING",seed.scope())
@@ -48,11 +49,21 @@ public class WorkflowConfigurationRepository {
         audit(id,null,"CREATED",actor,Map.of("draftVersion",0));return get(id,false);
     }
     public DraftView creation(UUID id,long actor,String requestHash){
-        aware();jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))").param("key","workflow-create|"+id).query((r,n)->0).single();
+        aware();lockCreation(id);
         return jdbc.sql("SELECT actor_id,request_hash FROM "+table("creation_receipts")+" WHERE id=:id").param("id",id).query((r,n)->{
             if(r.getLong("actor_id")!=actor||!requestHash.equals(r.getString("request_hash")))throw conflict("Creation operation belongs to a different request");return true;
         }).optional().isPresent()?get(id,false):null;
     }
+    /**
+     * Whether the creation operation already belongs to a different actor or request: the case {@link #creation} refuses
+     * with 409, answered without throwing. It takes the same lock, so the answer holds for the rest of the transaction.
+     */
+    public boolean foreignCreation(UUID id,long actor,String requestHash){
+        aware();lockCreation(id);
+        return jdbc.sql("SELECT actor_id,request_hash FROM "+table("creation_receipts")+" WHERE id=:id").param("id",id)
+                .query((r,n)->r.getLong("actor_id")!=actor||!requestHash.equals(r.getString("request_hash"))).optional().orElse(false);
+    }
+    private void lockCreation(UUID id){jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))").param("key","workflow-create|"+id).query((r,n)->0).single();}
     public DraftView createOnce(UUID id,Scope scope,Document document,Protection protection,long actor,String requestHash){
         var existing=creation(id,actor,requestHash);if(existing!=null)return existing;
         var draft=create(id,scope,document,protection,actor);

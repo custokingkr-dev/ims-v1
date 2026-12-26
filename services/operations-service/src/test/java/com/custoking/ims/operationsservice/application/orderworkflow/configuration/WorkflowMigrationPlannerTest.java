@@ -126,4 +126,20 @@ class WorkflowMigrationPlannerTest {
         var other=source(before,6,Map.of(6,Map.of(field,"pending")),Set.of(),Set.of());assertTrue(plan(other,replace(before.document(),old,next)).blockers().isEmpty());
     }
 
+    @Test void addedQuotationStageIsNotAnExternalCapabilityChange(){
+        var fliers=new Scope(WorkflowTemplates.FLIER,"FLIERS",null);var builtin=compiler.bootstrap(fliers,false);var shipped=compiler.compile(fliers,compiler.seed(fliers));
+        for(int active:List.of(1,2)){
+            var raw=source(builtin,active,Map.of(),Set.of(),Set.of());var order=new Source(fliers,raw.status(),raw.revisionId(),raw.compiled(),raw.rows(),Set.of(),Set.of());
+            var plan=planner.plan(order,fliers,target,shipped);
+            assertTrue(plan.blockers().isEmpty(),"active "+active+": "+plan.blockers());assertEquals(builtin.stageKeys().get(active),plan.activeStageKey());
+            assertTrue(plan.changes().stream().anyMatch(c->c.stageKey().equals("sys:QUOTATION_BILLING")&&c.kind().equals("ADDED")&&c.toStep()==3),plan.changes().toString());
+            var added=plan.stages().stream().filter(s->s.stageKey().equals("sys:QUOTATION_BILLING")).findFirst().orElseThrow();
+            assertEquals("LOCKED",added.row().status());assertNull(added.fromStep());
+        }
+        // An order already past Designing Activity would skip the stage, so the existing prefix rule refuses it.
+        var raw=source(builtin,3,Map.of(),Set.of(),Set.of());var past=new Source(fliers,raw.status(),raw.revisionId(),raw.compiled(),raw.rows(),Set.of(),Set.of());
+        var refused=planner.plan(past,fliers,target,shipped).blockers();
+        assertTrue(refused.stream().anyMatch(b->b.startsWith("COMPLETED_PREFIX")),refused.toString());assertFalse(refused.contains("EXTERNAL_CAPABILITY_CHANGED"),refused.toString());
+    }
+
 }

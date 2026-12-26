@@ -91,6 +91,20 @@ public class SchoolCoreCatalogClient implements CatalogOrderGateway {
         }
     }
 
+    @Override
+    public QuotationStatus quotationStatus(String orderId) {
+        requireConfigured();
+        try {
+            Map<String, Object> row = http.client.get().uri("/api/v1/internal/catalog-orders/{id}/quotation-status", orderId)
+                    .headers(http::authorize).retrieve().body(new ParameterizedTypeReference<Map<String, Object>>() { });
+            if (row == null || !(row.get("accepted") instanceof Boolean accepted)) throw new IllegalStateException("the order catalogue answered no quotation status");
+            Object status = row.get("status");
+            return new QuotationStatus(status == null ? null : status.toString(), accepted);
+        } catch (RestClientException | ClassCastException failure) {
+            throw new IllegalStateException("the order catalogue is unavailable", failure);
+        }
+    }
+
     /**
      * The status with the step it names (design §3.5 {@code tracker-status}); a school-core that predates the step fields
      * ignores them.

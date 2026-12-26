@@ -104,13 +104,16 @@ export function isItemCode(text: string): boolean {
   return ITEM_CODE.test(text);
 }
 
-/** The five templates, in the order Workflow set-up lists them (design D8). */
+/**
+ * The five templates, in the order Workflow set-up lists them (design D8). The labels name no step count: a category's
+ * configured workflow can add stages (Quotation & Billing in the quotation categories), so a count would be wrong there.
+ */
 export const WORKFLOW_DEFINITIONS: ReadonlyArray<{ id: WorkflowDefinitionId; label: string }> = [
-  { id: 'NOTEBOOK_ORDER_TRACKER', label: 'Notebook order workflow (12 steps)' },
-  { id: 'FLIER_ORDER_WORKFLOW', label: 'Flier order workflow (9 steps)' },
-  { id: 'FLEX_ORDER_WORKFLOW', label: 'Flex order workflow (9 steps)' },
-  { id: 'BILL_BOOK_ORDER_WORKFLOW', label: 'Bill book order workflow (9 steps)' },
-  { id: 'GENERAL_ITEM_ORDER_WORKFLOW', label: 'General item order workflow (9 steps)' },
+  { id: 'NOTEBOOK_ORDER_TRACKER', label: 'Notebook order workflow' },
+  { id: 'FLIER_ORDER_WORKFLOW', label: 'Flier order workflow' },
+  { id: 'FLEX_ORDER_WORKFLOW', label: 'Flex order workflow' },
+  { id: 'BILL_BOOK_ORDER_WORKFLOW', label: 'Bill book order workflow' },
+  { id: 'GENERAL_ITEM_ORDER_WORKFLOW', label: 'General item order workflow' },
 ];
 
 export function workflowDefinitionLabel(id: string | null | undefined): string {

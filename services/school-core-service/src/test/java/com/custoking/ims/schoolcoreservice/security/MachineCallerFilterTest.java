@@ -63,6 +63,7 @@ class MachineCallerFilterTest {
    "GET /api/v1/internal/catalog-orders/workflow-capability/NOTEBOOKS","operations",
    "GET /api/v1/internal/catalog-orders/CK-2026_0001/whatsapp-context","operations",
    "PUT /api/v1/internal/catalog-orders/CK-2026_0001/tracker-status","operations",
+   "GET /api/v1/internal/catalog-orders/CK-2026_0001/quotation-status","operations",
    "GET /api/v1/internal/operator-directory/resolve","school-core",
    "GET /api/v1/internal/operator-directory/eligible","operations",
    "POST /api/v1/internal/operator-directory/names","operations");
@@ -100,6 +101,7 @@ class MachineCallerFilterTest {
     "POST /api/v1/internal/order-workflows/"+"x".repeat(256)+"/design-file-access","POST /api/v1/internal/order-workflows/CK-1",
     "POST /api/v1/internal/order-workflows/CK-1/image-access","POST /api/v1/internal/notebook-trackers/CK-1/design-file-access",
     "GET /api/v1/internal/catalog-orders/a.b/draft-images","PUT /api/v1/internal/catalog-orders/a%20b/tracker-status",
+    "GET /api/v1/internal/catalog-orders/a.b/quotation-status","GET /api/v1/internal/catalog-orders/CK-1/quotation-status/extra",
     "GET /api/v1/internal/operator-directory/resolve/extra","GET /api/v1/internal/operator-directory",
     "POST /api/v1/internal/operator-directory/names/extra","POST /api/v1/internal/operator-directory/names/")) {
    assertFalse(admitted(filter,route,"school-core"),route);

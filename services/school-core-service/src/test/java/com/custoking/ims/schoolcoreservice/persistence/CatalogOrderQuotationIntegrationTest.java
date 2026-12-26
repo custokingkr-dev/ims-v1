@@ -566,6 +566,31 @@ class CatalogOrderQuotationIntegrationTest {
         assertThat(order(id).get("pricing_status")).isEqualTo("QUOTED");
     }
 
+    /** The order workflow engine's read (PR 3): no user, no quotation is 200 with no status, an unknown order is 404. */
+    @Test
+    void machineStatusAnswersWithoutAUser() {
+        String id = placed("FLIERS");
+        TenantContext.clear();
+        assertThat(quotations.machineStatus(id)).containsEntry("orderId", id).containsEntry("status", null).containsEntry("accepted", false);
+
+        staff();
+        tx(() -> { quotations.save(id, body(null)); return null; });
+        tx(() -> { quotations.send(id, 1L); return null; });
+        TenantContext.clear();
+        assertThat(quotations.machineStatus(id)).containsEntry("status", "SENT").containsEntry("accepted", false);
+
+        staff();
+        tx(() -> { quotations.accept(id, 2L, null); return null; });
+        TenantContext.clear();
+        assertThat(quotations.machineStatus(id)).containsEntry("status", "ACCEPTED").containsEntry("accepted", true);
+
+        jdbc.sql("UPDATE catalog.order_quotations SET status = 'INVOICED' WHERE order_id = :id").param("id", id).update();
+        assertThat(quotations.machineStatus(id)).containsEntry("status", "INVOICED").containsEntry("accepted", true);
+
+        assertThatThrownBy(() -> quotations.machineStatus("CK-NO-SUCH-ORDER")).isInstanceOfSatisfying(ResponseStatusException.class,
+                refused -> assertThat(refused.getStatusCode().value()).isEqualTo(404));
+    }
+
     // --- fixtures ---
 
     private static Map<String, Object> body(Long version) {

@@ -15,7 +15,7 @@ import {
 } from './types';
 import { matches } from './productFormRules';
 import { QuotationPanel } from './quotation/QuotationPanel';
-import { isQuotationCategory } from './quotation/api';
+import { isQuotationCategory, quotationLockReason } from './quotation/api';
 import './product-form.css';
 
 /** The deep link to an order's workflow screen (design section 4.1); inside the app it navigates without a reload. */
@@ -95,9 +95,8 @@ export function ProductOrderDetail({ orderId, onBack, onChanged, onTrackerManage
   // An order the old quote already priced has no quotation to call accepted, so the label follows the quotation itself.
   const quotationAccepted = quotationStatus === 'ACCEPTED' || quotationStatus === 'INVOICED';
   const quotationChanged = () => { load().catch(() => undefined); onChanged?.(); };
-  // The server refuses quotation writes on a DRAFT or CANCELLED order (CatalogOrderQuotationService.writable); a draft shows its
-  // form instead of this screen, so only a cancelled order reaches the panel locked.
-  const quotationLock = status === 'CANCELLED' ? 'This order is cancelled, so its quotation can no longer change.' : undefined;
+  // A draft shows its form instead of this screen, so only a cancelled order reaches the panel locked.
+  const quotationLock = quotationLockReason(status);
   const label = orderLabel({ orderId, orderNumber: detail?.order.orderNumber });
   const workflowStep = detail ? workflowStepText(status, detail.order.workflowStep, prettyOrderStatus) : null;
   // Staff see the workflow's step; a school sees only Processing or Delivered (design D5).

@@ -11,11 +11,11 @@
   ],
   "summary": {
     "services": 5,
-    "controllers": 76,
-    "endpoints": 607,
+    "controllers": 77,
+    "endpoints": 608,
     "canonicalEndpoints": 479,
     "compatibilityEndpoints": 91,
-    "internalEndpoints": 37,
+    "internalEndpoints": 38,
     "diagnosticAliases": 12,
     "gatewayRoutes": 73,
     "frontendCompatibilityCalls": 0,
@@ -1610,6 +1610,16 @@
       ],
       "endpointCount": 20,
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/compat/CatalogPublicCompatibilityController.java"
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogQuotationMachineController",
+      "classification": "internal",
+      "basePaths": [
+        "/api/v1/internal/catalog-orders"
+      ],
+      "endpointCount": 1,
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogQuotationMachineController.java"
     },
     {
       "service": "school-core-service",
@@ -5461,6 +5471,15 @@
       "classification": "internal",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogTrackerMachineController.java",
       "line": 39
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogQuotationMachineController",
+      "method": "GET",
+      "path": "/api/v1/internal/catalog-orders/{orderId}/quotation-status",
+      "classification": "internal",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogQuotationMachineController.java",
+      "line": 30
     },
     {
       "service": "school-core-service",

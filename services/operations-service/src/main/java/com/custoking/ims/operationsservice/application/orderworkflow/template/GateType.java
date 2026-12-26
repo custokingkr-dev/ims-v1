@@ -12,8 +12,9 @@ package com.custoking.ims.operationsservice.application.orderworkflow.template;
  *   <li>{@code HEAD_APPROVED}: an approval exists and it binds the CDR link that is saved now.</li>
  *   <li>{@code SIGNED_OFF}: a sign-off exists and nothing changed since.</li>
  *   <li>{@code COUNTS_CONSISTENT}: when every count is entered and they do not match, a discrepancy note is present.</li>
+ *   <li>{@code QUOTATION_ACCEPTED}: the school has accepted the order's quotation (accepted or invoiced).</li>
  * </ul>
  */
 public enum GateType {
-    FIELDS_PRESENT, ALL_CHECKED, CHOICE_IN, DESIGN_FILES_PRESENT, VENDORS_SELECTED, HEAD_APPROVED, SIGNED_OFF, COUNTS_CONSISTENT
+    FIELDS_PRESENT, ALL_CHECKED, CHOICE_IN, DESIGN_FILES_PRESENT, VENDORS_SELECTED, HEAD_APPROVED, SIGNED_OFF, COUNTS_CONSISTENT, QUOTATION_ACCEPTED
 }

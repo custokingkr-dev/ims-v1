@@ -348,4 +348,16 @@ class TemplateLoaderTest {
         }
         assertTrue(notebook.stepByCode("HEAD_APPROVAL").orElseThrow().superadminCompletes());
     }
+
+    @Test void parsesQuotationBlockAndGate() {
+        String json = minimalWith("\"blocks\": [{\"type\": \"FIELDS\", \"fields\": [\"link\", \"notes\", \"copies\", \"weight\"], \"save\": \"Save details\"}, {\"type\": \"CHECKLIST\", \"checklist\": \"checks\"}]",
+                "\"blocks\": [{\"type\": \"QUOTATION\", \"title\": \"Quotation\"}]")
+                .replace("\"gates\": [{\"type\": \"FIELDS_PRESENT\", \"fields\": [\"link\"]}, {\"type\": \"ALL_CHECKED\", \"checklist\": \"checks\"}]",
+                        "\"gates\": [{\"type\": \"QUOTATION_ACCEPTED\"}]");
+        StepSpec step = WorkflowTemplateLoader.parse(json, SOURCE).steps().get(0);
+        assertTrue(step.hasBlock(BlockType.QUOTATION));
+        assertTrue(step.hasGate(GateType.QUOTATION_ACCEPTED));
+        assertProblem("gates[1].fields: is not a known key here", minimalWith("{\"type\": \"ALL_CHECKED\", \"checklist\": \"checks\"}",
+                "{\"type\": \"QUOTATION_ACCEPTED\", \"fields\": [\"link\"]}"));
+    }
 }
