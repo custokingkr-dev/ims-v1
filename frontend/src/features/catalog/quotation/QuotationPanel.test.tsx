@@ -503,6 +503,17 @@ it('markPaidToggles', async () => {
   expect(screen.getByRole('button', { name: 'Mark paid' })).toBeEnabled();
 });
 
+it('nests the invoice heading under the panel heading at any level', async () => {
+  serve(view({ quotation: record({ status: 'INVOICED' }), invoice: INVOICE }, { download: true, downloadInvoice: true }));
+  render(<QuotationPanel orderId="CK-1015" categoryCode="FLIERS" headingLevel={5} />);
+  expect(await screen.findByRole('heading', { level: 6, name: 'Invoice' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 5, name: 'Quotation' })).toBeInTheDocument();
+  cleanup();
+  panel();
+  expect(await screen.findByRole('heading', { level: 3, name: 'Invoice' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 2, name: 'Quotation' })).toBeInTheDocument();
+});
+
 it('noReopenOnceInvoiced', async () => {
   // Even if a capability said otherwise, an invoiced quotation is frozen: no reopen, no second invoice, no editing.
   serve(view({ quotation: record({ status: 'INVOICED' }), invoice: INVOICE }, { reopen: true, issueInvoice: true, download: true, downloadInvoice: true }));

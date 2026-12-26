@@ -282,7 +282,7 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
 
     {invoice && payment && <section className="ck-quotation-invoice" aria-labelledby={`${uid}-invoice`}>
       <div className="ck-quotation-head">
-        <h3 id={`${uid}-invoice`} className="ck-quotation-subhead">Invoice</h3>
+        <Subheading id={`${uid}-invoice`} className="ck-quotation-subhead">Invoice</Subheading>
         <span className={`ck-status ${payment.tone}`}>{payment.label}</span>
       </div>
       <dl className="ck-quotation-buyer">
