@@ -110,6 +110,41 @@ test('workbook preview has a bounded upload allowance above the default gateway 
   await assert.rejects(call(11 * 1024 * 1024 + 1), transport.isPayloadTooLargeError);
 });
 
+test('student import upload admits a 10 MB file and its rows before and during proxying', async () => {
+  const received = [];
+  const transport = createProxyTransport({ upstreams: { student: new URL('https://student.example') },
+    tokenHeaders: { student: 'X-Student-Service-Token' }, serviceTokens: { student: 'fixture-token' },
+    CLOUD_RUN_AUTH: 'never', MAX_BODY_BYTES: 8 * 1024 * 1024, PROXY_TIMEOUT_MS: 1000, EXPORT_TIMEOUT_MS: 3000,
+    AUTH_TIMEOUT_MS: 2000, activeSpanContext: () => null, formatTraceparent: () => '', sendJson: () => {},
+    fetchFn: async (_target, init) => {
+      let bytes = 0;
+      for await (const chunk of init.body) bytes += chunk.length;
+      received.push(bytes);
+      return new Response(null, { status: 204 });
+    },
+  });
+  const url = '/api/v1/students/import/upload-preview';
+  const headers = (size) => ({ 'content-type': 'multipart/form-data; boundary=fixture', 'content-length': String(size) });
+  assert.equal(transport.bodyTooLarge({ method: 'POST', url: `${url}?schoolId=7`, headers: headers(10 * 1024 * 1024 + 1024) }), false);
+  assert.equal(transport.bodyTooLarge({ method: 'POST', url, headers: headers(11 * 1024 * 1024 + 1) }), true);
+  // Only the multipart upload gets the allowance; the JSON preview keeps the default cap.
+  assert.equal(transport.bodyTooLarge({ method: 'POST', url: '/api/v1/students/imports/preview', headers: {
+    'content-type': 'application/json', 'content-length': String(9 * 1024 * 1024) } }), true);
+  const call = (size) => {
+    const request = Readable.from([Buffer.alloc(size)]);
+    request.method = 'POST';
+    request.url = url;
+    request.headers = headers(size);
+    request.socket = { remoteAddress: '127.0.0.1' };
+    const response = { writableFinished: true, setHeader() {}, end() {} };
+    return transport.proxy(request, response, { service: 'student', rewrite: path => path },
+      { pathname: url, search: '' }, 'student-import', null);
+  };
+  await call(10 * 1024 * 1024 + 1024);
+  assert.equal(received[0], 10 * 1024 * 1024 + 1024);
+  await assert.rejects(call(11 * 1024 * 1024 + 1), transport.isPayloadTooLargeError);
+});
+
 test('award workbook preview admits the same bounded body before and during proxying', () => {
   const transport = createProxyTransport({ upstreams: {}, tokenHeaders: {}, serviceTokens: {}, CLOUD_RUN_AUTH: 'never',
     MAX_BODY_BYTES: 8 * 1024 * 1024, PROXY_TIMEOUT_MS: 1000, EXPORT_TIMEOUT_MS: 3000, AUTH_TIMEOUT_MS: 2000,
