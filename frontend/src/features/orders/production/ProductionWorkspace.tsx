@@ -80,6 +80,9 @@ export function ProductionWorkspace({initial,onBack,onChanged,onUpdated,onViewQu
       orderDetailsBilling onInvoiceSent={setInvoiceSent} headingLevel={4} onChanged={onChanged}/>}
     {osa&&order.orderDetailsBilling===false&&stage.key==='ORDER_DETAILS'&&stage.status==='ACTIVE'
       &&<OrderBillingEnrollment orderId={order.orderId} disabled={disabled||dirty} onEnrolled={()=>void refresh()}/>}
+    {stage.status==='ACTIVE'&&deniedByBilling&&<p className="ck-wf-muted">
+      Record the invoice PDF as sent in WhatsApp before completing Order Details.
+    </p>}
     <div className="ck-production-actions">{!track.assigneeUserId&&['OPERATIONS','OPERATOR_SUPERADMIN'].includes(user?.role||'')&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('CLAIM')}>Assign to me</button>}{stage.canSave&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('SAVE')}>Save stage</button>}{stage.canComplete&&<button type="button" className="ck-btn ck-btn-g" disabled={disabled||deniedByBilling} onClick={()=>void action('COMPLETE')}>Complete stage</button>}{osa&&stage.canApprove&&<><button type="button" className="ck-btn ck-btn-g" disabled={disabled||deniedByBilling} onClick={()=>void action('APPROVE')}>Approve</button><button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('REQUEST_CHANGES')}>Request changes</button></>}{osa&&stage.canReopen&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('REOPEN')}>Reopen stage</button>}</div>
    </section></div>
   <ProductionDesigns order={order} track={track} onChanged={refresh}/>

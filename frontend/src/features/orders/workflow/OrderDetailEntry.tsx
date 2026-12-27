@@ -55,7 +55,9 @@ export function OrderDetailEntry({ orderId, trackerManaged, onBack, onChanged, b
   // The commercial record of a workflow order: a tie's quote, or the quotation of a quotation category (with its invoice).
   const loadedCategory = state.kind === 'workflow' && state.runtime.view.orderId === orderId ? state.runtime.view.categoryCode
     : state.kind === 'production' && state.order.orderId === orderId ? state.order.categoryCode : null;
-  const quoteKind = loadedCategory === 'TIES' ? 'tie' : isQuotationCategory(loadedCategory) ? 'quotation' : null;
+  const firstStageBilling = state.kind === 'production' && state.order.orderId === orderId && state.order.orderDetailsBilling;
+  const quoteKind = firstStageBilling || isQuotationCategory(loadedCategory) ? 'quotation'
+    : loadedCategory === 'TIES' ? 'tie' : null;
   const canViewQuote = isPlatformRole(user?.role) && can('catalog:quote') && quoteKind !== null;
   const viewQuoteLabel = quoteKind === 'quotation' ? 'View quotation' : 'View tie quote';
 
