@@ -17,7 +17,7 @@ function platformRoleAllowed(role, service, method, upstreamPath, search = '') {
   if (service === 'catalog') {
     if (read && /^\/api\/v1\/(catalog|supply)\/orders\/[^/]+\/export$/.test(path)) return true;
     if (/^\/api\/v1\/(catalog|supply)\/orders\/[^/]+\/quotation(?:\/(?:send|reopen|accept|download))?$/.test(path)) {
-      if (path.endsWith('/quotation')) return read || method === 'PUT';
+      if (path.endsWith('/quotation')) return read;
       return path.endsWith('/download') ? read : method === 'POST';
     }
     if (method === 'POST' && /^\/api\/v1\/(catalog|supply)\/orders\/[^/]+\/lines\/[0-9a-fA-F-]{36}\/design$/.test(path)) return true;

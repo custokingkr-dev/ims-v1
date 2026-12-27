@@ -229,9 +229,8 @@ class CatalogOrderInvoiceIntegrationTest {
         assertThat(refusal(() -> invoices.issue(none, 1L))).as("no quotation").isEqualTo(404);
 
         String draft = placed("FLIERS");
-        staff();
-        tx(() -> { quotations.save(draft, body(null)); return null; });
         operator();
+        tx(() -> { quotations.save(draft, body(null)); return null; });
         assertThat(refusal(() -> invoices.issue(draft, 1L))).as("draft").isEqualTo(409);
         assertThat(map(tx(() -> quotations.view(draft)).get("capabilities"))).containsEntry("issueInvoice", false);
 
@@ -337,7 +336,7 @@ class CatalogOrderInvoiceIntegrationTest {
         operator();
         tx(() -> invoices.issue(id, 2L));
 
-        staff();
+        operator();
         assertThat(refusal(() -> quotations.reopen(id, 3L))).isEqualTo(409);
         assertThat(refusal(() -> quotations.save(id, body(3L)))).isEqualTo(409);
         assertThat(refusal(() -> quotations.accept(id, 3L, null))).isEqualTo(409);
@@ -624,7 +623,7 @@ class CatalogOrderInvoiceIntegrationTest {
     @Test
     void refusesAnInvoiceItCouldNotPrint() {
         String id = placedAt(1, "FLIERS");
-        staff();
+        operator();
         var withEmoji = body(null);
         withEmoji.put("notes", "Thank you \uD83D\uDE00");
         tx(() -> { quotations.save(id, withEmoji); return null; });
@@ -644,7 +643,7 @@ class CatalogOrderInvoiceIntegrationTest {
 
         // A line description is named by its line.
         String other = placedAt(1, "FLEX");
-        staff();
+        operator();
         var badLine = body(null);
         badLine.put("lines", List.of(Map.of("description", "Flex banner", "quantity", 1, "ratePaise", 50_000),
                 Map.of("description", "Banner \uD83C\uDF89", "quantity", 2, "ratePaise", 1_000)));
@@ -654,7 +653,7 @@ class CatalogOrderInvoiceIntegrationTest {
         assertThat(refusedWith(() -> invoices.issue(other, 2L)).getReason()).startsWith("The invoice cannot print a character in line 2.");
 
         // Reopened, corrected and accepted again, the first quotation issues with the year's first number.
-        staff();
+        operator();
         tx(() -> { quotations.reopen(id, 2L); return null; });
         tx(() -> { quotations.save(id, body(quotationVersion(id))); return null; });
         tx(() -> { quotations.accept(id, quotationVersion(id), null); return null; });
@@ -706,7 +705,7 @@ class CatalogOrderInvoiceIntegrationTest {
 
         // Notes of as many lines: with the long terms as well neither alone is the cause; with the terms shortened, the notes are.
         String other = placedAt(1, "FLEX");
-        staff();
+        operator();
         var longNotes = body(null);
         longNotes.put("notes", manyLines("Note", 70));
         tx(() -> { quotations.save(other, longNotes); return null; });
@@ -767,7 +766,7 @@ class CatalogOrderInvoiceIntegrationTest {
     /** A quotation saved by staff (version 1) and accepted on the school's behalf (version 2). */
     private static String accepted(String category) {
         String id = placedAt(1, category);
-        staff();
+        operator();
         tx(() -> { quotations.save(id, body(null)); return null; });
         tx(() -> { quotations.accept(id, 1L, null); return null; });
         return id;

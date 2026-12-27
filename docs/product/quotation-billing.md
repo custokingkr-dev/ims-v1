@@ -12,7 +12,7 @@ A quotation exists only for a placed order: a DRAFT order has nothing to quote a
 
 | Person | Can |
 | --- | --- |
-| Operator Superadmin, Superadmin (with `catalog:quote`) | Read at any status, save, send, reopen, download the PDF. With `order:approve` also accept on the school's behalf (a note of up to 300 characters is stored). |
+| Operator Superadmin or Superadmin (with `catalog:quote`) | Read at any status, send, reopen, download the PDF. With `order:approve` also accept on the school's behalf (a note of up to 300 characters is stored). Only Operator Superadmin may save the quotation. |
 | School admin (role `ADMIN` or `SCHOOL_ADMIN`, with `order:approve`, of the order's own school) | Read and download once the quotation is sent, and accept a sent quotation. |
 | Accountant, Viewer | Read (and download) a quotation that has been sent. |
 
@@ -71,7 +71,7 @@ A configured workflow stage, "Quotation & Billing", makes production wait until 
 
 ## Access and API
 
-Invoice routes are listed in the school-core guide. Quotation routes sit under `/api/v1/supply/orders/{id}/quotation` (the role cap also names the `/catalog/orders` form of the path): GET, PUT (save), GET `/download` (PDF), POST `/send`, `/reopen`, `/accept`. The controller is `CatalogOrderQuotationController`: reads need `order:read`, save/send/reopen need `catalog:quote`, accept needs `order:approve`. The Superadmin role cap permits these paths and permissions in `PlatformRolePolicy.java` and `services/api-gateway/platform-role-policy.js`.
+Invoice routes are listed in the school-core guide. Quotation routes sit under `/api/v1/supply/orders/{id}/quotation` (the role cap also names the `/catalog/orders` form of the path): GET, PUT (save), GET `/download` (PDF), POST `/send`, `/reopen`, `/accept`. The controller is `CatalogOrderQuotationController`: reads need `order:read`, save needs Operator Superadmin and `catalog:quote`, send/reopen need `catalog:quote`, accept needs `order:approve`. Both Superadmin role caps exclude PUT while permitting the other quotation paths in `PlatformRolePolicy.java` and `services/api-gateway/platform-role-policy.js`.
 
 ## Changing the money fixture
 

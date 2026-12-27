@@ -113,7 +113,7 @@ public class CatalogOrderQuotationService {
         Optional<CatalogOrderInvoiceRepository.InvoiceRow> invoice = visible ? invoices.findByOrder(orderId) : Optional.empty();
 
         Map<String, Object> capabilities = new LinkedHashMap<>();
-        capabilities.put("edit", staff && writable && (row == null || open));
+        capabilities.put("edit", staff && TenantContext.get().isOperatorSuperAdmin() && writable && (row == null || open));
         capabilities.put("send", staff && writable && open && priced);
         capabilities.put("accept", !staff && schoolAcceptor() && writable && "SENT".equals(status));
         capabilities.put("acceptOnBehalf", staff && permitted("order:approve") && writable && open && priced);
@@ -185,7 +185,8 @@ public class CatalogOrderQuotationService {
      */
     @Transactional
     public void save(String orderId, Map<String, Object> body) {
-        requireStaff();
+        TenantScope.requireOperatorSuperAdmin();
+        TenantScope.requirePermissionIfAuthenticated("catalog:quote");
         Map<String, Object> order = writableOrder(orderId);
         if (body == null) throw bad("A quotation body is required");
         Long expected = optionalVersion(body.get("version"));
