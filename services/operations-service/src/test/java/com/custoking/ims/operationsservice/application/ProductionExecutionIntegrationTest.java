@@ -30,6 +30,70 @@ class ProductionExecutionIntegrationTest {
     @Test void atomicallyCreatesAllTracksAndRejectsChangedComposition(){var id=createProduction("TIES","READYMADE","CLOTH","SATIN");assertEquals(3,group(id).tracks.size());assertFalse(production.create(command(id,"TIES","READYMADE","CLOTH","SATIN")).created());assertThrows(org.springframework.web.server.ResponseStatusException.class,()->production.create(command(id,"TIES","READYMADE")));assertEquals(0,owner.sql("SELECT count(*) FROM workflow.workflow_notebook_trackers WHERE order_id=:id").param("id",id).query(Integer.class).single());}
     @Test void siblingActionsSerializeWithoutLosingProgressOrCompletingOrder()throws Exception{var id=createProduction("TIES","READYMADE","CLOTH");var start=new CountDownLatch(1);try(var executor=Executors.newFixedThreadPool(2)){var first=executor.submit(()->{start.await();asSetup();advance(id,"READYMADE");TenantContext.clear();return true;});var second=executor.submit(()->{start.await();asSetup();advance(id,"COTTON");TenantContext.clear();return true;});start.countDown();assertTrue(first.get(10,TimeUnit.SECONDS));assertTrue(second.get(10,TimeUnit.SECONDS));}assertEquals(2,group(id).version);assertTrue(group(id).tracks.stream().allMatch(t->t.stages.getFirst().status.equals("COMPLETED")));assertEquals("IN_PROGRESS",group(id).status);assertFalse(PUSHED.stream().anyMatch(p->p.equals(id+":COMPLETED")));}
     @Test void allFiveCompletePathsEnforceEveryGateAndExactReviewer(){for(String category:List.of("MEDALS","TROPHIES","TIES")){var id=category.equals("TIES")?createProduction(category,"READYMADE","CLOTH","SATIN"):createProduction(category);when(peer.draftImages(id)).thenReturn(List.of(new CatalogOrderGateway.DraftImage(1,"image/png","a",UUID.fromString(A),"a","DESIGN"),new CatalogOrderGateway.DraftImage(2,"image/png","b",UUID.fromString(B),"b","DESIGN"),new CatalogOrderGateway.DraftImage(3,"image/png","c",UUID.fromString(C),"c","DESIGN")));for(var track:group(id).tracks){while(true){var t=ProductionExecution.track(group(id),track.key);var active=t.stages.stream().filter(s->s.status.equals("ACTIVE")).findFirst();if(active.isEmpty())break;var s=active.get();assertThrows(org.springframework.web.server.ResponseStatusException.class,()->production.action(id,t.key,s.key,new Action(s.approvalRole==null?"COMPLETE":"APPROVE",s.version,UUID.randomUUID(),Map.of(),null)),s.key+" must reject absent checks");if(s.approvalRole!=null){asSuper();assertThrows(org.springframework.web.server.ResponseStatusException.class,()->advance(id,t.key));asSetup();}advance(id,t.key);}if(!track.key.equals(group(id).tracks.getLast().key))assertEquals("IN_PROGRESS",group(id).status);}assertEquals("COMPLETED",group(id).status);assertEquals(1,PUSHED.stream().filter(p->p.equals(id+":COMPLETED")).count());}}
+    @Test
+    void reservedBillingBlocksEveryTrackUntilTheSingleInvoiceIsSent() {
+        var id = createProduction("TIES", "READYMADE", "CLOTH");
+        var revisions = group(id).tracks.stream().map(track -> track.revisionId).toList();
+        when(peer.quotationStatus(id)).thenReturn(new CatalogOrderGateway.QuotationStatus(
+                null, false, false, false, 10L, "TIES", "ORDER_DETAILS", null, null));
+        var enrollment = new OrderDetailsBillingEnrollment(service, production, peer);
+        var preview = enrollment.preview(id);
+        assertTrue(preview.blockers().isEmpty());
+        assertFalse(preview.enrolled());
+        org.mockito.Mockito.doAnswer(invocation -> {
+            when(peer.quotationStatus(id)).thenReturn(new CatalogOrderGateway.QuotationStatus(
+                    "DRAFT", false, true, false, 11L, "TIES", "ORDER_DETAILS", null, null));
+            return null;
+        }).when(peer).enrollOrderDetailsBilling(eq(id), eq(10L), anyLong());
+        assertTrue(enrollment.apply(id, new OrderDetailsBillingEnrollment.Approval(preview.workflowVersion(), 10L)).enrolled());
+        assertTrue(group(id).orderDetailsBilling);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> advance(id, "READYMADE"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> advance(id, "COTTON"));
+
+        var facts = new LinkedHashMap<>(facts("TIES", "READYMADE", "CLOTH"));
+        var lines = new ArrayList<Map<String, Object>>();
+        for (var entry : (List<?>) facts.get("lines")) {
+            var line = new LinkedHashMap<String, Object>();
+            ((Map<?, ?>) entry).forEach((key, value) -> line.put(key.toString(), value));
+            line.put("bookCount", 3);
+            lines.add(line);
+        }
+        facts.put("lines", lines);
+        when(peer.quotationStatus(id)).thenReturn(new CatalogOrderGateway.QuotationStatus(
+                "INVOICED", true, true, true, 16L, "TIES", "ORDER_DETAILS", 6, facts));
+        advance(id, "READYMADE");
+        advance(id, "COTTON");
+        var after = group(id);
+        assertEquals(6, after.orderedCount);
+        assertEquals(revisions, after.tracks.stream().map(track -> track.revisionId).toList());
+        assertTrue(after.tracks.stream().allMatch(track -> "COMPLETED".equals(track.stages.getFirst().status)));
+    }
+
+    @Test
+    void anImmutableLegacyInvoiceAllowsAnUnappliedReservationToBeReleased() {
+        var id = createProduction("TROPHIES");
+        when(peer.quotationStatus(id)).thenReturn(new CatalogOrderGateway.QuotationStatus(
+                "DRAFT", false, false, false, 10L, "TROPHIES", "ORDER_DETAILS", null, null));
+        var enrollment = new OrderDetailsBillingEnrollment(service, production, peer);
+        var before = enrollment.preview(id);
+        org.mockito.Mockito.doThrow(new IllegalStateException("Catalogue unavailable"))
+                .when(peer).enrollOrderDetailsBilling(eq(id), eq(10L), anyLong());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> enrollment.apply(id, new OrderDetailsBillingEnrollment.Approval(before.workflowVersion(), 10L)));
+        assertTrue(group(id).orderDetailsBilling);
+        var retry = enrollment.preview(id);
+        assertFalse(retry.releaseAvailable());
+
+        when(peer.quotationStatus(id)).thenReturn(new CatalogOrderGateway.QuotationStatus(
+                "INVOICED", true, false, false, 11L, "TROPHIES", "ORDER_DETAILS", null, null));
+        var blocked = enrollment.preview(id);
+        assertTrue(blocked.releaseAvailable());
+        assertFalse(enrollment.apply(id, new OrderDetailsBillingEnrollment.Approval(blocked.workflowVersion(), 11L, true)).reserved());
+        assertFalse(group(id).orderDetailsBilling);
+        advance(id, "STANDARD");
+        assertEquals("COMPLETED", group(id).tracks.getFirst().stages.getFirst().status);
+    }
+
     @Test void requestReplayHasOneHistoryAndConflictingPayloadIsRejected(){var id=createProduction("TROPHIES");var a=new Action("SAVE",0,UUID.randomUUID(),Map.of("designsVerified",true),null);production.action(id,"STANDARD","ORDER_DETAILS",a);production.action(id,"STANDARD","ORDER_DETAILS",a);assertEquals(1,group(id).history.size());assertEquals(1,group(id).version);assertThrows(org.springframework.web.server.ResponseStatusException.class,()->production.action(id,"STANDARD","ORDER_DETAILS",new Action("SAVE",0,a.requestId(),Map.of(),null)));}
     @Test void actualForcedRlsAndCategoryScopeHideForeignOrders(){var id=createProduction("TROPHIES");asOperator(OP_B,99L);assertEquals(404,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->production.view(id)).getStatusCode().value());TenantContext.set(new TenantContext(OP_B,"op@test","OPERATIONS",null,null,ITEM_ONLY,Set.of(),Set.of("20:MEDALS")));assertEquals(404,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->production.view(id)).getStatusCode().value());assertEquals(0L,(long)transactions.execute(x->{new WorkflowRequestScope(org.springframework.jdbc.core.simple.JdbcClient.create(dataSource)).applyOperatorScope();return productionRepo.list().stream().filter(g->g.schoolId==99).count();}));asSetup();assertEquals(id,production.view(id).get("orderId"));}
     @Test void exactMemberDesignReceiptFreezesActionsAndOnlyTouchesItsTrack(){var id=createProduction("TIES","READYMADE","CLOTH");var g=group(id);var t=g.tracks.getFirst();var request=UUID.randomUUID();assertFalse(production.designAccess(id,OP_A,"OPERATIONS",t.revisionId,UUID.randomUUID()).allowed());assertTrue(production.reserveDesign(id,request,OP_A,"OPERATIONS",t.revisionId,UUID.fromString(A)).allowed());assertThrows(org.springframework.web.server.ResponseStatusException.class,()->advance(id,"COTTON"));assertThrows(org.springframework.web.server.ResponseStatusException.class,()->production.finishDesign(id,request,"COMMITTED",1,UUID.fromString(B)));production.finishDesign(id,request,"COMMITTED",1,UUID.fromString(A));assertEquals(0,group(id).tracks.get(1).version);assertEquals(0,group(id).tracks.get(1).stages.getFirst().version);assertEquals(1,group(id).tracks.getFirst().version);production.finishDesign(id,request,"COMMITTED",1,UUID.fromString(A));assertEquals(1,group(id).version);}

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileSpreadsheet, Images, LoaderCircle, ShieldCheck } from 'lucide-react';
+import { Download, FileSpreadsheet, ImageOff, Images, LoaderCircle, ShieldCheck } from 'lucide-react';
 import api from '../../../services/api';
 import { downloadStudentExport, type StudentExportProgress } from '../../../features/students';
 import { TransferProgress } from '../../../components/TransferProgress';
 import { Field, ModuleShell } from '../ui';
 import { userFacingError } from '../../../shared/display/errorMessage';
+import { Alert } from '../../../shared/components/Alert';
 
 interface ExportSchool {
   id: number;
@@ -118,7 +119,7 @@ export function StudentExportPanel() {
       title="Student details & photos"
       subtitle="Download a school's current student records and portraits for ID-card production."
     >
-      <div className="ck-card" style={{ maxWidth: 820 }}>
+      <div className="ck-card ck-export-card">
         <div className="ck-card-h">
           <div>
             <div className="ck-card-t">School export</div>
@@ -126,10 +127,10 @@ export function StudentExportPanel() {
           </div>
           <ShieldCheck size={24} aria-hidden="true" />
         </div>
-        <div className="ck-form-body" style={{ display: 'grid', gap: 18 }}>
+        <div className="ck-form-body ck-export-body">
           {loading ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <LoaderCircle className="spin" size={18} /> Loading enabled schools…
+            <div className="ck-inline-status" role="status">
+              <LoaderCircle className="spin" size={18} aria-hidden="true" /> Loading enabled schools…
             </div>
           ) : context?.schools?.length ? (
             <>
@@ -149,29 +150,31 @@ export function StudentExportPanel() {
               </Field>
 
               {selected ? (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
-                  <div className="ck-card" style={{ padding: 14, boxShadow: 'none' }}>
-                    <FileSpreadsheet size={20} aria-hidden="true" />
-                    <div className="ck-card-t" style={{ marginTop: 8 }}>{selected.studentCount.toLocaleString()}</div>
-                    <div className="ck-card-sub">Student rows in Excel</div>
+                // Three readings of the selected school. They were cards nested in the export card;
+                // a divided row keeps them together as one fact about the archive.
+                <dl className="ck-export-facts">
+                  <div>
+                    <FileSpreadsheet size={18} aria-hidden="true" />
+                    <dt>Student rows in Excel</dt>
+                    <dd>{selected.studentCount.toLocaleString()}</dd>
                   </div>
-                  <div className="ck-card" style={{ padding: 14, boxShadow: 'none' }}>
-                    <Images size={20} aria-hidden="true" />
-                    <div className="ck-card-t" style={{ marginTop: 8 }}>{selected.photoCount.toLocaleString()}</div>
-                    <div className="ck-card-sub">Photos currently mapped</div>
+                  <div>
+                    <Images size={18} aria-hidden="true" />
+                    <dt>Photos currently mapped</dt>
+                    <dd>{selected.photoCount.toLocaleString()}</dd>
                   </div>
-                  <div className="ck-card" style={{ padding: 14, boxShadow: 'none' }}>
-                    <Images size={20} aria-hidden="true" />
-                    <div className="ck-card-t" style={{ marginTop: 8 }}>{missingPhotos.toLocaleString()}</div>
-                    <div className="ck-card-sub">Rows without a mapped photo</div>
+                  <div>
+                    <ImageOff size={18} aria-hidden="true" />
+                    <dt>Rows without a mapped photo</dt>
+                    <dd>{missingPhotos.toLocaleString()}</dd>
                   </div>
-                </div>
+                </dl>
               ) : null}
 
-              <div className="ts" style={{ lineHeight: 1.6 }}>
+              <p className="ts ck-export-help">
                 The ZIP contains <strong>{context.workbookFileName}</strong> and a <strong>photos</strong> folder.
                 {' '}{context.fileNameRule} Use Chrome or Edge for large schools so the file streams directly to disk.
-              </div>
+              </p>
               <div>
                 <button type="button" className="ck-btn ck-btn-primary" disabled={!selected || downloading} onClick={download}>
                   {downloading ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
@@ -207,7 +210,7 @@ export function StudentExportPanel() {
             <div>No enabled schools are available for export. An Operator Superadmin can check school availability and export access.</div>
           )}
           {notice ? (
-            <div role="status" style={{ color: notice.tone === 'ok' ? 'var(--ck-color-primary)' : 'var(--ck-color-danger)' }}>{notice.text}</div>
+            <Alert tone={notice.tone === 'ok' ? 'success' : 'danger'} className="ck-alert-flush">{notice.text}</Alert>
           ) : null}
         </div>
       </div>

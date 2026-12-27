@@ -7,9 +7,9 @@ import com.custoking.ims.identityservice.persistence.AuthSessionEntity;
 import com.custoking.ims.identityservice.persistence.AuthSessionRepository;
 import com.custoking.ims.identityservice.persistence.RbacLookupRepository;
 import com.custoking.ims.identityservice.persistence.RbacReadRepository;
+import com.custoking.ims.identityservice.security.JwtClaims;
 import com.custoking.ims.identityservice.security.JwtService;
 import com.custoking.ims.identityservice.security.PrimaryRolePolicy;
-import io.jsonwebtoken.Claims;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -126,7 +126,7 @@ public class IdentityAuthService {
     public IntrospectionResponse introspect(String token) {
         String email;
         try {
-            Claims claims = jwtService.claims(token);
+            JwtClaims claims = jwtService.claims(token);
             // Refresh tokens deliberately share the JWT signing key, but they are not bearer
             // credentials. Reject them before resolving a user so the gateway's legacy-token
             // introspection fallback cannot turn a stolen refresh token into an access token.

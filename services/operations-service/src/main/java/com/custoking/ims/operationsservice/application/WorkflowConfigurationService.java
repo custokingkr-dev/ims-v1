@@ -39,7 +39,11 @@ public class WorkflowConfigurationService {
                 if(!new WorkflowConfigurationPolicy().minimumAllowed(s)||capability.workflowDefinition()!=null&&!source.scope().equals(s))throw WorkflowConfigurationModel.bad("A minimum revision can be copied within its existing scope or to an eligible unconfigured category");
                 protection=Protection.MINIMUM;
             }
-            document=source.compiled().document();}
+            document=source.compiled().document();
+            // A copy into a category not priced by quotation leaves the Quotation & Billing stage behind and keeps the rest;
+            // otherwise the compiler would refuse the whole copy before the operator could remove it.
+            if(!WorkflowConfigurationPolicy.quotationStageAllowed(s))document=new Document(document.name(),document.introMessage(),
+                    document.stages().stream().filter(stage->!stage.key().equals("sys:"+WorkflowConfigurationPolicy.QUOTATION_STAGE)).toList());}
         if(name!=null)document=new Document(name,document.introMessage(),document.stages());
         var valid=compiler.compile(s,document,protection);var chosen=protection;
         return tx.execute(x->repo.createOnce(operationId,s,valid.document(),chosen,actor(),hash));

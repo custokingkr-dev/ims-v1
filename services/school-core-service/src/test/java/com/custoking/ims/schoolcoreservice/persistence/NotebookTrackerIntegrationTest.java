@@ -1314,8 +1314,9 @@ class NotebookTrackerIntegrationTest {
         // The contract's OrderWorkflowSummary takes exactly these keys (additionalProperties: false).
         assertThat(summary.keySet()).containsExactlyInAnyOrder("orderId", "orderNumber", "category", "itemCode", "itemLabel", "schoolId",
                 "schoolName", "schoolCity", "schoolContactEmail", "schoolContactPhone", "status", "customised", "requiredByDate", "placedAt",
-                "schoolNotes", "orderedCount", "lines", "quantities", "titleCards", "billBookDetails", "productDetails", "trackerPending");
-        assertThat(summary).containsEntry("billBookDetails", null).containsEntry("productDetails", null);
+                "schoolNotes", "orderedCount", "lines", "quantities", "titleCards", "billBookDetails", "productDetails", "trackerPending",
+                "orderDetailsBilling");
+        assertThat(summary).containsEntry("orderDetailsBilling", false).containsEntry("billBookDetails", null).containsEntry("productDetails", null);
         assertThat(summary).containsEntry("category", "NOTEBOOKS").containsEntry("itemCode", "NB").containsEntry("itemLabel", "Notebooks");
         assertThat(String.valueOf(summary.get("orderNumber"))).matches("NB-SA_IN-\\d{6}\\d{4}");
         // Design D25: each line's quantity with its main selection (the size) and the rest as details.

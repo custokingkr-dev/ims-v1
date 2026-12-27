@@ -18,7 +18,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, CircleAlert, CircleCheck, Siren } from 'lucide-react';
 import { usePermissions } from '../../../hooks/usePermissions';
 import api from '../../../services/api';
 import type { WorkspaceData, ActionModule, ActionUrgency } from '../../../types/workspace';
@@ -44,6 +44,7 @@ import {
   matchesDashboardFilter,
   type DashboardModuleAccess,
 } from './dashboardAccess';
+import { Alert } from '../../../shared/components/Alert';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -282,7 +283,7 @@ function GreetingHeader({
       {/* §2 Critical alert strip */}
       {criticalAction && can('firefighting:approve') && (
         <div className="ck-command-critical">
-          <span className="ck-command-critical-icon">🚨</span>
+          <Siren className="ck-command-critical-icon" size={20} strokeWidth={2} aria-hidden />
           <div className="ck-command-critical-body">
             <div className="ck-command-critical-label">Critical · {criticalAction.code}</div>
             <div className="ck-command-critical-title">{criticalAction.title}</div>
@@ -542,7 +543,7 @@ function PriorityQueue({
       <div className="ck-command-queue">
         {shown.length === 0 && (
           <div className="ck-command-queue-empty">
-            <div className="ck-command-queue-empty-icon">✓</div>
+            <CircleCheck className="ck-command-queue-empty-icon" size={28} strokeWidth={1.8} aria-hidden />
             No open suggestions in this view. Use the module navigation to review other work.
           </div>
         )}
@@ -602,7 +603,7 @@ function ActionCard({
           <h3 className="ck-command-acard-title">{a.title}</h3>
           <p className="ck-command-acard-why">{a.why}</p>
           <div className="ck-command-acard-meta">
-            <span className={`ck-command-acard-impact ${a.module}`}>↗ {a.impact}</span>
+            <span className={`ck-command-acard-impact ${a.module}`}><ArrowUpRight size={14} strokeWidth={2} aria-hidden />{a.impact}</span>
             <span className="ck-command-acard-state">{a.state}</span>
           </div>
         </div>
@@ -702,9 +703,9 @@ function DailyBrief({ brief, actions }: { brief: DailyBriefData | null; actions:
 function ToastBanner({ toast }: { toast: Toast }) {
   return (
     <div className={`ck-command-toast ${toast.ok ? 'ok' : 'fail'}`} role="status">
-      <span className={`ck-command-toast-icon ${toast.ok ? 'ok' : 'fail'}`}>
-        {toast.ok ? '✓' : '✕'}
-      </span>
+      {toast.ok
+        ? <CircleCheck className="ck-command-toast-icon ok" size={18} strokeWidth={2} aria-hidden />
+        : <CircleAlert className="ck-command-toast-icon fail" size={18} strokeWidth={2} aria-hidden />}
       <span className="ck-command-toast-text">{toast.txt}</span>
     </div>
   );
@@ -986,13 +987,10 @@ export function HomePanel({ workspace, setPanel, moduleAccess }: Props) {
       />
 
       {dataIssueMessages.length > 0 ? (
-        <div className="ck-alert ck-alert-am" style={{ margin: '0 0 16px' }}>
-          <span>!</span>
-          <div>
-            <strong>Some live dashboard data did not load.</strong>
-            <div>{dataIssueMessages.join(' ')}</div>
-          </div>
-        </div>
+        <Alert tone="warning">
+          <strong>Some live dashboard data did not load.</strong>
+          <div>{dataIssueMessages.join(' ')}</div>
+        </Alert>
       ) : null}
 
       {/* §3 Pulse KPIs */}
@@ -1000,8 +998,8 @@ export function HomePanel({ workspace, setPanel, moduleAccess }: Props) {
 
       {/* §4 + §5 + §6 — main 2-column grid */}
       {/* §3b Action Insights */}
-      <details style={{ marginBottom: 20 }}>
-        <summary style={{ cursor: 'pointer', padding: '12px 0', fontWeight: 600 }}>Operational details by module</summary>
+      <details className="ck-disclosure ck-disclosure-gap">
+        <summary>Operational details by module</summary>
       <ActionInsightsSection
         metrics={commandCenterMetrics}
         school={workspace.school}
@@ -1030,8 +1028,8 @@ export function HomePanel({ workspace, setPanel, moduleAccess }: Props) {
 
           {/* §5 Broadcast Channel (moves into left col on narrow screens) */}
           <div className="ck-command-broadcast-left-slot">
-            <details>
-              <summary style={{ cursor: 'pointer', padding: '12px 0', fontWeight: 600 }}>Broadcast drafts and approvals</summary>
+            <details className="ck-disclosure">
+              <summary>Broadcast drafts and approvals</summary>
               <BroadcastDrafts module={moduleAccess.erp ? 'fees' : 'supply'} />
             </details>
           </div>
@@ -1040,8 +1038,8 @@ export function HomePanel({ workspace, setPanel, moduleAccess }: Props) {
         {/* RIGHT: Signal Feed + Daily Brief */}
         <aside className="ck-command-right">
           {/* §6 Live Signal Feed */}
-          <details>
-            <summary style={{ cursor: 'pointer', padding: '12px 0', fontWeight: 600 }}>Recent activity and daily brief</summary>
+          <details className="ck-disclosure">
+            <summary>Recent activity and daily brief</summary>
           <SignalFeed feed={visibleFeed} pollKey={pollKey} />
 
           {/* Daily Brief */}

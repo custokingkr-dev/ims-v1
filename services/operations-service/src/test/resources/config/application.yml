@@ -1,0 +1,6 @@
+# Loaded by every Spring test context in addition to src/main/resources/application.yml, with higher precedence.
+# Test contexts keep the built-in workflows their fixtures expect; ShippedWorkflowRevisionSeederIntegrationTest runs
+# the seeder itself.
+workflow:
+  shipped-revisions:
+    enabled: false

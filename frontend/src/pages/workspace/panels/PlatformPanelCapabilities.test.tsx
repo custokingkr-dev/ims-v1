@@ -12,7 +12,7 @@ import { SaOrderApprovalsPanel } from './SaOrderApprovalsPanel';
 const auth = vi.hoisted(() => ({ user: { role: 'OPERATOR_SUPERADMIN', permissions: [] as string[] } }));
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn() } }));
-vi.mock('../../../services/catalogApi', () => ({ catalogClient: { getOrderPage: vi.fn(), getOrderSummary: vi.fn(), updateOrderStatus: vi.fn(), markDelivered: vi.fn() } }));
+vi.mock('../../../services/catalogApi', () => ({ catalogClient: { getOrderPage: vi.fn(), getOrderSummary: vi.fn(), updateOrderStatus: vi.fn(), markDelivered: vi.fn(), listOrderInvoices: vi.fn(), getOrderInvoiceStats: vi.fn() } }));
 vi.mock('../../../api/dashboardCommandCenterApi', () => ({ markFirefightingVendorPaid: vi.fn() }));
 vi.mock('../../../features/catalog/useCategoryLabel', () => ({ useCategoryLabel: () => (code: string) => code }));
 const order = { id: 'CK-7', schoolId: 7, schoolName: 'School Seven', category: 'FLIERS', formVersion: 1, status: 'APPROVED', totalAmount: 50000 };
@@ -93,7 +93,7 @@ describe('platform panel mutation capabilities', () => {
     expect(screen.queryAllByRole('button', { name: /Onboard school|Edit structure|Retry Drive/ })).toHaveLength(0);
     auth.user.permissions = ['school:read', 'school:create'];
     view.rerender(<SaSchoolsPanel />);
-    expect(screen.getByRole('button', { name: '+ Onboard school' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Onboard school' })).toBeInTheDocument();
     expect(screen.queryAllByRole('button', { name: /Edit structure|Retry Drive/ })).toHaveLength(0);
     auth.user.permissions = ['school:read', 'school:update'];
     view.rerender(<SaSchoolsPanel />);
@@ -127,9 +127,13 @@ describe('platform panel mutation capabilities', () => {
       expect(screen.queryByRole('button', { name: 'Mark Vendor Paid' })).not.toBeInTheDocument();
     } else {
       expect(screen.queryByRole('button', { name: 'Move to Fulfilment' })).not.toBeInTheDocument();
-      vi.spyOn(window, 'prompt').mockReturnValue('');
+      // The payment note is asked for in a dialog, not window.prompt, and is sent trimmed.
       fireEvent.click(screen.getByRole('button', { name: 'Mark Vendor Paid' }));
-      await waitFor(() => expect(markFirefightingVendorPaid).toHaveBeenCalledWith('FF-3', undefined));
+      const dialog = await screen.findByRole('dialog', { name: 'Record vendor payment' });
+      fireEvent.change(within(dialog).getByLabelText('Payment note or paid by (optional)'), { target: { value: '  Paid by NEFT  ' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Record payment' }));
+      await waitFor(() => expect(markFirefightingVendorPaid).toHaveBeenCalledWith('FF-3', { notes: 'Paid by NEFT' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Record vendor payment' })).not.toBeInTheDocument());
     }
     fireEvent.click(screen.getByRole('button', { name: 'Mark as Delivered' }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/ff/requests/FF-2/fulfill'));

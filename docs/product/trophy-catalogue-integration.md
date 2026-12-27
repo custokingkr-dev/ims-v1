@@ -14,6 +14,18 @@ Source repository: [nktnikhil/custoking-trophy-catalogue](https://github.com/nkt
 | Model/size variants | 2,420 |
 | Matching model images | 389 |
 
+## Price refresh, 25 December 2026
+
+The client supplied an updated copy of the same catalogue as `custoking-trophy-catalogue-main.zip` (SHA-256 `3ab28412446a7b75853c94d422c171e037c3503d22e3f596b2a9c6149d256fcc`; its `data/trophy_prices.json` is `7c673be34544d02a45c59c43d0c925d64be2c17016a134036d9d4f8550c31d84`). Compared with the 6 October import:
+
+| Compared | Result |
+| --- | --- |
+| Models, types, size codes and order | Identical: 814 models, 2,420 model/size variants |
+| Prices | 2,417 changed, almost all by about 10% rounded to whole rupees (for example WM001 size B 2,801 to 3,081); the three `9800` sizes stay price on request |
+| Images | The 389 matching JPGs are byte-identical. `9593.jpg`, `A-1.jpg` and `A-2.jpg` have no price entry, so they are not imported |
+
+[V48](../../services/school-core-service/src/main/resources/db/migration/catalog/V48__trophy_catalogue_price_refresh.sql) updates the catalogue price inside each variant's specification text, only where that text still equals the 6 October price, so an administrator's edit is kept. Codes, labels, sort order, active and confirmed state are unchanged. `catalogue.json` carries the same prices for the browsing cards and the advisory estimate. Placed orders keep the specification snapshot they were placed with, and quotes remain the authoritative price.
+
 Models without a matching image remain available with an explicit placeholder. The source website filters out missing-image models; IMS retains the complete supplied price catalogue instead. No physical dimensions are invented: A, B, AA, AAA and other size letters are the supplier's codes. Zero prices in the source display as quote required. Prices remain in INR as supplied, with no invented tax rate or delivery promise.
 
 ## Customer experience
@@ -49,7 +61,13 @@ Placed-order detail now displays the actual non-paged option groups and quantity
 | [Catalogue UI](../../frontend/src/features/catalog/trophies/TrophyCatalogue.tsx) | Search, filter, sort, size/quantity cards and progressive loading |
 | [Order builder](../../frontend/src/features/catalog/ProductFormBuilder.tsx) | Existing draft/place handling plus the trophy picker and estimate |
 
-To reproduce the initial import before deploying V25:
+A price-only refresh of the same models and sizes writes a new forward migration and refuses new, removed or retyped models and sizes:
+
+```powershell
+node scripts/import-trophy-catalogue.mjs <reviewed-checkout> --price-refresh V48__trophy_catalogue_price_refresh
+```
+
+The importer now refuses its initial mode once V25 exists. The initial import, before V25 was deployed, was:
 
 ```powershell
 git clone https://github.com/nktnikhil/custoking-trophy-catalogue.git tmp/trophy-catalogue-source

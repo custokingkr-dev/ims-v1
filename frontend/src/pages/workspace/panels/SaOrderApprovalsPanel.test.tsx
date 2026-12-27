@@ -62,6 +62,13 @@ describe('SaOrderApprovalsPanel table', () => {
     expect(within(row).getAllByText('Notebooks')).toHaveLength(1);
   });
 
+  it('shows the agreed total of a notebook order whose quotation was accepted', async () => {
+    catalogue();
+    render(<SaOrderApprovalsPanel orders={[rowFor({ category: 'NOTEBOOKS', trackerManaged: true, pricingStatus: 'QUOTED', totalAmount: 320810 })]} {...NOOP} />);
+    const row = await screen.findByRole('row', { name: /CK-1042/ });
+    expect(within(row).getByText('₹3,208.10')).toBeInTheDocument();
+  });
+
   it('leaves the secondary line out rather than filling it with a dash', async () => {
     catalogue();
     render(<SaOrderApprovalsPanel orders={[rowFor({ estimatedDelivery: null })]} {...NOOP} />);
@@ -82,6 +89,14 @@ describe('returning an order is not dressed as approving one', () => {
     const confirm = within(dialog).getByRole('button', { name: /return to admin/i });
     expect(confirm.className).not.toMatch(/\bck-btn-g\b/);
     expect(confirm.className).toMatch(/\bck-btn-re\b/);
+  });
+
+  it('names the reason field, so it can be found and filled by its label', async () => {
+    // The label was a bare <label> beside the textarea and named nothing.
+    catalogue();
+    render(<SaOrderApprovalsPanel orders={[rowFor()]} {...NOOP} rejectModalOrderId="CK-1042" />);
+    const dialog = await screen.findByRole('dialog', { name: 'Return order for revision' });
+    expect(within(dialog).getByRole('textbox', { name: 'Reason for returning (shown to school admin)' })).toBeInTheDocument();
   });
 });
 

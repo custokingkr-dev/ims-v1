@@ -1,9 +1,19 @@
 // Import a reviewed checkout, never fetch mutable remote data during application startup.
-// Usage: node scripts/import-trophy-catalogue.mjs <source-checkout>
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync } from 'node:fs';
+// Initial import (writes V25; refused once V25 exists):
+//   node scripts/import-trophy-catalogue.mjs <source-checkout>
+// Price refresh of the same models and sizes (writes a new forward migration, never V25):
+//   node scripts/import-trophy-catalogue.mjs <source-checkout> --price-refresh V48__trophy_catalogue_price_refresh
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, openSync, closeSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 const source = process.argv[2];
 if (!source) throw new Error('Provide the trophy catalogue checkout directory.');
+const refreshFlag = process.argv.indexOf('--price-refresh');
+const refreshMigration = refreshFlag > 0 ? process.argv[refreshFlag + 1] : null;
+if (refreshFlag > 0 && !/^V\d+__trophy_[a-z0-9_]+$/.test(refreshMigration ?? '')) {
+  throw new Error('--price-refresh needs a migration name such as V48__trophy_catalogue_price_refresh.');
+}
+const migrationDir = resolve('services/school-core-service/src/main/resources/db/migration/catalog');
+const initialMigration = join(migrationDir, 'V25__trophy_catalogue.sql');
 const products = JSON.parse(readFileSync(join(source, 'data/trophy_prices.json'), 'utf8'));
 const codes = new Set();
 const models = new Set();
@@ -23,6 +33,38 @@ for (const product of products) {
 }
 const dataDir = resolve('frontend/src/features/catalog/trophies');
 const imageDir = resolve('frontend/public/catalog/trophies/images');
+const priceChanges = [];
+if (refreshMigration) {
+  // A price refresh may change prices only. New or removed models/sizes change what can be
+  // ordered and need their own reviewed migration, so they are refused here.
+  const previous = new Map(JSON.parse(readFileSync(join(dataDir, 'catalogue.json'), 'utf8')).map((p) => [p.model, p]));
+  if (previous.size !== products.length) throw new Error(`Model count changed: ${previous.size} -> ${products.length}.`);
+  for (const product of products) {
+    const before = previous.get(product.model);
+    if (!before) throw new Error(`New model ${product.model} is not a price refresh.`);
+    if (before.type !== product.type) throw new Error(`Type changed for ${product.model}.`);
+    const oldSizes = Object.keys(before.sizes).sort().join(','), newSizes = Object.keys(product.sizes).sort().join(',');
+    if (oldSizes !== newSizes) throw new Error(`Sizes changed for ${product.model}: ${oldSizes} -> ${newSizes}.`);
+    for (const [size, price] of Object.entries(product.sizes)) {
+      if (price !== before.sizes[size]) {
+        priceChanges.push({ code: `T_${product.model.toUpperCase().replaceAll('-', '_')}_${size}`, type: product.type, from: before.sizes[size], to: price });
+      }
+    }
+  }
+  if (!priceChanges.length) throw new Error('No price changed; there is nothing to migrate.');
+}
+// Claim the migration file before writing anything else. 'wx' creates it only when it does not
+// exist, atomically, so a deployed migration (V25 or an earlier refresh) is never overwritten.
+const migrationPath = refreshMigration ? join(migrationDir, `${refreshMigration}.sql`) : initialMigration;
+let migrationFd;
+try {
+  migrationFd = openSync(migrationPath, 'wx');
+} catch (error) {
+  if (error?.code !== 'EEXIST') throw error;
+  throw new Error(refreshMigration
+    ? `${refreshMigration} already exists; write a new forward migration instead.`
+    : 'V25 is deployed and must not be regenerated. Use --price-refresh <migration> for a reviewed update.');
+}
 mkdirSync(dataDir, { recursive: true }); mkdirSync(imageDir, { recursive: true });
 writeFileSync(join(dataDir, 'catalogue.json'), JSON.stringify(products, null, 2) + '\n');
 const imageFiles = readdirSync(join(source, 'images'));
@@ -60,5 +102,28 @@ FROM source s CROSS JOIN LATERAL jsonb_each_text(s.product -> 'sizes') variant
 JOIN catalog.product_option_groups g ON g.category_code = 'TROPHIES' AND g.code = 'VARIANT'
 ON CONFLICT (group_id, code) DO NOTHING;
 `;
-writeFileSync(resolve('services/school-core-service/src/main/resources/db/migration/catalog/V25__trophy_catalogue.sql'), sql);
-console.log(`Imported ${products.length} models, ${codes.size} variants, ${Object.keys(images).length} matching images.`);
+if (!refreshMigration) {
+  writeFileSync(migrationFd, sql);
+  closeSync(migrationFd);
+  console.log(`Imported ${products.length} models, ${codes.size} variants, ${Object.keys(images).length} matching images.`);
+} else {
+  const priceText = (column) => `CASE WHEN ${column} > 0 THEN '; catalogue Rs. ' || ${column} ELSE '; catalogue price on request' END`;
+  const rows = priceChanges.map((c) => `  ('${c.code}', '${c.type}', ${c.from}, ${c.to})`).join(',\n');
+  writeFileSync(migrationFd, `-- Trophy catalogue price refresh. See docs/product/trophy-catalogue-integration.md.
+-- Generated by scripts/import-trophy-catalogue.mjs --price-refresh. Do not modify after this migration is deployed.
+-- Changes only the catalogue price inside each variant's specification text. Models, sizes, codes,
+-- active and confirmed state are unchanged. A row whose text no longer matches the previous catalogue
+-- price (for example an administrator's edit) is left as it is. Placed orders keep their snapshot.
+UPDATE catalog.product_options o
+SET spec_text = v.kind || ${priceText('v.new_price')}
+FROM (VALUES
+${rows}
+) AS v(code, kind, old_price, new_price),
+     catalog.product_option_groups g
+WHERE g.category_code = 'TROPHIES' AND g.code = 'VARIANT'
+  AND o.group_id = g.id AND o.code = v.code
+  AND o.spec_text = v.kind || ${priceText('v.old_price')};
+`);
+  closeSync(migrationFd);
+  console.log(`Price refresh: ${priceChanges.length} of ${codes.size} variant prices changed across ${products.length} models; ${Object.keys(images).length} matching images; wrote ${refreshMigration}.sql.`);
+}

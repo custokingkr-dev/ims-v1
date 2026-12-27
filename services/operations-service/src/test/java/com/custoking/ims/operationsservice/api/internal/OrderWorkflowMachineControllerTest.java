@@ -27,6 +27,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -103,6 +104,23 @@ class OrderWorkflowMachineControllerTest {
         assertEquals("School A", command.schoolName());
         assertNull(command.definitionId(), "the service treats a create without a template as a notebook order");
         assertEquals(List.of(), command.importedProgress());
+    }
+
+    @Test void firstStageBillingUsesTheVersionedPlacementMethod() throws Exception {
+        String order = LEGACY_CREATE.substring(0, LEGACY_CREATE.length() - 1)
+                + ",\"productionFacts\":{\"orderDetailsBilling\":true}}";
+        mvc.perform(put("/api/v1/internal/order-workflows").contentType("application/json").content(LEGACY_CREATE))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/internal/order-workflows").contentType("application/json").content(order))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+
+        when(service.create(any())).thenReturn(new OrderWorkflowService.Created(9L, true));
+        mvc.perform(put("/api/v1/internal/order-workflows").contentType("application/json").content(order))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.instanceId").value(9));
+        ArgumentCaptor<CreateWorkflow> sent = ArgumentCaptor.forClass(CreateWorkflow.class);
+        verify(service).create(sent.capture());
+        assertEquals(true, sent.getValue().productionFacts().get("orderDetailsBilling"));
     }
 
     @Test void createWithoutTheRequiredFactsIsA400() throws Exception {

@@ -59,8 +59,8 @@ it('sets a category order code, noun and workflow, and sends blanks as none', as
   const editor = screen.getByRole('region', { name: 'Catalog editor' });
   expect(within(editor).getByRole('combobox', { name: 'Workflow' })).toHaveValue('');
   expect(within(editor).getAllByRole('option').map((option) => option.textContent)).toEqual(expect.arrayContaining([
-    'None (approve, quote and deliver)', 'Notebook order workflow (12 steps)', 'Flier order workflow (9 steps)', 'Flex order workflow (9 steps)',
-    'Bill book order workflow (9 steps)', 'General item order workflow (9 steps)',
+    'None (approve, quote and deliver)', 'Notebook order workflow', 'Flier order workflow', 'Flex order workflow',
+    'Bill book order workflow', 'General item order workflow',
   ]));
   fireEvent.change(within(editor).getByRole('textbox', { name: 'Order code' }), { target: { value: 'nb' } });
   expect(within(editor).getByRole('textbox', { name: 'Order code' })).toHaveValue('NB');
@@ -97,7 +97,7 @@ it('lists each category with its order code and workflow, and activates one with
   vi.mocked(api.get).mockImplementation(async (url) => ({ data: String(url).endsWith('/categories') ? [coded] : { ...notebookDefinition, category: coded } }));
   vi.mocked(api.patch).mockResolvedValue({ data: {} });
   render(<ProductCatalogManager />);
-  expect(await screen.findByText(/Order code NB \(notebook\) \| Notebook order workflow \(12 steps\)/)).toBeInTheDocument();
+  expect(await screen.findByText(/Order code NB \(notebook\) \| Notebook order workflow$/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Activate' }));
   // The server merges a PATCH into the stored category, so the code, noun and workflow it holds are kept; sending this
   // screen's copy of them back could overwrite another superadmin's newer change.

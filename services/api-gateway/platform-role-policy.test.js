@@ -137,3 +137,41 @@ test('Superadmin active vendor choices do not expose archived setup records thro
   assert.equal(platformRoleAllowed('SUPERADMIN', 'workflow', 'GET', '/api/v1/workflows/vendors', '?includeInactive=false&includeInactive=true'), false);
   assert.equal(platformRoleAllowed('SUPERADMIN', 'workflow', 'GET', '/api/v1/workflows/vendors', '?includeInactive=false'), true);
 });
+
+test('Superadmin may read and share a quotation, and only Operator Superadmin may save it', () => {
+  const { platformRoleAllowed } = require('./platform-role-policy');
+  for (const prefix of ['catalog', 'supply']) {
+    const base = `/api/v1/${prefix}/orders/CK-1/quotation`;
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'GET', base), true);
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'PUT', base), false);
+    assert.equal(platformRoleAllowed('OPERATOR_SUPERADMIN', 'catalog', 'PUT', base), true);
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'GET', base + '/download'), true);
+    for (const action of ['send', 'reopen', 'accept']) assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'POST', `${base}/${action}`), true, action);
+    for (const [method, path] of [['DELETE', base], ['POST', base], ['POST', base + '/download'], ['GET', base + '/send'], ['POST', base + '/send/extra']])
+      assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', method, path), false, method + ' ' + path);
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'billing', 'GET', base), false);
+  }
+  assert.equal(platformRoleAllowed('OPERATOR_SUPERADMIN', 'catalog', 'DELETE', '/api/v1/supply/orders/CK-1/quotation'), true);
+  assert.equal(platformRoleAllowed('SUPERADMIN', 'billing', 'GET', '/api/v1/sa/invoices'), false);
+});
+
+test('Superadmin is denied every invoice and seller path while the quotation paths stay open', () => {
+  const { platformRoleAllowed } = require('./platform-role-policy');
+  const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+  for (const prefix of ['catalog', 'supply']) {
+    const order = `/api/v1/${prefix}/orders/CK-1`;
+    for (const method of methods) {
+      for (const path of [`${order}/quotation/invoice`, `${order}/invoice/download`, `${order}/invoice/send`, `${order}/invoice`])
+        assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', method, path), false, `${method} ${path}`);
+    }
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'GET', `${order}/quotation`), true);
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'POST', `${order}/quotation/accept`), true);
+    assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'GET', `${order}/quotation/download`), true);
+  }
+  for (const path of ['/api/v1/supply/order-invoices', '/api/v1/supply/order-invoices/stats',
+    '/api/v1/supply/order-invoices/11111111-1111-4111-8111-111111111111/payment-status', '/api/v1/supply/invoice-seller-profile']) {
+    for (const method of methods) assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', method, path), false, `${method} ${path}`);
+    assert.equal(platformRoleAllowed('OPERATOR_SUPERADMIN', 'catalog', 'GET', path), true, path);
+  }
+  assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'POST', '/api/v1/supply/orders/CK-1/quotation%2Finvoice'), false);
+});

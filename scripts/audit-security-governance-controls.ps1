@@ -167,7 +167,7 @@ Require-Text $GcpGovernanceWorkflow @(
   'GCP_REGION: asia-south2',
   'GOVERNANCE_AUDITOR_SERVICE_ACCOUNT',
   'GCP governance audit is restricted to refs/heads/main',
-  'google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093',
+  'google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77',
   'google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db',
   '--require-reviewed-baseline',
   '--redact-assets',
@@ -894,7 +894,7 @@ Require-Text $CodeQlWorkflow @(
   "java-kotlin",
   "javascript-typescript",
   "security-extended",
-  "github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4"
+  "github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4"
 )
 Require-Text $ContainerWorkflow @(
   "scan_deployed_images.py",
@@ -920,9 +920,9 @@ $approvedActionPins = @{
   "docker/build-push-action@v7"         = "c3c9e263c25d99ce0380d002d59b67737d91b0dc"
   "docker/login-action@v4"              = "dbcb813823bdd20940b903addbd779551569679f"
   "docker/setup-buildx-action@v4"       = "594f3bf4285d9ea8dc53c9a0c9c4092420091003"
-  "github/codeql-action@v4"             = "819595899d1cfe1cc8699600736abce75d59edb3"
+  "github/codeql-action@v4"             = "536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
   "gitleaks/gitleaks-action@v3"         = "e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e"
-  "google-github-actions/auth@v3"       = "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093"
+  "google-github-actions/auth@v3"       = "9f7340860df7cdfaba9f643d21e26ff0024a5e77"
   "google-github-actions/setup-gcloud@v3" = "aa5489c8933f4cc7a4f7d45035b3b1440c9c10db"
   "hashicorp/setup-terraform@v4.0.1"    = "dfe3c3f87815947d99a8997f908cb6525fc44e9e"
   "sigstore/cosign-installer@v4.1.4"    = "881c63bd87e38389154debd8331404ce7ca8a3ab"

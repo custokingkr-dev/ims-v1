@@ -30,6 +30,22 @@ class SchoolCoreCatalogClientTest {
         assertEquals(1,capability.protocolVersion());assertEquals("db-hash",capability.databaseIdentity());assertEquals(List.of("GET /api/v1/internal/catalog-orders/workflow-capability/NOTEBOOKS"),requests);
         assertTrue(headerNames.stream().noneMatch(n->n.toLowerCase(Locale.ROOT).startsWith("x-authenticated-")||n.toLowerCase(Locale.ROOT).endsWith("-service-token")));
     }
+    @Test void quotationStatusParsesResponse() throws Exception {
+        var accepted = clientFor(200, "{\"orderId\":\"CK-1\",\"status\":\"INVOICED\",\"accepted\":true}").quotationStatus("CK-1");
+        assertEquals("INVOICED", accepted.status());
+        assertTrue(accepted.accepted());
+        assertEquals(List.of("GET /api/v1/internal/catalog-orders/CK-1/quotation-status"), requests);
+        server.stop(0);
+        var none = clientFor(200, "{\"orderId\":\"CK-1\",\"status\":null,\"accepted\":false}").quotationStatus("CK-1");
+        assertNull(none.status());
+        assertFalse(none.accepted());
+    }
+
+    @Test void quotationStatusFailureThrowsIllegalState() throws Exception {
+        var client = clientFor(500, "{\"message\":\"boom\"}");
+        assertThrows(IllegalStateException.class, () -> client.quotationStatus("CK-1"));
+    }
+
     private HttpServer server;
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final List<String> headerNames = new CopyOnWriteArrayList<>();

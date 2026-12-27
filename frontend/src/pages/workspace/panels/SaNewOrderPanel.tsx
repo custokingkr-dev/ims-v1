@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import api from '../../../services/api';
 import { ModuleShell, Field } from '../ui';
 import { currentFinancialYearLabel, formatMoney, computeSaOrderValue, EVENT_RATES } from '../utils';
@@ -7,6 +7,7 @@ import { SA_NEW_ORDER_CATEGORIES } from '../config';
 import { ProductFormBuilder } from '../../../features/catalog/ProductFormBuilder';
 import { CategoryIcon } from '../../../features/catalog/categoryIcons';
 import { useProductCategories, useProductFormDefinition } from '../../../features/catalog/api';
+import { Alert } from '../../../shared/components/Alert';
 
 interface Props {
   onOrderCreated: () => void;
@@ -100,20 +101,17 @@ export function SaNewOrderPanel({ onOrderCreated }: Props) {
   return (
     <ModuleShell title="New order request" subtitle="Select a category — each has a tailored intake form.">
       <div className="sa-order-request">
-        {notice ? <div className="ck-alert ck-alert-g" style={{ marginBottom: 16 }}><span>✓</span><div>{notice}</div></div> : null}
+        {notice ? <Alert tone="success">{notice}</Alert> : null}
 
         {!activeCat ? (
           <>
             <div className="sa-category-label">Select supply category</div>
             <div className="sa-category-grid">
               {catalogUnavailable && (
-                <div className="ck-alert ck-alert-re" role="alert">
-                  <div>
-                    <div>The supply catalog could not be loaded, so no categories can be shown.</div>
-                    <div className="ts">{productCatalog.error}</div>
-                  </div>
-                  <button className="ck-btn ck-btn-ghost" onClick={productCatalog.retry}>Retry</button>
-                </div>
+                <Alert tone="danger" action={<button className="ck-btn ck-btn-ghost" onClick={productCatalog.retry}>Retry</button>}>
+                  <div>The supply catalog could not be loaded, so no categories can be shown.</div>
+                  <div className="ts">{productCatalog.error}</div>
+                </Alert>
               )}
               {!catalogUnavailable && !productCatalog.categories
                 && Array.from({ length: 8 }, (_, i) => <div key={`skeleton-${i}`} className="sa-category-card is-loading" aria-hidden="true" />)}
@@ -145,10 +143,10 @@ export function SaNewOrderPanel({ onOrderCreated }: Props) {
               ) : null}
             </div>
 
-            {errors._api ? <div className="ck-alert ck-alert-re" style={{ marginBottom: 16 }}><span>✕</span><div>{errors._api}</div></div> : null}
+            {errors._api ? <Alert tone="danger">{errors._api}</Alert> : null}
 
             {formCategory && formDefinition.loading ? <p role="status">Loading order options...</p>
-              : formCategory && formDefinition.error ? <div className="ck-alert ck-alert-re" role="alert">{formDefinition.error}<button className="ck-btn ck-btn-ghost" onClick={formDefinition.retry}>Retry</button></div>
+              : formCategory && formDefinition.error ? <Alert tone="danger" action={<button className="ck-btn ck-btn-ghost" onClick={formDefinition.retry}>Retry</button>}>{formDefinition.error}</Alert>
               : formCategory && !formDefinition.definition?.category.formEnabled ? <p role="status">Ordering is currently unavailable for this category.</p>
               : formCategory && formDefinition.definition?.enabled ? <>
                 <div className="ck-product-fields"><label className="field"><span>School</span><select value={form.schoolId || ''} onChange={(e) => setForm({ schoolId: Number(e.target.value) || '' })}><option value="">Select school</option>{schoolOptions.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}</select></label></div>
@@ -156,12 +154,11 @@ export function SaNewOrderPanel({ onOrderCreated }: Props) {
                 {form.schoolId ? <ProductFormBuilder key={`${formCategory}-${form.schoolId}`} categoryCode={formCategory} schoolId={Number(form.schoolId)} definition={formDefinition.definition} onSaved={(_, placed) => { if (placed) onOrderCreated(); }} /> : <p className="ck-product-muted">Select a school to begin this order.</p>}
               </> : <>
             <div className="ck-form-grid ck-fg-2">
-              <Field label="School *" error={errors.school}>
+              <Field label="School *" error={errors.school || schoolLoadError || undefined}>
                 <select value={form.schoolId || ''} onChange={(e) => setForm({ ...form, schoolId: Number(e.target.value) || '' })}>
                   <option value="">Select school</option>
                   {schoolOptions.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
-                {schoolLoadError && <div style={{ fontSize: 12, color: 'var(--re)', marginTop: 4 }}>{schoolLoadError}</div>}
               </Field>
               <Field label="Notes">
                 <input value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes" />
@@ -257,8 +254,8 @@ export function SaNewOrderPanel({ onOrderCreated }: Props) {
               </div>
             </div>
 
-            <div className="ck-actions-inline" style={{ marginTop: 16 }}>
-              <button className="ck-btn ck-btn-g" disabled={saving} onClick={submit}>{saving ? 'Creating…' : 'Create order →'}</button>
+            <div className="ck-actions-inline ck-actions-after">
+              <button className="ck-btn ck-btn-g" disabled={saving} onClick={submit}>{saving ? 'Creating…' : <>Create order<ArrowRight size={16} strokeWidth={2} aria-hidden /></>}</button>
             </div>
             </>}
           </div>

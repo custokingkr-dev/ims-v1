@@ -127,7 +127,7 @@ test('Operator Superadmin boots without a school, opens transferred setup, and r
   await expect(page.getByRole('tab', { name: 'Vendors', exact: true })).toBeVisible({ timeout: 15000 });
   await expect(page.getByRole('tab', { name: 'Operators', exact: true })).toBeVisible();
   await page.goto('/dashboard?panel=sa-all-orders');
-  await expect(page.getByRole('button', { name: '+ New order request', exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: 'New order request', exact: true })).toBeVisible();
   await page.getByRole('row', { name: /NB-DPS_GUR-2611130042/ }).getByRole('button', { name: 'Invoice', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Invoice', exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue('NB-DPS_GUR-2611130042');

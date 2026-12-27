@@ -116,7 +116,7 @@ export function PlatformWorkspacePanels({ panel, panelAllowed, isPlatformAdmin, 
       <SaAllOrdersPanel onNewOrder={() => setPanel('sa-new-order')} />
     )}
     {panel === 'sa-nb-admin' && isPlatformAdmin && <NotebookAdminPanel />}
-    {panel === 'vendor-categories' && <VendorCategoriesPanel />}
+    {panel === 'vendor-categories' && <VendorCategoriesPanel asPage />}
     {panel === 'whatsapp-alerts' && <WhatsappSettingsPanel />}
     {panel === 'sa-new-order' && isPlatformAdmin && (
       <SaNewOrderPanel onOrderCreated={() => setPanel('sa-all-orders')} />

@@ -37,6 +37,11 @@ final class OrderExportFonts {
 
     /** Whole cells keep original semantic text even when shaping combines several characters into one glyph. */
     static com.lowagie.text.pdf.PdfPCell cell(String original,com.lowagie.text.Phrase phrase,float width,float size) throws com.lowagie.text.DocumentException {
+        return cell(original,phrase,width,size,com.lowagie.text.Element.ALIGN_LEFT);
+    }
+
+    /** As above, with the text aligned within the cell (money columns align right). */
+    static com.lowagie.text.pdf.PdfPCell cell(String original,com.lowagie.text.Phrase phrase,float width,float size,int alignment) throws com.lowagie.text.DocumentException {
         float leading=size*1.3f,padding=4;
         var measure=new com.lowagie.text.pdf.ColumnText(null);measure.addText(phrase);
         measure.setSimpleColumn(0,-100000,width-2*padding,0);measure.setLeading(leading);measure.go(true);
@@ -49,7 +54,7 @@ final class OrderExportFonts {
             var properties=new com.lowagie.text.pdf.PdfDictionary();properties.put(new com.lowagie.text.pdf.PdfName("ActualText"),new com.lowagie.text.pdf.PdfString(original,com.lowagie.text.pdf.PdfObject.TEXT_UNICODE));
             canvas.beginMarkedContentSequence(com.lowagie.text.pdf.PdfName.SPAN,properties,true);
             try {
-                var column=new com.lowagie.text.pdf.ColumnText(canvas);column.addText(phrase);column.setLeading(leading);
+                var column=new com.lowagie.text.pdf.ColumnText(canvas);column.addText(phrase);column.setLeading(leading);column.setAlignment(alignment);
                 column.setSimpleColumn(position.getLeft()+padding,position.getBottom()+padding,position.getRight()-padding,position.getTop()-padding);
                 column.go();
             } catch(com.lowagie.text.DocumentException invalid){throw new IllegalStateException("Order field could not be rendered",invalid);}

@@ -33,17 +33,19 @@ describe('superadmin panels on a failed load', () => {
   });
   afterEach(() => { vi.clearAllMocks(); cleanup(); });
 
+  // Invoices reads two ledgers, and each one that fails raises its own alert with its own Retry.
   for (const [name, Panel] of PANELS) {
     it(`${name} raises a real alert carrying the reason`, async () => {
       render(<Panel />);
-      const alert = await screen.findByRole('alert');
-      expect(within(alert).getByText(/Upstream unavailable\./)).toBeInTheDocument();
+      const alerts = await screen.findAllByRole('alert');
+      for (const alert of alerts) expect(within(alert).getByText(/Upstream unavailable\./)).toBeInTheDocument();
     });
 
     it(`${name} offers a retry rather than a dead end`, async () => {
       render(<Panel />);
-      const alert = await screen.findByRole('alert');
-      const retry = within(alert).getByRole('button', { name: /retry/i });
+      const alerts = await screen.findAllByRole('alert');
+      for (const alert of alerts) expect(within(alert).getByRole('button', { name: /retry/i })).toBeInTheDocument();
+      const retry = within(alerts[0]).getByRole('button', { name: /retry/i });
       const before = vi.mocked(api.get).mock.calls.length
         + vi.mocked(fetchCommandCenterMetrics).mock.calls.length;
       fireEvent.click(retry);

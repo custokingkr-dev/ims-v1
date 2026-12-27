@@ -69,6 +69,7 @@ export interface FormOrderDetail {
     /** The workflow's current step for a workflow order; null until the workflow first reports. */
     workflowStep?: WorkflowStepSummary | null; [key: string]: unknown };
   formDefinition: FormDefinition; orderSelections: SelectionSnapshot; lines: SavedLine[]; assets: OrderAsset[];
+  orderDetailsBilling?: boolean;
   formVersion: number; pricingStatus: string; version: number; quantityRuleResults: unknown[]; approvedDesignAssetId?: number | null;
 }
 export function selectionCodes(snapshot: SelectionSnapshot): Record<string, string> {

@@ -37,6 +37,24 @@ public interface CatalogOrderGateway {
      */
     record WorkflowStep(String definitionId, int stepOrder, String stepTitle, int totalSteps, int completedSteps) { }
 
+    /** school-core's quotation state for an order: {@code status} is DRAFT, SENT, ACCEPTED, INVOICED, or null when none exists. */
+    record QuotationStatus(String status, boolean accepted, boolean orderDetailsBilling, boolean invoiceSent,
+                           Long orderVersion, String categoryCode, String orderStatus, Integer orderedCount,
+                           java.util.Map<String, Object> productionFacts) {
+        public QuotationStatus(String status, boolean accepted) {
+            this(status, accepted, false, false, null, null, null, null, null);
+        }
+    }
+
+    default void enrollOrderDetailsBilling(String orderId, long expectedVersion, long actorId) {
+        throw new IllegalStateException("Catalogue billing enrolment is unavailable");
+    }
+
+    /** The order's quotation status. Throws {@link IllegalStateException} when school-core cannot be asked. */
+    default QuotationStatus quotationStatus(String orderId) {
+        throw new IllegalStateException("The order's quotation status is unavailable");
+    }
+
     /**
      * The order's current design files (DESIGN_DRAFT assets). Throws {@link IllegalStateException} when school-core cannot
      * be asked.

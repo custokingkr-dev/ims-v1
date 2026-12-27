@@ -47,6 +47,7 @@ class CatalogOrderFormIntegrationTest {
     static TransactionTemplate transaction;
     static CatalogReadRepository orders;
     static CatalogOrderFormService forms;
+    static CatalogOrderQuotationService quotations;
     static ProductCatalogRepository products;
     @TempDir static Path assets;
 
@@ -68,6 +69,7 @@ class CatalogOrderFormIntegrationTest {
                 new CatalogOrderAssetStorage("", "local", assets.toString()), outbox, null);
         orders = new CatalogReadRepository(jdbc, outbox);
         orders.configureProductForms(forms, products);
+        quotations = new CatalogOrderQuotationService(jdbc, forms, new CatalogOrderQuotationRepository(jdbc), new CatalogOrderInvoiceRepository(jdbc), outbox);
         jdbc.sql("INSERT INTO tenant_school.schools(id, name, short_code, active, created_at) VALUES (1,'School A','SCA',true,now()),(2,'School B','SCB',true,now()),(3,'Disabled School','SCD',true,now())").update();
         jdbc.sql("INSERT INTO tenant_school.school_module_entitlements(school_id,module_code,enabled) VALUES (1,'ORDERS',true),(2,'ORDERS',true),(3,'ORDERS',false)").update();
         jdbc.sql("CREATE ROLE app_rt LOGIN PASSWORD 'app_rt' NOINHERIT NOCREATEROLE NOCREATEDB NOBYPASSRLS").update();
@@ -134,6 +136,17 @@ class CatalogOrderFormIntegrationTest {
         tx(()->{jdbc.sql("ALTER TABLE catalog.catalog_orders DISABLE TRIGGER require_workflow_placement_protocol").update();
             try{assertThat(new CatalogWorkflowPlacementProtocol(jdbc).capability("NOTEBOOKS").protocolVersion()).isZero();}
             finally{jdbc.sql("ALTER TABLE catalog.catalog_orders ENABLE TRIGGER require_workflow_placement_protocol").update();}return null;});
+    }
+
+    @Test
+    void trophyCatalogueCarriesTheRefreshedPricesWithoutChangingItsVariants() {
+        String spec = "SELECT o.spec_text FROM catalog.product_options o JOIN catalog.product_option_groups g ON g.id = o.group_id "
+                + "WHERE g.category_code = 'TROPHIES' AND g.code = 'VARIANT' AND o.code = :code";
+        assertThat(jdbc.sql(spec).param("code", "T_WM001_B").query(String.class).single()).isEqualTo("Trophy; catalogue Rs. 3081");
+        assertThat(jdbc.sql(spec).param("code", "T_A_3_A").query(String.class).single()).isEqualTo("Economic Trophy; catalogue Rs. 51");
+        assertThat(jdbc.sql(spec).param("code", "T_9800_A").query(String.class).single()).isEqualTo("Trophy; catalogue price on request");
+        assertThat(jdbc.sql("SELECT count(*) FROM catalog.product_options o JOIN catalog.product_option_groups g ON g.id = o.group_id "
+                + "WHERE g.category_code = 'TROPHIES' AND g.code = 'VARIANT'").query(Long.class).single()).isEqualTo(2420L);
     }
 
     @Test
@@ -222,8 +235,12 @@ class CatalogOrderFormIntegrationTest {
         assertThat(managed(created.id())).isTrue();
         assertThat(placed.trackerManaged()).as("the order payload the order screen reads").isTrue();
         superadmin();
+        // Notebooks are priced through their quotation (CatalogOrderQuotationService), never by the old per-line quote.
         assertThatThrownBy(() -> tx(() -> { forms.quote(created.id(), quote(created.id(), 125, 90)); return null; }))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not quoted");
+                .isInstanceOfSatisfying(ResponseStatusException.class, ex -> {
+                    assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(ex.getReason()).isEqualTo("This order is priced through its quotation");
+                });
         for (Supplier<?> oldAction : List.<Supplier<?>>of(
                 () -> orders.approveBySuperadmin(created.id()),
                 () -> orders.markDelivered(created.id(), 99L),
@@ -245,14 +262,14 @@ class CatalogOrderFormIntegrationTest {
 
     @Test
     void legacyNotebookOrderKeepsOldFlow() {
-        // Customised: design approval, the approval queue, the quote, final approval and delivery, as before the tracker.
+        // Customised: design approval, the approval queue, the price (now its quotation), final approval and delivery, as before the tracker.
         var custom = create(true, 400, 600);
         upload(custom.id(), "DESIGN", 1);
         placeBeforeTheTracker(custom.id(), true);
         superadmin();
         assertThat(tx(() -> orders.markDesignApproved(custom.id())).status()).isEqualTo("DESIGN_APPROVED_PROCESSING");
         assertThat(tx(() -> orders.pendingApprovalOrders(100))).extracting(CatalogReadRepository.PendingCatalogOrderRow::id).contains(custom.id());
-        tx(() -> { forms.quote(custom.id(), quote(custom.id(), 120, 0)); return null; });
+        priceThroughQuotation(custom.id());
         assertThat(tx(() -> orders.order(custom.id()).orElseThrow()).pricingStatus()).isEqualTo("QUOTED");
         assertThat(tx(() -> orders.approveBySuperadmin(custom.id())).status()).isEqualTo("APPROVED");
         upload(custom.id(), "PRE_DELIVERY_PHOTO", 3);
@@ -266,7 +283,7 @@ class CatalogOrderFormIntegrationTest {
         placeBeforeTheTracker(plain.id(), false);
         superadmin();
         assertThat(tx(() -> orders.pendingApprovalOrders(100))).extracting(CatalogReadRepository.PendingCatalogOrderRow::id).contains(plain.id());
-        tx(() -> { forms.quote(plain.id(), quote(plain.id(), 125, 90)); return null; });
+        priceThroughQuotation(plain.id());
         assertThat(tx(() -> orders.updateOrderStatus(plain.id(), "APPROVED")).status()).isEqualTo("APPROVED");
         assertThat(tx(() -> orders.updateOrderStatus(plain.id(), "DELIVERED")).status()).isEqualTo("DELIVERED");
         assertThat(managed(plain.id())).isFalse();
@@ -298,7 +315,7 @@ class CatalogOrderFormIntegrationTest {
         placeBeforeTheTracker(legacy.id(), true);
         superadmin();
         tx(() -> orders.markDesignApproved(legacy.id()));
-        tx(() -> { forms.quote(legacy.id(), quote(legacy.id(), 120, 0)); return null; });
+        priceThroughQuotation(legacy.id());
         assertThat(tx(() -> orders.approveBySuperadmin(legacy.id())).status()).isEqualTo("APPROVED");
         assertThatThrownBy(() -> tx(() -> orders.markDelivered(legacy.id(), 99L))).isInstanceOf(ProductFormValidationException.class)
                 .hasMessage("Upload a pre-delivery photo before marking this order delivered");
@@ -573,6 +590,20 @@ class CatalogOrderFormIntegrationTest {
         return Map.of("orderSelections", Map.of("CUSTOMIZATION", custom ? "CUSTOMIZED" : "NON_CUSTOMIZED"),
                 "lines", List.of(Map.of("selections", Map.of("SIZE", "LONG", "RULING", "SINGLE_RULE"), "bookCount", first, "pageCount", 198),
                         Map.of("selections", Map.of("SIZE", "JUMBO_LONG", "RULING", "FOUR_RULE"), "bookCount", second, "pageCount", 100)));
+    }
+
+    /** A notebook order is priced through its quotation: staff save one and accept it on the school's behalf. */
+    private static void priceThroughQuotation(String id) {
+        TenantContext previous = TenantContext.get();
+        TenantContext.set(new TenantContext(98L, "operator-admin@example.test", "OPERATOR_SUPERADMIN", null, null,
+                Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
+        try {
+            tx(() -> { quotations.save(id, Map.of("buyerName", "School A", "gstMode", "NONE", "gstRate", 0,
+                    "lines", List.of(Map.of("description", "Notebooks", "quantity", 1, "ratePaise", 12_000)))); return null; });
+        } finally {
+            TenantContext.set(previous);
+        }
+        tx(() -> { quotations.accept(id, 1L, null); return null; });
     }
 
     private Map<String, Object> quote(String id, int unit, int gst) {

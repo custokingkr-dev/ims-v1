@@ -19,13 +19,13 @@ describe('Trophy catalogue', () => {
     const codes = trophyProducts.flatMap((product) => Object.keys(product.sizes).map((size) => trophyVariantCode(product.model, size)));
     expect(new Set(codes).size).toBe(2420);
     expect(codes).toContain('T_9001_AA');
-    expect(trophyReferencePrice('T_WM001_B')).toBe(2801);
+    expect(trophyReferencePrice('T_WM001_B')).toBe(3081);
     expect(trophyReferencePrice('T_9800_A')).toBeNull();
   });
   it('sorts and filters on starting price, independently of the selected size', () => {
-    const filtered = filterTrophies(trophyProducts, { search: 'a-', type: 'Economic Trophy', min: '40', max: '50', sort: 'ASC' });
+    const filtered = filterTrophies(trophyProducts, { search: 'a-', type: 'Economic Trophy', min: '45', max: '55', sort: 'ASC' });
     expect(filtered.length).toBeGreaterThan(0);
-    expect(filtered.every((product) => product.startingPrice >= 40 && product.startingPrice <= 50)).toBe(true);
+    expect(filtered.every((product) => product.startingPrice >= 45 && product.startingPrice <= 55)).toBe(true);
     expect(filterTrophies(trophyProducts, { search: 'wm001', type: '', min: '', max: '', sort: 'DESC' })[0].model).toBe('WM001');
   });
   it('changes size prices and adds the exact variant and positive integer quantity', () => {
@@ -33,7 +33,7 @@ describe('Trophy catalogue', () => {
     render(<TrophyCatalogue options={options} onAdd={add} />);
     const card = within(screen.getByRole('article', { name: 'Trophy WM001' }));
     fireEvent.change(card.getByLabelText('Size for WM001'), { target: { value: 'B' } });
-    expect(card.getByText('₹2,801')).toBeInTheDocument();
+    expect(card.getByText('₹3,081')).toBeInTheDocument();
     fireEvent.change(card.getByLabelText('Quantity for WM001'), { target: { value: '3' } });
     fireEvent.click(card.getByRole('button', { name: 'Add WM001 size B to order' }));
     expect(add).toHaveBeenCalledWith('T_WM001_B', 3);
@@ -42,7 +42,7 @@ describe('Trophy catalogue', () => {
   });
   it('honors backend deactivation and handles empty searches and missing images', () => {
     render(<TrophyCatalogue options={options.filter((option) => option.code !== 'T_WM001_B')} onAdd={() => true} />);
-    expect(screen.queryByRole('option', { name: /Size B.*2,801/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Size B.*3,081/ })).not.toBeInTheDocument();
     const image = screen.queryByAltText('Trophy model WM001');
     if (image) fireEvent.error(image);
     expect(within(screen.getByRole('article', { name: 'Trophy WM001' })).getByText('Image unavailable')).toBeInTheDocument();
@@ -68,7 +68,7 @@ describe('Trophy catalogue', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add WM001 size B to order' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add WM001 size B to order' }));
     expect(screen.getByLabelText('Ordered count for WM001 / Size B')).toHaveValue(6);
-    expect(screen.getByText('₹16,806.00')).toBeInTheDocument();
+    expect(screen.getByText('₹18,486.00')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/catalog/orders', {
       category: 'TROPHIES', status: 'DRAFT', schoolId: 7, requiredByDate: null, notes: '',

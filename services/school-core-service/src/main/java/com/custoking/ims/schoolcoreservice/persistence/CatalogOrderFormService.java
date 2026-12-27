@@ -53,8 +53,9 @@ public class CatalogOrderFormService {
     /**
      * An order of a category with a workflow template (product_categories.workflow_definition, design D3), placed now,
      * follows its order workflow in operations-service instead of the approval and delivery flow (D5). A notebook order
-     * placed before the tracker existed keeps that flow (owner decision D1): see {@link #trackerManaged}. Notebooks also
-     * skip the quote; every other workflow item keeps its pricing and may still be quoted.
+     * placed before the tracker existed keeps that flow (owner decision D1): see {@link #trackerManaged}. Notebooks and the
+     * other quotation categories ({@link CatalogOrderQuotationService#eligible}) are priced through their order quotation;
+     * every other item keeps its per-line quote.
      */
     private static final String NOTEBOOKS = "NOTEBOOKS";
     /** The first step of every template, which is the status of a freshly placed workflow order. */
@@ -79,6 +80,9 @@ public class CatalogOrderFormService {
         this.outbox = outbox;
         this.moduleGuard = moduleGuard;
     }
+
+    @org.springframework.beans.factory.annotation.Value("${catalog.order-details-billing.enabled:false}")
+    private boolean orderDetailsBillingEnabled;
 
     /** Optional: without these, notebook placement queues no tracker and design drafts are unavailable (unit tests). */
     @Autowired(required = false)
@@ -193,6 +197,7 @@ public class CatalogOrderFormService {
         result.put("assets", assets(id));
         result.put("formVersion", 2);
         result.put("pricingStatus", order.get("pricing_status"));
+        result.put("orderDetailsBilling", OrderDetailsBilling.required(order));
         result.put("version", order.get("version"));
         result.put("designGeneration", order.get("design_generation"));
         result.put("quantityRuleResults", array(order.get("quantity_rule_results")));
@@ -385,8 +390,9 @@ public class CatalogOrderFormService {
         TenantScope.requireOrderAdministrator();
         TenantScope.requirePermissionIfAuthenticated("catalog:quote");
         Map<String, Object> order = load(id, true);
+        // Notebooks and the other quotation categories are priced through their order quotation, never per line here.
+        if (CatalogOrderQuotationService.eligibleOrder(order)) throw conflict("This order is priced through its quotation");
         requireV2(order);
-        if (trackerManaged(order) && isNotebook(order)) throw bad("Notebook orders on their order workflow are not quoted");
         requireVersion(order, request.get("version"));
         if (trackerManaged(order)) {
             // Design D5: the quote stays a commercial record for other items, which superadmin may save until the workflow
@@ -887,6 +893,7 @@ public class CatalogOrderFormService {
                 ? BillBookDetails.from(map(order.get("order_selections")), orderLines) : null);
         summary.put("productDetails", ProductOrderDetails.from(category, map(order.get("order_selections")), orderLines));
         summary.put("trackerPending", Boolean.TRUE.equals(map(order.get("attributes")).get("trackerPending")));
+        summary.put("orderDetailsBilling", OrderDetailsBilling.required(order));
         return summary;
     }
 
@@ -1251,6 +1258,67 @@ public class CatalogOrderFormService {
         return result;
     }
 
+    /** Edits a placed order while keeping its captured production path and every Sub Item identity. */
+    void updateOrderDetails(Map<String, Object> order, Map<String, Object> request) {
+        String id = string(order.get("id"));
+        requireV2(order);
+        requireVersion(order, request.get("version"));
+        rejectPrices(request);
+        var definition = map(order.get("form_snapshot"));
+        var existing = lines(id);
+        var result = normalise(definition, request.get("orderData"));
+        if (existing.size() != result.lines().size()
+                || !codes(map(order.get("order_selections"))).equals(codes(result.orderSelections()))) {
+            throw conflict("Keep the existing Sub Items and order-level production selections");
+        }
+        Set<String> assetsPresent = new HashSet<>();
+        assets(id).forEach(asset -> assetsPresent.add(string(asset.get("assetKind"))));
+        rules.requireStage(definition, result, "ON_PLACE", assetsPresent);
+        for (int i = 0; i < existing.size(); i++) {
+            var before = existing.get(i);
+            var after = result.lines().get(i);
+            var prior = lineComposition(before);
+            var next = lineComposition(after);
+            if (!before.get("lineKey").equals(after.get("lineKey")) || !prior.equals(next)) {
+                throw conflict("Keep each Sub Item's identity, Tie type, Medal colour set and hardware source");
+            }
+            jdbc.sql("""
+                    UPDATE catalog.catalog_order_lines SET option_selections = CAST(:selections AS jsonb),
+                        attributes = CAST(:attributes AS jsonb), requested_book_count = :requestedBooks, book_count = :books,
+                        requested_page_count = :requestedPages, page_count = :pages, applied_rules = CAST(:rules AS jsonb)
+                    WHERE id = :line AND order_id = :order
+                    """).param("selections", Json.write(after.get("optionSelections")))
+                    .param("attributes", Json.write(after.getOrDefault("attributes", Map.of())))
+                    .param("requestedBooks", after.get("requestedBookCount")).param("books", after.get("bookCount"))
+                    .param("requestedPages", after.get("requestedPageCount")).param("pages", after.get("pageCount"))
+                    .param("rules", Json.write(after.get("appliedRules"))).param("line", before.get("id")).param("order", id).update();
+        }
+        jdbc.sql("""
+                UPDATE catalog.catalog_orders SET order_data = :data, required_by_date = :date, notes = :notes,
+                    quantity_rule_results = CAST(:aggregates AS jsonb), subtotal = 0, gst = 0, total_amount = 0,
+                    pricing_status = 'PENDING_PRICING', quoted_at = NULL, quoted_by = NULL, quotation_review_required = true,
+                    updated_by = :actor, version = version + 1 WHERE id = :id
+                """).param("data", Json.write(compatibility(result, definition))).param("date", date(request.get("requiredByDate")))
+                .param("notes", notes(request.get("notes"))).param("aggregates", Json.write(aggregateWithLineIds(id, result.aggregateResults())))
+                .param("actor", actorString()).param("id", id).update();
+        emit(id);
+        queueAutomationRefresh(id);
+    }
+
+    private Map<String, Object> lineComposition(Map<String, Object> line) {
+        var selections = codes(map(line.get("optionSelections")));
+        var composition = new LinkedHashMap<String, Object>();
+        for (String key : List.of("TIE_TYPE", "STICKER_ONLY", "GOLD_STICKER_ONLY", "SILVER_STICKER_ONLY", "BRONZE_STICKER_ONLY")) {
+            composition.put(key, selections.get(key));
+        }
+        var attrs = map(line.get("attributes"));
+        for (String colour : List.of("GOLD", "SILVER", "BRONZE")) {
+            Object qty = attrs.get(colour + "_QTY");
+            composition.put(colour, qty instanceof Number count && count.longValue() > 0);
+        }
+        return composition;
+    }
+
     private void saveLines(String id, long schoolId, NormalisationResult result) {
         for (Map<String, Object> line : result.lines()) {
             jdbc.sql("""
@@ -1284,7 +1352,7 @@ public class CatalogOrderFormService {
         }).toList();
     }
 
-    private List<Map<String, Object>> lines(String id) {
+    List<Map<String, Object>> lines(String id) {
         return jdbc.sql("""
                 SELECT id, line_no, line_key, option_selections, attributes, requested_book_count, book_count,
                     requested_page_count, page_count, applied_rules, unit_price_paise, line_total_paise
@@ -1317,7 +1385,7 @@ public class CatalogOrderFormService {
         return load(id, false);
     }
 
-    private Map<String, Object> load(String id, boolean lock) {
+    Map<String, Object> load(String id, boolean lock) {
         scope();
         Map<String, Object> order = jdbc.sql("SELECT * FROM catalog.catalog_orders WHERE id = :id" + (lock ? " FOR UPDATE" : ""))
                 .param("id", id).query().listOfRows().stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
@@ -1361,8 +1429,16 @@ public class CatalogOrderFormService {
         }
     }
 
-    private void emit(String id) {
+    void emit(String id) {
         emitOrder(load(id, false));
+    }
+
+    void markInvoiceSent(String id, long actor) {
+        jdbc.sql("""
+                UPDATE catalog.catalog_orders SET invoice_sent_at = clock_timestamp(), invoice_sent_by = :actor,
+                    updated_by = :actorText, version = version + 1
+                WHERE id = :id AND order_details_billing AND invoice_sent_at IS NULL
+                """).param("id", id).param("actor", actor).param("actorText", Long.toString(actor)).update();
     }
 
     private void queueAutomationRefresh(String id) {
@@ -1444,17 +1520,25 @@ public class CatalogOrderFormService {
     private Map<String, Object> compatibility(NormalisationResult result, Map<String, Object> definition) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("orderSelections", codes(result.orderSelections()));
-        data.put("items", result.lines().stream().map(line -> {
-            Map<String, Object> selections = map(line.get("optionSelections"));
-            String name = selections.values().stream().map(option -> string(map(option).get("label")))
-                    .filter(label -> !label.isBlank()).reduce((a, b) -> a + " / " + b)
-                    .orElse(string(map(definition.get("category")).get("label")));
-            if (Boolean.TRUE.equals(map(definition.get("category")).get("paged"))) {
-                name += " / " + line.get("pageCount") + " printed pages";
-            }
-            return Map.<String, Object>of("name", name, "qty", line.get("bookCount"));
-        }).toList());
+        data.put("items", result.lines().stream()
+                .map(line -> Map.<String, Object>of("name", lineLabel(line, definition), "qty", line.get("bookCount"))).toList());
         return data;
+    }
+
+    /**
+     * The label an order line is listed under: its chosen options' labels joined by " / " in the line's selection order (the
+     * category's label when none has one), plus " / N printed pages" for a paged category. {@code line} carries
+     * {@code optionSelections} and {@code pageCount}; {@code definition} is the order's form snapshot.
+     */
+    static String lineLabel(Map<String, Object> line, Map<String, Object> definition) {
+        Map<String, Object> selections = map(line.get("optionSelections"));
+        String name = selections.values().stream().map(option -> string(map(option).get("label")))
+                .filter(label -> !label.isBlank()).reduce((a, b) -> a + " / " + b)
+                .orElse(string(map(definition.get("category")).get("label")));
+        if (Boolean.TRUE.equals(map(definition.get("category")).get("paged"))) {
+            name += " / " + line.get("pageCount") + " printed pages";
+        }
+        return name;
     }
 
     private void rejectPrices(Map<String, Object> request) {
@@ -1527,12 +1611,15 @@ public class CatalogOrderFormService {
      * notebook workflow orders are not quoted (owner decision D1). Other items keep their pricing (design D5).
      */
     private void startTracker(String id, long schoolId, String definition, boolean notebook) {
+        boolean billing = orderDetailsBillingEnabled && OrderDetailsBilling.supports(string(load(id, false).get("category")));
         jdbc.sql("""
-                UPDATE catalog.catalog_orders SET pricing_status = CASE WHEN :notebook THEN 'NOT_APPLICABLE' ELSE pricing_status END,
+                UPDATE catalog.catalog_orders SET
+                    pricing_status = CASE WHEN :billing THEN 'PENDING_PRICING' WHEN :notebook THEN 'NOT_APPLICABLE' ELSE pricing_status END,
+                    order_details_billing = :billing,
                     attributes = attributes || jsonb_build_object('trackerManaged', true, 'trackerPending', true,
                         'workflowDefinition', CAST(:definition AS text))
                 WHERE id = :id
-                """).param("id", id).param("notebook", notebook).param("definition", definition).update();
+                """).param("id", id).param("notebook", notebook).param("billing", billing).param("definition", definition).update();
         var saved=load(id,false);
         var snapshot=map(saved.get("form_snapshot"));
         if(com.custoking.ims.schoolcoreservice.catalog.domain.AwardsOrderPolicy.applies(snapshot)) {
@@ -1569,7 +1656,7 @@ public class CatalogOrderFormService {
         return codes;
     }
 
-    private static Map<String, Object> map(Object value) {
+    static Map<String, Object> map(Object value) {
         if (value == null) return new LinkedHashMap<>();
         if (value instanceof Map<?, ?> raw) {
             Map<String, Object> result = new LinkedHashMap<>();

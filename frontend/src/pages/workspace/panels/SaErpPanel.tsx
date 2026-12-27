@@ -3,6 +3,7 @@ import { fetchCommandCenterMetrics } from '../../../api/dashboardCommandCenterAp
 import type { DashboardCommandCenterResponse } from '../../../types/dashboardCommandCenter';
 import { ModuleShell, PanelMessage, Stat } from '../ui';
 import { formatMoney } from '../utils';
+import { Alert } from '../../../shared/components/Alert';
 
 export function SaErpPanel() {
   const [metrics, setMetrics] = useState<DashboardCommandCenterResponse | null>(null);
@@ -35,10 +36,7 @@ export function SaErpPanel() {
     return (
       <ModuleShell title="ERP activity" subtitle="School ERP activity across all tenants">
         <div className="ck-card">
-          <div className="ck-alert ck-alert-re" role="alert" style={{ margin: 16 }}>
-            <div>{error}</div>
-            <button className="ck-btn ck-btn-ghost" onClick={load}>Retry</button>
-          </div>
+          <Alert tone="danger" action={<button className="ck-btn ck-btn-ghost" onClick={load}>Retry</button>}>{error}</Alert>
         </div>
       </ModuleShell>
     );
@@ -56,10 +54,7 @@ export function SaErpPanel() {
     return (
       <ModuleShell title="ERP activity" subtitle="School ERP activity across all tenants">
         <div className="ck-card">
-          <div className="ck-alert ck-alert-re" role="alert" style={{ margin: 16 }}>
-            <div>ERP metrics could not be read.</div>
-            <button className="ck-btn ck-btn-ghost" onClick={load}>Retry</button>
-          </div>
+          <Alert tone="danger" action={<button className="ck-btn ck-btn-ghost" onClick={load}>Retry</button>}>ERP metrics could not be read.</Alert>
         </div>
       </ModuleShell>
     );
@@ -76,10 +71,8 @@ export function SaErpPanel() {
   return (
     <ModuleShell title="ERP activity" subtitle="School ERP activity across all tenants">
       {/* Fee collection */}
-      <div className="section-label" style={{ marginBottom: 8, paddingLeft: 4 }}>
-        Fee collection
-      </div>
-      <div className="ck-grid ck-grid-3" style={{ marginBottom: 20 }}>
+      <h2 className="section-label">Fee collection</h2>
+      <div className="ck-grid ck-grid-3 ck-section-block">
         <Stat
           label="Fee defaulters"
           value={metrics.fees.defaulterCount}
@@ -103,10 +96,8 @@ export function SaErpPanel() {
       </div>
 
       {/* Attendance */}
-      <div className="section-label" style={{ marginBottom: 8, paddingLeft: 4 }}>
-        Attendance
-      </div>
-      <div className="ck-grid ck-grid-2" style={{ marginBottom: 20 }}>
+      <h2 className="section-label">Attendance</h2>
+      <div className="ck-grid ck-grid-2 ck-section-block">
         <Stat
           label="Low attendance sections"
           value={metrics.attendance.sectionsBelowThresholdCount}
@@ -124,10 +115,8 @@ export function SaErpPanel() {
       </div>
 
       {/* Vendor dues */}
-      <div className="section-label" style={{ marginBottom: 8, paddingLeft: 4 }}>
-        Vendor dues
-      </div>
-      <div className="ck-grid ck-grid-3" style={{ marginBottom: 20 }}>
+      <h2 className="section-label">Vendor dues</h2>
+      <div className="ck-grid ck-grid-3 ck-section-block">
         <Stat
           label="Total vendor dues"
           value={`₹${formatMoney(metrics.vendorDues.totalDuesPaise / 100)}`}
@@ -142,18 +131,16 @@ export function SaErpPanel() {
           tone="blue"
         />
         <Stat
-          label="Firefighting"
+          label="Urgent procurement"
           value={metrics.vendorDues.firefightingCount}
-          sub="Pending FF payments"
-          pill="FF"
+          sub="Pending vendor payments"
+          pill="Procurement"
           tone="blue"
         />
       </div>
 
       {/* Student lifecycle & reorder */}
-      <div className="section-label" style={{ marginBottom: 8, paddingLeft: 4 }}>
-        Student lifecycle &amp; inventory
-      </div>
+      <h2 className="section-label">Student lifecycle &amp; inventory</h2>
       <div className="ck-grid ck-grid-2">
         <Stat
           label="Pending reviews"

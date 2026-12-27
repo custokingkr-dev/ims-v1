@@ -23,3 +23,33 @@ it('retains the original version of unsaved sibling edits when another action re
  const changed=structuredClone(order);changed.tracks[1].stages[0].version=9;vi.mocked(productionApi.action).mockResolvedValue(changed);render(<ProductionWorkspace initial={order} onBack={()=>{}}/>);
  fireEvent.click(screen.getByRole('tab',{name:/COTTON/}));fireEvent.change(screen.getByLabelText('Reference'),{target:{value:'Old version edit'}});fireEvent.click(screen.getByRole('tab',{name:/READYMADE/}));fireEvent.click(screen.getByRole('button',{name:'Save stage'}));await waitFor(()=>expect(productionApi.action).toHaveBeenCalledOnce());fireEvent.click(screen.getByRole('tab',{name:/COTTON/}));fireEvent.click(screen.getByRole('button',{name:'Save stage'}));await waitFor(()=>expect(productionApi.action).toHaveBeenCalledTimes(2));expect(vi.mocked(productionApi.action).mock.calls[1][3].expectedVersion).toBe(4);
 });
+
+it('names checklist requirements consistently after saving and after a refused completion', async () => {
+ const initial = structuredClone(order);
+ const stage = initial.tracks[0].stages[0];
+ stage.status = 'ACTIVE';
+ stage.checks = [
+  {key: 'specificationsVerified', label: 'specifications Verified', required: true},
+  {key: 'designsVerified', label: 'designs Verified', required: true},
+ ];
+ stage.errors = ['specificationsVerified must be confirmed', 'designsVerified must be confirmed'];
+ const saved = structuredClone(initial);
+ const savedStage = saved.tracks[0].stages[0];
+ savedStage.version++;
+ savedStage.data.specificationsVerified = true;
+ savedStage.errors = ['designsVerified must be confirmed'];
+ vi.mocked(productionApi.action).mockResolvedValueOnce(saved).mockRejectedValueOnce({
+  response: {status: 400, data: {message: 'designsVerified must be confirmed; Confirm the current design before continuing'}},
+ });
+ render(<ProductionWorkspace initial={initial} onBack={() => {}} />);
+ expect(screen.getByText('2 required checks remaining')).toBeVisible();
+ fireEvent.click(screen.getByRole('checkbox', {name: /Specifications verified/}));
+ fireEvent.click(screen.getByRole('button', {name: 'Save stage'}));
+ await screen.findByText('Stage saved.');
+ expect(screen.queryByText(/specificationsVerified/)).not.toBeInTheDocument();
+ expect(screen.getByText('1 required check remaining')).toBeVisible();
+ expect(vi.mocked(productionApi.action).mock.calls[0][3].values).toMatchObject({specificationsVerified: true});
+ fireEvent.click(screen.getByRole('button', {name: 'Complete stage'}));
+ await screen.findByText('Confirm “Designs verified”. Confirm the current design before continuing.');
+ expect(screen.queryByText(/designsVerified/)).not.toBeInTheDocument();
+});

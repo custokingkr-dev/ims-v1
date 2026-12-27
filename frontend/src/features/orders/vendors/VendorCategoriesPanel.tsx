@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
-import { Field } from '../../../pages/workspace/ui';
+import { Field, ModuleShell } from '../../../pages/workspace/ui';
+import { Alert } from '../../../shared/components/Alert';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { setupApi, workflowError, type VendorCategoryView } from './api';
 import './setup.css';
 
-/** Shared by the dedicated category screen and the vendor directory. */
-export function VendorCategoriesPanel({ onSaved }: { onSaved?: () => void } = {}) {
+/**
+ * Shared by the dedicated category screen and the vendor directory. As its own screen (`asPage`)
+ * it takes the portal's page header and card; inside the directory it keeps its compact heading.
+ */
+export function VendorCategoriesPanel({ onSaved, asPage = false }: { onSaved?: () => void; asPage?: boolean } = {}) {
   const { user } = useAuth();
   const allowed = useCanManageVendorCategories();
-  return allowed ? <CategoryEditor key={`${user?.userId}:${user?.role}`} onSaved={onSaved} /> : null;
+  return allowed ? <CategoryEditor key={`${user?.userId}:${user?.role}`} onSaved={onSaved} asPage={asPage} /> : null;
 }
 
 export function useCanManageVendorCategories() {
@@ -20,7 +24,7 @@ export function useCanManageVendorCategories() {
   return (user?.role === 'SUPERADMIN' || user?.role === 'OPERATOR_SUPERADMIN') && can('vendor-category:manage');
 }
 
-function CategoryEditor({ onSaved }: { onSaved?: () => void }) {
+function CategoryEditor({ onSaved, asPage }: { onSaved?: () => void; asPage: boolean }) {
   const titleId = useId();
   const [categories, setCategories] = useState<VendorCategoryView[] | null>(null);
   const [error, setError] = useState('');
@@ -64,23 +68,22 @@ function CategoryEditor({ onSaved }: { onSaved?: () => void }) {
     finally { setBusy(false); }
   };
 
-  return <section className="ck-vd" aria-labelledby={titleId}>
-    <div className="ck-vd-head">
-      <div><h3 id={titleId}>Vendor categories</h3><p className="ck-setup-muted">Manage supplier categories and their display order. Existing vendors and orders keep their category when its name changes.</p></div>
-      <button type="button" className="ck-btn ck-btn-g" disabled={!categories} onClick={() => open(null)}><Plus size={16} aria-hidden="true" /> Add category</button>
-    </div>
+  const description = 'Manage supplier categories and their display order. Existing vendors and orders keep their category when its name changes.';
+  const addButton = <button type="button" className="ck-btn ck-btn-g" disabled={!categories} onClick={() => open(null)}><Plus size={16} aria-hidden="true" />Add category</button>;
+  const content = <>
     {notice && <p className="ck-setup-notice" role="status">{notice}</p>}
-    {error && <div className="ck-alert ck-alert-re"><span role="alert">{error}</span><button type="button" className="ck-btn ck-btn-ghost" onClick={() => void load()}><RefreshCw size={15} aria-hidden="true" /> Retry</button></div>}
-    {!categories && !error && <p role="status" className="ck-setup-muted">Loading categories…</p>}
+    {error && <Alert tone="danger" action={<button type="button" className="ck-btn ck-btn-ghost" onClick={() => void load()}><RefreshCw size={15} aria-hidden="true" />Retry</button>}>{error}</Alert>}
+    {!categories && !error && <p role="status" className="ck-setup-muted ck-vd-loading">Loading categories…</p>}
     {categories && <div className="ck-table-wrap"><table className="ck-table ck-vd-table">
       <caption className="ck-sr-only">Vendor categories</caption>
       <thead><tr><th scope="col">Position</th><th scope="col">Name</th><th scope="col">Active vendors</th><th scope="col">Status</th><th scope="col"><span className="ck-sr-only">Edit category</span></th></tr></thead>
       <tbody>{[...categories].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)).map((category) => <tr key={category.code}>
-        <td>{category.sortOrder}</td><td><strong>{category.name}</strong></td><td>{category.vendorCount}</td><td>{category.active ? 'Active' : 'Inactive'}</td>
+        <td>{category.sortOrder}</td><td><strong>{category.name}</strong></td><td>{category.vendorCount}</td><td>{category.active ? <span className="ck-status sg">Active</span> : <span className="ck-muted">Inactive</span>}</td>
         <td><button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" aria-label={`Edit category ${category.name}`} onClick={() => open(category)}>Edit</button></td>
       </tr>)}</tbody>
     </table></div>}
-    {editing && <Modal title={editing.category ? `Edit ${editing.category.name}` : 'Add category'} disabled={busy} onClose={() => { if (!busy) setEditing(null); }}
+  </>;
+  const editor = editing && <Modal title={editing.category ? `Edit ${editing.category.name}` : 'Add category'} disabled={busy} onClose={() => { if (!busy) setEditing(null); }}
       footer={<><button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={() => setEditing(null)}>Cancel</button><button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save category'}</button></>}>
       <div className="ck-vd-form">
         {formError && <p className="ck-setup-error" role="alert">{formError}</p>}
@@ -89,6 +92,18 @@ function CategoryEditor({ onSaved }: { onSaved?: () => void }) {
         <label className="ck-vd-check"><input type="checkbox" checked={active} disabled={busy} onChange={(e) => setActive(e.target.checked)} /><span>Active</span></label>
         <p className="ck-setup-muted">Inactive categories remain on existing vendors and orders. New vendors are offered active categories.</p>
       </div>
-    </Modal>}
+    </Modal>;
+
+  if (asPage) return <ModuleShell title="Vendor categories" subtitle={description} actions={addButton}>
+    <div className="ck-card">{content}</div>
+    {editor}
+  </ModuleShell>;
+  return <section className="ck-vd" aria-labelledby={titleId}>
+    <div className="ck-vd-head">
+      <div><h3 id={titleId}>Vendor categories</h3><p className="ck-setup-muted">{description}</p></div>
+      {addButton}
+    </div>
+    {content}
+    {editor}
   </section>;
 }

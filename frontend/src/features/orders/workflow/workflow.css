@@ -142,6 +142,8 @@
 .ck-wf-block.is-warning { border-color: var(--ck-color-warning-border); }
 .ck-wf-block-h { display: flex; justify-content: space-between; gap: var(--ck-space-2); align-items: center; flex-wrap: wrap; }
 .ck-wf-block-h h4 { font-size: var(--ck-text-base); font-weight: 700; }
+/* The quotation panel separates itself from the order screen above it; inside its stage card the card does that. */
+.ck-wf-quotation .ck-quotation { margin-top: 0; padding-top: 0; border-top: 0; }
 .ck-wf-block-actions { display: flex; gap: var(--ck-space-2); align-items: center; flex-wrap: wrap; }
 .ck-wf-fields { display: grid; gap: var(--ck-space-3); }
 .ck-wf-fields.is-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }

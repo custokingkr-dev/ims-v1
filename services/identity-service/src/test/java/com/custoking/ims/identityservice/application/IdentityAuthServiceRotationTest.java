@@ -8,7 +8,7 @@ import com.custoking.ims.identityservice.persistence.AuthSessionRepository;
 import com.custoking.ims.identityservice.persistence.RbacLookupRepository;
 import com.custoking.ims.identityservice.persistence.RbacReadRepository;
 import com.custoking.ims.identityservice.security.JwtService;
-import io.jsonwebtoken.Claims;
+import com.custoking.ims.identityservice.security.JwtClaims;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -167,7 +167,7 @@ class IdentityAuthServiceRotationTest {
 
     @Test
     void introspect_refreshToken_isAlwaysInactive() {
-        Claims claims = mock(Claims.class);
+        JwtClaims claims = mock(JwtClaims.class);
         when(claims.get("type", String.class)).thenReturn("refresh");
         when(jwtService.claims(RAW_TOKEN)).thenReturn(claims);
 
@@ -196,7 +196,7 @@ class IdentityAuthServiceRotationTest {
     }
 
     private void stubAccessToken() {
-        Claims claims = mock(Claims.class);
+        JwtClaims claims = mock(JwtClaims.class);
         when(claims.getSubject()).thenReturn(EMAIL);
         when(claims.get("type", String.class)).thenReturn("access");
         when(jwtService.claims("access-token")).thenReturn(claims);

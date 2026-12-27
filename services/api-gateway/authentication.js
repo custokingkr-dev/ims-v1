@@ -33,6 +33,13 @@ function createAuthentication({ LOCAL_JWT_VERIFY, APP_JWT_SECRET, upstreams, tok
     ].some((cookiePath) => pathname === cookiePath || pathname.startsWith(`${cookiePath}/`));
   }
 
+  // Identity issues "aud" as a one-element array; RFC 7519 also allows a plain string. Like identity's own
+  // check, accept exactly this audience and nothing alongside it.
+  function audienceIs(aud, expected) {
+    const values = Array.isArray(aud) ? aud : [aud];
+    return values.length === 1 && values[0] === expected;
+  }
+
   function verifyJwtLocally(token, secret, nowSeconds, detail = {}) {
     const fail = (reason) => { detail.reason = reason; return null; };
     if (typeof token !== 'string' || typeof secret !== 'string' || !secret) return fail('token_invalid');
@@ -61,7 +68,7 @@ function createAuthentication({ LOCAL_JWT_VERIFY, APP_JWT_SECRET, upstreams, tok
     if (payload.type === 'refresh') return fail('refresh_token_as_bearer');
     if (!Number.isFinite(payload.exp) || payload.type !== 'access'
         || payload.iss !== (process.env.APP_JWT_ISSUER || 'ims-identity')
-        || payload.aud !== (process.env.APP_JWT_AUDIENCE || 'ims-api')) return fail('token_binding_rejected');
+        || !audienceIs(payload.aud, process.env.APP_JWT_AUDIENCE || 'ims-api')) return fail('token_binding_rejected');
     return payload;
   }
 

@@ -5,7 +5,7 @@ import { catalogClient } from '../../../services/catalogApi';
 import { SaAllOrdersPanel } from './SaAllOrdersPanel';
 import { SaInvoicesPanel } from './SaInvoicesPanel';
 import { SaRevenuePanel } from './SaRevenuePanel';
-import { gstOf, paiseToWholeRupees } from './invoiceMoney';
+import { gstOf, orderSubtotalWholeRupees, paiseToWholeRupees } from './invoiceMoney';
 
 // DF-01: billing's invoice ledger is whole rupees (billing V9), while orders are priced in paise.
 // These screens used to divide every invoice amount by 100 and label the rate "paise", so a
@@ -14,7 +14,7 @@ import { gstOf, paiseToWholeRupees } from './invoiceMoney';
 const auth = vi.hoisted(() => ({ user: { role: 'OPERATOR_SUPERADMIN', permissions: [] as string[] } }));
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn() } }));
-vi.mock('../../../services/catalogApi', () => ({ catalogClient: { getOrderPage: vi.fn(), getOrderSummary: vi.fn(), updateOrderStatus: vi.fn(), markDelivered: vi.fn() } }));
+vi.mock('../../../services/catalogApi', () => ({ catalogClient: { getOrderPage: vi.fn(), getOrderSummary: vi.fn(), updateOrderStatus: vi.fn(), markDelivered: vi.fn(), listOrderInvoices: vi.fn(), getOrderInvoiceStats: vi.fn() } }));
 vi.mock('../../../features/catalog/useCategoryLabel', () => ({ useCategoryLabel: () => (code: string) => code }));
 
 const stored = { id: 'INV-1', school: 'School Seven', description: 'Fliers', orderRef: 'CK-7', qty: 1, rate: 1000, amount: 1000,
@@ -45,6 +45,18 @@ describe('invoice money helpers', () => {
     expect(paiseToWholeRupees(12350)).toBe(124);
     expect(paiseToWholeRupees(0)).toBe(0);
   });
+
+  it('zeroSubtotalFallsBackToTotalLessGst', () => {
+    // A row written with only a total stores a zero subtotal; seeding ₹0 would bill nothing.
+    expect(orderSubtotalWholeRupees({ subtotal: 0, gst: 18000, totalAmount: 118000 })).toBe(1000);
+    expect(orderSubtotalWholeRupees({ subtotal: 0, gst: 0, totalAmount: 50000 })).toBe(500);
+    // Never below zero, and a genuinely unpriced order stays at zero.
+    expect(orderSubtotalWholeRupees({ subtotal: 0, gst: 90000, totalAmount: 50000 })).toBe(0);
+    expect(orderSubtotalWholeRupees({ subtotal: 0, gst: 0, totalAmount: 0 })).toBe(0);
+    // A stored subtotal is used as it is; a missing one falls back the same way.
+    expect(orderSubtotalWholeRupees({ subtotal: 100000, gst: 18000, totalAmount: 118000 })).toBe(1000);
+    expect(orderSubtotalWholeRupees({ gst: 18000, totalAmount: 118000 })).toBe(1000);
+  });
 });
 
 describe('invoice amounts are whole rupees on every screen', () => {
@@ -66,7 +78,7 @@ describe('invoice amounts are whole rupees on every screen', () => {
 
   it('sends a typed rate unchanged and previews the total billing will store', async () => {
     render(<SaInvoicesPanel />);
-    fireEvent.click(await screen.findByRole('button', { name: '+ Create invoice' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create invoice' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invoice' });
     fireEvent.change(within(dialog).getByLabelText('Bill to'), { target: { value: 'School Seven' } });
     fireEvent.change(within(dialog).getByLabelText('Rate (₹)'), { target: { value: '1000' } });

@@ -74,7 +74,7 @@ $iamOnlyControllerContracts["services/school-core-service/src/main/java/com/cust
 # Route is the exact text MachineCallerFilter registers (path.equals for a literal, path.matches for a regex). A regex
 # can never appear verbatim in a gateway file, so a regex Route also names the literal GatewayRoute prefix to keep out.
 $iamOnlyControllerContracts["services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowMachineController.java"] = @(
-    @{ MethodMappings = @('@PostMapping("/order-workflows")'); Route = "/api/v1/internal/order-workflows"; Service = "operations-service"
+    @{ MethodMappings = @('@PostMapping("/order-workflows")', '@PutMapping("/order-workflows")'); Route = "/api/v1/internal/order-workflows"; Service = "operations-service"
        CallerEnv = "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
     @{ MethodMappings = @('@PostMapping("/order-workflows/production-orders")'); Route = "/api/v1/internal/order-workflows/production-orders"; Service = "operations-service"
        GatewayRoute = "/api/v1/internal/order-workflows"; CallerEnv = "NOTEBOOK_TRACKER_CALLER_SERVICE_ACCOUNTS"; Scheduler = $false },
@@ -183,6 +183,12 @@ $iamOnlyControllerContracts['services/operations-service/src/main/java/com/custo
 )
 $iamOnlyControllerContracts['services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogDesignWriteMachineController.java'] = @{
     MethodMappings = @('@PostMapping("/{orderId}/design-writes/{requestId}/resolve")'); Route = '/api/v1/internal/catalog/orders/[A-Za-z0-9_-]{1,255}/design-writes/[0-9a-fA-F-]{36}/resolve'; GatewayRoute = '/api/v1/internal/catalog/orders'; Service = 'school-core-service'; CallerEnv = 'CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
+}
+
+# Quotation & Billing (PR 3): the order workflow engine reads whether an order's quotation is accepted, on the catalogue
+# engine's caller list like the other catalog-orders reads; its own controller, so its own exact contract.
+$iamOnlyControllerContracts['services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogQuotationMachineController.java'] = @{
+    MethodMappings = @('@GetMapping("/{orderId}/quotation-status")', '@PutMapping("/{orderId}/quotation-status")'); Route = '/api/v1/internal/catalog-orders/[A-Za-z0-9_-]{1,255}/quotation-status'; GatewayRoute = '/api/v1/internal/catalog-orders'; Service = 'school-core-service'; CallerEnv = 'CATALOG_TRACKER_CALLER_SERVICE_ACCOUNTS'; Scheduler = $false
 }
 
 $iamOnlyControllerContracts['services/platform-service/src/main/java/com/custoking/ims/platformservice/api/internal/OrderDateAlertCommandController.java'] = @{
