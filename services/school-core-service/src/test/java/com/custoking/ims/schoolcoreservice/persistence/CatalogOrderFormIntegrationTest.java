@@ -594,8 +594,15 @@ class CatalogOrderFormIntegrationTest {
 
     /** A notebook order is priced through its quotation: staff save one and accept it on the school's behalf. */
     private static void priceThroughQuotation(String id) {
-        tx(() -> { quotations.save(id, Map.of("buyerName", "School A", "gstMode", "NONE", "gstRate", 0,
-                "lines", List.of(Map.of("description", "Notebooks", "quantity", 1, "ratePaise", 12_000)))); return null; });
+        TenantContext previous = TenantContext.get();
+        TenantContext.set(new TenantContext(98L, "operator-admin@example.test", "OPERATOR_SUPERADMIN", null, null,
+                Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
+        try {
+            tx(() -> { quotations.save(id, Map.of("buyerName", "School A", "gstMode", "NONE", "gstRate", 0,
+                    "lines", List.of(Map.of("description", "Notebooks", "quantity", 1, "ratePaise", 12_000)))); return null; });
+        } finally {
+            TenantContext.set(previous);
+        }
         tx(() -> { quotations.accept(id, 1L, null); return null; });
     }
 

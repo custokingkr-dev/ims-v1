@@ -266,8 +266,8 @@ class TypedProductOrderLifecycleIntegrationTest {
         }
         quoted.andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("This order is priced through its quotation"));
         var quotations = context.getBean(CatalogOrderQuotationService.class);
-        TenantContext.set(new TenantContext(SUPERADMIN.userId(), "superadmin@example.test", SUPERADMIN.role(), null, null,
-                java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions.ALL));
+        TenantContext.set(new TenantContext(98L, "operator-admin@example.test", "OPERATOR_SUPERADMIN", null, null,
+                java.util.Set.of(), com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions.ALL));
         try {
             quotations.save(id, Map.of("buyerName", "School A", "gstMode", "CGST_SGST", "gstRate", 18,
                     "lines", List.of(Map.of("description", category, "quantity", 1, "ratePaise", 1000))));
