@@ -213,6 +213,16 @@ resource "google_artifact_registry_repository" "custoking" {
     }
   }
 
+  cleanup_policies {
+    id     = "keep-reviewed-dashboard-rollback"
+    action = "KEEP"
+    condition {
+      tag_state             = "TAGGED"
+      tag_prefixes          = ["security-rollback-reviewed-"]
+      package_name_prefixes = ["custoking-dashboard"]
+    }
+  }
+
   depends_on = [google_project_service.required]
 }
 

@@ -92,7 +92,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # and the socket mount is already protected by its leading double slash, so the default is correct.
 
 echo "==> build ${IMAGE}"
-docker build -t "${IMAGE}" "${HERE}"
+# Re-run apk upgrade even when the pinned base image and application are unchanged.
+docker build -t "${IMAGE}" --no-cache "${HERE}"
 
 echo
 echo "==> scan (HIGH,CRITICAL -- a finding here stops the release)"

@@ -81,6 +81,9 @@ arguments fail before Docker runs. An explicit `--project custoking-prod` intent
 selects production; there is no default project or implicit push. The old `<tag>` and
 `<tag> --scan-only` invocations are rejected.
 
+Both actions build without Docker layer cache. Alpine upgrades run against the configured signed
+repositories before the HIGH/CRITICAL scan, including when the pinned base image stays the same.
+
 After a successful vulnerability gate and explicit push, the helper verifies exactly one
 repository-matching SHA256 digest and prints that immutable `dashboard_image` reference
 for the selected environment. Review the corresponding observability state and Terraform
