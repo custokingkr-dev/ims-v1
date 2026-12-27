@@ -278,7 +278,11 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
                         CASE WHEN co.category = 'NOTEBOOKS' THEN 'NOTEBOOK_ORDER_TRACKER' END) <> 'NOTEBOOK_ORDER_TRACKER'
                         OR COALESCE(COALESCE(co.order_selections -> 'CUSTOMIZATION' ->> 'code',
                         co.order_selections ->> 'CUSTOMIZATION') = 'CUSTOMIZED', false) AS customised,
-                    (SELECT COALESCE(sum(l.book_count), 0) FROM catalog.catalog_order_lines l WHERE l.order_id = co.id) AS ordered
+                    CASE WHEN co.order_details_billing AND co.attributes ->> 'productionProfile' = 'AWARDS_V1'
+                        THEN (SELECT sum((line ->> 'bookCount')::integer)
+                              FROM jsonb_array_elements(co.attributes -> 'productionFacts' -> 'lines') line)
+                        ELSE (SELECT COALESCE(sum(l.book_count), 0) FROM catalog.catalog_order_lines l WHERE l.order_id = co.id)
+                    END AS ordered
                 FROM catalog.catalog_orders co JOIN tenant_school.schools s ON s.id = co.school_id
                 LEFT JOIN catalog.product_categories pc ON pc.code = co.category
                 WHERE co.id = :order AND co.school_id = :school

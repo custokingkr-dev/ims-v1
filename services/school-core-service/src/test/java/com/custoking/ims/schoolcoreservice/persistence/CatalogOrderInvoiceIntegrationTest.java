@@ -139,7 +139,7 @@ class CatalogOrderInvoiceIntegrationTest {
         boolean awards = "TIES".equals(category);
         jdbc.sql("""
                 UPDATE catalog.catalog_orders SET order_details_billing = true, status = :status,
-                    attributes = attributes || jsonb_build_object('workflowStep', jsonb_build_object('completed', 0))
+                    attributes = attributes || jsonb_build_object('trackerPending', false, 'workflowStep', jsonb_build_object('completed', 0))
                 WHERE id = :id
                 """).param("id", id).param("status", awards ? "IN_PROGRESS" : "ORDER_DETAILS").update();
         assertThat(quotations.machineStatus(id)).containsEntry("orderStatus", "ORDER_DETAILS");

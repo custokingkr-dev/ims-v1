@@ -173,7 +173,8 @@ public class CatalogOrderQuotationService {
         capabilities.put("edit", staff && TenantContext.get().isOperatorSuperAdmin() && writable && (row == null || open));
         boolean review = Boolean.TRUE.equals(order.get("quotation_review_required"));
         capabilities.put("send", (intake ? coordinator && !review : staff) && writable && open && priced);
-        if (intake) capabilities.put("editOrderDetails", coordinator && writable && invoice.isEmpty());
+        if (intake) capabilities.put("editOrderDetails", coordinator && writable && invoice.isEmpty()
+                && !Boolean.TRUE.equals(CatalogOrderFormService.map(order.get("attributes")).get("trackerPending")));
         capabilities.put("accept", !staff && schoolAcceptor() && writable && "SENT".equals(status));
         capabilities.put("acceptOnBehalf", writable && priced && (intake
                 ? coordinator && "SENT".equals(status) : staff && permitted("order:approve") && open));
@@ -285,6 +286,9 @@ public class CatalogOrderQuotationService {
         OrderDetailsBilling.requireCoordinator();
         Map<String, Object> order = writableOrder(orderId);
         if (!OrderDetailsBilling.isOpen(order)) throw conflict("This order does not have editable first-stage billing");
+        if (Boolean.TRUE.equals(CatalogOrderFormService.map(order.get("attributes")).get("trackerPending"))) {
+            throw conflict("The workflow is still starting. Reload before changing the placed order.");
+        }
         if (invoices.findByOrder(orderId).isPresent()) throw conflict("Order Details are locked by the issued invoice");
         quotations.find(orderId, true).ifPresent(row -> {
             if ("SENT".equals(row.status()) || "ACCEPTED".equals(row.status())) {
