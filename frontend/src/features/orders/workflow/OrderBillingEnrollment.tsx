@@ -9,7 +9,7 @@ export function supportsOrderDetailsBilling(category: string): boolean {
 }
 
 type Review = { orderId: string; workflowVersion: number; orderVersion: number; quotationStatus: string | null;
-  enrolled: boolean; reserved: boolean; blockers: string[] };
+  enrolled: boolean; reserved: boolean; releaseAvailable: boolean; blockers: string[] };
 
 export function OrderBillingEnrollment({ orderId, disabled, onEnrolled }: {
   orderId: string; disabled?: boolean; onEnrolled: () => void;
@@ -34,12 +34,12 @@ export function OrderBillingEnrollment({ orderId, disabled, onEnrolled }: {
     }
   };
 
-  const enroll = async () => {
-    if (!review || review.blockers.length || busy) return;
+  const enroll = async (release = false) => {
+    if (!review || busy || (release ? !review.releaseAvailable : review.blockers.length > 0)) return;
     setBusy(true); setError('');
     try {
-      const { data } = await api.post<Review>(path, { workflowVersion: review.workflowVersion, orderVersion: review.orderVersion });
-      if (data.orderId !== orderId || !data.enrolled) throw new Error('Enrolment is unconfirmed. Reload the review.');
+      const { data } = await api.post<Review>(path, { workflowVersion: review.workflowVersion, orderVersion: review.orderVersion, release });
+      if (data.orderId !== orderId || (release ? data.reserved : !data.enrolled)) throw new Error('Enrolment is unconfirmed. Reload the review.');
       setOpen(false);
       onEnrolled();
     } catch (e) {
@@ -56,6 +56,8 @@ export function OrderBillingEnrollment({ orderId, disabled, onEnrolled }: {
       <button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={() => setOpen(false)}>Close</button>
       {!review && !!error && <button type="button" className="ck-btn ck-btn-ghost" onClick={() => void load()}>Reload review</button>}
       {review?.enrolled && <button type="button" className="ck-btn ck-btn-g" onClick={() => { setOpen(false); onEnrolled(); }}>Refresh order</button>}
+      {review?.releaseAvailable && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy}
+        onClick={() => void enroll(true)}>Release billing hold</button>}
       {review && !review.enrolled && <button type="button" className="ck-btn ck-btn-g" disabled={busy || review.blockers.length > 0}
         onClick={() => void enroll()}>Enroll this order</button>}
     </>}>

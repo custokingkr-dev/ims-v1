@@ -226,9 +226,9 @@ public class OrderWorkflowRepository {
                 .param("id", instanceId).query(Boolean.class).single();
     }
 
-    public void requireOrderDetailsBilling(long instanceId) {
-        jdbc.sql("UPDATE " + trackers + " SET order_details_billing = true WHERE instance_id = :id")
-                .param("id", instanceId).update();
+    public void setOrderDetailsBilling(long instanceId, boolean required) {
+        jdbc.sql("UPDATE " + trackers + " SET order_details_billing = :required WHERE instance_id = :id")
+                .param("id", instanceId).param("required", required).update();
     }
 
     public void updateOrderDetailsCount(long instanceId, int count) {

@@ -382,7 +382,7 @@ public class OrderWorkflowService {
             repo.insertTracker(new NewTracker(instanceId, cmd.schoolId(), cmd.orderId(), cmd.customised(), cmd.orderedCount(),
                     cmd.placedAt(), zone.getId(), blank(cmd.schoolName()) ? null : cmd.schoolName().strip(), definitionId,
                     item.categoryCode(), item.itemCode(), item.itemNoun(), orderNumber, imported.isEmpty() ? null : IMPORTED_FROM_V36));
-            if (billing) repo.requireOrderDetailsBilling(instanceId);
+            if (billing) repo.setOrderDetailsBilling(instanceId, true);
             Map<Integer, Optional<Sla>> slas;
             if(resolution==null)slas=effectiveSla(cmd.schoolId(), WorkflowTimingScope.forOrder(definitionId, item.categoryCode(), cmd.customised()));
             else{slas=new HashMap<>();runtime.slots(resolution,cmd.schoolId()).forEach(slot->slas.put(slot.step(),slot.effective()));}
@@ -830,7 +830,7 @@ public class OrderWorkflowService {
         return work.template.introMessage() == null ? null : work.template.introMessage().replace("{Item}", work.t.itemNoun());
     }
 
-    OrderDetailsBillingEnrollment.Workflow billingEnrollment(String orderId, Long reserveVersion) {
+    OrderDetailsBillingEnrollment.Workflow billingEnrollment(String orderId, Long reserveVersion, boolean release) {
         OrderWorkflowAccess.requireSetup();
         return tx.execute(transaction -> {
             var tracker = access.clear(orderId, false, reserveVersion != null).tracker();
@@ -841,10 +841,11 @@ public class OrderWorkflowService {
                 if (stage.isEmpty() || tracker.version() != reserveVersion) {
                     throw conflict("Workflow changed after review. Refresh the preview.");
                 }
-                if (!reserved) {
-                    repo.requireOrderDetailsBilling(tracker.instanceId());
+                boolean required = !release;
+                if (reserved != required) {
+                    repo.setOrderDetailsBilling(tracker.instanceId(), required);
                     repo.recordAction(tracker.instanceId(), tracker.schoolId(), stage.orElseThrow().order(),
-                            "ORDER_DETAILS_BILLING_RESERVED", null);
+                            required ? "ORDER_DETAILS_BILLING_RESERVED" : "ORDER_DETAILS_BILLING_RELEASED", null);
                 }
             }
             return new OrderDetailsBillingEnrollment.Workflow(tracker.version(), stage.isPresent(), tracker.categoryCode(), reserved);

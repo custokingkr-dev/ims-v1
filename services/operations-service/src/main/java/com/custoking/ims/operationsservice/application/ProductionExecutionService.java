@@ -37,7 +37,7 @@ public class ProductionExecutionService {
             if(g.orderedCount!=cmd.orderedCount())throw bad("Captured line counts do not equal orderedCount");repo.insert(g);recordStatus(g);return new OrderWorkflowService.Created(stableId(g.orderId),true);
         });statuses.attempt(cmd.orderId());return result;
     }
-    OrderDetailsBillingEnrollment.Workflow billingEnrollment(String orderId, Long reserveVersion) {
+    OrderDetailsBillingEnrollment.Workflow billingEnrollment(String orderId, Long reserveVersion, boolean release) {
         OrderWorkflowAccess.requireSetup();
         return tx.execute(transaction -> {
             var group = clear(orderId, false, reserveVersion != null);
@@ -45,10 +45,12 @@ public class ProductionExecutionService {
                     .filter(stage -> stage.status.equals("ACTIVE")).anyMatch(stage -> "ORDER_DETAILS".equals(stage.key)));
             if (reserveVersion != null) {
                 if (!active || group.version != reserveVersion) throw conflict("Workflow changed after review. Refresh the preview.");
-                if (!group.orderDetailsBilling) {
-                    group.orderDetailsBilling = true;
+                boolean required = !release;
+                if (group.orderDetailsBilling != required) {
+                    group.orderDetailsBilling = required;
                     group.version++;
-                    group.history.add(new History(UUID.randomUUID(), null, "ORDER_DETAILS", "ORDER_DETAILS_BILLING_RESERVED",
+                    group.history.add(new History(UUID.randomUUID(), null, "ORDER_DETAILS",
+                            required ? "ORDER_DETAILS_BILLING_RESERVED" : "ORDER_DETAILS_BILLING_RELEASED",
                             TenantContext.get().userId(), clock.instant(), Map.of()));
                     repo.save(group);
                 }

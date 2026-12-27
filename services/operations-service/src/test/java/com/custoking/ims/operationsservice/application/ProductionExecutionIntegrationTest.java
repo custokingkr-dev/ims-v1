@@ -69,6 +69,31 @@ class ProductionExecutionIntegrationTest {
         assertTrue(after.tracks.stream().allMatch(track -> "COMPLETED".equals(track.stages.getFirst().status)));
     }
 
+    @Test
+    void anImmutableLegacyInvoiceAllowsAnUnappliedReservationToBeReleased() {
+        var id = createProduction("TROPHIES");
+        when(peer.quotationStatus(id)).thenReturn(new CatalogOrderGateway.QuotationStatus(
+                "DRAFT", false, false, false, 10L, "TROPHIES", "ORDER_DETAILS", null, null));
+        var enrollment = new OrderDetailsBillingEnrollment(service, production, peer);
+        var before = enrollment.preview(id);
+        org.mockito.Mockito.doThrow(new IllegalStateException("Catalogue unavailable"))
+                .when(peer).enrollOrderDetailsBilling(eq(id), eq(10L), anyLong());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> enrollment.apply(id, new OrderDetailsBillingEnrollment.Approval(before.workflowVersion(), 10L)));
+        assertTrue(group(id).orderDetailsBilling);
+        var retry = enrollment.preview(id);
+        assertFalse(retry.releaseAvailable());
+
+        when(peer.quotationStatus(id)).thenReturn(new CatalogOrderGateway.QuotationStatus(
+                "INVOICED", true, false, false, 11L, "TROPHIES", "ORDER_DETAILS", null, null));
+        var blocked = enrollment.preview(id);
+        assertTrue(blocked.releaseAvailable());
+        assertFalse(enrollment.apply(id, new OrderDetailsBillingEnrollment.Approval(blocked.workflowVersion(), 11L, true)).reserved());
+        assertFalse(group(id).orderDetailsBilling);
+        advance(id, "STANDARD");
+        assertEquals("COMPLETED", group(id).tracks.getFirst().stages.getFirst().status);
+    }
+
     @Test void requestReplayHasOneHistoryAndConflictingPayloadIsRejected(){var id=createProduction("TROPHIES");var a=new Action("SAVE",0,UUID.randomUUID(),Map.of("designsVerified",true),null);production.action(id,"STANDARD","ORDER_DETAILS",a);production.action(id,"STANDARD","ORDER_DETAILS",a);assertEquals(1,group(id).history.size());assertEquals(1,group(id).version);assertThrows(org.springframework.web.server.ResponseStatusException.class,()->production.action(id,"STANDARD","ORDER_DETAILS",new Action("SAVE",0,a.requestId(),Map.of(),null)));}
     @Test void actualForcedRlsAndCategoryScopeHideForeignOrders(){var id=createProduction("TROPHIES");asOperator(OP_B,99L);assertEquals(404,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->production.view(id)).getStatusCode().value());TenantContext.set(new TenantContext(OP_B,"op@test","OPERATIONS",null,null,ITEM_ONLY,Set.of(),Set.of("20:MEDALS")));assertEquals(404,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->production.view(id)).getStatusCode().value());assertEquals(0L,(long)transactions.execute(x->{new WorkflowRequestScope(org.springframework.jdbc.core.simple.JdbcClient.create(dataSource)).applyOperatorScope();return productionRepo.list().stream().filter(g->g.schoolId==99).count();}));asSetup();assertEquals(id,production.view(id).get("orderId"));}
     @Test void exactMemberDesignReceiptFreezesActionsAndOnlyTouchesItsTrack(){var id=createProduction("TIES","READYMADE","CLOTH");var g=group(id);var t=g.tracks.getFirst();var request=UUID.randomUUID();assertFalse(production.designAccess(id,OP_A,"OPERATIONS",t.revisionId,UUID.randomUUID()).allowed());assertTrue(production.reserveDesign(id,request,OP_A,"OPERATIONS",t.revisionId,UUID.fromString(A)).allowed());assertThrows(org.springframework.web.server.ResponseStatusException.class,()->advance(id,"COTTON"));assertThrows(org.springframework.web.server.ResponseStatusException.class,()->production.finishDesign(id,request,"COMMITTED",1,UUID.fromString(B)));production.finishDesign(id,request,"COMMITTED",1,UUID.fromString(A));assertEquals(0,group(id).tracks.get(1).version);assertEquals(0,group(id).tracks.get(1).stages.getFirst().version);assertEquals(1,group(id).tracks.getFirst().version);production.finishDesign(id,request,"COMMITTED",1,UUID.fromString(A));assertEquals(1,group(id).version);}
