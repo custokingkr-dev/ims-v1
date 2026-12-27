@@ -56,8 +56,6 @@ spec:
               value: ims-api-gateway-dev@custoking-dev.iam.gserviceaccount.com # from-param: ${user_context_caller_service_accounts}
             - name: SPRING_PROFILES_ACTIVE
               value: prod
-            - name: CATALOG_ORDER_DETAILS_BILLING_ENABLED
-              value: "false" # from-param: ${catalog_order_details_billing_enabled}
             - name: SPRING_DATASOURCE_URL
               value: jdbc:postgresql://placeholder:5432/app?sslmode=require # from-param: jdbc:postgresql://${db_host}/${db_name}?sslmode=require
             - name: SPRING_DATASOURCE_USERNAME
@@ -211,6 +209,9 @@ spec:
             # docs/product/catalog-order-forms-expansion.md.
             - name: CATALOG_PRODUCT_FORM_ENABLED
               value: "true" # from-param: ${catalog_product_form_enabled}
+            # New placements start first-stage billing after the environment's target enables it.
+            - name: CATALOG_ORDER_DETAILS_BILLING_ENABLED
+              value: "false" # from-param: ${catalog_order_details_billing_enabled}
             - name: STUDENT_PHOTO_IMPORT_DRIVE_OAUTH_CLIENT_ID
               valueFrom:
                 secretKeyRef:

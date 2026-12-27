@@ -161,7 +161,7 @@ test('Superadmin is denied every invoice and seller path while the quotation pat
   for (const prefix of ['catalog', 'supply']) {
     const order = `/api/v1/${prefix}/orders/CK-1`;
     for (const method of methods) {
-      for (const path of [`${order}/quotation/invoice`, `${order}/invoice/download`, `${order}/invoice`])
+      for (const path of [`${order}/quotation/invoice`, `${order}/invoice/download`, `${order}/invoice/send`, `${order}/invoice`])
         assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', method, path), false, `${method} ${path}`);
     }
     assert.equal(platformRoleAllowed('SUPERADMIN', 'catalog', 'GET', `${order}/quotation`), true);
