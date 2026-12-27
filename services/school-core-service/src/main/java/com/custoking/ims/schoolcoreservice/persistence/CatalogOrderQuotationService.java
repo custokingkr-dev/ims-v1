@@ -75,7 +75,7 @@ public class CatalogOrderQuotationService {
     public Map<String, Object> machineStatus(String orderId) {
         jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
         var row = jdbc.sql("""
-                SELECT co.status AS order_status, co.order_details_billing, co.invoice_sent_at, q.status,
+                SELECT co.status, co.order_details_billing, co.invoice_sent_at, q.status AS quotation_status, co.attributes,
                     co.version, co.category, co.order_selections, co.required_by_date,
                     co.attributes->>'productionProfile' AS production_profile
                 FROM catalog.catalog_orders co
@@ -83,15 +83,15 @@ public class CatalogOrderQuotationService {
                 WHERE co.id = :id
                 """).param("id", orderId).query().listOfRows().stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
-        String status = (String) row.get("status");
+        String status = (String) row.get("quotation_status");
         var view = machineStatusView(orderId, status);
         view.put("orderDetailsBilling", OrderDetailsBilling.required(row));
         boolean invoiceSent = OrderDetailsBilling.required(row) && "INVOICED".equals(status)
-                && row.get("invoice_sent_at") != null && !"CANCELLED".equals(row.get("order_status"));
+                && row.get("invoice_sent_at") != null && !"CANCELLED".equals(row.get("status"));
         view.put("invoiceSent", invoiceSent);
         view.put("orderVersion", row.get("version"));
         view.put("categoryCode", row.get("category"));
-        view.put("orderStatus", row.get("order_status"));
+        view.put("orderStatus", OrderDetailsBilling.inOrderDetails(row) ? "ORDER_DETAILS" : row.get("status"));
         if (invoiceSent) {
             var lines = forms.lines(orderId);
             view.put("orderedCount", lines.stream().mapToInt(line -> ((Number) line.get("bookCount")).intValue()).sum());
@@ -121,7 +121,7 @@ public class CatalogOrderQuotationService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         if (OrderDetailsBilling.required(order)) return;
         if (number(order.get("version")) != expectedVersion) throw conflict("Order changed after billing review");
-        if (!"ORDER_DETAILS".equals(order.get("status")) || !OrderDetailsBilling.supports(string(order.get("category")))
+        if (!OrderDetailsBilling.inOrderDetails(order) || !OrderDetailsBilling.supports(string(order.get("category")))
                 || !Boolean.TRUE.equals(CatalogOrderFormService.map(order.get("attributes")).get("trackerManaged"))) {
             throw conflict("Only an eligible order still in Order Details can be enrolled");
         }

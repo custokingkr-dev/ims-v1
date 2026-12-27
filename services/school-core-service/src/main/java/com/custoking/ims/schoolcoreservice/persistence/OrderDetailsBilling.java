@@ -22,7 +22,17 @@ final class OrderDetailsBilling {
     }
 
     static boolean isOpen(Map<String, Object> order) {
-        return required(order) && "ORDER_DETAILS".equals(order.get("status"));
+        return required(order) && inOrderDetails(order);
+    }
+
+    static boolean inOrderDetails(Map<String, Object> order) {
+        Object status = order.get("status");
+        if ("ORDER_DETAILS".equals(status)) return true;
+        if (!"IN_PROGRESS".equals(status)) return false;
+        var attributes = CatalogOrderFormService.map(order.get("attributes"));
+        var step = CatalogOrderFormService.map(attributes.get("workflowStep"));
+        return "AWARDS_V1".equals(attributes.get("productionProfile"))
+                && step.get("completed") instanceof Number count && count.intValue() == 0;
     }
 
     static boolean canCoordinate() {

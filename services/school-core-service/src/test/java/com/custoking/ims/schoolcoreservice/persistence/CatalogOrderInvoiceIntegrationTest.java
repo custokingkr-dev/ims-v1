@@ -132,12 +132,17 @@ class CatalogOrderInvoiceIntegrationTest {
     @AfterEach void clearContext() { TenantContext.clear(); }
     @AfterAll static void stop() { if (pg != null) pg.stop(); }
 
-    @Test
-    void firstStageBillingRequiresSentQuotationSchoolConfirmationAndInvoiceReceipt() {
-        String id = placed("FLIERS");
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"FLIERS", "TIES"})
+    void firstStageBillingRequiresSentQuotationSchoolConfirmationAndInvoiceReceipt(String category) {
+        String id = placed(category);
+        boolean awards = "TIES".equals(category);
         jdbc.sql("""
-                UPDATE catalog.catalog_orders SET order_details_billing = true, status = 'ORDER_DETAILS' WHERE id = :id
-                """).param("id", id).update();
+                UPDATE catalog.catalog_orders SET order_details_billing = true, status = :status,
+                    attributes = attributes || jsonb_build_object('workflowStep', jsonb_build_object('completed', 0))
+                WHERE id = :id
+                """).param("id", id).param("status", awards ? "IN_PROGRESS" : "ORDER_DETAILS").update();
+        assertThat(quotations.machineStatus(id)).containsEntry("orderStatus", "ORDER_DETAILS");
         operator();
         tx(() -> { quotations.save(id, body(null)); return null; });
 
@@ -150,9 +155,27 @@ class CatalogOrderInvoiceIntegrationTest {
         assertThat(refusal(() -> invoices.issue(id, 1L))).isEqualTo(409);
         tx(() -> { quotations.send(id, 1L); return null; });
         assertThat(refusal(() -> quotations.accept(id, 2L, null))).isEqualTo(400);
-        tx(() -> { quotations.accept(id, 2L, "School confirmed all Sub Items in WhatsApp"); return null; });
+        var before = forms.lines(id).getFirst();
+        var definition = ProductOrderFixtures.orderData(category);
+        var editedLine = new LinkedHashMap<>(list(definition.get("lines")).getFirst());
+        editedLine.put("lineKey", before.get("lineKey"));
+        editedLine.put("bookCount", awards ? 60 : 3010);
+        var edit = Map.<String, Object>of("version", order(id).get("version"), "requiredByDate", "2027-01-12",
+                "notes", "School updated the quantity",
+                "orderData", Map.of("orderSelections", definition.get("orderSelections"), "lines", List.of(editedLine)));
+        tx(() -> { quotations.editOrderDetails(id, edit); return null; });
+        assertThat(forms.lines(id).getFirst().get("id")).isEqualTo(before.get("id"));
+        assertThat(refusal(() -> quotations.send(id, quotationVersion(id)))).isEqualTo(409);
 
-        var invoice = tx(() -> invoices.issue(id, 3L));
+        operator();
+        tx(() -> { quotations.save(id, body(quotationVersion(id))); return null; });
+        TenantContext.set(new TenantContext(8L, "operations@example.test", "OPERATIONS", null, null,
+                Set.of(1L), Set.of("order:read", "order:update")));
+        tx(() -> { quotations.send(id, quotationVersion(id)); return null; });
+        tx(() -> { quotations.accept(id, quotationVersion(id), "School confirmed all Sub Items in WhatsApp"); return null; });
+
+        var invoice = tx(() -> invoices.issue(id, quotationVersion(id)));
+        assertThat(refusal(() -> quotations.editOrderDetails(id, edit))).isEqualTo(409);
         assertThat(invoices.pdf(id).bytes()).isNotEmpty();
         assertThat(quotations.machineStatus(id)).containsEntry("invoiceSent", false);
         assertThat(refusal(() -> invoices.markSent(id, "00000000-0000-0000-0000-000000000001"))).isEqualTo(409);
