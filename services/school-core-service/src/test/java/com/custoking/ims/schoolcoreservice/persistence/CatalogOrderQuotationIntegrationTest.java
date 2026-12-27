@@ -3,6 +3,7 @@ package com.custoking.ims.schoolcoreservice.persistence;
 import com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRuleEngine;
 import com.custoking.ims.schoolcoreservice.infrastructure.CatalogOrderAssetStorage;
 import com.custoking.ims.schoolcoreservice.outbox.OutboxWriter;
+import com.custoking.ims.schoolcoreservice.security.OperatorAdminTestPermissions;
 import com.custoking.ims.schoolcoreservice.security.SuperadminOrderTestPermissions;
 import com.custoking.ims.schoolcoreservice.security.TenantContext;
 import org.flywaydb.core.Flyway;
@@ -140,6 +141,26 @@ class CatalogOrderQuotationIntegrationTest {
         staff();
         var otherBuyer = map(map(tx(() -> quotations.view(other)).get("prefill")).get("buyer"));
         assertThat(otherBuyer).containsEntry("name", "School B").containsEntry("billingAddress", "Mysuru");
+    }
+
+    @Test
+    void superadminCanReadAndShareButCannotSetTheQuotationAmount() {
+        String id = placed("FLIERS");
+        TenantContext.set(new TenantContext(98L, "superadmin@example.test", "SUPERADMIN", null, null, Set.of(),
+                SuperadminOrderTestPermissions.ALL));
+        assertThat(map(tx(() -> quotations.view(id)).get("capabilities"))).containsEntry("edit", false);
+        assertThat(refusal(() -> quotations.save(id, body(null)))).isEqualTo(403);
+
+        staff();
+        tx(() -> { quotations.save(id, body(null)); return null; });
+
+        TenantContext.set(new TenantContext(98L, "superadmin@example.test", "SUPERADMIN", null, null, Set.of(),
+                SuperadminOrderTestPermissions.ALL));
+        var view = tx(() -> quotations.view(id));
+        assertThat(map(view.get("capabilities"))).containsEntry("edit", false).containsEntry("send", true)
+                .containsEntry("download", true);
+        assertThat(refusal(() -> quotations.save(id, body(1L)))).isEqualTo(403);
+        assertThat(number(map(tx(() -> quotations.view(id)).get("quotation")).get("version"))).isEqualTo(1L);
     }
 
     @Test
@@ -690,7 +711,7 @@ class CatalogOrderQuotationIntegrationTest {
     }
 
     private static void staff() {
-        TenantContext.set(new TenantContext(99L, "superadmin@example.test", "SUPERADMIN", null, null, Set.of(),
-                SuperadminOrderTestPermissions.ALL));
+        TenantContext.set(new TenantContext(99L, "operator-admin@example.test", "OPERATOR_SUPERADMIN", null, null, Set.of(),
+                OperatorAdminTestPermissions.ALL));
     }
 }

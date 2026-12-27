@@ -15,7 +15,7 @@ public final class PlatformRolePolicy {
         if ("GET".equals(method) && path.matches("/api/v1/(catalog|supply)/orders/[^/]+/export")) return true;
         if (path.matches("/api/v1/(catalog|supply)/orders/[^/]+/quotation(?:/(?:send|reopen|accept|download))?")) {
             boolean base = path.endsWith("/quotation");
-            if (base) return "GET".equals(method) || "PUT".equals(method);
+            if (base) return "GET".equals(method);
             return path.endsWith("/download") ? "GET".equals(method) : "POST".equals(method);
         }
         if ("POST".equals(method) && path.matches("/api/v1/(catalog|supply)/orders/[^/]+/lines/[0-9a-fA-F-]{36}/design")) return true;
