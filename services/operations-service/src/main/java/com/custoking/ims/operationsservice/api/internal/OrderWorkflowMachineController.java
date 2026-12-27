@@ -62,21 +62,38 @@ public class OrderWorkflowMachineController {
     /** Idempotent: 201 for a new workflow, 200 with the existing one (its missing order number filled in). */
     @PostMapping("/order-workflows")
     public ResponseEntity<CreateResponse> create(@RequestBody(required = false) CreateRequest request) {
+        refuseBillingOnLegacyMethod(request);
         return created(request);
     }
 
     /** A peer that predates the first-stage gate cannot consume this placement command. */
     @PutMapping("/order-workflows")
     public ResponseEntity<CreateResponse> createWithOrderDetailsBilling(@RequestBody CreateRequest request) {
-        if (request == null || request.productionFacts() == null
-                || !Boolean.TRUE.equals(request.productionFacts().get("orderDetailsBilling"))) {
+        if (!requiresBilling(request)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The first-stage billing marker is required");
         }
         return created(request);
     }
 
     @PostMapping("/order-workflows/production-orders")
-    public ResponseEntity<CreateResponse> createProduction(@RequestBody CreateRequest request){if(request==null||!"AWARDS_V1".equals(request.productionProfile()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"AWARDS_V1 productionProfile is required");return created(request);}
+    public ResponseEntity<CreateResponse> createProduction(@RequestBody CreateRequest request) {
+        refuseBillingOnLegacyMethod(request);
+        if (request == null || !"AWARDS_V1".equals(request.productionProfile())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "AWARDS_V1 productionProfile is required");
+        }
+        return created(request);
+    }
+
+    private static boolean requiresBilling(CreateRequest request) {
+        return request != null && request.productionFacts() != null
+                && Boolean.TRUE.equals(request.productionFacts().get("orderDetailsBilling"));
+    }
+
+    private static void refuseBillingOnLegacyMethod(CreateRequest request) {
+        if (requiresBilling(request)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "First-stage billing requires the versioned placement method");
+        }
+    }
 
     /** Asked by school-core before it stores or deletes a design file of any workflow order. */
     @PostMapping("/order-workflows/{orderId}/design-file-access")

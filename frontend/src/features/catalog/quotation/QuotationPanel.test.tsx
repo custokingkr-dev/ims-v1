@@ -581,3 +581,22 @@ it('readsAQuotationFromBeforeInvoices', async () => {
   expect(screen.queryByRole('button', { name: 'Generate invoice' })).not.toBeInTheDocument();
   expect(screen.queryByText('This quotation has been invoiced, so it can no longer change.')).not.toBeInTheDocument();
 });
+
+it('records a Tie invoice share only after confirming the manual WhatsApp send', async () => {
+  const quotation = record({ status: 'INVOICED' });
+  serve(view({ orderDetailsBilling: true, quotation, invoice: INVOICE }, { downloadInvoice: true, markInvoiceSent: true }));
+  vi.mocked(api.post).mockResolvedValue({ data: view({
+    orderDetailsBilling: true, quotation, invoice: INVOICE, invoiceSentAt: '2026-12-27T10:00:00Z',
+  }, { downloadInvoice: true }) });
+  const onInvoiceSent = vi.fn();
+  render(<QuotationPanel orderId="CK-1015" categoryCode="TIES" orderDetailsBilling onInvoiceSent={onInvoiceSent} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark invoice PDF sent' }));
+  const dialog = screen.getByRole('dialog', { name: 'Mark invoice PDF sent' });
+  expect(api.post).not.toHaveBeenCalled();
+  expect(onInvoiceSent).toHaveBeenLastCalledWith(false);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm PDF sent' }));
+  await waitFor(() => expect(onInvoiceSent).toHaveBeenLastCalledWith(true));
+  expect(api.post).toHaveBeenCalledOnce();
+  expect(api.post).toHaveBeenCalledWith('/supply/orders/CK-1015/invoice/send', { invoiceId: INVOICE.id });
+  expect(await screen.findByText(/Invoice PDF marked sent in WhatsApp/)).toBeInTheDocument();
+});
