@@ -23,12 +23,16 @@ class BillBookCustomPagesMigrationTest {
             assertThat(jdbc.sql("SELECT count(*) FROM catalog.product_options o JOIN catalog.product_option_groups g ON g.id=o.group_id WHERE g.category_code='BILLBOOKS' AND g.code='PAGES' AND o.code='CUSTOM' AND o.active").query(Integer.class).single()).isEqualTo(1);
             assertThat(jdbc.sql("SELECT input_type||'/'||scope||'/'||render||'/'||required::text FROM catalog.product_option_groups WHERE category_code='BILLBOOKS' AND code='PAGES_CUSTOM'").query(String.class).single()).isEqualTo("INTEGER/LINE/FIELD/false");
             assertThat(snapshot(jdbc)).isEqualTo(before);assertThat(fixedChoices(jdbc)).isEqualTo(choices);
+            assertThat(jdbc.sql("""
+                    SELECT order_details_billing OR quotation_review_required OR invoice_sent_at IS NOT NULL OR invoice_sent_by IS NOT NULL
+                    FROM catalog.catalog_orders WHERE id = 'old-pages'
+                    """).query(Boolean.class).single()).isFalse();
             migrate(pg,"catalog",null);
             assertThat(snapshot(jdbc)).isEqualTo(before);assertThat(fixedChoices(jdbc)).isEqualTo(choices);
         }
     }
-    // V45/V46 add technical identities and automation bookkeeping; retain every pre-existing business field.
-    private static String snapshot(JdbcClient jdbc) {return jdbc.sql("SELECT jsonb_build_object('order',(SELECT to_jsonb(o)-ARRAY['design_generation','operations_image_uploads','operations_admin_image_uploads','automation_refresh_pending','automation_refresh_at','automation_refresh_next_attempt_at','automation_refresh_attempts','automation_placement_recorded','automation_completion_recorded'] FROM catalog.catalog_orders o WHERE id='old-pages'),'lines',(SELECT jsonb_agg(to_jsonb(l)-'line_key' ORDER BY line_no) FROM catalog.catalog_order_lines l WHERE order_id='old-pages'))::text").query(String.class).single();}
+    // Compare the business fields shared by both schema versions; post-upgrade billing defaults are asserted separately.
+    private static String snapshot(JdbcClient jdbc) {return jdbc.sql("SELECT jsonb_build_object('order',(SELECT to_jsonb(o)-ARRAY['design_generation','operations_image_uploads','operations_admin_image_uploads','automation_refresh_pending','automation_refresh_at','automation_refresh_next_attempt_at','automation_refresh_attempts','automation_placement_recorded','automation_completion_recorded','order_details_billing','quotation_review_required','invoice_sent_at','invoice_sent_by'] FROM catalog.catalog_orders o WHERE id='old-pages'),'lines',(SELECT jsonb_agg(to_jsonb(l)-'line_key' ORDER BY line_no) FROM catalog.catalog_order_lines l WHERE order_id='old-pages'))::text").query(String.class).single();}
     private static String fixedChoices(JdbcClient jdbc) {return jdbc.sql("SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id)::text FROM catalog.product_options o JOIN catalog.product_option_groups g ON g.id=o.group_id WHERE g.category_code='BILLBOOKS' AND g.code='PAGES' AND o.code<>'CUSTOM'").query(String.class).single();}
     private static void migrate(PostgreSQLContainer<?> pg,String schema,String target) {var c=Flyway.configure().dataSource(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword()).schemas(schema).defaultSchema(schema).locations("classpath:db/migration/"+schema);if(target!=null)c.target(target);c.load().migrate();}
 }
