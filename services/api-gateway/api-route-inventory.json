@@ -11,11 +11,11 @@
   ],
   "summary": {
     "services": 5,
-    "controllers": 78,
-    "endpoints": 615,
-    "canonicalEndpoints": 486,
+    "controllers": 79,
+    "endpoints": 621,
+    "canonicalEndpoints": 490,
     "compatibilityEndpoints": 91,
-    "internalEndpoints": 38,
+    "internalEndpoints": 40,
     "diagnosticAliases": 12,
     "gatewayRoutes": 73,
     "frontendCompatibilityCalls": 0,
@@ -1202,6 +1202,16 @@
     },
     {
       "service": "operations-service",
+      "controller": "OrderDetailsBillingEnrollmentController",
+      "classification": "canonical",
+      "basePaths": [
+        "/api/v1/workflows/order-details-billing"
+      ],
+      "endpointCount": 2,
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderDetailsBillingEnrollmentController.java"
+    },
+    {
+      "service": "operations-service",
       "controller": "OrderWorkflowAutomationMachineController",
       "classification": "internal",
       "basePaths": [
@@ -1227,7 +1237,7 @@
       "basePaths": [
         "/api/v1/internal"
       ],
-      "endpointCount": 3,
+      "endpointCount": 4,
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowMachineController.java"
     },
     {
@@ -1588,7 +1598,7 @@
       "basePaths": [
         "/api/v1/supply"
       ],
-      "endpointCount": 7,
+      "endpointCount": 8,
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderInvoiceController.java"
     },
     {
@@ -1598,7 +1608,7 @@
       "basePaths": [
         "/api/v1/supply/orders"
       ],
-      "endpointCount": 6,
+      "endpointCount": 7,
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java"
     },
     {
@@ -1628,7 +1638,7 @@
       "basePaths": [
         "/api/v1/internal/catalog-orders"
       ],
-      "endpointCount": 1,
+      "endpointCount": 2,
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogQuotationMachineController.java"
     },
     {
@@ -2600,7 +2610,16 @@
       "path": "/api/v1/internal/order-workflows",
       "classification": "internal",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowMachineController.java",
-      "line": 62
+      "line": 63
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderWorkflowMachineController",
+      "method": "PUT",
+      "path": "/api/v1/internal/order-workflows",
+      "classification": "internal",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowMachineController.java",
+      "line": 69
     },
     {
       "service": "operations-service",
@@ -2636,7 +2655,7 @@
       "path": "/api/v1/internal/order-workflows/{orderId}/design-file-access",
       "classification": "internal",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowMachineController.java",
-      "line": 71
+      "line": 82
     },
     {
       "service": "operations-service",
@@ -2663,7 +2682,7 @@
       "path": "/api/v1/internal/order-workflows/production-orders",
       "classification": "internal",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/internal/OrderWorkflowMachineController.java",
-      "line": 67
+      "line": 78
     },
     {
       "service": "operations-service",
@@ -3303,6 +3322,24 @@
       "classification": "canonical",
       "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderWorkflowController.java",
       "line": 374
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderDetailsBillingEnrollmentController",
+      "method": "GET",
+      "path": "/api/v1/workflows/order-details-billing/{orderId}/enrollment",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderDetailsBillingEnrollmentController.java",
+      "line": 34
+    },
+    {
+      "service": "operations-service",
+      "controller": "OrderDetailsBillingEnrollmentController",
+      "method": "POST",
+      "path": "/api/v1/workflows/order-details-billing/{orderId}/enrollment",
+      "classification": "canonical",
+      "source": "services/operations-service/src/main/java/com/custoking/ims/operationsservice/api/OrderDetailsBillingEnrollmentController.java",
+      "line": 42
     },
     {
       "service": "operations-service",
@@ -5489,7 +5526,16 @@
       "path": "/api/v1/internal/catalog-orders/{orderId}/quotation-status",
       "classification": "internal",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogQuotationMachineController.java",
-      "line": 30
+      "line": 40
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogQuotationMachineController",
+      "method": "PUT",
+      "path": "/api/v1/internal/catalog-orders/{orderId}/quotation-status",
+      "classification": "internal",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/internal/CatalogQuotationMachineController.java",
+      "line": 33
     },
     {
       "service": "school-core-service",
@@ -6452,7 +6498,7 @@
       "path": "/api/v1/supply/invoice-seller-profile",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderInvoiceController.java",
-      "line": 92
+      "line": 102
     },
     {
       "service": "school-core-service",
@@ -6461,7 +6507,7 @@
       "path": "/api/v1/supply/invoice-seller-profile",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderInvoiceController.java",
-      "line": 98
+      "line": 108
     },
     {
       "service": "school-core-service",
@@ -6470,7 +6516,7 @@
       "path": "/api/v1/supply/order-invoices",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderInvoiceController.java",
-      "line": 70
+      "line": 80
     },
     {
       "service": "school-core-service",
@@ -6479,7 +6525,7 @@
       "path": "/api/v1/supply/order-invoices/{invoiceId}/payment-status",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderInvoiceController.java",
-      "line": 83
+      "line": 93
     },
     {
       "service": "school-core-service",
@@ -6488,7 +6534,7 @@
       "path": "/api/v1/supply/order-invoices/stats",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderInvoiceController.java",
-      "line": 77
+      "line": 87
     },
     {
       "service": "school-core-service",
@@ -6614,6 +6660,15 @@
       "path": "/api/v1/supply/orders/{id}/invoice/download",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderInvoiceController.java",
+      "line": 68
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogOrderInvoiceController",
+      "method": "POST",
+      "path": "/api/v1/supply/orders/{id}/invoice/send",
+      "classification": "canonical",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderInvoiceController.java",
       "line": 58
     },
     {
@@ -6624,6 +6679,15 @@
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderFormController.java",
       "line": 175
+    },
+    {
+      "service": "school-core-service",
+      "controller": "CatalogOrderQuotationController",
+      "method": "PATCH",
+      "path": "/api/v1/supply/orders/{id}/order-details",
+      "classification": "canonical",
+      "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java",
+      "line": 69
     },
     {
       "service": "school-core-service",
@@ -6659,7 +6723,7 @@
       "path": "/api/v1/supply/orders/{id}/quotation/accept",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java",
-      "line": 85
+      "line": 93
     },
     {
       "service": "school-core-service",
@@ -6686,7 +6750,7 @@
       "path": "/api/v1/supply/orders/{id}/quotation/reopen",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java",
-      "line": 77
+      "line": 85
     },
     {
       "service": "school-core-service",
@@ -6695,7 +6759,7 @@
       "path": "/api/v1/supply/orders/{id}/quotation/send",
       "classification": "canonical",
       "source": "services/school-core-service/src/main/java/com/custoking/ims/schoolcoreservice/api/CatalogOrderQuotationController.java",
-      "line": 69
+      "line": 77
     },
     {
       "service": "school-core-service",

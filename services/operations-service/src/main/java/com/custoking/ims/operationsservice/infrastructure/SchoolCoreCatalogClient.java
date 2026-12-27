@@ -92,6 +92,25 @@ public class SchoolCoreCatalogClient implements CatalogOrderGateway {
     }
 
     @Override
+    public void enrollOrderDetailsBilling(String orderId, long expectedVersion, long actorId) {
+        requireConfigured();
+        try {
+            http.client.put().uri("/api/v1/internal/catalog-orders/{id}/quotation-status", orderId)
+                    .headers(http::authorize).body(Map.of("expectedVersion", expectedVersion, "actorId", actorId))
+                    .retrieve().toBodilessEntity();
+        } catch (RestClientResponseException refused) {
+            if (refused.getStatusCode().value() == 409) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                        "Catalogue order changed after review. Refresh the preview before retrying.");
+            }
+            throw new IllegalStateException("Catalogue billing enrolment is unavailable", refused);
+        } catch (RestClientException unavailable) {
+            throw new IllegalStateException("Catalogue billing enrolment is unavailable", unavailable);
+        }
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
     public QuotationStatus quotationStatus(String orderId) {
         requireConfigured();
         try {
@@ -99,7 +118,12 @@ public class SchoolCoreCatalogClient implements CatalogOrderGateway {
                     .headers(http::authorize).retrieve().body(new ParameterizedTypeReference<Map<String, Object>>() { });
             if (row == null || !(row.get("accepted") instanceof Boolean accepted)) throw new IllegalStateException("the order catalogue answered no quotation status");
             Object status = row.get("status");
-            return new QuotationStatus(status == null ? null : status.toString(), accepted);
+            return new QuotationStatus(status == null ? null : status.toString(), accepted,
+                    Boolean.TRUE.equals(row.get("orderDetailsBilling")), Boolean.TRUE.equals(row.get("invoiceSent")),
+                    row.get("orderVersion") instanceof Number version ? version.longValue() : null,
+                    (String) row.get("categoryCode"), (String) row.get("orderStatus"),
+                    row.get("orderedCount") instanceof Number count ? count.intValue() : null,
+                    (Map<String, Object>) row.get("productionFacts"));
         } catch (RestClientException | ClassCastException failure) {
             throw new IllegalStateException("the order catalogue is unavailable", failure);
         }

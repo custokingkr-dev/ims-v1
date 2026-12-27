@@ -76,6 +76,10 @@ class PrintOrderDetailsMigrationTest {
             String historicalOrders = allRows(jdbc);
             migrate(pg, "catalog", null);
             assertThat(allRows(jdbc)).as("production activation preserves all captured orders and retry state").isEqualTo(historicalOrders);
+            assertThat(jdbc.sql("""
+                    SELECT count(*) FROM catalog.catalog_orders
+                    WHERE order_details_billing OR quotation_review_required OR invoice_sent_at IS NOT NULL OR invoice_sent_by IS NOT NULL
+                    """).query(Integer.class).single()).as("earlier orders need reviewed billing enrollment").isZero();
         }
     }
 
@@ -101,7 +105,7 @@ class PrintOrderDetailsMigrationTest {
     }
 
     private static String allRows(JdbcClient jdbc) {
-        return jdbc.sql("SELECT jsonb_build_object('orders',(SELECT jsonb_agg(to_jsonb(o) ORDER BY id) FROM catalog.catalog_orders o),'queue',(SELECT jsonb_agg(to_jsonb(q) ORDER BY order_id) FROM catalog.order_workflow_creation_queue q))::text")
+        return jdbc.sql("SELECT jsonb_build_object('orders',(SELECT jsonb_agg(to_jsonb(o)-ARRAY['order_details_billing','quotation_review_required','invoice_sent_at','invoice_sent_by'] ORDER BY id) FROM catalog.catalog_orders o),'queue',(SELECT jsonb_agg(to_jsonb(q) ORDER BY order_id) FROM catalog.order_workflow_creation_queue q))::text")
                 .query(String.class).single();
     }
 

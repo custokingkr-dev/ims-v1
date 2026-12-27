@@ -357,6 +357,8 @@ public class OrderWorkflowService {
                 }
                 return new Created(t.instanceId(), false);
             }
+            boolean billing = cmd.productionFacts() != null && Boolean.TRUE.equals(cmd.productionFacts().get("orderDetailsBilling"));
+            if (billing && !cmd.importedProgress().isEmpty()) throw bad("First-stage billing must begin in Order Details");
             if (orderNumber != null && repo.orderNumberTaken(orderNumber, cmd.orderId())) {
                 throw conflict("Order number " + orderNumber + " belongs to another order");
             }
@@ -380,6 +382,7 @@ public class OrderWorkflowService {
             repo.insertTracker(new NewTracker(instanceId, cmd.schoolId(), cmd.orderId(), cmd.customised(), cmd.orderedCount(),
                     cmd.placedAt(), zone.getId(), blank(cmd.schoolName()) ? null : cmd.schoolName().strip(), definitionId,
                     item.categoryCode(), item.itemCode(), item.itemNoun(), orderNumber, imported.isEmpty() ? null : IMPORTED_FROM_V36));
+            if (billing) repo.setOrderDetailsBilling(instanceId, true);
             Map<Integer, Optional<Sla>> slas;
             if(resolution==null)slas=effectiveSla(cmd.schoolId(), WorkflowTimingScope.forOrder(definitionId, item.categoryCode(), cmd.customised()));
             else{slas=new HashMap<>();runtime.slots(resolution,cmd.schoolId()).forEach(slot->slas.put(slot.step(),slot.effective()));}
@@ -827,6 +830,28 @@ public class OrderWorkflowService {
         return work.template.introMessage() == null ? null : work.template.introMessage().replace("{Item}", work.t.itemNoun());
     }
 
+    OrderDetailsBillingEnrollment.Workflow billingEnrollment(String orderId, Long reserveVersion, boolean release) {
+        OrderWorkflowAccess.requireSetup();
+        return tx.execute(transaction -> {
+            var tracker = access.clear(orderId, false, reserveVersion != null).tracker();
+            var progress = progress(template(tracker), tracker, repo.steps(tracker.instanceId()));
+            var stage = progress.current().filter(step -> "ORDER_DETAILS".equals(step.code()));
+            boolean reserved = repo.orderDetailsBilling(tracker.instanceId());
+            if (reserveVersion != null) {
+                if (stage.isEmpty() || tracker.version() != reserveVersion) {
+                    throw conflict("Workflow changed after review. Refresh the preview.");
+                }
+                boolean required = !release;
+                if (reserved != required) {
+                    repo.setOrderDetailsBilling(tracker.instanceId(), required);
+                    repo.recordAction(tracker.instanceId(), tracker.schoolId(), stage.orElseThrow().order(),
+                            required ? "ORDER_DETAILS_BILLING_RESERVED" : "ORDER_DETAILS_BILLING_RELEASED", null);
+                }
+            }
+            return new OrderDetailsBillingEnrollment.Workflow(tracker.version(), stage.isPresent(), tracker.categoryCode(), reserved);
+        });
+    }
+
     /**
      * Completes the active stage (design D18, D19): refused with {@code GATE_UNMET} listing every unmet requirement. The
      * next stage's clock starts now. The design-file count and quotation acceptance the stage's gates need are asked of
@@ -838,6 +863,10 @@ public class OrderWorkflowService {
             StepRow row = work.row(step);
             StepSpec spec = work.progress.step(step);
             requireWorker(work, row, spec);
+            if ("ORDER_DETAILS".equals(spec.code()) && repo.orderDetailsBilling(work.t.instanceId())) {
+                int orderedCount = OrderDetailsBillingGate.requireInvoiceSent(peer.billing());
+                if (work.t.orderedCount() != orderedCount) repo.updateOrderDetailsCount(work.t.instanceId(), orderedCount);
+            }
             WorkflowProgress next = work.progress.complete(step, work.role,
                     facts(work.t,spec,row.data(),currentCdrLink(work.progress,work.byOrder),peer.designFileCount(),peer.designFiles(),peer.accepted()));
             requireVersion(row, expectedVersion);
@@ -860,8 +889,8 @@ public class OrderWorkflowService {
      * What school-core holds for one stage's gates: the order's design files when the stage gates on them, and whether its
      * quotation is accepted when the stage gates on that; null where the stage has no such gate.
      */
-    private record PeerFacts(List<Long> designFiles, Boolean quotationAccepted) {
-        static final PeerFacts NONE = new PeerFacts(null, null);
+    private record PeerFacts(List<Long> designFiles, Boolean quotationAccepted, CatalogOrderGateway.QuotationStatus billing) {
+        static final PeerFacts NONE = new PeerFacts(null, null, null);
         int designFileCount() { return designFiles == null ? 0 : designFiles.size(); }
         boolean accepted() { return Boolean.TRUE.equals(quotationAccepted); }
     }
@@ -875,7 +904,7 @@ public class OrderWorkflowService {
      * configured approval binds to. An unanswered school-core is refused with 503, before anything changes.
      */
     private PeerFacts peerFactsFor(String orderId,int step,boolean approvalOnly){
-        record Asked(String orderId, boolean designFiles, boolean quotation) { }
+        record Asked(String orderId, boolean designFiles, boolean quotation, boolean billing) { }
         Asked asked = tx.execute(status -> {
             Cleared cleared = access.clear(orderId, true, false);
             TrackerRow t = cleared.tracker();
@@ -884,11 +913,12 @@ public class OrderWorkflowService {
             StepSpec spec = progress.step(step);
             boolean files = spec.hasGate(GateType.DESIGN_FILES_PRESENT) && (!approvalOnly || configuredApproval(spec));
             boolean quotation = !approvalOnly && spec.hasGate(GateType.QUOTATION_ACCEPTED);
-            return files || quotation ? new Asked(t.orderId(), files, quotation) : null;
+            boolean billing = !approvalOnly && "ORDER_DETAILS".equals(spec.code()) && repo.orderDetailsBilling(t.instanceId());
+            return files || quotation || billing ? new Asked(t.orderId(), files, quotation, billing) : null;
         });
         if (asked == null) return PeerFacts.NONE;
         try {
-            return askPeers(asked.orderId(), asked.designFiles(), asked.quotation());
+            return askPeers(asked.orderId(), asked.designFiles(), asked.quotation(), asked.billing());
         } catch (IllegalStateException unavailable) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The order catalogue is unavailable; try again");
         }
@@ -898,15 +928,16 @@ public class OrderWorkflowService {
      * Asks school-core for the facts named; its callers hold no transaction, so a slow peer never holds a connection.
      * Throws {@link IllegalStateException} when school-core cannot answer.
      */
-    private PeerFacts askPeers(String orderId, boolean designFiles, boolean quotation) {
+    private PeerFacts askPeers(String orderId, boolean designFiles, boolean quotation, boolean billing) {
         List<Long> files = designFiles
                 ? catalog.draftImages(orderId).stream().map(CatalogOrderGateway.DraftImage::id).distinct().sorted().toList() : null;
         Boolean accepted = null;
-        if (quotation) {
-            CatalogOrderGateway.QuotationStatus status = catalog.quotationStatus(orderId);
+        CatalogOrderGateway.QuotationStatus status = null;
+        if (quotation || billing) {
+            status = catalog.quotationStatus(orderId);
             accepted = status != null && status.accepted();
         }
-        return new PeerFacts(files, accepted);
+        return new PeerFacts(files, accepted, billing ? status : null);
     }
 
     /**
@@ -1623,7 +1654,7 @@ public class OrderWorkflowService {
         if(assembled.assetApproval())view=view.withActiveStep(assembled.progress().current().orElseThrow().order(),view.steps().stream().filter(s->s.step()==assembled.progress().current().orElseThrow().order()).findFirst().orElseThrow().unmet(),view.upcomingActions(),null);
         if (assembled.needsDesignFiles() || assembled.needsQuotation()) {
             try {
-                PeerFacts peer = askPeers(view.orderId(), assembled.needsDesignFiles(), assembled.needsQuotation());
+                PeerFacts peer = askPeers(view.orderId(), assembled.needsDesignFiles(), assembled.needsQuotation(), false);
                 StepSpec active = assembled.progress().current().orElseThrow();
                 GateFacts known = assembled.activeFacts();
                 var assets = peer.designFiles();

@@ -20,9 +20,11 @@ public final class ProductionExecution {
     public static class Group {
         public String orderId,orderNumber,categoryCode,schoolName,timeZone,requiredByDate,status="IN_PROGRESS";
         public long schoolId,version,designGeneration;
+        public boolean orderDetailsBilling;
         public int orderedCount;
         public Instant placedAt;
         public Map<String,Object> facts=new LinkedHashMap<>();
+        public Map<String,Object> approvedOrderDetails;
         public List<Track> tracks=new ArrayList<>();
         public List<History> history=new ArrayList<>();
         public Map<String,Receipt> requests=new LinkedHashMap<>();

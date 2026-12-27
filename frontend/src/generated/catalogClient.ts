@@ -50,7 +50,7 @@ export type BillBookLine = { "lineNo": number; "size": string | null; "pagesPerB
 
 export type BillBookDetails = { "designFileLink": string | null; "lines": Array<BillBookLine>; };
 
-export type OrderWorkflowSummary = { "orderId": string; "orderNumber": string | null; "category": string; "itemCode": string | null; "itemLabel": string; "schoolId": number; "schoolName": string | null; "schoolCity": string | null; "schoolContactEmail": string | null; "schoolContactPhone": string | null; "status": string; "customised": boolean; "requiredByDate": string | null; "placedAt": string | null; "schoolNotes": string | null; "orderedCount": number; "lines": Array<{ "lineNo": number; "selections": { [key: string]: (string | { "code": string; "label": string; "spec"?: string; "specText"?: string; [key: string]: unknown; }); }; "bookCount": number; "pageCount": number; "lineKey"?: string; "attributes"?: { [key: string]: unknown; }; }>; "quantities": OrderQuantities; "titleCards": (TitleCards | null); "billBookDetails": (BillBookDetails | null); "productDetails": (ProductOrderDetails | null); "trackerPending": boolean; "productionProfile"?: "AWARDS_V1"; "orderSelections"?: { [key: string]: unknown; }; };
+export type OrderWorkflowSummary = { "orderId": string; "orderNumber": string | null; "category": string; "itemCode": string | null; "itemLabel": string; "schoolId": number; "schoolName": string | null; "schoolCity": string | null; "schoolContactEmail": string | null; "schoolContactPhone": string | null; "status": string; "customised": boolean; "requiredByDate": string | null; "placedAt": string | null; "schoolNotes": string | null; "orderedCount": number; "lines": Array<{ "lineNo": number; "selections": { [key: string]: (string | { "code": string; "label": string; "spec"?: string; "specText"?: string; [key: string]: unknown; }); }; "bookCount": number; "pageCount": number; "lineKey"?: string; "attributes"?: { [key: string]: unknown; }; }>; "quantities": OrderQuantities; "titleCards": (TitleCards | null); "billBookDetails": (BillBookDetails | null); "productDetails": (ProductOrderDetails | null); "trackerPending": boolean; "productionProfile"?: "AWARDS_V1"; "orderSelections"?: { [key: string]: unknown; }; "orderDetailsBilling"?: boolean; };
 
 export type OrderWorkflowEnsureResult = { "trackerPending": boolean; };
 
@@ -72,7 +72,7 @@ export type WorkflowAssignment = { "expectedDefinition": "NOTEBOOK_ORDER_TRACKER
 
 export type DesignRevisionUpload = { "requestId": string; "expectedVersion": string; "replacesAssetId"?: string; "lineKey"?: string; "assetKind": "DESIGN" | "DESIGN_DRAFT" | "PRINT_REFERENCE"; "reason": string; "file": Blob; };
 
-export type OrderQuotation = { "orderId": string; "orderNumber": string | null; "categoryCode": string; "applicable": boolean; "quotation": (null | OrderQuotationRecord); "prefill": (null | OrderQuotationPrefill); "invoice": (null | OrderInvoiceSummary); "capabilities": OrderQuotationCapabilities; };
+export type OrderQuotation = { "orderId": string; "orderNumber": string | null; "categoryCode": string; "applicable": boolean; "quotation": (null | OrderQuotationRecord); "prefill": (null | OrderQuotationPrefill); "invoice": (null | OrderInvoiceSummary); "capabilities": OrderQuotationCapabilities; "orderDetailsBilling"?: boolean; "invoiceSentAt"?: string | null; "quotationReviewRequired"?: boolean; };
 
 export type OrderQuotationDraft = { "version": number | null; [key: string]: unknown; };
 
@@ -90,7 +90,7 @@ export type OrderQuotationPrefill = { "buyer": OrderQuotationBuyer; "lines": Arr
 
 export type OrderQuotationRecord = { "status": "DRAFT" | "SENT" | "ACCEPTED" | "INVOICED"; "version": number; "buyer": OrderQuotationBuyer; "lines": Array<OrderQuotationLine>; "discountBasisPoints": number; "discountPaise": number; "shippingPaise": number; "gstMode": "NONE" | "CGST_SGST" | "IGST"; "gstRate": 0 | 5 | 12 | 18 | 28; "notes": string; "totals": OrderQuotationTotals; "sentAt": string | null; "sentBy": number | null; "acceptedAt": string | null; "acceptedBy": number | null; "acceptedVia": (null | "SCHOOL" | "ON_BEHALF"); "acceptNote": string | null; "updatedAt": string | null; };
 
-export type OrderQuotationCapabilities = { "edit": boolean; "send": boolean; "accept": boolean; "acceptOnBehalf": boolean; "reopen": boolean; "download": boolean; "issueInvoice": boolean; "downloadInvoice": boolean; "markPaid": boolean; };
+export type OrderQuotationCapabilities = { "edit": boolean; "send": boolean; "accept": boolean; "acceptOnBehalf": boolean; "reopen": boolean; "download": boolean; "issueInvoice": boolean; "downloadInvoice": boolean; "markPaid": boolean; "markInvoiceSent"?: boolean; "editOrderDetails"?: boolean; };
 
 export type OrderInvoiceSummary = { "id": string; "invoiceNumber": string; "issuedOn": string; "dueOn": string; "grandTotalPaise": number; "paymentStatus": "AWAITING_PAYMENT" | "PAID"; };
 
@@ -144,6 +144,8 @@ export interface CatalogClient {
   setOrderInvoicePaymentStatus(parameters: { invoiceId: string; }, request: OrderInvoicePaymentStatusRequest): Promise<OrderInvoicePayment>;
   getInvoiceSellerProfile(): Promise<InvoiceSellerProfile>;
   updateInvoiceSellerProfile(request: InvoiceSellerProfileUpdate): Promise<InvoiceSellerProfile>;
+  markOrderInvoiceSent(parameters: { id: string; }, request: { "invoiceId": string; }): Promise<OrderQuotation>;
+  editPlacedOrderDetails(parameters: { id: string; }, request: { "version": number; "requiredByDate": string | null; "notes": string; "orderData": { [key: string]: unknown; }; }): Promise<OrderQuotation>;
 }
 
 export function createCatalogClient(http: AxiosInstance): CatalogClient {
@@ -308,6 +310,14 @@ export function createCatalogClient(http: AxiosInstance): CatalogClient {
     },
     async updateInvoiceSellerProfile(request: InvoiceSellerProfileUpdate) {
       const response = await http.put<InvoiceSellerProfile>("/supply/invoice-seller-profile", request);
+      return response.data;
+    },
+    async markOrderInvoiceSent(parameters: { id: string; }, request: { "invoiceId": string; }) {
+      const response = await http.post<OrderQuotation>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/invoice/send`, request);
+      return response.data;
+    },
+    async editPlacedOrderDetails(parameters: { id: string; }, request: { "version": number; "requiredByDate": string | null; "notes": string; "orderData": { [key: string]: unknown; }; }) {
+      const response = await http.patch<OrderQuotation>(`/supply/orders/${encodeURIComponent(String(parameters.id))}/order-details`, request);
       return response.data;
     },
   };

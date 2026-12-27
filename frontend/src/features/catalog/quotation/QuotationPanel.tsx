@@ -5,6 +5,7 @@ import { Modal } from '../../../components/Modal';
 import { Alert } from '../../../shared/components/Alert';
 import { Field } from '../../../pages/workspace/ui';
 import { errorMessage } from '../api';
+import { IntakeOrderEditor } from './IntakeOrderEditor';
 import { invoiceFileName, isQuotationCategory, isVersionConflict, quotationApi, type PaymentStatus } from './api';
 import { checkForm, emptyForm, formFrom, GST_RATES, lineField, MAX_LINES, newLine, snapshot, type LineForm, type QuotationForm } from './form';
 import { formatRupees, type GstMode, type QuotationTotals } from './money';
@@ -41,6 +42,8 @@ function calendarDay(date: string): string {
 interface Props {
   orderId: string;
   categoryCode: string;
+  orderDetailsBilling?: boolean;
+  onInvoiceSent?: (sent: boolean) => void;
   /** Called after every accepted write, so the host can reload what the quotation changes (the order's total and pricing). */
   onChanged?: () => void;
   /** Called with the quotation's status each time it is shown (null while none is saved), for the host's own labels. */
@@ -60,10 +63,10 @@ interface Props {
  * of the server's formula, and every write renders the quotation the server returns.
  */
 export function QuotationPanel(props: Props) {
-  return isQuotationCategory(props.categoryCode) ? <QuotationPanelBody {...props} /> : null;
+  return props.orderDetailsBilling || isQuotationCategory(props.categoryCode) ? <QuotationPanelBody {...props} /> : null;
 }
 
-function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, headingLevel = 2 }: Props) {
+function QuotationPanelBody({ orderId, onChanged, onStatus, onInvoiceSent, orderLockedReason, headingLevel = 2 }: Props) {
   const uid = useId();
   const Heading = `h${headingLevel}` as const;
   const Subheading = `h${headingLevel + 1}` as 'h3' | 'h4' | 'h5' | 'h6';
@@ -76,14 +79,17 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
   const [downloading, setDownloading] = useState<'quotation' | 'invoice' | null>(null);
   const [failure, setFailure] = useState<{ stale: boolean; message: string } | null>(null);
   const [notice, setNotice] = useState('');
-  const [dialog, setDialog] = useState<'school' | 'onBehalf' | 'reopen' | 'invoice' | null>(null);
+  const [dialog, setDialog] = useState<'school' | 'onBehalf' | 'reopen' | 'invoice' | 'invoiceSent' | 'quotationSent' | null>(null);
   const [note, setNote] = useState('');
+  const [editingOrder, setEditingOrder] = useState(false);
   const [focusLine, setFocusLine] = useState<number | null>(null);
   const generation = useRef(0);
   const changed = useRef(onChanged);
   changed.current = onChanged;
   const reportStatus = useRef(onStatus);
   reportStatus.current = onStatus;
+  const reportInvoiceSent = useRef(onInvoiceSent);
+  reportInvoiceSent.current = onInvoiceSent;
   // The last rate chosen while a GST treatment was on, so going to No GST and back does not lose it.
   const lastTaxedRate = useRef<string | null>(null);
 
@@ -93,6 +99,7 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
     setView(next); setForm(nextForm); setBaseline(snapshot(nextForm)); setTouched(new Set());
     lastTaxedRate.current = nextForm.gstMode !== 'NONE' ? nextForm.gstRate : null;
     reportStatus.current?.(next.quotation?.status ?? null);
+    reportInvoiceSent.current?.(Boolean(next.invoiceSentAt));
   }, []);
 
   const load = useCallback(async () => {
@@ -107,7 +114,7 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
   }, [orderId, show]);
 
   useEffect(() => {
-    setView(null); setForm(null); setNotice(''); setDialog(null);
+    setView(null); setForm(null); setNotice(''); setDialog(null); setEditingOrder(false);
     void load();
     return () => { ++generation.current; };
   }, [load]);
@@ -245,7 +252,7 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
     void write(() => quotationApi.issueInvoice(orderId, version),
       (next) => (next.invoice ? `Invoice ${next.invoice.invoiceNumber} generated.` : 'Invoice generated.'), 'The invoice could not be generated. Please try again.');
   };
-  const openDialog = (kind: 'school' | 'onBehalf' | 'reopen' | 'invoice') => { setNote(''); setDialog(kind); };
+  const openDialog = (kind: NonNullable<typeof dialog>) => { setNote(''); setDialog(kind); };
 
   const status = quotation ? STATUS[quotation.status] : null;
   const meta = !quotation ? null
@@ -269,6 +276,12 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
       <Heading id={`${uid}-heading`}>Quotation</Heading>
       {status && <span className={`ck-status ${status.tone}`}>{status.label}</span>}
     </div>
+    {headingLevel > 2 && capabilities.editOrderDetails && <button type="button" className="ck-btn ck-btn-ghost"
+      disabled={busy || dirty} onClick={() => setEditingOrder(true)}><PencilLine size={16} aria-hidden="true" />Edit order details</button>}
+    {editingOrder && <IntakeOrderEditor orderId={orderId} onClose={() => setEditingOrder(false)} onSaved={next => {
+      show(next); setEditingOrder(false); setNotice('Order details saved. Review and resend the updated quotation.'); changed.current?.();
+    }}/>}
+    {view.quotationReviewRequired && <Alert tone="info">Operator Superadmin needs to review and save the quotation after the order details changed.</Alert>}
     {meta && <p className="ck-product-muted ck-quotation-meta">{meta}</p>}
     {notice && <Alert tone="success">{notice}</Alert>}
     {failure && <Alert tone="danger" action={failure.stale ? <button type="button" className="ck-btn ck-btn-ghost ck-btn-sm" onClick={() => { setNotice(''); void load(); }}>Reload</button> : undefined}>{failure.message}</Alert>}
@@ -291,8 +304,11 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
         <div><dt>Due on</dt><dd>{calendarDay(invoice.dueOn)}</dd></div>
         <div><dt>Invoice total</dt><dd>{formatRupees(invoice.grandTotalPaise)}</dd></div>
       </dl>
-      {(capabilities.downloadInvoice || capabilities.markPaid) && <div className="ck-quotation-invoice-actions">
+      {(capabilities.downloadInvoice || capabilities.markInvoiceSent || capabilities.markPaid || view.invoiceSentAt) && <div className="ck-quotation-invoice-actions">
         {capabilities.downloadInvoice && <button type="button" className="ck-btn ck-btn-ghost" disabled={downloading === 'invoice'} onClick={downloadInvoice}><Download size={16} aria-hidden="true" />Download invoice</button>}
+        {capabilities.markInvoiceSent && <button type="button" className="ck-btn ck-btn-g" disabled={busy}
+          onClick={() => openDialog('invoiceSent')}><Send size={16} aria-hidden="true" />Mark invoice PDF sent</button>}
+        {view.invoiceSentAt && <span className="ck-product-muted">Invoice PDF marked sent in WhatsApp{on(view.invoiceSentAt)}.</span>}
         {capabilities.markPaid && (invoice.paymentStatus === 'PAID'
           ? <button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={() => void setPayment(invoice, 'AWAITING_PAYMENT')}><Undo2 size={16} aria-hidden="true" />Mark awaiting payment</button>
           : <button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={() => void setPayment(invoice, 'PAID')}><Banknote size={16} aria-hidden="true" />Mark paid</button>)}
@@ -435,12 +451,28 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
         onClick={() => { if (version === null) return; if (quotation?.status === 'ACCEPTED') openDialog('reopen'); else void reopen(); }}><PencilLine size={16} aria-hidden="true" />Reopen for editing</button>}
       {capabilities.acceptOnBehalf && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || dirty || version === null} onClick={() => openDialog('onBehalf')}><BadgeCheck size={16} aria-hidden="true" />Mark accepted on school's behalf</button>}
       {capabilities.send && <button type="button" className="ck-btn ck-btn-ghost" disabled={busy || dirty || version === null}
-        onClick={() => version !== null && void write(() => quotationApi.send(orderId, version), 'Marked as sent to the school.')}><Send size={16} aria-hidden="true" />Mark sent to school</button>}
+        onClick={() => {
+          if (view.orderDetailsBilling) openDialog('quotationSent');
+          else if (version !== null) void write(() => quotationApi.send(orderId, version), 'Marked as sent to the school.');
+        }}><Send size={16} aria-hidden="true" />{view.orderDetailsBilling ? 'Mark quotation PDF sent' : 'Mark sent to school'}</button>}
       {editing && <button type="button" className="ck-btn ck-btn-g" disabled={busy || !checked.body} onClick={save}><Save size={16} aria-hidden="true" />Save draft</button>}
       {capabilities.accept && <button type="button" className="ck-btn ck-btn-g" disabled={busy || version === null} onClick={() => openDialog('school')}><BadgeCheck size={16} aria-hidden="true" />Accept quotation</button>}
-      {issuable && <button type="button" className="ck-btn ck-btn-g" disabled={busy || version === null} onClick={() => openDialog('invoice')}><FileText size={16} aria-hidden="true" />Generate invoice</button>}
+      {issuable && <button type="button" className="ck-btn ck-btn-g" disabled={busy || version === null} onClick={() => openDialog('invoice')}><FileText size={16} aria-hidden="true" />{view.orderDetailsBilling ? 'Lock order and generate invoice' : 'Generate invoice'}</button>}
     </div>}
 
+    {(dialog === 'quotationSent' || dialog === 'invoiceSent') && <Modal
+      title={dialog === 'invoiceSent' ? 'Mark invoice PDF sent' : 'Mark quotation PDF sent'}
+      onClose={() => setDialog(null)} disabled={busy} footer={<>
+        <button type="button" className="ck-btn ck-btn-ghost" onClick={() => setDialog(null)}>Cancel</button>
+        <button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={() => {
+          const isInvoice = dialog === 'invoiceSent';
+          setDialog(null);
+          if (isInvoice && invoice) void write(() => quotationApi.markInvoiceSent(orderId, invoice.id), 'Invoice share recorded.');
+          else if (version !== null) void write(() => quotationApi.send(orderId, version), 'Quotation share recorded.');
+        }}>Confirm PDF sent</button>
+      </>}>
+      <p>Confirm after you attach and send this PDF in the school?s WhatsApp chat.</p>
+    </Modal>}
     {dialog === 'school' && <Modal title="Accept quotation" onClose={() => setDialog(null)} disabled={busy} footer={<>
       <button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={() => setDialog(null)}>Cancel</button>
       <button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={accept}><BadgeCheck size={16} aria-hidden="true" />Accept quotation</button>
@@ -461,10 +493,10 @@ function QuotationPanelBody({ orderId, onChanged, onStatus, orderLockedReason, h
     </Modal>}
     {dialog === 'onBehalf' && <Modal title="Mark accepted on the school's behalf" subtitle="Record that the school accepted this quotation outside IMS." onClose={() => setDialog(null)} disabled={busy} footer={<>
       <button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={() => setDialog(null)}>Cancel</button>
-      <button type="button" className="ck-btn ck-btn-g" disabled={busy} onClick={accept}><BadgeCheck size={16} aria-hidden="true" />Mark accepted</button>
+      <button type="button" className="ck-btn ck-btn-g" disabled={busy || (view.orderDetailsBilling && !note.trim())} onClick={accept}><BadgeCheck size={16} aria-hidden="true" />Mark accepted</button>
     </>}>
       <p className="ck-quotation-dialog-text">Grand total {formatRupees(grandTotal)}. Once accepted the quotation is locked until it is reopened.</p>
-      <Field label="Note (optional)" hint="Up to 300 characters, such as who confirmed it and how.">
+      <Field label={view.orderDetailsBilling ? "School confirmation (required)" : "Note (optional)"} hint="Up to 300 characters. Record who confirmed the details, how and when.">
         <textarea value={note} rows={3} maxLength={300} onChange={(event) => setNote(event.target.value)} />
       </Field>
     </Modal>}

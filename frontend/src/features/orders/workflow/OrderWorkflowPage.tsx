@@ -305,6 +305,7 @@ export function OrderWorkflowPage({ orderId, initial, onBack, onChanged, onViewQ
               onTab={setTab}
               draft={drafts[stage.view.step] ?? {}}
               onDraft={onDraft}
+              onBillingChanged={refresh}
             />
           </div>
           <Sidebar />

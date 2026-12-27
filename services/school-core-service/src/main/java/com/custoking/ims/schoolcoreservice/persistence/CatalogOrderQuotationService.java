@@ -74,12 +74,67 @@ public class CatalogOrderQuotationService {
     @Transactional(readOnly = true)
     public Map<String, Object> machineStatus(String orderId) {
         jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
-        boolean exists = jdbc.sql("SELECT EXISTS (SELECT 1 FROM catalog.catalog_orders WHERE id = :id)").param("id", orderId)
-                .query(Boolean.class).single();
-        if (!exists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
-        String status = jdbc.sql("SELECT status FROM catalog.order_quotations WHERE order_id = :id").param("id", orderId)
-                .query(String.class).optional().orElse(null);
-        return machineStatusView(orderId, status);
+        var row = jdbc.sql("""
+                SELECT co.status, co.order_details_billing, co.invoice_sent_at, q.status AS quotation_status, co.attributes,
+                    co.version, co.category, co.order_selections, co.required_by_date,
+                    co.attributes->>'productionProfile' AS production_profile
+                FROM catalog.catalog_orders co
+                LEFT JOIN catalog.order_quotations q ON q.order_id = co.id
+                WHERE co.id = :id
+                """).param("id", orderId).query().listOfRows().stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        String status = (String) row.get("quotation_status");
+        var view = machineStatusView(orderId, status);
+        view.put("orderDetailsBilling", OrderDetailsBilling.required(row));
+        boolean invoiceSent = OrderDetailsBilling.required(row) && "INVOICED".equals(status)
+                && row.get("invoice_sent_at") != null && !"CANCELLED".equals(row.get("status"));
+        view.put("invoiceSent", invoiceSent);
+        view.put("orderVersion", row.get("version"));
+        view.put("categoryCode", row.get("category"));
+        view.put("orderStatus", OrderDetailsBilling.inOrderDetails(row) ? "ORDER_DETAILS" : row.get("status"));
+        if (invoiceSent) {
+            var lines = forms.lines(orderId);
+            view.put("orderedCount", lines.stream().mapToInt(line -> ((Number) line.get("bookCount")).intValue()).sum());
+            if ("AWARDS_V1".equals(row.get("production_profile"))) {
+                Map<String, Object> production = new LinkedHashMap<>();
+                production.put("schemaVersion", 1);
+                production.put("categoryCode", row.get("category"));
+                production.put("orderSelections", CatalogOrderFormService.map(row.get("order_selections")));
+                production.put("requiredByDate", row.get("required_by_date") == null ? null : row.get("required_by_date").toString());
+                production.put("lines", lines);
+                view.put("productionFacts", production);
+            }
+        }
+        return view;
+    }
+
+    /**
+     * Applies a reviewed enrolment reserved by Operations. The order version protects a changed commercial record.
+     * Repeating the command after a lost response leaves the current enrolment and its actor intact.
+     */
+    @Transactional
+    public void enrollBilling(String orderId, long expectedVersion, long actorId) {
+        if (expectedVersion < 1 || actorId < 1) throw bad("Order version and administrator are required");
+        jdbc.sql("SELECT set_config('app.bypass_rls', 'on', true)").query(String.class).single();
+        var order = jdbc.sql("SELECT * FROM catalog.catalog_orders WHERE id = :id FOR UPDATE")
+                .param("id", orderId).query().listOfRows().stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (OrderDetailsBilling.required(order)) return;
+        if (number(order.get("version")) != expectedVersion) throw conflict("Order changed after billing review");
+        if (!OrderDetailsBilling.inOrderDetails(order) || !OrderDetailsBilling.supports(string(order.get("category")))
+                || !Boolean.TRUE.equals(CatalogOrderFormService.map(order.get("attributes")).get("trackerManaged"))) {
+            throw conflict("Only an eligible order still in Order Details can be enrolled");
+        }
+        var quotation = quotations.find(orderId, true);
+        if (invoices.findByOrder(orderId).isPresent()
+                || (quotation.isPresent() && !"DRAFT".equals(quotation.get().status()))) {
+            throw conflict("Resolve the prior quotation or issued invoice before enrolling");
+        }
+        jdbc.sql("""
+                UPDATE catalog.catalog_orders SET order_details_billing = true, subtotal = 0, gst = 0, total_amount = 0,
+                    quoted_at = NULL, quoted_by = NULL, pricing_status = 'PENDING_PRICING',
+                    quotation_review_required = :review, updated_by = :actor, version = version + 1 WHERE id = :id
+                """).param("review", quotation.isPresent()).param("actor", Long.toString(actorId)).param("id", orderId).update();
     }
 
     /** The machine status body: {@code accepted} is true once the school has agreed, which an invoice keeps. */
@@ -101,12 +156,14 @@ public class CatalogOrderQuotationService {
         TenantScope.requirePermissionIfAuthenticated("order:read");
         Map<String, Object> order = forms.load(orderId, false);
         requireEligible(order);
-        boolean staff = staff();
+        boolean intake = OrderDetailsBilling.required(order);
+        boolean coordinator = intake && OrderDetailsBilling.canCoordinate();
+        boolean staff = staff() || coordinator;
         Optional<QuotationRow> found = quotations.find(orderId, false);
         QuotationRow row = found.orElse(null);
         List<LineRow> lines = row == null ? List.of() : quotations.lines(orderId);
         boolean visible = row != null && (staff || !"DRAFT".equals(row.status()));
-        boolean writable = writable(order);
+        boolean writable = writable(order) && (!intake || OrderDetailsBilling.isOpen(order));
         String status = row == null ? null : row.status();
         boolean open = "DRAFT".equals(status) || "SENT".equals(status);
         boolean priced = row != null && !lines.isEmpty() && row.grandTotalPaise() > 0;
@@ -114,20 +171,33 @@ public class CatalogOrderQuotationService {
 
         Map<String, Object> capabilities = new LinkedHashMap<>();
         capabilities.put("edit", staff && TenantContext.get().isOperatorSuperAdmin() && writable && (row == null || open));
-        capabilities.put("send", staff && writable && open && priced);
+        boolean review = Boolean.TRUE.equals(order.get("quotation_review_required"));
+        capabilities.put("send", (intake ? coordinator && !review : staff) && writable && open && priced);
+        if (intake) capabilities.put("editOrderDetails", coordinator && writable && invoice.isEmpty()
+                && !Boolean.TRUE.equals(CatalogOrderFormService.map(order.get("attributes")).get("trackerPending")));
         capabilities.put("accept", !staff && schoolAcceptor() && writable && "SENT".equals(status));
-        capabilities.put("acceptOnBehalf", staff && permitted("order:approve") && writable && open && priced);
-        capabilities.put("reopen", staff && writable && ("SENT".equals(status) || "ACCEPTED".equals(status)));
+        capabilities.put("acceptOnBehalf", writable && priced && (intake
+                ? coordinator && "SENT".equals(status) : staff && permitted("order:approve") && open));
+        capabilities.put("reopen", (intake ? coordinator : staff) && writable && ("SENT".equals(status) || "ACCEPTED".equals(status)));
         capabilities.put("download", visible);
-        capabilities.put("issueInvoice", CatalogOrderInvoiceService.mayIssue() && writable && "ACCEPTED".equals(status) && invoice.isEmpty());
+        capabilities.put("issueInvoice", (intake ? coordinator : CatalogOrderInvoiceService.mayIssue()) && writable && "ACCEPTED".equals(status) && invoice.isEmpty());
         capabilities.put("downloadInvoice", invoice.isPresent() && CatalogOrderInvoiceService.mayDownload(order));
         capabilities.put("markPaid", invoice.isPresent() && CatalogOrderInvoiceService.mayIssue());
+        if (intake) {
+            capabilities.put("markInvoiceSent", coordinator && writable && invoice.isPresent() && order.get("invoice_sent_at") == null);
+        }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("orderId", orderId);
         result.put("orderNumber", order.get("order_number") == null ? null : OrderNumbers.compact(string(order.get("order_number"))));
         result.put("categoryCode", string(order.get("category")));
         result.put("applicable", true);
+        if (intake) {
+            result.put("orderDetailsBilling", true);
+            result.put("quotationReviewRequired", review);
+            Object sent = order.get("invoice_sent_at");
+            result.put("invoiceSentAt", sent == null ? null : sent.toString());
+        }
         result.put("quotation", visible ? quotationView(row, lines) : null);
         result.put("prefill", staff && row == null ? prefill(order) : null);
         result.put("invoice", invoice.map(CatalogOrderInvoiceService::summary).orElse(null));
@@ -167,7 +237,8 @@ public class CatalogOrderQuotationService {
         Map<String, Object> order = forms.load(orderId, false);
         requireEligible(order);
         QuotationRow row = quotations.find(orderId, false)
-                .filter(found -> staff() || !"DRAFT".equals(found.status()))
+                .filter(found -> staff() || (OrderDetailsBilling.required(order) && OrderDetailsBilling.canCoordinate())
+                        || !"DRAFT".equals(found.status()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No quotation for this order"));
         OffsetDateTime stamp = row.sentAt() != null ? row.sentAt() : row.updatedAt() != null ? row.updatedAt() : row.createdAt();
         return new QuotationPdf.QuotationDocument(quotations.sellerProfile(),
@@ -204,13 +275,37 @@ public class CatalogOrderQuotationService {
             throw bad("The quotation total exceeds the supported amount");
         }
         quotations.upsert(orderId, number(order.get("school_id")), draft, totals, actor(), expected);
+        if (OrderDetailsBilling.required(order)) {
+            jdbc.sql("UPDATE catalog.catalog_orders SET quotation_review_required = false WHERE id = :id")
+                    .param("id", orderId).update();
+        }
+    }
+
+    @Transactional
+    public void editOrderDetails(String orderId, Map<String, Object> request) {
+        OrderDetailsBilling.requireCoordinator();
+        Map<String, Object> order = writableOrder(orderId);
+        if (!OrderDetailsBilling.isOpen(order)) throw conflict("This order does not have editable first-stage billing");
+        if (Boolean.TRUE.equals(CatalogOrderFormService.map(order.get("attributes")).get("trackerPending"))) {
+            throw conflict("The workflow is still starting. Reload before changing the placed order.");
+        }
+        if (invoices.findByOrder(orderId).isPresent()) throw conflict("Order Details are locked by the issued invoice");
+        quotations.find(orderId, true).ifPresent(row -> {
+            if ("SENT".equals(row.status()) || "ACCEPTED".equals(row.status())) {
+                quotations.reopen(orderId, actor(), row.version());
+            }
+        });
+        forms.updateOrderDetails(order, request);
     }
 
     /** Records that staff sent the quotation to the school (nothing is sent from here); a priced draft or a re-send. */
     @Transactional
     public void send(String orderId, long version) {
-        requireStaff();
-        writableOrder(orderId);
+        Map<String, Object> order = writableOrder(orderId);
+        requireCoordinatorOrLegacyStaff(order);
+        if (Boolean.TRUE.equals(order.get("quotation_review_required"))) {
+            throw conflict("Operator Superadmin must save updated quotation pricing after the order changed");
+        }
         QuotationRow row = lockedQuotation(orderId, version);
         if ("DRAFT".equals(row.status()) || "SENT".equals(row.status())) requirePriced(row);
         quotations.markSent(orderId, actor(), version);
@@ -222,13 +317,20 @@ public class CatalogOrderQuotationService {
      */
     @Transactional
     public void accept(String orderId, long version, String note) {
-        boolean staff = staff();
-        if (!staff) requireSchoolAcceptor();
-        TenantScope.requirePermissionIfAuthenticated("order:approve");
         Map<String, Object> order = writableOrder(orderId);
+        boolean intake = OrderDetailsBilling.required(order);
+        boolean onBehalf = intake ? OrderDetailsBilling.canCoordinate() : staff();
+        if (!onBehalf) requireSchoolAcceptor();
+        if (!intake || !onBehalf) TenantScope.requirePermissionIfAuthenticated("order:approve");
         QuotationRow row = lockedQuotation(orderId, version);
+        if (intake && !"SENT".equals(row.status())) {
+            throw conflict("Record the quotation PDF as sent before confirming the school's approval");
+        }
+        if (intake && onBehalf && (note == null || note.isBlank())) {
+            throw bad("Record how and when the school confirmed the order");
+        }
         requirePriced(row);
-        String via = staff ? "ON_BEHALF" : "SCHOOL";
+        String via = onBehalf ? "ON_BEHALF" : "SCHOOL";
         try {
             quotations.markAccepted(orderId, actor(), version, via, note);
         } catch (IllegalArgumentException invalid) {
@@ -262,8 +364,8 @@ public class CatalogOrderQuotationService {
      */
     @Transactional
     public void reopen(String orderId, long version) {
-        requireStaff();
-        writableOrder(orderId);
+        Map<String, Object> order = writableOrder(orderId);
+        requireCoordinatorOrLegacyStaff(order);
         QuotationRow row = lockedQuotation(orderId, version);
         boolean wasAccepted = "ACCEPTED".equals(row.status());
         quotations.reopen(orderId, actor(), version);
@@ -279,7 +381,7 @@ public class CatalogOrderQuotationService {
     private Map<String, Object> writableOrder(String orderId) {
         Map<String, Object> order = forms.load(orderId, true);
         requireEligible(order);
-        if (!writable(order)) {
+        if (!writable(order) || (OrderDetailsBilling.required(order) && !OrderDetailsBilling.isOpen(order))) {
             throw conflict("The quotation cannot change while the order is " + string(order.get("status")));
         }
         return order;
@@ -416,7 +518,17 @@ public class CatalogOrderQuotationService {
     }
 
     private static void requireEligible(Map<String, Object> order) {
-        if (!eligible(string(order.get("category")))) throw conflict(NOT_ELIGIBLE);
+        if (!eligibleOrder(order)) throw conflict(NOT_ELIGIBLE);
+    }
+
+    static boolean eligibleOrder(Map<String, Object> order) {
+        String category = string(order.get("category"));
+        return eligible(category) || (OrderDetailsBilling.required(order) && OrderDetailsBilling.supports(category));
+    }
+
+    private static void requireCoordinatorOrLegacyStaff(Map<String, Object> order) {
+        if (OrderDetailsBilling.required(order)) OrderDetailsBilling.requireCoordinator();
+        else requireStaff();
     }
 
     /** A placed order that is not cancelled: a draft has nothing to quote yet and a cancelled order is closed. */

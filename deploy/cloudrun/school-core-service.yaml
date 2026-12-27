@@ -56,6 +56,8 @@ spec:
               value: ims-api-gateway-dev@custoking-dev.iam.gserviceaccount.com # from-param: ${user_context_caller_service_accounts}
             - name: SPRING_PROFILES_ACTIVE
               value: prod
+            - name: CATALOG_ORDER_DETAILS_BILLING_ENABLED
+              value: "false" # from-param: ${catalog_order_details_billing_enabled}
             - name: SPRING_DATASOURCE_URL
               value: jdbc:postgresql://placeholder:5432/app?sslmode=require # from-param: jdbc:postgresql://${db_host}/${db_name}?sslmode=require
             - name: SPRING_DATASOURCE_USERNAME
