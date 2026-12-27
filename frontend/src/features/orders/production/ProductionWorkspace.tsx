@@ -10,6 +10,32 @@ import {ProductionDesigns} from './ProductionDesigns';
 import {ProductionVendors} from './ProductionVendors';
 import {productionApi,type ProductionAction,type ProductionField,type ProductionOrder,type ProductionStage} from './api';
 import './production.css';
+
+function checklistLabel({key, label}: ProductionStage['checks'][number]): string {
+  // Published profiles can still carry the automatically split labels from the first release.
+  const generatedLabel = key.replace(/([a-z])([A-Z])/g, '$1 $2');
+  if (label !== generatedLabel && label !== key) return label;
+  if (key === 'schoolContextVerified') return 'School details verified';
+  return generatedLabel.charAt(0).toUpperCase() + generatedLabel.slice(1).toLowerCase();
+}
+
+function stageMessage(message: string, stage: ProductionStage): string {
+  const [key, ...words] = message.split(' ');
+  const detail = words.join(' ');
+  const check = stage.checks.find(item => item.key === key);
+  if (check && detail === 'must be confirmed') return `Confirm “${checklistLabel(check)}”.`;
+  const field = stage.fields.find(item => item.key === key);
+  return field && detail ? `${field.label} ${detail}` : message;
+}
+
+function actionMessage(error: unknown, stage: ProductionStage): string {
+  const message = workflowError(error);
+  const parts = message.split('; ');
+  const formatted = parts.map(part => stageMessage(part, stage));
+  if (parts.every((part, index) => part === formatted[index])) return message;
+  return formatted.map(part => /[.!?]$/.test(part) ? part : `${part}.`).join(' ');
+}
+
 export function ProductionFieldControl({field,value,disabled,onChange}:{field:ProductionField;value:unknown;disabled?:boolean;onChange:(value:unknown)=>void}){
  if(field.type==='CHECKBOX')return <label className="ck-production-check"><input type="checkbox" checked={value===true} disabled={disabled} onChange={event=>onChange(event.target.checked)}/>{field.label}{field.required?' *':''}</label>;
  return <label className="field"><span>{field.label}{field.required?' *':''}</span>{field.type==='SELECT'?<select aria-label={field.label} value={String(value??'')} disabled={disabled} onChange={event=>onChange(event.target.value)}><option value="">Select...</option>{field.options?.map(option=>{const code=typeof option==='string'?option:option.value??option.code??option.label;return <option key={code} value={code}>{typeof option==='string'?option:option.label}</option>;})}</select>:<input aria-label={field.label} type={{TEXT:'text',URL:'url',DATE:'date',NUMBER:'number'}[field.type]} min={field.type==='NUMBER'?0:undefined} step={field.type==='NUMBER'?1:undefined} value={String(value??'')} disabled={disabled} onChange={event=>onChange(field.type==='NUMBER'&&event.target.value!==''?Number(event.target.value):event.target.value)}/>}</label>;
@@ -27,7 +53,7 @@ export function ProductionWorkspace({initial,onBack,onChanged,onUpdated,onViewQu
  const refresh=async()=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{const next=await productionApi.get(order.orderId);if(alive.current){setOrder(next);onUpdated?.(next);setDrafts({});setComments({});setFrozen(false);setNotice('Production refreshed. Review the latest saved values before continuing.');}}catch(e){if(alive.current)setError(workflowError(e));}finally{lock.current=false;if(alive.current)setBusy(false);}};
  const action=async(action:ProductionAction['action'])=>{if(lock.current||frozen)return;if(['REOPEN','REQUEST_CHANGES'].includes(action)&&!comment.trim()){setError('Enter a reason before reopening or requesting changes.');return;}lock.current=true;setBusy(true);setError('');setNotice('');const requestKey=key;
   try{const next=await productionApi.action(order.orderId,track.key,stage.key,{action,expectedVersion:drafts[key]?.version??stage.version,requestId:crypto.randomUUID(),values:Object.fromEntries(Object.entries(values).filter(([field])=>stage.fields.some(item=>item.key===field)||stage.checks.some(item=>item.key===field))),...(comment.trim()?{comment:comment.trim()}:{})});if(!alive.current)return;setOrder(next);onUpdated?.(next);setDrafts(old=>Object.fromEntries(Object.entries(old).filter(([k])=>k!==requestKey)));setComments(old=>({...old,[requestKey]:''}));setNotice('Stage saved.');onChanged?.();}
-  catch(e){if(!alive.current)return;const status=httpStatus(e);if(status===409||status===428){setFrozen(true);setError(`${workflowError(e)} Refresh production and review the current stage before submitting again.`);}else if(!status||status>=500||status===408){setFrozen(true);setError('Action outcome is unconfirmed. Refresh production and review history before submitting another action.');}else setError(workflowError(e));}
+  catch(e){if(!alive.current)return;const status=httpStatus(e);if(status===409||status===428){setFrozen(true);setError(`${actionMessage(e,stage)} Refresh production and review the current stage before submitting again.`);}else if(!status||status>=500||status===408){setFrozen(true);setError('Action outcome is unconfirmed. Refresh production and review history before submitting another action.');}else setError(actionMessage(e,stage));}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  };
  const change=(field:string,value:unknown)=>setDrafts(old=>({...old,[key]:{values:{...values,[field]:value},version:old[key]?.version??stage.version}}));
@@ -41,9 +67,9 @@ export function ProductionWorkspace({initial,onBack,onChanged,onUpdated,onViewQu
   <div role="tablist" aria-label="Production tracks" className="ck-production-tabs">{order.tracks.map(item=><button type="button" role="tab" aria-selected={item.key===track.key} key={item.key} disabled={busy} onClick={()=>{setTrackKey(item.key);setError('');}}>{item.label} · {item.completedStages}/{item.stages.length}{Object.keys(drafts).some(k=>k.startsWith(`${item.key}:`))?' · Unsaved':''}</button>)}</div>
   <div className="ck-production-layout"><nav aria-label={`${track.label} stages`}>{track.stages.map(item=><button type="button" key={item.key} className={`ck-btn ${stage.key===item.key?'ck-btn-g':'ck-btn-ghost'}`} disabled={busy} onClick={()=>setStageKeys(old=>({...old,[track.key]:item.key}))}>{item.title}<span>{item.status.replace(/_/g,' ')}</span></button>)}</nav>
    <section aria-label={stage.title} className="ck-production-stage"><h3>{stage.title}</h3><p className="ck-wf-muted">{stage.slaHours==null?'No timer':`${stage.slaHours} hours`}{stage.dueAt?` · Due ${formatStamp(stage.dueAt,order.timeZone)}`:''} · {track.orderedCount} units{track.assigneeUserId?` · Assigned to #${track.assigneeUserId}`:''}</p>
-    {!!stage.errors?.length&&<ul role="alert">{stage.errors.map((message,i)=><li key={i}>{message}</li>)}</ul>}
+    {stage.status==='ACTIVE'&&!!stage.errors?.length&&<div className="ck-production-requirements"><strong>Required before completion</strong><ul>{stage.errors.map((message,i)=><li key={i}>{stageMessage(message,stage)}</li>)}</ul></div>}
     <div className="ck-product-fields">{stage.fields.map(field=>field.key==='vendorIds'?<ProductionVendors key={field.key} value={values[field.key]} disabled={disabled||!canEdit} onChange={value=>change(field.key,value)}/>:<ProductionFieldControl key={field.key} field={field} value={values[field.key]} disabled={disabled||!canEdit} onChange={value=>change(field.key,value)}/>)}</div>
-    <div className="ck-production-checks">{stage.checks.map(check=><label key={check.key}><input type="checkbox" checked={values[check.key]===true} disabled={disabled||!canEdit} onChange={event=>change(check.key,event.target.checked)}/>{check.label}{check.required?' *':''}</label>)}</div>
+    <div className="ck-production-checks">{stage.checks.map(check=><label key={check.key}><input type="checkbox" checked={values[check.key]===true} disabled={disabled||!canEdit} onChange={event=>change(check.key,event.target.checked)}/><span>{checklistLabel(check)}{check.required?' *':''}</span></label>)}</div>
     {osa&&(stage.canApprove||stage.canReopen)&&<p className="ck-wf-muted">Approval and reopening require Operator Superadmin and are bound to this saved stage version.</p>}
     {(canEdit||osa&&stage.canReopen)&&<label className="field"><span>Stage comment / reason</span><textarea value={comment} maxLength={1000} disabled={disabled} onChange={event=>{setComments(old=>({...old,[key]:event.target.value}));setDrafts(old=>({...old,[key]:old[key]??{values,version:stage.version}}));}}/></label>}
     <div className="ck-production-actions">{!track.assigneeUserId&&['OPERATIONS','OPERATOR_SUPERADMIN'].includes(user?.role||'')&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('CLAIM')}>Assign to me</button>}{stage.canSave&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('SAVE')}>Save stage</button>}{stage.canComplete&&<button type="button" className="ck-btn ck-btn-g" disabled={disabled} onClick={()=>void action('COMPLETE')}>Complete stage</button>}{osa&&stage.canApprove&&<><button type="button" className="ck-btn ck-btn-g" disabled={disabled} onClick={()=>void action('APPROVE')}>Approve</button><button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('REQUEST_CHANGES')}>Request changes</button></>}{osa&&stage.canReopen&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('REOPEN')}>Reopen stage</button>}</div>
