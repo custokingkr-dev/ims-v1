@@ -135,3 +135,21 @@ describe('managed tie commercial access', () => {
     expect(api.get).toHaveBeenCalledWith('/workflows/item-orders/CK-NOTEBOOKS/runtime');
   });
 });
+
+it.each(['MEDALS', 'TROPHIES', 'TIES'])('opens the formal quotation for an enrolled %s production order', async (category) => {
+  auth.user.role = 'OPERATOR_SUPERADMIN';
+  const orderId = `CK-${category}`;
+  const { detail } = setup(category, orderId);
+  const billingDetail = { ...detail, orderDetailsBilling: true,
+    formDefinition: { ...tieDefinition, category: { ...tieDefinition.category, code: category } } };
+  vi.mocked(api.get).mockImplementation(async url => ({ data: url === `/workflows/production-orders/${orderId}`
+    ? { orderId, categoryCode: category, schoolName: 'River School', orderedCount: 6, placedAt: '2026-12-15T07:00:00Z',
+      timeZone: 'Asia/Kolkata', status: 'IN_PROGRESS', version: 1, orderDetailsBilling: true, history: [],
+      tracks: [{ key: 'STANDARD', label: category, lineKeys: [], revisionId: 'revision', completedStages: 1, currentStage: 'PRODUCTION_PLANNING',
+        stages: [{ key: 'PRODUCTION_PLANNING', title: 'Production Planning', status: 'ACTIVE', version: 1, fields: [], checks: [], data: {}, errors: [] }] }] }
+    : url.endsWith('/form') ? billingDetail : [] }));
+  render(<OrderDetailEntry orderId={orderId} trackerManaged onBack={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'View quotation' }));
+  expect(await screen.findByRole('region', { name: 'Quotation' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Save quote' })).not.toBeInTheDocument();
+});
