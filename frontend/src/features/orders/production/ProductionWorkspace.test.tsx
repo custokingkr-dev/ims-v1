@@ -42,12 +42,12 @@ it('names checklist requirements consistently after saving and after a refused c
   response: {status: 400, data: {message: 'designsVerified must be confirmed; Confirm the current design before continuing'}},
  });
  render(<ProductionWorkspace initial={initial} onBack={() => {}} />);
- expect(screen.getByText('Confirm “Specifications verified”.')).toBeVisible();
+ expect(screen.getByText('2 required checks remaining')).toBeVisible();
  fireEvent.click(screen.getByRole('checkbox', {name: /Specifications verified/}));
  fireEvent.click(screen.getByRole('button', {name: 'Save stage'}));
  await screen.findByText('Stage saved.');
- expect(screen.queryByText('Confirm “Specifications verified”.')).not.toBeInTheDocument();
- expect(screen.getByText('Confirm “Designs verified”.')).toBeVisible();
+ expect(screen.queryByText(/specificationsVerified/)).not.toBeInTheDocument();
+ expect(screen.getByText('1 required check remaining')).toBeVisible();
  expect(vi.mocked(productionApi.action).mock.calls[0][3].values).toMatchObject({specificationsVerified: true});
  fireEvent.click(screen.getByRole('button', {name: 'Complete stage'}));
  await screen.findByText('Confirm “Designs verified”. Confirm the current design before continuing.');
