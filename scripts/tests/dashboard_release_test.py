@@ -99,6 +99,7 @@ esac
         self.assertEqual(["build", "run"], [call[0] for call in calls])
         image = "asia-south2-docker.pkg.dev/custoking-dev/custoking/custoking-dashboard:v11"
         self.assertEqual(image, calls[0][2])
+        self.assertIn("--no-cache", calls[0])
         self.assertEqual(image, calls[1][-1])
         self.assertNotIn(b"custoking-prod", result.stdout)
         self.assertNotIn("--ignore-unfixed", calls[1])
