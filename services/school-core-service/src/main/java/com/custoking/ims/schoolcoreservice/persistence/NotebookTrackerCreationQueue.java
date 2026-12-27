@@ -269,7 +269,7 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
         // order placed before templates were recorded runs the notebook one. A wholesale notebook skips the design
         // steps; every other item takes them, so customised is true for it. A noun taken from a long label is cut to fit.
         TrackerGateway.NewTracker facts = jdbc.sql("""
-                SELECT co.placed_at, co.placed_by, co.category, co.order_number,co.design_generation,co.attributes::text AS production_attributes, s.time_zone, s.name,
+                SELECT co.placed_at, co.placed_by, co.category, co.order_number,co.design_generation,co.order_details_billing,co.attributes::text AS production_attributes, s.time_zone, s.name,
                     COALESCE(co.attributes ->> 'workflowDefinition', pc.workflow_definition,
                         CASE WHEN co.category = 'NOTEBOOKS' THEN 'NOTEBOOK_ORDER_TRACKER' END) AS definition_id,
                     pc.order_code AS item_code,
@@ -287,7 +287,7 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
                 rs.getBoolean("customised"), rs.getInt("ordered"), rs.getObject("placed_at", OffsetDateTime.class),
                 rs.getString("time_zone"), rs.getObject("placed_by", Long.class), null, rs.getString("name"),
                 rs.getString("definition_id"), rs.getString("category"), rs.getString("item_code"), rs.getString("item_noun"),
-                rs.getString("order_number"), List.of(),rs.getLong("design_generation"), productionProfile(rs.getString("production_attributes")), productionFacts(rs.getString("production_attributes")))).optional().orElse(null);
+                rs.getString("order_number"), List.of(),rs.getLong("design_generation"), productionProfile(rs.getString("production_attributes")), productionFacts(rs.getString("production_attributes"), rs.getBoolean("order_details_billing")))).optional().orElse(null);
         if (facts != null) facts = withImportedProgress(facts);
         return new Claim(order, school, attempts, facts, null);
     }
@@ -296,7 +296,12 @@ public class NotebookTrackerCreationQueue implements QueueBacklog {
         return com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRuleEngine.map(new tools.jackson.databind.ObjectMapper().readValue(json,java.util.Map.class));
     }
     private static String productionProfile(String json) {return (String)productionAttributes(json).get("productionProfile");}
-    private static java.util.Map<String,Object> productionFacts(String json) {return com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRuleEngine.map(productionAttributes(json).get("productionFacts"));}
+    private static java.util.Map<String,Object> productionFacts(String json, boolean billing) {
+        var facts = new java.util.LinkedHashMap<>(com.custoking.ims.schoolcoreservice.catalog.domain.ProductFormRuleEngine.map(
+                productionAttributes(json).get("productionFacts")));
+        if (billing) facts.put("orderDetailsBilling", true);
+        return facts;
+    }
 
     /** Deletes the row, in the caller's transaction scoped to the order's school: nothing is left for it to create. */
     private Claim drop(String order, long school, int attempts, Drop why) {

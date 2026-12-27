@@ -133,6 +133,39 @@ class CatalogOrderInvoiceIntegrationTest {
     @AfterAll static void stop() { if (pg != null) pg.stop(); }
 
     @Test
+    void firstStageBillingRequiresSentQuotationSchoolConfirmationAndInvoiceReceipt() {
+        String id = placed("FLIERS");
+        jdbc.sql("""
+                UPDATE catalog.catalog_orders SET order_details_billing = true, status = 'ORDER_DETAILS' WHERE id = :id
+                """).param("id", id).update();
+        operator();
+        tx(() -> { quotations.save(id, body(null)); return null; });
+
+        TenantContext.set(new TenantContext(8L, "operations@example.test", "OPERATIONS", null, null,
+                Set.of(1L), Set.of("order:read", "order:update")));
+        assertThat(map(tx(() -> quotations.view(id)).get("capabilities"))).containsEntry("edit", false)
+                .containsEntry("download", true).containsEntry("send", true).containsEntry("acceptOnBehalf", false);
+        assertThat(refusal(() -> quotations.save(id, body(1L)))).isEqualTo(403);
+        assertThat(refusal(() -> quotations.accept(id, 1L, "School confirmed in WhatsApp"))).isEqualTo(409);
+        assertThat(refusal(() -> invoices.issue(id, 1L))).isEqualTo(409);
+        tx(() -> { quotations.send(id, 1L); return null; });
+        assertThat(refusal(() -> quotations.accept(id, 2L, null))).isEqualTo(400);
+        tx(() -> { quotations.accept(id, 2L, "School confirmed all Sub Items in WhatsApp"); return null; });
+
+        var invoice = tx(() -> invoices.issue(id, 3L));
+        assertThat(invoices.pdf(id).bytes()).isNotEmpty();
+        assertThat(quotations.machineStatus(id)).containsEntry("invoiceSent", false);
+        assertThat(refusal(() -> invoices.markSent(id, "00000000-0000-0000-0000-000000000001"))).isEqualTo(409);
+        tx(() -> { invoices.markSent(id, String.valueOf(invoice.get("id"))); return null; });
+        assertThat(quotations.machineStatus(id)).containsEntry("invoiceSent", true);
+        var sentOrder = order(id);
+        tx(() -> { invoices.markSent(id, String.valueOf(invoice.get("id"))); return null; });
+        assertThat(order(id).get("version")).isEqualTo(sentOrder.get("version"));
+        assertThat(sentOrder.get("invoice_sent_by")).isEqualTo(8L);
+        assertThat(invoiceCount()).isEqualTo(1);
+    }
+
+    @Test
     void issuesFromAcceptedQuotation() {
         String id = accepted("FLIERS");
         operator();

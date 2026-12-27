@@ -6,6 +6,8 @@ import {Modal} from '../../../components/Modal';
 import {formatStamp} from '../shared/slaFormat';
 import {httpStatus,workflowError} from '../shared/errors';
 import {OrderPdfActions} from '../workflow/OrderDetailsActions';
+import {QuotationPanel} from '../../catalog/quotation/QuotationPanel';
+import {OrderBillingEnrollment} from '../workflow/OrderBillingEnrollment';
 import {ProductionDesigns} from './ProductionDesigns';
 import {ProductionVendors} from './ProductionVendors';
 import {productionApi,type ProductionAction,type ProductionField,type ProductionOrder,type ProductionStage} from './api';
@@ -45,6 +47,7 @@ export function ProductionWorkspace({initial,onBack,onChanged,onUpdated,onViewQu
  const [order,setOrder]=useState(initial),[trackKey,setTrackKey]=useState(initial.tracks[0].key),[stageKeys,setStageKeys]=useState<Record<string,string>>({});
  const [drafts,setDrafts]=useWorkspaceDraft<Record<string,{values:Record<string,unknown>;version:number}>>(`production.order:${initial.orderId}`,{}),[comments,setComments]=useState<Record<string,string>>({});
  const [busy,setBusy]=useState(false),[frozen,setFrozen]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[leaving,setLeaving]=useState(false);
+ const [invoiceSent,setInvoiceSent]=useState(false);
  const lock=useRef(false),alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const dirty=Object.keys(drafts).length>0;const clearDirty=useDraftDirty(`production.order:${initial.orderId}`,dirty);useEffect(()=>{const guard=(event:BeforeUnloadEvent)=>{if(dirty||busy){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);},[dirty,busy]);
  const track=order.tracks.find(item=>item.key===trackKey)||order.tracks[0];
@@ -57,6 +60,7 @@ export function ProductionWorkspace({initial,onBack,onChanged,onUpdated,onViewQu
   finally{lock.current=false;if(alive.current)setBusy(false);}
  };
  const change=(field:string,value:unknown)=>setDrafts(old=>({...old,[key]:{values:{...values,[field]:value},version:old[key]?.version??stage.version}}));
+ const deniedByBilling=order.orderDetailsBilling&&stage.key==='ORDER_DETAILS'&&!invoiceSent;
  const disabled=busy||frozen;const canEdit=stage.canSave||stage.canComplete||(osa&&stage.canApprove);
  return <div className="ck-wf ck-production"><header className="ck-production-heading"><button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={()=>dirty?setLeaving(true):onBack()}><ArrowLeft size={16}/>{backLabel}</button><button type="button" className="ck-btn ck-btn-ghost" disabled={busy} onClick={()=>{if(!dirty||frozen||window.confirm('Discard unsaved production edits and refresh?'))void refresh();}}><RefreshCw size={16}/>Refresh production</button></header>
   <h2>{order.orderNumber||order.orderId} · {order.categoryCode}</h2><p>{order.schoolName} · {order.orderedCount} units · {order.status==='COMPLETED'?'Completed':'In progress'}</p>
@@ -72,7 +76,11 @@ export function ProductionWorkspace({initial,onBack,onChanged,onUpdated,onViewQu
     <div className="ck-production-checks">{stage.checks.map(check=><label key={check.key}><input type="checkbox" checked={values[check.key]===true} disabled={disabled||!canEdit} onChange={event=>change(check.key,event.target.checked)}/><span>{checklistLabel(check)}{check.required?' *':''}</span></label>)}</div>
     {osa&&(stage.canApprove||stage.canReopen)&&<p className="ck-wf-muted">Approval and reopening require Operator Superadmin and are bound to this saved stage version.</p>}
     {(canEdit||osa&&stage.canReopen)&&<label className="field"><span>Stage comment / reason</span><textarea value={comment} maxLength={1000} disabled={disabled} onChange={event=>{setComments(old=>({...old,[key]:event.target.value}));setDrafts(old=>({...old,[key]:old[key]??{values,version:stage.version}}));}}/></label>}
-    <div className="ck-production-actions">{!track.assigneeUserId&&['OPERATIONS','OPERATOR_SUPERADMIN'].includes(user?.role||'')&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('CLAIM')}>Assign to me</button>}{stage.canSave&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('SAVE')}>Save stage</button>}{stage.canComplete&&<button type="button" className="ck-btn ck-btn-g" disabled={disabled} onClick={()=>void action('COMPLETE')}>Complete stage</button>}{osa&&stage.canApprove&&<><button type="button" className="ck-btn ck-btn-g" disabled={disabled} onClick={()=>void action('APPROVE')}>Approve</button><button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('REQUEST_CHANGES')}>Request changes</button></>}{osa&&stage.canReopen&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('REOPEN')}>Reopen stage</button>}</div>
+    {order.orderDetailsBilling&&stage.key==='ORDER_DETAILS'&&<QuotationPanel orderId={order.orderId} categoryCode={order.categoryCode}
+      orderDetailsBilling onInvoiceSent={setInvoiceSent} headingLevel={4} onChanged={onChanged}/>}
+    {osa&&order.orderDetailsBilling===false&&stage.key==='ORDER_DETAILS'&&stage.status==='ACTIVE'
+      &&<OrderBillingEnrollment orderId={order.orderId} disabled={disabled||dirty} onEnrolled={()=>void refresh()}/>}
+    <div className="ck-production-actions">{!track.assigneeUserId&&['OPERATIONS','OPERATOR_SUPERADMIN'].includes(user?.role||'')&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('CLAIM')}>Assign to me</button>}{stage.canSave&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('SAVE')}>Save stage</button>}{stage.canComplete&&<button type="button" className="ck-btn ck-btn-g" disabled={disabled||deniedByBilling} onClick={()=>void action('COMPLETE')}>Complete stage</button>}{osa&&stage.canApprove&&<><button type="button" className="ck-btn ck-btn-g" disabled={disabled||deniedByBilling} onClick={()=>void action('APPROVE')}>Approve</button><button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('REQUEST_CHANGES')}>Request changes</button></>}{osa&&stage.canReopen&&<button type="button" className="ck-btn ck-btn-ghost" disabled={disabled} onClick={()=>void action('REOPEN')}>Reopen stage</button>}</div>
    </section></div>
   <ProductionDesigns order={order} track={track} onChanged={refresh}/>
   <section aria-label="Production history"><h3>Production history</h3>{!order.history.length?<p>No activity yet.</p>:<ol>{[...order.history].reverse().map(item=><li key={item.id}><strong>{item.trackKey} · {item.stageKey} · {item.action.replace(/_/g,' ')}</strong><p className="ck-wf-muted">User #{item.actorUserId} · {formatStamp(item.at,order.timeZone)}</p>{item.details!=null&&<p>{typeof item.details==='string'?item.details:JSON.stringify(item.details)}</p>}</li>)}</ol>}</section>

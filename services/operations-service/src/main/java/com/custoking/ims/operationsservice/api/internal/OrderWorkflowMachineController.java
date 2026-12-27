@@ -10,6 +10,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -61,6 +62,16 @@ public class OrderWorkflowMachineController {
     /** Idempotent: 201 for a new workflow, 200 with the existing one (its missing order number filled in). */
     @PostMapping("/order-workflows")
     public ResponseEntity<CreateResponse> create(@RequestBody(required = false) CreateRequest request) {
+        return created(request);
+    }
+
+    /** A peer that predates the first-stage gate cannot consume this placement command. */
+    @PutMapping("/order-workflows")
+    public ResponseEntity<CreateResponse> createWithOrderDetailsBilling(@RequestBody CreateRequest request) {
+        if (request == null || request.productionFacts() == null
+                || !Boolean.TRUE.equals(request.productionFacts().get("orderDetailsBilling"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The first-stage billing marker is required");
+        }
         return created(request);
     }
 

@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -45,7 +46,9 @@ public class OperationsTrackerClient implements TrackerGateway {
         requireConfigured();
         try {
             // An older peer must refuse before mutation; it must never reinterpret marked facts as a legacy tracker.
-            http.client.post().uri("AWARDS_V1".equals(tracker.productionProfile()) ? PRODUCTION_CREATE_PATH : CREATE_PATH).contentType(MediaType.APPLICATION_JSON)
+            boolean billing = Boolean.TRUE.equals(tracker.productionFacts().get("orderDetailsBilling"));
+            String path = !billing && "AWARDS_V1".equals(tracker.productionProfile()) ? PRODUCTION_CREATE_PATH : CREATE_PATH;
+            http.client.method(billing ? HttpMethod.PUT : HttpMethod.POST).uri(path).contentType(MediaType.APPLICATION_JSON)
                     .headers(http::authorize).body(body(tracker)).retrieve().toBodilessEntity();
         } catch (RestClientResponseException answered) {
             // Kept as the queued order's last error: a 403 points at the caller allow-list or invoker grant, a 5xx at the engine.

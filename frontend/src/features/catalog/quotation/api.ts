@@ -42,7 +42,7 @@ const CAPABILITIES = ['edit', 'send', 'accept', 'acceptOnBehalf', 'reopen', 'dow
  * Capabilities a school-core from before invoices (quotation and billing PR 1) does not send. The frontend can be deployed first
  * (`scripts/invoke-direct-cloudrun-release.ps1` releases it before school-core), so an absent one means "not allowed".
  */
-const INVOICE_CAPABILITIES = ['issueInvoice', 'downloadInvoice', 'markPaid'];
+const INVOICE_CAPABILITIES = ['issueInvoice', 'downloadInvoice', 'markPaid', 'markInvoiceSent', 'editOrderDetails'];
 export const PAYMENT_STATUSES = ['AWAITING_PAYMENT', 'PAID'] as const;
 export type PaymentStatus = OrderInvoiceSummary['paymentStatus'];
 const TOTALS = ['subtotalPaise', 'discountValuePaise', 'taxablePaise', 'cgstPaise', 'sgstPaise', 'igstPaise', 'gstTotalPaise', 'shippingPaise', 'grandTotalPaise'];
@@ -88,6 +88,9 @@ export function parseOrderQuotation(value: unknown): OrderQuotation {
   const valid = text(record.orderId) && nullableText(record.orderNumber) && text(record.categoryCode)
     && CAPABILITIES.every((key) => typeof capabilities[key] === 'boolean')
     && INVOICE_CAPABILITIES.every((key) => capabilities[key] === undefined || typeof capabilities[key] === 'boolean')
+    && (record.orderDetailsBilling === undefined || typeof record.orderDetailsBilling === 'boolean')
+    && nullableText(record.invoiceSentAt)
+    && (record.quotationReviewRequired === undefined || typeof record.quotationReviewRequired === 'boolean')
     && (record.prefill === null || isContent(record.prefill))
     && (record.invoice === undefined || record.invoice === null || isInvoice(record.invoice))
     && (quotation === null || (isContent(quotation) && isRecord(quotation) && STATUSES.includes(String(quotation.status)) && integer(quotation.version)
@@ -111,6 +114,8 @@ export function parsePaymentStatus(value: unknown, invoiceId: string): PaymentSt
 
 export const quotationApi = {
   get: (orderId: string) => read(catalogClient.getOrderQuotation({ id: orderId })),
+  editOrderDetails: (orderId: string, body: Parameters<typeof catalogClient.editPlacedOrderDetails>[1]) =>
+    read(catalogClient.editPlacedOrderDetails({ id: orderId }, body)),
   save: (orderId: string, body: QuotationSave) => read(catalogClient.saveOrderQuotation({ id: orderId }, body)),
   send: (orderId: string, version: number) => read(catalogClient.sendOrderQuotation({ id: orderId }, { version })),
   reopen: (orderId: string, version: number) => read(catalogClient.reopenOrderQuotation({ id: orderId }, { version })),
@@ -118,6 +123,7 @@ export const quotationApi = {
   download: (orderId: string) => catalogClient.downloadOrderQuotation({ id: orderId }),
   issueInvoice: (orderId: string, version: number) => read(catalogClient.issueOrderInvoice({ id: orderId }, { version })),
   downloadInvoice: (orderId: string) => catalogClient.downloadOrderInvoice({ id: orderId }),
+  markInvoiceSent: (orderId: string, invoiceId: string) => read(catalogClient.markOrderInvoiceSent({ id: orderId }, { invoiceId })),
   setPaymentStatus: async (invoiceId: string, paymentStatus: PaymentStatus) =>
     parsePaymentStatus(await catalogClient.setOrderInvoicePaymentStatus({ invoiceId }, { paymentStatus }), invoiceId),
 };

@@ -7,6 +7,8 @@ import { NOTE_MAX_WORDS, REASON_MAX_CHARS, REASON_MAX_WORDS, WORD_LIMITED_MAX_CH
 import { ActivityTab } from './ActivityTab';
 import { Block } from './blocks/Block';
 import { OrderExportBlock } from './blocks/QuantityBlocks';
+import { QuotationPanel } from '../../catalog/quotation/QuotationPanel';
+import { OrderBillingEnrollment, supportsOrderDetailsBilling } from './OrderBillingEnrollment';
 import { LegacyDetailsBlock } from './blocks/SignOffBlocks';
 import { StageContext, useStage, type StageContextValue } from './blocks/shared';
 import { ChecklistTab } from './ChecklistTab';
@@ -156,16 +158,19 @@ function StageMenu({ stage }: { stage: Stage }) {
   );
 }
 
-function WorkArea({ stage, previous, next, overdue, dirty }: {
-  stage: Stage; previous: Stage | undefined; next: Stage | undefined; overdue: boolean; dirty: boolean;
+function WorkArea({ stage, previous, next, overdue, dirty, onBillingChanged }: {
+  stage: Stage; previous: Stage | undefined; next: Stage | undefined; overdue: boolean; dirty: boolean; onBillingChanged?: () => void;
 }) {
-  const { view, mutate, goToStage, busy, api: workflowApi } = useWorkflow();
+  const { view, summary, user, mutate, goToStage, busy, api: workflowApi } = useWorkflow();
   const context = useStage();
   const status = stage.view.status;
   const locked = status === 'LOCKED';
   const active = status === 'ACTIVE';
   const unmet = stage.view.unmet;
-  const canComplete = active && stage.view.can.canComplete && unmet.length === 0;
+  const intake = stage.spec.code === 'ORDER_DETAILS';
+  const [invoiceSent, setInvoiceSent] = useState(false);
+  const needsInvoice = intake && summary?.orderDetailsBilling && !invoiceSent;
+  const canComplete = active && stage.view.can.canComplete && unmet.length === 0 && !needsInvoice;
   const hasLegacyBlock = stage.spec.blocks.some((block) => block.type === 'LEGACY_DETAILS');
   const needsExport = stage.spec.code === 'ORDER_DETAILS' && !stage.spec.blocks.some((block) => block.type === 'ITEM_QUANTITIES');
   const reasonId = useId();
@@ -179,6 +184,7 @@ function WorkArea({ stage, previous, next, overdue, dirty }: {
   if (active && !canComplete) {
     if (!stage.view.can.canComplete) reason = stage.spec.superadminCompletes && stage.spec.code !== 'HEAD_APPROVAL'
       ? 'A superadmin completes this stage.' : 'Only this stage’s assignee or a superadmin can complete it.';
+    else if (needsInvoice) reason = 'Record the invoice PDF as sent in WhatsApp to complete Order Details.';
     else if (unmet.length) reason = <>Still needed: {unmet.map((item) => item.message).join(' · ')}</>;
   }
   return (
@@ -193,13 +199,18 @@ function WorkArea({ stage, previous, next, overdue, dirty }: {
             <ul>{unmet.map((item, index) => <li key={`${item.code}-${index}`}>{item.message}</li>)}</ul>
           </div>
         )}
-        {active && unmet.length === 0 && <p className="ck-wf-ok"><Check size={14} aria-hidden="true" /> Everything this stage needs is in place.</p>}
+        {active && unmet.length === 0 && !needsInvoice && <p className="ck-wf-ok"><Check size={14} aria-hidden="true" /> Everything this stage needs is in place.</p>}
       </section>
       {needsExport && <OrderExportBlock />}
       {stage.spec.blocks.map((block, index) => <Block key={`${block.type}-${index}`} block={block} />)}
       {!hasLegacyBlock && legacyEntries(stage).length > 0 && (
         <LegacyDetailsBlock block={{ type: 'LEGACY_DETAILS', title: null, fields: null, checklist: null, save: null, categories: null, suggestedByItem: null }} />
       )}
+      {intake && summary?.orderDetailsBilling && <QuotationPanel orderId={view.orderId} categoryCode={summary.category}
+        orderDetailsBilling onInvoiceSent={setInvoiceSent} onChanged={onBillingChanged} headingLevel={4} />}
+      {intake && active && summary?.orderDetailsBilling === false && user.role === 'OPERATOR_SUPERADMIN'
+        && supportsOrderDetailsBilling(summary.category) && onBillingChanged && <OrderBillingEnrollment orderId={view.orderId}
+          disabled={busy || dirty} onEnrolled={onBillingChanged} />}
       <StageNotes stage={stage} />
       <footer className="ck-wf-footer">
         <button type="button" className="ck-btn ck-btn-ghost" disabled={!previous} onClick={() => previous && goToStage(previous.view.step)}>
@@ -225,8 +236,9 @@ function WorkArea({ stage, previous, next, overdue, dirty }: {
  * The stage panel (section 4.3): header with the SLA timer, the tabs the template lists for the stage, and the tab's content.
  * Typed values live in `draft` until saved; every save is partial, so one card never overwrites another's fields.
  */
-export function StagePanel({ stage, previous, next, overdue, tab, onTab, draft, onDraft }: {
+export function StagePanel({ stage, previous, next, overdue, tab, onTab, draft, onDraft, onBillingChanged }: {
   stage: Stage; previous: Stage | undefined; next: Stage | undefined; overdue: boolean; tab: Tab; onTab: (tab: Tab) => void;
+  onBillingChanged?: () => void;
   draft: Record<string, string>; onDraft: (step: number, next: Record<string, string>) => void;
 }) {
   const workflow = useWorkflow();
@@ -298,7 +310,7 @@ export function StagePanel({ stage, previous, next, overdue, tab, onTab, draft, 
           ))}
         </div>
         <div role="tabpanel" id={panelId} aria-labelledby={tabId(shown)} tabIndex={0} className="ck-wf-tabpanel">
-          {shown === 'WORK' && <WorkArea stage={stage} previous={previous} next={next} overdue={overdue} dirty={dirtyKeys.length > 0} />}
+          {shown === 'WORK' && <WorkArea stage={stage} previous={previous} next={next} overdue={overdue} dirty={dirtyKeys.length > 0} onBillingChanged={onBillingChanged} />}
           {shown === 'SCHOOL_VENDOR' && <SchoolVendorTab stage={stage} />}
           {shown === 'CHECKLIST' && <ChecklistTab />}
           {shown === 'ACTIVITY' && <ActivityTab stage={stage} />}

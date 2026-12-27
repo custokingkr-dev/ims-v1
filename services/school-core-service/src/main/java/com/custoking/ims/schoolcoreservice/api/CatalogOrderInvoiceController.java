@@ -50,8 +50,18 @@ public class CatalogOrderInvoiceController {
     @PostMapping("/orders/{id}/quotation/invoice")
     public Map<String, Object> issue(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
                                      @PathVariable String id, @RequestBody Map<String, Object> request) {
-        requireToken(token, "invoice:create");
+        requireToken(token, "order:read");
         invoices.issue(id, version(request));
+        return quotations.view(id);
+    }
+
+    @PostMapping("/orders/{id}/invoice/send")
+    public Map<String, Object> markSent(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
+                                        @PathVariable String id, @RequestBody Map<String, Object> request) {
+        requireToken(token, "order:update");
+        Object invoiceId = request == null ? null : request.get("invoiceId");
+        if (!(invoiceId instanceof String value)) throw new IllegalArgumentException("invoiceId is required");
+        invoices.markSent(id, value);
         return quotations.view(id);
     }
 

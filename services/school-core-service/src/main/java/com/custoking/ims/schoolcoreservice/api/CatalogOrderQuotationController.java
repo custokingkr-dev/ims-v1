@@ -66,10 +66,18 @@ public class CatalogOrderQuotationController {
         return quotations.view(id);
     }
 
+    @org.springframework.web.bind.annotation.PatchMapping("/{id}/order-details")
+    public Map<String, Object> editOrderDetails(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
+                                                  @PathVariable String id, @RequestBody Map<String, Object> request) {
+        requireToken(token, "order:update");
+        quotations.editOrderDetails(id, request);
+        return quotations.view(id);
+    }
+
     @PostMapping("/{id}/quotation/send")
     public Map<String, Object> send(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
                                     @PathVariable String id, @RequestBody Map<String, Object> request) {
-        requireToken(token, "catalog:quote");
+        requireToken(token, "order:read");
         quotations.send(id, version(request));
         return quotations.view(id);
     }
@@ -77,7 +85,7 @@ public class CatalogOrderQuotationController {
     @PostMapping("/{id}/quotation/reopen")
     public Map<String, Object> reopen(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
                                       @PathVariable String id, @RequestBody Map<String, Object> request) {
-        requireToken(token, "catalog:quote");
+        requireToken(token, "order:read");
         quotations.reopen(id, version(request));
         return quotations.view(id);
     }
@@ -85,7 +93,7 @@ public class CatalogOrderQuotationController {
     @PostMapping("/{id}/quotation/accept")
     public Map<String, Object> accept(@RequestHeader(value = "X-Catalog-Service-Token", required = false) String token,
                                       @PathVariable String id, @RequestBody Map<String, Object> request) {
-        requireToken(token, "order:approve");
+        requireToken(token, "order:read");
         Object note = request.get("note");
         quotations.accept(id, version(request), note == null ? null : String.valueOf(note));
         return quotations.view(id);

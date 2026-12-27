@@ -66,12 +66,12 @@ class CatalogOrderInvoiceControllerTest {
         verifyNoInteractions(invoices, quotations);
     }
 
-    @Test void issueNeedsInvoiceCreateAndReturnsTheRefreshedQuotation() throws Exception {
-        as("invoice:read", "order:read");
+    @Test void issueRequiresOrderReadBeforeDelegatingIssuanceAuthority() throws Exception {
+        as("invoice:read");
         mvc.perform(post(ISSUE).header("X-Catalog-Service-Token", TOKEN).contentType(MediaType.APPLICATION_JSON).content("{\"version\":2}"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(invoices, quotations);
-        as("invoice:create", "order:read");
+        as("order:read");
         mvc.perform(post(ISSUE).header("X-Catalog-Service-Token", TOKEN).contentType(MediaType.APPLICATION_JSON).content("{\"version\":2}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.invoice.invoiceNumber").value("CK/2026-27/0001"));
         verify(invoices).issue("CK-1", 2L);

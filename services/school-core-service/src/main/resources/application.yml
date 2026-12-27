@@ -153,6 +153,8 @@ fee:
     schema: ${FEE_DB_SCHEMA:fee}
 
 catalog:
+  order-details-billing:
+    enabled: ${CATALOG_ORDER_DETAILS_BILLING_ENABLED:false}
   read-token: ${CATALOG_READ_TOKEN:}
   product-form:
     enabled: ${CATALOG_PRODUCT_FORM_ENABLED:false}

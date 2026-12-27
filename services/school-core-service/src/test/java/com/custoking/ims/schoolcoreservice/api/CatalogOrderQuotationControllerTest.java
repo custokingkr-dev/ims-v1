@@ -76,8 +76,8 @@ class CatalogOrderQuotationControllerTest {
         mvc.perform(get(BASE + "/download").header("X-Catalog-Service-Token", "test-token")).andExpect(status().isNotFound());
     }
 
-    @Test void saveSendAndReopenNeedQuotePermissionAndReturnTheRefreshedView() throws Exception {
-        as("order:read", "order:approve");
+    @Test void saveNeedsQuotePermissionAndSendAndReopenNeedOrderRead() throws Exception {
+        as("order:approve");
         mvc.perform(put(BASE).header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":null}")).andExpect(status().isForbidden());
         mvc.perform(post(BASE + "/send").header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
@@ -85,7 +85,7 @@ class CatalogOrderQuotationControllerTest {
         mvc.perform(post(BASE + "/reopen").header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":1}")).andExpect(status().isForbidden());
         verifyNoInteractions(quotations);
-        as("catalog:quote");
+        as("catalog:quote", "order:read");
         mvc.perform(put(BASE).header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":3,\"gstPaise\":0}")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DRAFT"));
         mvc.perform(post(BASE + "/send").header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
@@ -97,19 +97,19 @@ class CatalogOrderQuotationControllerTest {
         verify(quotations).reopen("CK-1", 5L);
     }
 
-    @Test void acceptNeedsOrderApproveAndPassesTheNote() throws Exception {
+    @Test void acceptNeedsOrderReadAndDelegatesTheConfirmationNote() throws Exception {
         as("catalog:quote");
         mvc.perform(post(BASE + "/accept").header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":2,\"note\":\"ok\"}")).andExpect(status().isForbidden());
         verifyNoInteractions(quotations);
-        as("order:approve");
+        as("order:read");
         mvc.perform(post(BASE + "/accept").header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":2,\"note\":\"ok\"}")).andExpect(status().isOk());
         verify(quotations).accept("CK-1", 2L, "ok");
     }
 
     @Test void serviceRefusalsKeepTheirStatusAndInvalidInputIsA400() throws Exception {
-        as("catalog:quote");
+        as("catalog:quote", "order:read");
         doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "stale")).when(quotations).send("CK-1", 1L);
         mvc.perform(post(BASE + "/send").header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":1}")).andExpect(status().isConflict());
@@ -139,7 +139,7 @@ class CatalogOrderQuotationControllerTest {
     }
 
     @Test void aStaleVersionIsMarkedSoTheScreenCanTellItFromOtherConflicts() throws Exception {
-        as("catalog:quote");
+        as("catalog:quote", "order:read");
         doThrow(new QuotationVersionConflictException("This quotation changed; reload and try again")).when(quotations).send("CK-1", 1L);
         mvc.perform(post(BASE + "/send").header("X-Catalog-Service-Token", "test-token").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":1}")).andExpect(status().isConflict())

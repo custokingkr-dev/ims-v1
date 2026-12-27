@@ -3,6 +3,7 @@ package com.custoking.ims.schoolcoreservice.api.internal;
 import com.custoking.ims.schoolcoreservice.persistence.CatalogOrderQuotationService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,6 +28,15 @@ public class CatalogQuotationMachineController {
      * {@code {orderId, status, accepted}}: status is DRAFT, SENT, ACCEPTED or INVOICED, or null when the order has no
      * quotation yet; accepted is true for ACCEPTED and INVOICED. An unknown order is a 404.
      */
+    public record Enrollment(long expectedVersion, long actorId) { }
+
+    @PutMapping("/{orderId}/quotation-status")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void enrollBilling(@PathVariable String orderId,
+                              @org.springframework.web.bind.annotation.RequestBody Enrollment enrollment) {
+        quotations.enrollBilling(orderId, enrollment.expectedVersion(), enrollment.actorId());
+    }
+
     @GetMapping("/{orderId}/quotation-status")
     public Map<String, Object> quotationStatus(@PathVariable String orderId) {
         return quotations.machineStatus(orderId);

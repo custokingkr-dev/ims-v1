@@ -221,6 +221,21 @@ public class OrderWorkflowRepository {
                 .param("order", orderId).query((rs, n) -> trackerRow(rs)).optional();
     }
 
+    public boolean orderDetailsBilling(long instanceId) {
+        return jdbc.sql("SELECT order_details_billing FROM " + trackers + " WHERE instance_id = :id")
+                .param("id", instanceId).query(Boolean.class).single();
+    }
+
+    public void requireOrderDetailsBilling(long instanceId) {
+        jdbc.sql("UPDATE " + trackers + " SET order_details_billing = true WHERE instance_id = :id")
+                .param("id", instanceId).update();
+    }
+
+    public void updateOrderDetailsCount(long instanceId, int count) {
+        jdbc.sql("UPDATE " + trackers + " SET ordered_count = :count, version = version + 1 WHERE instance_id = :id")
+                .param("id", instanceId).param("count", count).update();
+    }
+
     private String trackerSelect() {
         return "SELECT t.instance_id, t.school_id, t.order_id, t.customised, t.ordered_count, t.placed_at, t.time_zone, t.school_name, "
                 + "t.vendor_name, t.vendor_phone, t.vendor_selections::text AS vendor_selections, t.designer_id, t.design_state, "

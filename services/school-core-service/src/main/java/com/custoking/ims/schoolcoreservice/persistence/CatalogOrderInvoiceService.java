@@ -84,9 +84,15 @@ public class CatalogOrderInvoiceService {
      */
     @Transactional
     public Map<String, Object> issue(String orderId, long version) {
-        requireIssuer();
         Map<String, Object> order = forms.load(orderId, true);
-        if (!CatalogOrderQuotationService.eligible(string(order.get("category")))) throw conflict(CatalogOrderQuotationService.NOT_ELIGIBLE);
+        boolean intake = OrderDetailsBilling.required(order);
+        if (intake) {
+            OrderDetailsBilling.requireCoordinator();
+            if (!OrderDetailsBilling.isOpen(order)) throw conflict("The invoice must be issued in Order Details");
+        } else {
+            requireIssuer();
+        }
+        if (!CatalogOrderQuotationService.eligibleOrder(order)) throw conflict(CatalogOrderQuotationService.NOT_ELIGIBLE);
         if (!CatalogOrderQuotationService.writable(order)) {
             throw conflict("An invoice cannot be issued while the order is " + string(order.get("status")));
         }
@@ -95,6 +101,7 @@ public class CatalogOrderInvoiceService {
         if ("INVOICED".equals(row.status()) || invoices.findByOrder(orderId).isPresent()) throw conflict("This order already has an invoice");
         CatalogOrderQuotationRepository.requireVersion(row, version);
         if (!"ACCEPTED".equals(row.status())) throw conflict("Only an accepted quotation can be invoiced; this one is " + row.status());
+        if (intake && row.sentAt() == null) throw conflict("The school's confirmation must follow a sent quotation");
 
         SellerProfile seller = quotations.sellerProfile();
         LocalDate issuedOn = InvoiceNumber.indianDate(clock.instant());
@@ -149,6 +156,21 @@ public class CatalogOrderInvoiceService {
         return summary(invoice);
     }
 
+    /** Records a manual WhatsApp share of the exact immutable PDF the Operator downloaded. */
+    @Transactional
+    public void markSent(String orderId, String expectedInvoiceId) {
+        OrderDetailsBilling.requireCoordinator();
+        UUID expected = invoiceId(expectedInvoiceId);
+        Map<String, Object> order = forms.load(orderId, true);
+        if (!OrderDetailsBilling.required(order)) throw conflict("This order does not use first-stage billing");
+        InvoiceRow invoice = invoices.findByOrder(orderId)
+                .orElseThrow(() -> conflict("Lock the order and generate the invoice before recording that it was sent"));
+        if (!expected.equals(invoice.id())) throw conflict("The invoice changed; reload and download the current invoice");
+        if (order.get("invoice_sent_at") != null) return;
+        if (!OrderDetailsBilling.isOpen(order)) throw conflict("The invoice must be marked sent in Order Details");
+        forms.markInvoiceSent(orderId, actor());
+    }
+
     /**
      * Sets the invoice's payment status, AWAITING_PAYMENT or PAID: PAID records now and the caller, AWAITING_PAYMENT clears
      * both. Setting the current status again changes nothing and returns the invoice as it is.
@@ -201,7 +223,7 @@ public class CatalogOrderInvoiceService {
         TenantScope.requirePermissionIfAuthenticated("order:read");
         Map<String, Object> order = forms.load(orderId, false);
         if (!mayDownload(order)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only Operator Superadmin and the order's school can download its invoice");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have access to this order's invoice PDF");
         }
         InvoiceRow invoice = invoices.findByOrder(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No invoice for this order"));
@@ -310,7 +332,7 @@ public class CatalogOrderInvoiceService {
      */
     public static boolean mayDownload(Map<String, Object> order) {
         TenantContext ctx = TenantContext.get();
-        if (ctx.isOperatorSuperAdmin()) return true;
+        if (ctx.isOperatorSuperAdmin() || (OrderDetailsBilling.required(order) && OrderDetailsBilling.canCoordinate())) return true;
         return !ctx.isPlatformOrderAdmin() && !ctx.isOperations() && ctx.schoolId() != null && order.get("school_id") != null
                 && ctx.schoolId() == number(order.get("school_id")) && ctx.hasPermission("order:read");
     }
