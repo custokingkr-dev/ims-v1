@@ -90,7 +90,7 @@ deployParameters:
   # On, as production already serves it (the live target had no value, so the manifest's "true" shipped) and as
   # on dev. Owner decision 2026-12-24, before the first dev-to-main promotion since 2026-09-26.
   catalog_product_form_enabled: "true"
-  catalog_order_details_billing_enabled: "false"
+  catalog_order_details_billing_enabled: "true"
   photo_import_drive_root_folder_id: __STUDENT_PHOTO_IMPORT_DRIVE_ROOT_FOLDER_ID__
   frontend_url: https://custoking-frontend-prod-__PROJECT_NUMBER__.__REGION__.run.app
   gateway_url: https://custoking-api-gateway-prod-__PROJECT_NUMBER__.__REGION__.run.app
